@@ -16,11 +16,11 @@ export default async function FichePage({ params }: { params: Promise<{ id: stri
 
   await connection();
   const queryClient = makeServerQueryClient();
-  await queryClient.prefetchQuery({ queryKey: queryKeys.filmsFiche(id), queryFn: () => lireResultat(getFiche(id)) });
+  await queryClient.prefetchQuery({ queryKey: queryKeys.filmsFiche("film", id), queryFn: () => lireResultat(getFiche("film", id)) });
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <FicheFilmView id={id} />
+      <FicheFilmView media="film" id={id} />
     </HydrationBoundary>
   );
 }

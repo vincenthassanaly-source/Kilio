@@ -31,15 +31,17 @@ export const queryKeys = {
   // Racine `films` : un tirer-pour-rafraîchir ou une écriture invalide aussi
   // les statuts, la liste, les plateformes et les fiches.
   films: ["films"] as const,
-  filmsRecherche: (filtres: unknown) => ["films", "recherche", filtres] as const,
-  filmsFiche: (id: number) => ["films", "fiche", id] as const,
-  filmsListe: ["films", "liste"] as const,
-  filmsStatuts: ["films", "statuts"] as const,
-  filmsSuggestions: ["films", "suggestions"] as const,
-  filmsSimilaires: (id: number) => ["films", "similaires", id] as const,
+  // Films et séries ont chacun leurs recherches, fiches, liste, statuts, suggestions et genres ;
+  // les plateformes et leur catalogue sont communs aux deux.
+  filmsRecherche: (media: string, filtres: unknown) => ["films", "recherche", media, filtres] as const,
+  filmsFiche: (media: string, id: number) => ["films", "fiche", media, id] as const,
+  filmsListe: (media: string) => ["films", "liste", media] as const,
+  filmsStatuts: (media: string) => ["films", "statuts", media] as const,
+  filmsSuggestions: (media: string) => ["films", "suggestions", media] as const,
+  filmsSimilaires: (media: string, id: number) => ["films", "similaires", media, id] as const,
   filmsPlateformes: ["films", "plateformes"] as const,
   filmsFournisseurs: ["films", "fournisseurs"] as const,
-  filmsGenres: ["films", "genres"] as const,
+  filmsGenres: (media: string) => ["films", "genres", media] as const,
   collections: ["collections"] as const,
   collection: (id: string) => ["collection", id] as const,
   // Sans mutation côté app (écrites uniquement hors Server Action, cf.

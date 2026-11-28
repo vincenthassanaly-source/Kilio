@@ -1,4 +1,4 @@
-import { NAV_ITEMS, isModuleRootPath } from "@/lib/navigation/registry";
+import { NAV_ITEMS, isModuleRootPath, versModule } from "@/lib/navigation/registry";
 
 const FICHE_REFERENTIEL = /^\/pharmacie\/referentiel\/(classe|medicament|pathologie)\/[^/]+$/;
 // L'éditeur de routine (/musculation/routines/<id>) n'a pas de page « /musculation/routines » :
@@ -70,7 +70,7 @@ export function parentRoute(pathname: string, modulesBarreBasse: readonly string
   if (chemin === "/plus") return "/";
 
   if (isModuleRootPath(chemin)) {
-    return modulesBarreBasse.includes(chemin) ? "/" : "/plus";
+    return modulesBarreBasse.includes(versModule(chemin)) ? "/" : "/plus";
   }
 
   // Les fiches du référentiel pharmacie (…/referentiel/<type>/<id>) n'ont pas
@@ -97,6 +97,9 @@ export function parentRoute(pathname: string, modulesBarreBasse: readonly string
   // Route inconnue hors de tout module : retomber sur l'accueil plutôt que
   // sur un chemin qui n'existe pas.
   if (parent === "/") return "/";
-  const moduleParent = NAV_ITEMS.find((item) => item.href !== "/" && (parent === item.href || parent.startsWith(`${item.href}/`)));
+  const parentModule = versModule(parent);
+  const moduleParent = NAV_ITEMS.find(
+    (item) => item.href !== "/" && (parentModule === item.href || parentModule.startsWith(`${item.href}/`))
+  );
   return moduleParent ? parent : "/";
 }

@@ -436,6 +436,7 @@ export type Database = {
           affiche: string | null
           annee: number | null
           created_at: string
+          media: string
           statut: string
           titre: string
           tmdb_id: number
@@ -445,6 +446,7 @@ export type Database = {
           affiche?: string | null
           annee?: number | null
           created_at?: string
+          media?: string
           statut?: string
           titre: string
           tmdb_id: number
@@ -454,6 +456,7 @@ export type Database = {
           affiche?: string | null
           annee?: number | null
           created_at?: string
+          media?: string
           statut?: string
           titre?: string
           tmdb_id?: number
