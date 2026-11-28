@@ -79,6 +79,8 @@ export type FilmWatchlist = {
   affiche: string | null;
   statut: StatutFilm;
   ajouteLe: string;
+  /** Ids de genre TMDB (catégories) ; `null` tant qu'ils n'ont pas été renseignés. */
+  genres: number[] | null;
   /** Plateformes d'abonnement à jour (`null` si TMDB est injoignable). */
   dispo: Disponibilite | null;
 };
