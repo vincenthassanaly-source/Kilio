@@ -9,7 +9,8 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { TransitionLink } from "@/components/TransitionLink";
 import { filtrerParGenres, genresDisponibles, grouperParGenre } from "@/lib/films/categories";
 import { lireResultat } from "@/lib/films/lire";
-import { CHEMIN_MEDIA, LIBELLE_MEDIA, LIBELLE_STATUT, surMesPlateformes, type FilmWatchlist, type Genre, type Media, type StatutFilm } from "@/lib/films/types";
+import { basculerTri, CRITERES_TRI, estInversible, trierFilms, type ReglageTri } from "@/lib/films/tri";
+import { CHEMIN_MEDIA, LIBELLE_MEDIA, LIBELLE_STATUT, type FilmWatchlist, type Genre, type Media, type StatutFilm } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
 import { actionTuile, emptyState, metaText, pillTag, sectionTitle, zoneTapPill } from "@/lib/ui";
 import { AfficheFilm } from "./AfficheFilm";
@@ -62,6 +63,31 @@ const chipBase = pillTag.replace("bg-surface-alt", "").replace("text-ink-2", "")
 const CHIP_ACTIF = "bg-kcal-soft text-kcal font-bold";
 const CHIP_INACTIF = "bg-surface-alt text-ink-2 font-semibold";
 
+function TriListe({ reglage, onChoisir }: { reglage: ReglageTri; onChoisir: (critere: ReglageTri["critere"]) => void }) {
+  return (
+    <div role="group" aria-label="Trier la liste" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+      <span className="shrink-0 text-small font-medium text-ink-3">Trier</span>
+      {CRITERES_TRI.map(({ value, label }) => {
+        const actif = reglage.critere === value;
+        const fleche = actif && estInversible(value) ? (reglage.inverse === (value === "titre") ? "↓" : "↑") : "";
+        return (
+          <button
+            key={value}
+            type="button"
+            onClick={() => onChoisir(value)}
+            aria-pressed={actif}
+            className={`${chipBase} ${zoneTapPill} ${actif ? CHIP_ACTIF : CHIP_INACTIF}`}
+          >
+            {label}
+            {fleche && <span aria-hidden="true"> {fleche}</span>}
+            {fleche && <span className="sr-only">{fleche === "↓" ? ", ordre décroissant" : ", ordre croissant"}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function PucesGenres({
   genres,
   choisis,
@@ -109,14 +135,31 @@ export function ListeFilms({ media, onDecouvrir }: { media: Media; onDecouvrir: 
 
   const mesIds = useMemo(() => new Set(liste.data?.mesPlateformes ?? []), [liste.data]);
 
+  const [tris, setTris] = useState<Record<StatutFilm, ReglageTri>>(() => lireEtatFilms(media).tris);
+
+  // Le tri « Recommandé » met d'abord, dans « À voir », ce qu'on peut regarder tout de suite (abonnement chez
+  // soi), puis les ajouts récents ; les autres tris s'appliquent à toute la liste de l'onglet.
   const { aVoir, vus } = useMemo(() => {
     const tous = liste.data?.films ?? [];
-    // À voir : ce qu'on peut regarder tout de suite (abonnement chez soi) d'abord, puis les ajouts récents.
-    const aVoir = tous
-      .filter((f) => f.statut === "a_voir")
-      .sort((a, b) => Number(surMesPlateformes(b.dispo, mesIds)) - Number(surMesPlateformes(a.dispo, mesIds)));
-    return { aVoir, vus: tous.filter((f) => f.statut === "vu") };
-  }, [liste.data, mesIds]);
+    return {
+      aVoir: trierFilms(
+        tous.filter((f) => f.statut === "a_voir"),
+        tris.a_voir,
+        mesIds
+      ),
+      vus: trierFilms(
+        tous.filter((f) => f.statut === "vu"),
+        tris.vu,
+        mesIds
+      ),
+    };
+  }, [liste.data, mesIds, tris]);
+
+  function changerTri(critere: ReglageTri["critere"]) {
+    const suivant = { ...tris, [sousOnglet]: basculerTri(tris[sousOnglet], critere) };
+    setTris(suivant);
+    memoriserEtatFilms(media, { tris: suivant });
+  }
 
   function choisir(valeur: StatutFilm) {
     setSousOnglet(valeur);
@@ -182,6 +225,7 @@ export function ListeFilms({ media, onDecouvrir }: { media: Media; onDecouvrir: 
           ]}
         />
       )}
+      {dansOnglet.length > 1 && <TriListe reglage={tris[sousOnglet]} onChoisir={changerTri} />}
       {genres.length > 0 && (
         <PucesGenres
           genres={genres}
