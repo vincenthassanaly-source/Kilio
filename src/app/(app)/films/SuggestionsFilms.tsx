@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getStatutsFilms, getSuggestions } from "@/app/actions/films";
 import { lireResultat } from "@/lib/films/lire";
+import type { Media } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
 import { sectionTitle, textButton } from "@/lib/ui";
 import { RANGEE_FILMS, SqueletteRangee, TuileFilm } from "./TuileFilm";
@@ -10,14 +11,14 @@ import { useActionsFilms } from "./useActionsFilms";
 
 /** Suggestions du moment : ce que l'utilisateur peut regarder tout de suite chez lui, en rangées d'affiches.
  * Les films déjà vus n'y figurent pas ; l'ajout à la liste se fait d'un tap sur l'affiche. */
-export function SuggestionsFilms({ mesIds }: { mesIds: ReadonlySet<number> }) {
-  const { ajouter, retirer } = useActionsFilms();
+export function SuggestionsFilms({ media, mesIds }: { media: Media; mesIds: ReadonlySet<number> }) {
+  const { ajouter, retirer } = useActionsFilms(media);
   const suggestions = useQuery({
-    queryKey: queryKeys.filmsSuggestions,
-    queryFn: () => lireResultat(getSuggestions()),
+    queryKey: queryKeys.filmsSuggestions(media),
+    queryFn: () => lireResultat(getSuggestions(media)),
     staleTime: 10 * 60_000,
   });
-  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts, queryFn: () => lireResultat(getStatutsFilms()) });
+  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireResultat(getStatutsFilms(media)) });
 
   if (suggestions.isLoading) return <SqueletteRangee />;
 
@@ -44,9 +45,10 @@ export function SuggestionsFilms({ mesIds }: { mesIds: ReadonlySet<number> }) {
           <ul className={RANGEE_FILMS} data-swipe-ignore>
             {section.films.map((film) => {
               const dansListe = statuts.data?.[film.id] !== undefined;
-              const aAjouter = { id: film.id, titre: film.titre, annee: film.annee, affiche: film.affiche };
+              const aAjouter = { id: film.id, media, titre: film.titre, annee: film.annee, affiche: film.affiche };
               return (
                 <TuileFilm
+                  media={media}
                   key={film.id}
                   film={film}
                   mesIds={mesIds}

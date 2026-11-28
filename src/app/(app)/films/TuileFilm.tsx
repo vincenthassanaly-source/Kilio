@@ -2,7 +2,7 @@
 
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { TransitionLink } from "@/components/TransitionLink";
-import { formaterNote, type FilmListe } from "@/lib/films/types";
+import { CHEMIN_MEDIA, formaterNote, type FilmListe, type Media } from "@/lib/films/types";
 import { AfficheFilm } from "./AfficheFilm";
 import { BoutonListe } from "./BoutonListe";
 import { LigneDispo } from "./LigneDispo";
@@ -14,11 +14,13 @@ export const RANGEE_FILMS =
 
 /** Affiche, titre, année et note, où regarder, et le bouton d'ajout à la liste qui flotte sur l'affiche. */
 export function TuileFilm({
+  media,
   film,
   mesIds,
   dansListe,
   onToggle,
 }: {
+  media: Media;
   film: FilmListe;
   mesIds: ReadonlySet<number>;
   dansListe: boolean;
@@ -28,7 +30,7 @@ export function TuileFilm({
   return (
     <li className="relative w-28 shrink-0 snap-start">
       <TransitionLink
-        href={`/films/${film.id}`}
+        href={`${CHEMIN_MEDIA[media]}/${film.id}`}
         className="flex flex-col gap-2 rounded-xl transition-opacity active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
       >
         <AfficheFilm chemin={film.affiche} className="h-[168px] w-28" taille="w342" />

@@ -28,6 +28,8 @@ import {
   rechercherEnCache,
 } from "@/lib/films/tmdb";
 import {
+  CHEMIN_MEDIA,
+  estMedia,
   estStatutFilm,
   nettoyerFiltres,
   passeFiltres,
@@ -38,6 +40,7 @@ import {
   type FilmWatchlist,
   type Fournisseur,
   type Genre,
+  type Media,
   type StatutFilm,
 } from "@/lib/films/types";
 import {
@@ -63,7 +66,7 @@ export type ResultatRecherche = {
 
 export type FicheEtStatut = { fiche: FicheFilm; statut: StatutFilm | null; mesPlateformes: number[] };
 
-export type FilmAAjouter = { id: number; titre: string; annee: number | null; affiche: string | null };
+export type FilmAAjouter = { id: number; media: Media; titre: string; annee: number | null; affiche: string | null };
 
 function messageErreur(err: unknown): string {
   if (err instanceof ErreurTmdb) return err.message;
@@ -75,13 +78,19 @@ function messageBase(error: { code?: string; message: string }): string {
   if (error.code === "PGRST205" || error.code === "42P01") {
     return "Les tables du module Films n'existent pas encore : la migration scripts/migration-films-2026-11-27.sql reste à appliquer.";
   }
+  // 42703 / PGRST204 : la colonne `media` manque (migration des séries pas encore appliquée).
+  if (error.code === "42703" || error.code === "PGRST204") {
+    return "Le module Séries n'est pas encore prêt : la migration scripts/migration-series-2026-11-28.sql reste à appliquer.";
+  }
   return "La base de données ne répond pas. Réessaie dans un instant.";
 }
 
-function revalider(id?: number) {
-  revalidatePath("/films");
-  if (id !== undefined) revalidatePath(`/films/${id}`);
+function revalider(media: Media, id?: number) {
+  revalidatePath(CHEMIN_MEDIA[media]);
+  if (id !== undefined) revalidatePath(`${CHEMIN_MEDIA[media]}/${id}`);
 }
+
+const MEDIA_INVALIDE = "Type de contenu invalide.";
 
 function idValide(valeur: unknown): valeur is number {
   return typeof valeur === "number" && Number.isInteger(valeur) && valeur > 0 && valeur < 1_000_000_000;
@@ -115,7 +124,8 @@ export async function definirPlateforme(fournisseur: Fournisseur, actif: boolean
       })
     : await supabase.from("films_plateformes").delete().eq("fournisseur_id", fournisseur.id);
   if (error) return fail(messageBase(error));
-  revalider();
+  revalider("film");
+  revalider("serie");
   return ok();
 }
 
@@ -128,9 +138,10 @@ export async function getFournisseursFr(): Promise<ActionResult<Fournisseur[]>> 
   }
 }
 
-export async function getGenres(): Promise<ActionResult<Genre[]>> {
+export async function getGenres(media: Media): Promise<ActionResult<Genre[]>> {
+  if (!estMedia(media)) return fail(MEDIA_INVALIDE);
   try {
-    return ok(await genresEnCache());
+    return ok(await genresEnCache(media));
   } catch (err) {
     return fail(messageErreur(err));
   }
@@ -139,8 +150,8 @@ export async function getGenres(): Promise<ActionResult<Genre[]>> {
 // --- Recherche ---
 
 /** Complète un film de liste avec sa durée et ses plateformes (un appel TMDB mis en cache par film). */
-async function enrichir(films: Film[]): Promise<FilmListe[]> {
-  const fiches = await Promise.allSettled(films.map((f) => ficheEnCache(f.id)));
+async function enrichir(media: Media, films: Film[]): Promise<FilmListe[]> {
+  const fiches = await Promise.allSettled(films.map((f) => ficheEnCache(media, f.id)));
   // Clé absente ou refusée : inutile de masquer, on remonte l'erreur à l'écran.
   for (const r of fiches) {
     if (r.status === "rejected" && r.reason instanceof ErreurTmdb && (r.reason.code === "cle_manquante" || r.reason.code === "cle_refusee")) {
@@ -154,8 +165,9 @@ async function enrichir(films: Film[]): Promise<FilmListe[]> {
   });
 }
 
-export async function chercherFilms(filtresBruts: unknown, pageBrute: number): Promise<ActionResult<ResultatRecherche>> {
-  const filtres = nettoyerFiltres(filtresBruts);
+export async function chercherFilms(media: Media, filtresBruts: unknown, pageBrute: number): Promise<ActionResult<ResultatRecherche>> {
+  if (!estMedia(media)) return fail(MEDIA_INVALIDE);
+  const filtres = nettoyerFiltres(filtresBruts, media);
   const page = idValide(pageBrute) ? Math.min(pageBrute, PAGE_MAX) : 1;
 
   const plateformes = await lirePlateformes();
@@ -165,10 +177,10 @@ export async function chercherFilms(filtresBruts: unknown, pageBrute: number): P
 
   try {
     const resultat = filtres.requete
-      ? await rechercherEnCache(filtres.requete, page)
-      : await decouvrirEnCache(criteresDecouverte(filtres, appliquer ? mesIds : []), page);
+      ? await rechercherEnCache(media, filtres.requete, page)
+      : await decouvrirEnCache(media, criteresDecouverte(filtres, appliquer ? mesIds : [], media), page);
 
-    let films = await enrichir(resultat.films);
+    let films = await enrichir(media, resultat.films);
     if (filtres.requete) {
       // TMDB ne filtre pas une recherche par titre : on applique les filtres ici.
       films = films.filter((f) => passeFiltres(f, filtres));
@@ -195,26 +207,29 @@ const ORDRE_SECTIONS: readonly IdSection[] = ["populaires", "recents"];
 
 /** Films en abonnement sur les plateformes de l'utilisateur : les plus populaires, puis les sorties de
  * l'année. Les films déjà vus ne sont jamais proposés, et un film n'apparaît que dans une seule rangée. */
-export async function getSuggestions(): Promise<ActionResult<ResultatSuggestions>> {
+export async function getSuggestions(media: Media): Promise<ActionResult<ResultatSuggestions>> {
+  if (!estMedia(media)) return fail(MEDIA_INVALIDE);
   const plateformes = await lirePlateformes();
   if (!plateformes.ok) return fail(plateformes.error);
   const ids = plateformes.data.map((p) => p.id);
   if (ids.length === 0) return ok({ sections: [], plateformesChoisies: false });
 
-  const vus = await createAdminClient().from("films_watchlist").select("tmdb_id").eq("statut", "vu");
+  const vus = await createAdminClient().from("films_watchlist").select("tmdb_id").eq("media", media).eq("statut", "vu");
   if (vus.error) return fail(messageBase(vus.error));
   const exclus = new Set(vus.data.map((l) => l.tmdb_id));
 
   try {
     const maintenant = new Date();
-    const pages = await Promise.all(ORDRE_SECTIONS.map((id) => decouvrirEnCache(criteresSuggestion(id, ids, maintenant), 1)));
+    const pages = await Promise.all(
+      ORDRE_SECTIONS.map((id) => decouvrirEnCache(media, criteresSuggestion(id, ids, maintenant, media), 1))
+    );
     const sections = composerSections(
       ORDRE_SECTIONS.map((id, i) => ({ id, films: pages[i].films })),
       exclus
     );
     // On n'enrichit (un appel TMDB en cache par film) qu'après le tri et la troncature.
     const enrichies = await Promise.all(
-      sections.map(async (s) => ({ id: s.id, titre: TITRES_SECTIONS[s.id], films: await enrichir(s.films) }))
+      sections.map(async (s) => ({ id: s.id, titre: TITRES_SECTIONS[media][s.id], films: await enrichir(media, s.films) }))
     );
     return ok({ sections: enrichies, plateformesChoisies: true });
   } catch (err) {
@@ -229,20 +244,21 @@ const SIMILAIRES_MAX = 12;
 
 /** « Dans le même esprit » : les recommandations TMDB d'un film, sans les films déjà vus, ceux qu'on peut
  * regarder sur ses plateformes d'abord (l'ordre de TMDB sert de départage). */
-export async function getSimilaires(id: number): Promise<ActionResult<FilmListe[]>> {
+export async function getSimilaires(media: Media, id: number): Promise<ActionResult<FilmListe[]>> {
+  if (!estMedia(media)) return fail(MEDIA_INVALIDE);
   if (!idValide(id)) return fail(MESSAGES_TMDB.introuvable);
   const [vus, plateformes] = await Promise.all([
-    createAdminClient().from("films_watchlist").select("tmdb_id").eq("statut", "vu"),
+    createAdminClient().from("films_watchlist").select("tmdb_id").eq("media", media).eq("statut", "vu"),
     lirePlateformes(),
   ]);
   if (vus.error) return fail(messageBase(vus.error));
   if (!plateformes.ok) return fail(plateformes.error);
 
   try {
-    const page = await recommandationsEnCache(id);
+    const page = await recommandationsEnCache(media, id);
     const candidats = composerSimilaires(page.films, id, new Set(vus.data.map((l) => l.tmdb_id)), SIMILAIRES_CANDIDATS);
     const mesIds = new Set(plateformes.data.map((p) => p.id));
-    const enrichis = await enrichir(candidats);
+    const enrichis = await enrichir(media, candidats);
     const tries = enrichis
       .map((film, rang) => ({ film, rang }))
       .sort((a, b) => Number(surMesPlateformes(b.film.dispo, mesIds)) - Number(surMesPlateformes(a.film.dispo, mesIds)) || a.rang - b.rang)
@@ -270,29 +286,30 @@ const cacheHumeur = creerCacheCourt<CriteresHumeur>(30 * 60_000, 50);
 
 /** Gemini traduit l'envie en filtres (jamais en films) ; ces filtres sont validés puis confiés à TMDB, qui
  * fournit les films réels. Les films déjà vus ne sont pas proposés. */
-export async function recommanderParHumeur(envieBrute: unknown, surMesPlateformes: boolean): Promise<ActionResult<ResultatHumeur>> {
+export async function recommanderParHumeur(media: Media, envieBrute: unknown, surMesPlateformes: boolean): Promise<ActionResult<ResultatHumeur>> {
+  if (!estMedia(media)) return fail(MEDIA_INVALIDE);
   const envie = nettoyerEnvie(envieBrute);
   if (!envie) return fail("Décris ton envie en quelques mots.");
 
   let genres: Genre[];
   try {
-    genres = await genresEnCache();
+    genres = await genresEnCache(media);
   } catch (err) {
     return fail(messageErreur(err));
   }
 
-  const cle = empreinte(envie.toLowerCase());
+  const cle = empreinte(`${media}:${envie.toLowerCase()}`);
   let criteres = cacheHumeur.lire(cle);
   if (!criteres) {
     const reponse = await appelerGemini({
-      prompt: construirePromptHumeur(envie, genres),
+      prompt: construirePromptHumeur(envie, genres, media),
       schema: SCHEMA_HUMEUR,
       timeoutMs: GEMINI_HUMEUR_TIMEOUT_MS,
       temperature: 0.2,
-      etiquette: "humeur-films",
+      etiquette: media === "serie" ? "humeur-series" : "humeur-films",
     });
     if (!reponse.ok) return fail(messageEchec(reponse, "L'IA n'a pas compris ton envie"));
-    criteres = lireReponseHumeur(reponse.brut, new Set(genres.map((g) => g.id)));
+    criteres = lireReponseHumeur(reponse.brut, new Set(genres.map((g) => g.id)), media);
     if (!criteres || criteresVides(criteres)) {
       return fail("Je n'ai pas su traduire cette envie en filtres. Précise un genre, une époque ou une durée.");
     }
@@ -301,7 +318,7 @@ export async function recommanderParHumeur(envieBrute: unknown, surMesPlateforme
 
   const [plateformes, vus] = await Promise.all([
     lirePlateformes(),
-    createAdminClient().from("films_watchlist").select("tmdb_id").eq("statut", "vu"),
+    createAdminClient().from("films_watchlist").select("tmdb_id").eq("media", media).eq("statut", "vu"),
   ]);
   if (!plateformes.ok) return fail(plateformes.error);
   if (vus.error) return fail(messageBase(vus.error));
@@ -310,9 +327,9 @@ export async function recommanderParHumeur(envieBrute: unknown, surMesPlateforme
   const exclus = new Set(vus.data.map((l) => l.tmdb_id));
 
   try {
-    const page = await decouvrirEnCache(criteresHumeur(criteres, appliquer ? ids : []), 1);
+    const page = await decouvrirEnCache(media, criteresHumeur(criteres, appliquer ? ids : [], media), 1);
     const candidats = page.films.filter((f) => !exclus.has(f.id)).slice(0, HUMEUR_FILMS_MAX);
-    return ok({ films: await enrichir(candidats), compris: libellesCompris(criteres, genres), plateformesAppliquees: appliquer });
+    return ok({ films: await enrichir(media, candidats), compris: libellesCompris(criteres, genres), plateformesAppliquees: appliquer });
   } catch (err) {
     return fail(messageErreur(err));
   }
@@ -320,18 +337,19 @@ export async function recommanderParHumeur(envieBrute: unknown, surMesPlateforme
 
 // --- Fiche ---
 
-export async function getFiche(id: number): Promise<ActionResult<FicheEtStatut>> {
+export async function getFiche(media: Media, id: number): Promise<ActionResult<FicheEtStatut>> {
+  if (!estMedia(media)) return fail(MEDIA_INVALIDE);
   if (!idValide(id)) return fail(MESSAGES_TMDB.introuvable);
   const supabase = createAdminClient();
   const [ligne, plateformes] = await Promise.all([
-    supabase.from("films_watchlist").select("statut").eq("tmdb_id", id).maybeSingle(),
+    supabase.from("films_watchlist").select("statut").eq("media", media).eq("tmdb_id", id).maybeSingle(),
     lirePlateformes(),
   ]);
   if (ligne.error) return fail(messageBase(ligne.error));
   if (!plateformes.ok) return fail(plateformes.error);
 
   try {
-    const fiche = await ficheEnCache(id);
+    const fiche = await ficheEnCache(media, id);
     if (!fiche) return fail(MESSAGES_TMDB.introuvable);
     const statut = ligne.data && estStatutFilm(ligne.data.statut) ? ligne.data.statut : null;
     return ok({ fiche, statut, mesPlateformes: plateformes.data.map((p) => p.id) });
@@ -342,10 +360,11 @@ export async function getFiche(id: number): Promise<ActionResult<FicheEtStatut>>
 
 // --- Liste « à voir / vus » ---
 
-export async function getWatchlist(): Promise<ActionResult<{ films: FilmWatchlist[]; mesPlateformes: number[] }>> {
+export async function getWatchlist(media: Media): Promise<ActionResult<{ films: FilmWatchlist[]; mesPlateformes: number[] }>> {
+  if (!estMedia(media)) return fail(MEDIA_INVALIDE);
   const supabase = createAdminClient();
   const [lignes, plateformes] = await Promise.all([
-    supabase.from("films_watchlist").select("*").order("created_at", { ascending: false }),
+    supabase.from("films_watchlist").select("*").eq("media", media).order("created_at", { ascending: false }),
     lirePlateformes(),
   ]);
   if (lignes.error) return fail(messageBase(lignes.error));
@@ -354,13 +373,14 @@ export async function getWatchlist(): Promise<ActionResult<{ films: FilmWatchlis
   // Les plateformes ne servent que pour les films encore à voir ; TMDB en panne
   // ne doit jamais empêcher d'afficher sa propre liste.
   const fiches = await Promise.allSettled(
-    lignes.data.map((l) => (l.statut === "a_voir" ? ficheEnCache(l.tmdb_id) : Promise.resolve(null)))
+    lignes.data.map((l) => (l.statut === "a_voir" ? ficheEnCache(media, l.tmdb_id) : Promise.resolve(null)))
   );
   const films: FilmWatchlist[] = lignes.data.map((l, i) => {
     const r = fiches[i];
     const fiche = r.status === "fulfilled" ? r.value : null;
     return {
       id: l.tmdb_id,
+      media,
       titre: l.titre,
       annee: l.annee,
       affiche: l.affiche,
@@ -373,8 +393,9 @@ export async function getWatchlist(): Promise<ActionResult<{ films: FilmWatchlis
 }
 
 /** Statut de chaque film de la liste, par id TMDB : sert à marquer les résultats déjà ajoutés. */
-export async function getStatutsFilms(): Promise<ActionResult<Record<number, StatutFilm>>> {
-  const { data, error } = await createAdminClient().from("films_watchlist").select("tmdb_id, statut");
+export async function getStatutsFilms(media: Media): Promise<ActionResult<Record<number, StatutFilm>>> {
+  if (!estMedia(media)) return fail(MEDIA_INVALIDE);
+  const { data, error } = await createAdminClient().from("films_watchlist").select("tmdb_id, statut").eq("media", media);
   if (error) return fail(messageBase(error));
   const statuts: Record<number, StatutFilm> = {};
   for (const l of data) statuts[l.tmdb_id] = estStatutFilm(l.statut) ? l.statut : "a_voir";
@@ -383,41 +404,42 @@ export async function getStatutsFilms(): Promise<ActionResult<Record<number, Sta
 
 export async function ajouterALaListe(film: FilmAAjouter): Promise<ActionResult> {
   const titre = typeof film?.titre === "string" ? film.titre.trim().slice(0, TITRE_MAX) : "";
-  if (!idValide(film?.id) || !titre) return fail("Film invalide.");
+  if (!estMedia(film?.media) || !idValide(film?.id) || !titre) return fail("Titre invalide.");
   const annee = typeof film.annee === "number" && Number.isInteger(film.annee) && film.annee > 1800 && film.annee < 2200 ? film.annee : null;
   const affiche = typeof film.affiche === "string" && film.affiche.startsWith("/") ? film.affiche.slice(0, 200) : null;
 
   // Un film déjà dans la liste garde son statut : on ne remet pas un film « vu » à « à voir ».
   const { error } = await createAdminClient()
     .from("films_watchlist")
-    .upsert({ tmdb_id: film.id, titre, annee, affiche }, { onConflict: "tmdb_id", ignoreDuplicates: true });
+    .upsert({ tmdb_id: film.id, media: film.media, titre, annee, affiche }, { onConflict: "tmdb_id,media", ignoreDuplicates: true });
   if (error) return fail(messageBase(error));
-  revalider(film.id);
+  revalider(film.media, film.id);
   return ok();
 }
 
-export async function changerStatutFilm(id: number, statut: StatutFilm): Promise<ActionResult> {
-  if (!idValide(id) || !estStatutFilm(statut)) return fail("Film invalide.");
+export async function changerStatutFilm(media: Media, id: number, statut: StatutFilm): Promise<ActionResult> {
+  if (!estMedia(media) || !idValide(id) || !estStatutFilm(statut)) return fail("Titre invalide.");
   const { error } = await createAdminClient()
     .from("films_watchlist")
     .update({ statut, vu_le: statut === "vu" ? new Date().toISOString() : null })
+    .eq("media", media)
     .eq("tmdb_id", id);
   if (error) return fail(messageBase(error));
-  revalider(id);
+  revalider(media, id);
   return ok();
 }
 
-export async function retirerDeLaListe(id: number): Promise<ActionResult> {
-  if (!idValide(id)) return fail("Film invalide.");
-  const { error } = await createAdminClient().from("films_watchlist").delete().eq("tmdb_id", id);
+export async function retirerDeLaListe(media: Media, id: number): Promise<ActionResult> {
+  if (!estMedia(media) || !idValide(id)) return fail("Titre invalide.");
+  const { error } = await createAdminClient().from("films_watchlist").delete().eq("media", media).eq("tmdb_id", id);
   if (error) return fail(messageBase(error));
-  revalider(id);
+  revalider(media, id);
   return ok();
 }
 
-/** Remet un film retiré dans la liste avec son statut d'origine (action « Annuler » du toast). */
+/** Remet un titre retiré dans la liste avec son statut d'origine (action « Annuler » du toast). */
 export async function restaurerDansLaListe(film: FilmAAjouter, statut: StatutFilm): Promise<ActionResult> {
   const ajout = await ajouterALaListe(film);
   if (!ajout.ok) return ajout;
-  return statut === "vu" ? changerStatutFilm(film.id, "vu") : ok();
+  return statut === "vu" ? changerStatutFilm(film.media, film.id, "vu") : ok();
 }

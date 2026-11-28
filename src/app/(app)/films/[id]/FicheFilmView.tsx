@@ -8,7 +8,7 @@ import { ErrorInline } from "@/components/ErrorInline";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { lireResultat } from "@/lib/films/lire";
-import { LIBELLE_STATUT, metaFilm, urlLogo, type Fournisseur, type StatutFilm } from "@/lib/films/types";
+import { CHEMIN_MEDIA, LIBELLE_MEDIA, LIBELLE_STATUT, metaFilm, urlLogo, type Fournisseur, type Media, type StatutFilm } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
 import { card, emptyState, linkButton, metaText, pillTag, primaryButton, sectionTitle, textButton } from "@/lib/ui";
 import { AfficheFilm } from "../AfficheFilm";
@@ -35,19 +35,20 @@ function NomsFournisseurs({ titre, fournisseurs }: { titre: string; fournisseurs
   );
 }
 
-export function FicheFilmView({ id }: { id: number }) {
+export function FicheFilmView({ media, id }: { media: Media; id: number }) {
   const idDispo = useId();
-  const { ajouter, marquer, retirer } = useActionsFilms();
-  const fiche = useQuery({ queryKey: queryKeys.filmsFiche(id), queryFn: () => lireResultat(getFiche(id)) });
-  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts, queryFn: () => lireResultat(getStatutsFilms()) });
+  const libelle = LIBELLE_MEDIA[media];
+  const { ajouter, marquer, retirer } = useActionsFilms(media);
+  const fiche = useQuery({ queryKey: queryKeys.filmsFiche(media, id), queryFn: () => lireResultat(getFiche(media, id)) });
+  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireResultat(getStatutsFilms(media)) });
 
-  const retour = <BackLink href="/films">Films</BackLink>;
+  const retour = <BackLink href={CHEMIN_MEDIA[media]}>{libelle.pluriel}</BackLink>;
 
   if (fiche.isError) {
     return (
       <div className="flex flex-col gap-4">
         {retour}
-        <ErrorInline titre="Film indisponible" message={fiche.error.message} retry={() => void fiche.refetch()} />
+        <ErrorInline titre={media === "serie" ? "Série indisponible" : "Film indisponible"} message={fiche.error.message} retry={() => void fiche.refetch()} />
       </div>
     );
   }
@@ -73,7 +74,7 @@ export function FicheFilmView({ id }: { id: number }) {
   const mesIds = new Set(mesPlateformes);
   // Le cache des statuts reçoit les mises à jour immédiates : la fiche suit le tap sans attendre le serveur.
   const statut: StatutFilm | null = statuts.data ? (statuts.data[id] ?? null) : fiche.data.statut;
-  const aAjouter = { id: film.id, titre: film.titre, annee: film.annee, affiche: film.affiche };
+  const aAjouter = { id: film.id, media, titre: film.titre, annee: film.annee, affiche: film.affiche };
   const meta = metaFilm(film);
   const dispo = film.dispo;
   const abonnement = dispo ? [...dispo.abonnement].sort((a, b) => Number(mesIds.has(b.id)) - Number(mesIds.has(a.id))) : [];
@@ -108,7 +109,7 @@ export function FicheFilmView({ id }: { id: number }) {
       ) : (
         <div className="flex flex-col gap-1">
           <SegmentedControl<StatutFilm>
-            ariaLabel="Statut du film dans ma liste"
+            ariaLabel={`Statut ${media === "serie" ? "de la série" : "du film"} dans ma liste`}
             value={statut}
             onChange={(s) => void marquer(id, s)}
             glissant
@@ -130,7 +131,7 @@ export function FicheFilmView({ id }: { id: number }) {
 
         {dispo === null || aucuneOffre ? (
           <p className={emptyState}>
-            {dispo === null ? "Disponibilité inconnue pour le moment." : "Ce film n'est proposé sur aucune plateforme en France."}
+            {dispo === null ? "Disponibilité inconnue pour le moment." : `${media === "serie" ? "Cette série n'est proposée" : "Ce film n'est proposé"} sur aucune plateforme en France.`}
           </p>
         ) : (
           <>
@@ -162,10 +163,10 @@ export function FicheFilmView({ id }: { id: number }) {
 
       <section className="flex flex-col gap-2">
         <h2 className={sectionTitle}>Synopsis</h2>
-        <p className="max-w-prose text-body text-ink-2 text-pretty">{film.resume || "Pas de synopsis en français pour ce film."}</p>
+        <p className="max-w-prose text-body text-ink-2 text-pretty">{film.resume || `Pas de synopsis en français pour ${media === "serie" ? "cette série" : "ce film"}.`}</p>
       </section>
 
-      <SimilairesFilms id={id} mesIds={mesIds} />
+      <SimilairesFilms media={media} id={id} mesIds={mesIds} />
 
       <AttributionTmdb />
     </div>

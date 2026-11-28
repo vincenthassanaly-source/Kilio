@@ -6,7 +6,7 @@ import { PlateformesView } from "./PlateformesView";
 export default function PlateformesPage() {
   return (
     <div className="flex flex-col gap-4">
-      <BackLink href="/films">Films</BackLink>
+      <BackLink href="/films">Films et séries</BackLink>
       <h1 className={screenTitle}>Mes plateformes</h1>
       <PlateformesView />
     </div>

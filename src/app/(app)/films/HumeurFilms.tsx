@@ -6,12 +6,16 @@ import { getStatutsFilms, recommanderParHumeur } from "@/app/actions/films";
 import { ErrorInline } from "@/components/ErrorInline";
 import { lireResultat } from "@/lib/films/lire";
 import { HUMEUR_MAX } from "@/lib/films/humeur";
+import type { Media } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
 import { emptyState, input, label, metaText, pillTag, primaryButton, sectionTitle, textButton, zoneTapPill } from "@/lib/ui";
 import { RANGEE_FILMS, TuileFilm } from "./TuileFilm";
 import { useActionsFilms } from "./useActionsFilms";
 
-const EXEMPLES = ["Réconfortant et pas trop long", "Un thriller qui tient en haleine", "À voir en famille", "Un classique des années 90"];
+const EXEMPLES: Record<Media, string[]> = {
+  film: ["Réconfortant et pas trop long", "Un thriller qui tient en haleine", "À voir en famille", "Un classique des années 90"],
+  serie: ["Réconfortante, épisodes courts", "Un thriller qui se dévore", "À voir en famille", "Une série culte des années 2000"],
+};
 
 function IconeEtincelle() {
   return (
@@ -24,16 +28,16 @@ function IconeEtincelle() {
 
 /** « Pas d'idée ? » : l'utilisateur décrit son envie, l'IA la traduit en filtres et TMDB répond avec de vrais films.
  * On montre ce qui a été compris (genres, époque, durée…) pour qu'un résultat surprenant s'explique. */
-export function HumeurFilms({ mesIds }: { mesIds: ReadonlySet<number> }) {
+export function HumeurFilms({ media, mesIds }: { media: Media; mesIds: ReadonlySet<number> }) {
   const idPanneau = useId();
   const [ouvert, setOuvert] = useState(false);
   const [envie, setEnvie] = useState("");
-  const { ajouter, retirer } = useActionsFilms();
-  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts, queryFn: () => lireResultat(getStatutsFilms()) });
+  const { ajouter, retirer } = useActionsFilms(media);
+  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireResultat(getStatutsFilms(media)) });
 
   const proposition = useMutation({
     mutationFn: (vars: { texte: string; surMesPlateformes: boolean }) =>
-      lireResultat(recommanderParHumeur(vars.texte, vars.surMesPlateformes)),
+      lireResultat(recommanderParHumeur(media, vars.texte, vars.surMesPlateformes)),
   });
   const resultat = proposition.data;
   const texte = envie.trim();
@@ -73,12 +77,12 @@ export function HumeurFilms({ mesIds }: { mesIds: ReadonlySet<number> }) {
               onChange={(e) => setEnvie(e.target.value)}
               maxLength={HUMEUR_MAX}
               rows={2}
-              placeholder="Un film réconfortant, pas trop long…"
+              placeholder={media === "serie" ? "Une série réconfortante, aux épisodes courts…" : "Un film réconfortant, pas trop long…"}
               className={`${input} resize-none`}
             />
           </label>
           <ul className="flex flex-wrap gap-x-2 gap-y-4">
-            {EXEMPLES.map((exemple) => (
+            {EXEMPLES[media].map((exemple) => (
               <li key={exemple}>
                 <button type="button" onClick={() => setEnvie(exemple)} className={`${pillTag} ${zoneTapPill} transition-colors hover:bg-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal`}>
                   {exemple}
@@ -87,7 +91,7 @@ export function HumeurFilms({ mesIds }: { mesIds: ReadonlySet<number> }) {
             ))}
           </ul>
           <button type="submit" disabled={!texte || proposition.isPending} className={primaryButton}>
-            {proposition.isPending ? "Je cherche…" : "Proposer des films"}
+            {proposition.isPending ? "Je cherche…" : media === "serie" ? "Proposer des séries" : "Proposer des films"}
           </button>
         </form>
       )}
@@ -106,7 +110,7 @@ export function HumeurFilms({ mesIds }: { mesIds: ReadonlySet<number> }) {
 
           {resultat.films.length === 0 ? (
             <div className={emptyState}>
-              Aucun film ne correspond à cette envie{resultat.plateformesAppliquees ? " sur tes plateformes" : ""}.
+              {media === "serie" ? "Aucune série ne correspond" : "Aucun film ne correspond"} à cette envie{resultat.plateformesAppliquees ? " sur tes plateformes" : ""}.
               {resultat.plateformesAppliquees && (
                 <>
                   <br />
@@ -120,9 +124,10 @@ export function HumeurFilms({ mesIds }: { mesIds: ReadonlySet<number> }) {
             <ul className={RANGEE_FILMS} data-swipe-ignore>
               {resultat.films.map((film) => {
                 const dansListe = statuts.data?.[film.id] !== undefined;
-                const aAjouter = { id: film.id, titre: film.titre, annee: film.annee, affiche: film.affiche };
+                const aAjouter = { id: film.id, media, titre: film.titre, annee: film.annee, affiche: film.affiche };
                 return (
                   <TuileFilm
+                    media={media}
                     key={film.id}
                     film={film}
                     mesIds={mesIds}

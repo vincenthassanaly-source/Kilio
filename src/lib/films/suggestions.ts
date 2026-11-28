@@ -1,11 +1,17 @@
 // Suggestions du moment : règles pures (aucun réseau, aucune base), testables telles quelles.
-import { REGION, type FilmListe } from "./types";
+import { PARAM_DATE_TMDB, REGION, type FilmListe, type Media } from "./types";
 
 export type IdSection = "populaires" | "recents";
 
-export const TITRES_SECTIONS: Record<IdSection, string> = {
-  populaires: "Populaires sur tes plateformes",
-  recents: "Sorties récentes sur tes plateformes",
+export const TITRES_SECTIONS: Record<Media, Record<IdSection, string>> = {
+  film: {
+    populaires: "Populaires sur tes plateformes",
+    recents: "Sorties récentes sur tes plateformes",
+  },
+  serie: {
+    populaires: "Séries populaires sur tes plateformes",
+    recents: "Nouvelles séries sur tes plateformes",
+  },
 };
 
 /** Nombre de films par rangée : assez pour balayer, peu pour ne pas noyer l'écran. */
@@ -20,9 +26,9 @@ export function debutSortiesRecentes(maintenant: Date): string {
   return `${annee}-${mois}-01`;
 }
 
-/** Critères `/discover/movie` d'une rangée : films en abonnement sur l'une des plateformes de l'utilisateur.
+/** Critères `/discover/{movie,tv}` d'une rangée : films en abonnement sur l'une des plateformes de l'utilisateur.
  * Les identifiants sont triés pour que deux demandes équivalentes partagent la même entrée de cache. */
-export function criteresSuggestion(id: IdSection, fournisseurIds: readonly number[], maintenant: Date): string {
+export function criteresSuggestion(id: IdSection, fournisseurIds: readonly number[], maintenant: Date, media: Media = "film"): string {
   const p = new URLSearchParams();
   p.set("sort_by", "popularity.desc");
   p.set("include_adult", "false");
@@ -31,7 +37,7 @@ export function criteresSuggestion(id: IdSection, fournisseurIds: readonly numbe
   p.set("watch_region", REGION);
   p.set("with_watch_monetization_types", "flatrate");
   p.set("with_watch_providers", [...fournisseurIds].sort((a, b) => a - b).join("|"));
-  if (id === "recents") p.set("primary_release_date.gte", debutSortiesRecentes(maintenant));
+  if (id === "recents") p.set(`${PARAM_DATE_TMDB[media]}.gte`, debutSortiesRecentes(maintenant));
   return p.toString();
 }
 

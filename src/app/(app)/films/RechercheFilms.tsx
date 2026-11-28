@@ -7,15 +7,18 @@ import { ErrorInline } from "@/components/ErrorInline";
 import { TransitionLink } from "@/components/TransitionLink";
 import { lireResultat } from "@/lib/films/lire";
 import {
+  CHEMIN_MEDIA,
   DECENNIES,
-  DUREES_MAX,
+  LIBELLE_MEDIA,
   NOTES_MIN,
+  dureesMax,
   estDecennie,
   formaterDuree,
   metaFilm,
   nombreFiltresActifs,
   type FilmListe,
   type FiltresFilms,
+  type Media,
 } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
 import { emptyState, inputAvecIcone, input, label, metaText, secondaryButton, sectionTitle, textButton } from "@/lib/ui";
@@ -57,11 +60,13 @@ function IconeFiltres() {
 }
 
 function LigneResultat({
+  media,
   film,
   mesIds,
   dansListe,
   onToggle,
 }: {
+  media: Media;
   film: FilmListe;
   mesIds: ReadonlySet<number>;
   dansListe: boolean;
@@ -71,7 +76,7 @@ function LigneResultat({
   return (
     <li className="flex gap-2 rounded-row border border-line bg-surface p-3 shadow-card">
       <TransitionLink
-        href={`/films/${film.id}`}
+        href={`${CHEMIN_MEDIA[media]}/${film.id}`}
         className="flex min-w-0 flex-1 gap-3 rounded-xl transition-colors active:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
       >
         <AfficheFilm chemin={film.affiche} />
@@ -86,13 +91,14 @@ function LigneResultat({
   );
 }
 
-export function RechercheFilms() {
+export function RechercheFilms({ media }: { media: Media }) {
   const idPanneau = useId();
-  const initial = lireEtatFilms();
+  const initial = lireEtatFilms(media);
+  const libelle = LIBELLE_MEDIA[media];
   const [saisie, setSaisie] = useState(initial.saisie);
   const [filtres, setFiltres] = useState<FiltresFilms>(initial.filtres);
   const [panneauOuvert, setPanneauOuvert] = useState(() => nombreFiltresActifs(initial.filtres) > 0);
-  const { ajouter, retirer } = useActionsFilms();
+  const { ajouter, retirer } = useActionsFilms(media);
 
   // La requête suit la saisie avec un léger délai : une frappe ne déclenche pas un appel.
   useEffect(() => {
@@ -104,19 +110,19 @@ export function RechercheFilms() {
   }, [saisie]);
 
   useEffect(() => {
-    memoriserEtatFilms({ saisie, filtres });
-  }, [saisie, filtres]);
+    memoriserEtatFilms(media, { saisie, filtres });
+  }, [media, saisie, filtres]);
 
   const plateformes = useQuery({ queryKey: queryKeys.filmsPlateformes, queryFn: () => lireResultat(getMesPlateformes()) });
-  const genres = useQuery({ queryKey: queryKeys.filmsGenres, queryFn: () => lireResultat(getGenres()), staleTime: 24 * 3600_000 });
-  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts, queryFn: () => lireResultat(getStatutsFilms()) });
+  const genres = useQuery({ queryKey: queryKeys.filmsGenres(media), queryFn: () => lireResultat(getGenres(media)), staleTime: 24 * 3600_000 });
+  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireResultat(getStatutsFilms(media)) });
 
   const mesIds = useMemo(() => new Set((plateformes.data ?? []).map((p) => p.id)), [plateformes.data]);
   const nbPlateformes = mesIds.size;
 
   const recherche = useInfiniteQuery({
-    queryKey: queryKeys.filmsRecherche(filtres),
-    queryFn: ({ pageParam }) => lireResultat(chercherFilms(filtres, pageParam)),
+    queryKey: queryKeys.filmsRecherche(media, filtres),
+    queryFn: ({ pageParam }) => lireResultat(chercherFilms(media, filtres, pageParam)),
     initialPageParam: 1,
     getNextPageParam: (derniere) => (derniere.page < derniere.totalPages ? derniere.page + 1 : undefined),
     staleTime: 5 * 60_000,
@@ -157,7 +163,7 @@ export function RechercheFilms() {
   const titreListe = enRecherche
     ? "Résultats"
     : nbActifs > 0 || platformesActives
-      ? "Films"
+      ? libelle.pluriel
       : montrerSuggestions
         ? "Tout explorer"
         : "Les plus populaires";
@@ -173,8 +179,8 @@ export function RechercheFilms() {
             type="search"
             value={saisie}
             onChange={(e) => setSaisie(e.target.value)}
-            placeholder="Titre d'un film…"
-            aria-label="Rechercher un film par titre"
+            placeholder={`Titre d'${libelle.article}…`}
+            aria-label={`Rechercher ${libelle.article} par titre`}
             autoComplete="off"
             enterKeyHint="search"
             className={`${inputAvecIcone} w-full`}
@@ -262,14 +268,14 @@ export function RechercheFilms() {
               </select>
             </label>
             <label className="flex min-w-0 flex-col gap-1.5">
-              <span className={label}>Durée maximale</span>
+              <span className={label}>{media === "serie" ? "Durée d'un épisode" : "Durée maximale"}</span>
               <select
                 className={`${input} min-w-0`}
                 value={filtres.dureeMax ?? ""}
                 onChange={(e) => majFiltres({ dureeMax: e.target.value ? Number(e.target.value) : null })}
               >
                 <option value="">Toutes</option>
-                {DUREES_MAX.map((m) => (
+                {dureesMax(media).map((m) => (
                   <option key={m} value={m}>
                     {formaterDuree(m)} ou moins
                   </option>
@@ -285,9 +291,9 @@ export function RechercheFilms() {
         )}
       </div>
 
-      {!enRecherche && nbActifs === 0 && <HumeurFilms mesIds={mesIds} />}
+      {!enRecherche && nbActifs === 0 && <HumeurFilms media={media} mesIds={mesIds} />}
 
-      {montrerSuggestions && <SuggestionsFilms mesIds={mesIds} />}
+      {montrerSuggestions && <SuggestionsFilms media={media} mesIds={mesIds} />}
 
       <section aria-labelledby={`${idPanneau}-titre`} className="flex flex-col gap-3">
         <h2 id={`${idPanneau}-titre`} className={sectionTitle}>
@@ -304,14 +310,14 @@ export function RechercheFilms() {
               "Recherche en cours…"
             ) : platformesActives ? (
               <>
-                Aucun film de cette recherche n&apos;est en abonnement sur tes plateformes.
+                Aucun résultat de cette recherche n&apos;est en abonnement sur tes plateformes.
                 <br />
                 <button type="button" onClick={() => majFiltres({ mesPlateformes: false })} className={textButton}>
-                  Voir tous les films
+                  Voir tous les {libelle.pluriel.toLowerCase()}
                 </button>
               </>
             ) : (
-              "Aucun film ne correspond. Essaie d'élargir la recherche ou les filtres."
+              `Aucun${media === "serie" ? "e série ne correspond" : " film ne correspond"}. Essaie d'élargir la recherche ou les filtres.`
             )}
           </div>
         ) : (
@@ -319,9 +325,10 @@ export function RechercheFilms() {
             <ul className="flex flex-col gap-2.5">
               {films.map((film) => {
                 const dansListe = statuts.data?.[film.id] !== undefined;
-                const aAjouter = { id: film.id, titre: film.titre, annee: film.annee, affiche: film.affiche };
+                const aAjouter = { id: film.id, media, titre: film.titre, annee: film.annee, affiche: film.affiche };
                 return (
                   <LigneResultat
+                    media={media}
                     key={film.id}
                     film={film}
                     mesIds={mesIds}
@@ -341,7 +348,7 @@ export function RechercheFilms() {
                 disabled={recherche.isFetchingNextPage}
                 className={`${secondaryButton} w-full`}
               >
-                {recherche.isFetchingNextPage ? "Chargement…" : "Voir plus de films"}
+                {recherche.isFetchingNextPage ? "Chargement…" : `Voir plus de ${libelle.pluriel.toLowerCase()}`}
               </button>
             )}
           </>

@@ -261,8 +261,8 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/films",
-    label: "Films",
-    description: "Trouver un film et voir où le regarder",
+    label: "Films et séries",
+    description: "Trouver un film ou une série et voir où les regarder",
     accentVar: "var(--accent-films)",
     icon: FILMS_ICON,
   },
@@ -303,6 +303,18 @@ export const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+// Racines d'URL qui appartiennent à un module du registre sans en être le href :
+// les séries vivent sous /series mais font partie du module « Films et séries » (/films).
+const ALIAS_MODULES: Record<string, string> = { "/series": "/films" };
+
+/** Ramène un chemin d'alias à celui de son module (« /series/12 » → « /films/12 ») ; les autres chemins sont inchangés. */
+export function versModule(pathname: string): string {
+  for (const [alias, cible] of Object.entries(ALIAS_MODULES)) {
+    if (pathname === alias || pathname.startsWith(`${alias}/`)) return cible + pathname.slice(alias.length);
+  }
+  return pathname;
+}
+
 export function findNavItem(href: string): NavItem | undefined {
   return NAV_ITEMS.find((item) => item.href === href);
 }
@@ -313,7 +325,7 @@ export function findNavItem(href: string): NavItem | undefined {
 // dans la barre du bas, d'où l'on peut aussi rejoindre n'importe quel module
 // non épinglé. Match exact uniquement (pas de sous-route type /taches/abc),
 // pour ne jamais transformer un drill-down en racine-à-racine.
-const ROOT_MODULE_PATHS = new Set<string>([...NAV_ITEMS.map((item) => item.href), "/plus"]);
+const ROOT_MODULE_PATHS = new Set<string>([...NAV_ITEMS.map((item) => item.href), "/plus", ...Object.keys(ALIAS_MODULES)]);
 
 export function isModuleRootPath(pathname: string): boolean {
   return ROOT_MODULE_PATHS.has(pathname);
@@ -323,7 +335,8 @@ export function isModuleRootPath(pathname: string): boolean {
 // (ex. "/taches/123" -> "/taches"), pour déterminer quel onglet mettre en
 // surbrillance dans BottomNav quel que soit l'emplacement où un module est
 // épinglé.
-export function resolveActiveHref(pathname: string): string | null {
+export function resolveActiveHref(brut: string): string | null {
+  const pathname = versModule(brut);
   let best: NavItem | null = null;
   for (const item of NAV_ITEMS) {
     const matches = item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(`${item.href}/`);

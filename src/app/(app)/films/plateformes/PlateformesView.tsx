@@ -58,7 +58,7 @@ export function PlateformesView() {
   return (
     <div className="flex flex-col gap-4">
       <p className="max-w-prose text-body text-ink-2 text-pretty">
-        Coche tes abonnements. « Sur mes plateformes » ne garde alors que les films que tu peux regarder sans payer en plus.
+        Coche tes abonnements. « Sur mes plateformes » ne garde alors que les films et séries que tu peux regarder sans payer en plus.
       </p>
 
       {erreur ? (

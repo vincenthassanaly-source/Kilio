@@ -4,6 +4,28 @@
 export const REGION = "FR";
 export const LANGUE = "fr-FR";
 
+/** Ce que le module range : un film ou une série. Un id TMDB n'est unique qu'à l'intérieur d'un type. */
+export type Media = "film" | "serie";
+export const MEDIAS: readonly Media[] = ["film", "serie"];
+
+export function estMedia(valeur: unknown): valeur is Media {
+  return valeur === "film" || valeur === "serie";
+}
+
+export const LIBELLE_MEDIA: Record<Media, { pluriel: string; un: string; article: string }> = {
+  film: { pluriel: "Films", un: "film", article: "un film" },
+  serie: { pluriel: "Séries", un: "série", article: "une série" },
+};
+
+/** Racine d'URL du module pour chaque type (les plateformes restent sous /films, communes aux deux). */
+export const CHEMIN_MEDIA: Record<Media, string> = { film: "/films", serie: "/series" };
+
+/** Segment TMDB de l'API : `/movie/…` pour un film, `/tv/…` pour une série. */
+export const SEGMENT_TMDB: Record<Media, string> = { film: "movie", serie: "tv" };
+
+/** Nom du paramètre de date de `/discover/{movie,tv}` : la sortie d'un film, la première diffusion d'une série. */
+export const PARAM_DATE_TMDB: Record<Media, string> = { film: "primary_release_date", serie: "first_air_date" };
+
 export type StatutFilm = "a_voir" | "vu";
 export const LIBELLE_STATUT: Record<StatutFilm, string> = { a_voir: "À voir", vu: "Vu" };
 
@@ -45,10 +67,13 @@ export type FicheFilm = FilmListe & {
   genres: string[];
   accroche: string;
   dateSortie: string | null;
+  /** Nombre de saisons d'une série (`null` pour un film ou si TMDB l'ignore). */
+  saisons: number | null;
 };
 
 export type FilmWatchlist = {
   id: number;
+  media: Media;
   titre: string;
   annee: number | null;
   affiche: string | null;
@@ -71,6 +96,12 @@ export const DECENNIES: readonly { value: Decennie; label: string; de: number; a
 
 export const NOTES_MIN: readonly number[] = [5, 6, 7, 8];
 export const DUREES_MAX: readonly number[] = [90, 120, 150];
+/** Durée d'un épisode pour une série. */
+export const DUREES_EPISODE_MAX: readonly number[] = [30, 45, 60];
+
+export function dureesMax(media: Media): readonly number[] {
+  return media === "serie" ? DUREES_EPISODE_MAX : DUREES_MAX;
+}
 
 export type FiltresFilms = {
   requete: string;
@@ -102,7 +133,7 @@ export function estDecennie(valeur: unknown): valeur is Decennie {
 }
 
 /** Valide des filtres venus du client (non fiables) et les ramène à des valeurs connues. */
-export function nettoyerFiltres(brut: unknown): FiltresFilms {
+export function nettoyerFiltres(brut: unknown, media: Media = "film"): FiltresFilms {
   const f = (typeof brut === "object" && brut !== null ? brut : {}) as Record<string, unknown>;
   const entierPositif = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 && v < 1_000_000 ? v : null);
   const dans = (v: unknown, valeurs: readonly number[]) => (typeof v === "number" && valeurs.includes(v) ? v : null);
@@ -111,7 +142,7 @@ export function nettoyerFiltres(brut: unknown): FiltresFilms {
     genre: entierPositif(f.genre),
     decennie: estDecennie(f.decennie) ? f.decennie : null,
     noteMin: dans(f.noteMin, NOTES_MIN),
-    dureeMax: dans(f.dureeMax, DUREES_MAX),
+    dureeMax: dans(f.dureeMax, dureesMax(media)),
     mesPlateformes: f.mesPlateformes === true,
   };
 }
@@ -169,9 +200,10 @@ export function formaterNote(note: number | null): string | null {
   return note === null || note <= 0 ? null : note.toFixed(1).replace(".", ",");
 }
 
-/** Ligne de méta d'un film : « 2019 · 1 h 52 · 7,4/10 ». */
-export function metaFilm(film: Pick<FilmListe, "annee" | "dureeMin" | "note">): string {
-  return [film.annee, formaterDuree(film.dureeMin), film.note !== null && film.note > 0 ? `${formaterNote(film.note)}/10` : null]
+/** Ligne de méta d'un film ou d'une série : « 2019 · 1 h 52 · 7,4/10 », « 2019 · 2 saisons · 45 min · 8,1/10 ». */
+export function metaFilm(film: Pick<FilmListe, "annee" | "dureeMin" | "note"> & { saisons?: number | null }): string {
+  const saisons = film.saisons ? `${film.saisons} saison${film.saisons > 1 ? "s" : ""}` : null;
+  return [film.annee, saisons, formaterDuree(film.dureeMin), film.note !== null && film.note > 0 ? `${formaterNote(film.note)}/10` : null]
     .filter((v) => v !== null && v !== "")
     .join(" · ");
 }

@@ -8,7 +8,7 @@ import { ErrorInline } from "@/components/ErrorInline";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { TransitionLink } from "@/components/TransitionLink";
 import { lireResultat } from "@/lib/films/lire";
-import { LIBELLE_STATUT, surMesPlateformes, type FilmWatchlist, type StatutFilm } from "@/lib/films/types";
+import { CHEMIN_MEDIA, LIBELLE_MEDIA, LIBELLE_STATUT, surMesPlateformes, type FilmWatchlist, type Media, type StatutFilm } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
 import { actionTuile, emptyState, metaText } from "@/lib/ui";
 import { AfficheFilm } from "./AfficheFilm";
@@ -32,7 +32,7 @@ function LigneListe({
   return (
     <li className="flex gap-3 rounded-row border border-line bg-surface p-3 shadow-card">
       <TransitionLink
-        href={`/films/${film.id}`}
+        href={`${CHEMIN_MEDIA[film.media]}/${film.id}`}
         className="flex min-w-0 flex-1 gap-3 rounded-xl transition-colors active:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
       >
         <AfficheFilm chemin={film.affiche} className="h-24 w-16" />
@@ -57,10 +57,11 @@ function LigneListe({
   );
 }
 
-export function ListeFilms({ onDecouvrir }: { onDecouvrir: () => void }) {
-  const [sousOnglet, setSousOnglet] = useState<StatutFilm>(() => lireEtatFilms().sousOnglet);
-  const { marquer, retirer } = useActionsFilms();
-  const liste = useQuery({ queryKey: queryKeys.filmsListe, queryFn: () => lireResultat(getWatchlist()) });
+export function ListeFilms({ media, onDecouvrir }: { media: Media; onDecouvrir: () => void }) {
+  const [sousOnglet, setSousOnglet] = useState<StatutFilm>(() => lireEtatFilms(media).sousOnglet);
+  const { marquer, retirer } = useActionsFilms(media);
+  const liste = useQuery({ queryKey: queryKeys.filmsListe(media), queryFn: () => lireResultat(getWatchlist(media)) });
+  const libelle = LIBELLE_MEDIA[media];
 
   const mesIds = useMemo(() => new Set(liste.data?.mesPlateformes ?? []), [liste.data]);
 
@@ -75,7 +76,7 @@ export function ListeFilms({ onDecouvrir }: { onDecouvrir: () => void }) {
 
   function choisir(valeur: StatutFilm) {
     setSousOnglet(valeur);
-    memoriserEtatFilms({ sousOnglet: valeur });
+    memoriserEtatFilms(media, { sousOnglet: valeur });
   }
 
   const affiches = sousOnglet === "a_voir" ? aVoir : vus;
@@ -83,7 +84,7 @@ export function ListeFilms({ onDecouvrir }: { onDecouvrir: () => void }) {
   return (
     <div className="flex flex-col gap-4">
       <SegmentedControl<StatutFilm>
-        ariaLabel="Filtrer ma liste"
+        ariaLabel={`Filtrer ma liste de ${libelle.pluriel.toLowerCase()}`}
         value={sousOnglet}
         onChange={choisir}
         glissant
@@ -101,20 +102,20 @@ export function ListeFilms({ onDecouvrir }: { onDecouvrir: () => void }) {
         <div className={emptyState}>
           {sousOnglet === "a_voir" ? (
             <>
-              Ta liste est vide. Ajoute des films avec le bouton + dans « Découvrir ».
+              Ta liste est vide. Ajoute des {libelle.pluriel.toLowerCase()} avec le bouton + dans « Découvrir ».
               <br />
               <button type="button" onClick={onDecouvrir} className="relative inline-flex min-h-11 items-center text-label font-semibold text-kcal underline">
-                Découvrir des films
+                Découvrir des {libelle.pluriel.toLowerCase()}
               </button>
             </>
           ) : (
-            "Aucun film vu pour l'instant. Coche un film de ta liste une fois regardé."
+            `Aucun${media === "serie" ? "e série vue" : " film vu"} pour l'instant. Coche ${libelle.article} de ta liste une fois regardé${media === "serie" ? "e" : ""}.`
           )}
         </div>
       ) : (
         <ul className="flex flex-col gap-2.5">
           {affiches.map((film) => {
-            const aAjouter = { id: film.id, titre: film.titre, annee: film.annee, affiche: film.affiche };
+            const aAjouter = { id: film.id, media, titre: film.titre, annee: film.annee, affiche: film.affiche };
             return (
               <LigneListe
                 key={film.id}

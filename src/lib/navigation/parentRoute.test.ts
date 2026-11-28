@@ -22,6 +22,12 @@ describe("parentRoute", () => {
     expect(parentRoute("/musculation", BARRE)).toBe("/plus");
   });
 
+  it("traite /series comme la racine du module Films et séries", () => {
+    expect(parentRoute("/series", BARRE)).toBe("/plus");
+    expect(parentRoute("/series", ["/", "/films", "/taches", "/habitudes"])).toBe("/");
+    expect(parentRoute("/series/1396", BARRE)).toBe("/series");
+  });
+
   it("suit l'épinglage personnalisé", () => {
     expect(parentRoute("/courses", ["/", "/courses", "/taches", "/habitudes"])).toBe("/");
   });

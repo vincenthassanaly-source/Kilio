@@ -10,7 +10,18 @@ import {
   parsePageFilms,
   type PageFilms,
 } from "./parse";
-import { DECENNIES, LANGUE, REGION, type FiltresFilms, type FicheFilm, type Fournisseur, type Genre } from "./types";
+import {
+  DECENNIES,
+  LANGUE,
+  PARAM_DATE_TMDB,
+  REGION,
+  SEGMENT_TMDB,
+  type FiltresFilms,
+  type FicheFilm,
+  type Fournisseur,
+  type Genre,
+  type Media,
+} from "./types";
 
 const BASE = "https://api.themoviedb.org/3";
 const DELAI_MS = 6000;
@@ -29,7 +40,7 @@ export class ErreurTmdb extends Error {
 export const MESSAGES_TMDB: Record<CodeErreurTmdb, string> = {
   cle_manquante: "Le module Films n'est pas configuré : la clé TMDB_API_KEY est absente.",
   cle_refusee: "TMDB a refusé la clé TMDB_API_KEY. Vérifie qu'elle est valide.",
-  introuvable: "Film introuvable sur TMDB.",
+  introuvable: "Introuvable sur TMDB.",
   indisponible: "TMDB ne répond pas pour le moment. Réessaie dans un instant.",
 };
 
@@ -68,50 +79,61 @@ async function tmdb(chemin: string, params: Record<string, string | number | und
 
 // --- Lectures en cache ---
 
-export async function genresEnCache(): Promise<Genre[]> {
+export async function genresEnCache(media: Media): Promise<Genre[]> {
   "use cache";
   cacheLife({ stale: 3600, revalidate: 7 * 86400, expire: 30 * 86400 });
-  return parseGenres(await tmdb("/genre/movie/list"));
+  return parseGenres(await tmdb(`/genre/${SEGMENT_TMDB[media]}/list`));
 }
 
+/** Plateformes présentes en France pour les films ET les séries (un seul réglage pour les deux) : les
+ * fournisseurs des films d'abord, puis ceux qui ne diffusent que des séries. */
 export async function fournisseursEnCache(): Promise<Fournisseur[]> {
   "use cache";
   cacheLife({ stale: 3600, revalidate: 86400, expire: 7 * 86400 });
-  return parseListeFournisseurs(await tmdb("/watch/providers/movie", { watch_region: REGION }));
+  const [films, series] = await Promise.all([
+    tmdb("/watch/providers/movie", { watch_region: REGION }),
+    tmdb("/watch/providers/tv", { watch_region: REGION }),
+  ]);
+  const vus = new Set<number>();
+  return [...parseListeFournisseurs(films), ...parseListeFournisseurs(series)].filter((f) => {
+    if (vus.has(f.id)) return false;
+    vus.add(f.id);
+    return true;
+  });
 }
 
-/** Fiche complète d'un film avec ses plateformes françaises, en un seul appel. */
-export async function ficheEnCache(id: number): Promise<FicheFilm | null> {
+/** Fiche complète d'un film ou d'une série avec ses plateformes françaises, en un seul appel. */
+export async function ficheEnCache(media: Media, id: number): Promise<FicheFilm | null> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 12 * 3600, expire: 24 * 3600 });
   try {
-    return parseFiche(await tmdb(`/movie/${id}`, { append_to_response: "watch/providers" }));
+    return parseFiche(await tmdb(`/${SEGMENT_TMDB[media]}/${id}`, { append_to_response: "watch/providers" }), media);
   } catch (err) {
     if (err instanceof ErreurTmdb && err.code === "introuvable") return null;
     throw err;
   }
 }
 
-export async function rechercherEnCache(requete: string, page: number): Promise<PageFilms> {
+export async function rechercherEnCache(media: Media, requete: string, page: number): Promise<PageFilms> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 3600, expire: 12 * 3600 });
-  return parsePageFilms(await tmdb("/search/movie", { query: requete, page, include_adult: "false" }));
+  return parsePageFilms(await tmdb(`/search/${SEGMENT_TMDB[media]}`, { query: requete, page, include_adult: "false" }));
 }
 
-/** Films que TMDB recommande à partir d'un film (page 1). Un film inconnu n'a simplement aucune recommandation. */
-export async function recommandationsEnCache(id: number): Promise<PageFilms> {
+/** Titres que TMDB recommande à partir d'un film ou d'une série (page 1). Un titre inconnu n'a simplement aucune recommandation. */
+export async function recommandationsEnCache(media: Media, id: number): Promise<PageFilms> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 12 * 3600, expire: 24 * 3600 });
   try {
-    return parsePageFilms(await tmdb(`/movie/${id}/recommendations`, { page: 1 }));
+    return parsePageFilms(await tmdb(`/${SEGMENT_TMDB[media]}/${id}/recommendations`, { page: 1 }));
   } catch (err) {
     if (err instanceof ErreurTmdb && err.code === "introuvable") return { films: [], page: 1, totalPages: 1 };
     throw err;
   }
 }
 
-/** Critères de `/discover/movie` sérialisés en chaîne : la clé de cache d'une fonction `"use cache"`. */
-export function criteresDecouverte(filtres: FiltresFilms, fournisseurIds: readonly number[]): string {
+/** Critères de `/discover/{movie,tv}` sérialisés en chaîne : la clé de cache d'une fonction `"use cache"`. */
+export function criteresDecouverte(filtres: FiltresFilms, fournisseurIds: readonly number[], media: Media = "film"): string {
   const p = new URLSearchParams();
   p.set("sort_by", "popularity.desc");
   p.set("include_adult", "false");
@@ -120,8 +142,8 @@ export function criteresDecouverte(filtres: FiltresFilms, fournisseurIds: readon
   if (filtres.genre !== null) p.set("with_genres", String(filtres.genre));
   const decennie = DECENNIES.find((d) => d.value === filtres.decennie);
   if (decennie) {
-    p.set("primary_release_date.gte", `${decennie.de}-01-01`);
-    p.set("primary_release_date.lte", `${Math.min(decennie.a, 2099)}-12-31`);
+    p.set(`${PARAM_DATE_TMDB[media]}.gte`, `${decennie.de}-01-01`);
+    p.set(`${PARAM_DATE_TMDB[media]}.lte`, `${Math.min(decennie.a, 2099)}-12-31`);
   }
   if (filtres.noteMin !== null) p.set("vote_average.gte", String(filtres.noteMin));
   if (filtres.dureeMax !== null) p.set("with_runtime.lte", String(filtres.dureeMax));
@@ -133,9 +155,9 @@ export function criteresDecouverte(filtres: FiltresFilms, fournisseurIds: readon
   return p.toString();
 }
 
-export async function decouvrirEnCache(criteres: string, page: number): Promise<PageFilms> {
+export async function decouvrirEnCache(media: Media, criteres: string, page: number): Promise<PageFilms> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 3600, expire: 12 * 3600 });
   const params = Object.fromEntries(new URLSearchParams(criteres));
-  return parsePageFilms(await tmdb("/discover/movie", { ...params, page }));
+  return parsePageFilms(await tmdb(`/discover/${SEGMENT_TMDB[media]}`, { ...params, page }));
 }
