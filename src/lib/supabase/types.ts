@@ -438,6 +438,7 @@ export type Database = {
           created_at: string
           genres: number[] | null
           media: string
+          note: number | null
           statut: string
           titre: string
           tmdb_id: number
@@ -449,6 +450,7 @@ export type Database = {
           created_at?: string
           genres?: number[] | null
           media?: string
+          note?: number | null
           statut?: string
           titre: string
           tmdb_id: number
@@ -460,6 +462,7 @@ export type Database = {
           created_at?: string
           genres?: number[] | null
           media?: string
+          note?: number | null
           statut?: string
           titre?: string
           tmdb_id?: number

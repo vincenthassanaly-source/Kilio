@@ -17,6 +17,7 @@ import {
 } from "@/lib/films/humeur";
 import { lireGenres, nettoyerGenres } from "@/lib/films/categories";
 import { ficheVersListe } from "@/lib/films/parse";
+import { lireNote } from "@/lib/films/tri";
 import {
   ErreurTmdb,
   MESSAGES_TMDB,
@@ -80,6 +81,9 @@ function messageBase(error: { code?: string; message: string }): string {
     return "Les tables du module Films n'existent pas encore : la migration scripts/migration-films-2026-11-27.sql reste à appliquer.";
   }
   // La colonne `genres` manque (migration des catégories pas encore appliquée).
+  if ((error.code === "42703" || error.code === "PGRST204") && /note/.test(error.message)) {
+    return "Le tri par note n'est pas encore prêt : la migration scripts/migration-note-2026-11-28.sql reste à appliquer.";
+  }
   if ((error.code === "42703" || error.code === "PGRST204") && /genres/.test(error.message)) {
     return "Les catégories ne sont pas encore prêtes : la migration scripts/migration-genres-2026-11-28.sql reste à appliquer.";
   }
@@ -392,6 +396,7 @@ export async function getWatchlist(media: Media): Promise<ActionResult<{ films: 
       statut: estStatutFilm(l.statut) ? l.statut : "a_voir",
       ajouteLe: l.created_at,
       genres: lireGenres((l as { genres?: unknown }).genres),
+      note: lireNote((l as { note?: unknown }).note),
       dispo: fiche ? ficheVersListe(fiche).dispo : null,
     };
   });
@@ -414,20 +419,25 @@ export async function ajouterALaListe(film: FilmAAjouter): Promise<ActionResult>
   const annee = typeof film.annee === "number" && Number.isInteger(film.annee) && film.annee > 1800 && film.annee < 2200 ? film.annee : null;
   const affiche = typeof film.affiche === "string" && film.affiche.startsWith("/") ? film.affiche.slice(0, 200) : null;
 
-  // Les catégories viennent de TMDB (fiche en cache). Si TMDB ne répond pas, le titre est ajouté
-  // quand même : `genres` reste NULL et le script de backfill le complétera.
+  // Catégories et note viennent de TMDB (fiche en cache). Si TMDB ne répond pas, le titre est ajouté
+  // quand même : `genres` et `note` restent NULL et le script de backfill le complétera.
   let genres: number[] | null = null;
+  let note: number | null = null;
   try {
     const fiche = await ficheEnCache(film.media, film.id);
-    if (fiche) genres = nettoyerGenres(fiche.genreIds);
+    if (fiche) {
+      genres = nettoyerGenres(fiche.genreIds);
+      note = lireNote(fiche.note);
+    }
   } catch {
     genres = null;
+    note = null;
   }
 
   // Un film déjà dans la liste garde son statut : on ne remet pas un film « vu » à « à voir ».
   const { error } = await createAdminClient()
     .from("films_watchlist")
-    .upsert({ tmdb_id: film.id, media: film.media, titre, annee, affiche, genres }, { onConflict: "tmdb_id,media", ignoreDuplicates: true });
+    .upsert({ tmdb_id: film.id, media: film.media, titre, annee, affiche, genres, note }, { onConflict: "tmdb_id,media", ignoreDuplicates: true });
   if (error) return fail(messageBase(error));
   revalider(film.media, film.id);
   return ok();
