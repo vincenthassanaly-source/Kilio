@@ -1,0 +1,194 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import Image from "next/image";
+import { creerEnvie, modifierEnvie } from "@/app/actions/wishlist";
+import { runAction } from "@/lib/actions/runAction";
+import { TAILLE_MAX_REQUETE_OCTETS, compresserFormData, formatTaille } from "@/lib/images/compression";
+import { dangerButton, errorText, input, label, primaryButton, secondaryButton, textButton } from "@/lib/ui";
+import { ENVIE_VIDE, LONGUEUR_MAX_NOM, nettoyerEnvie, versSaisie, type Envie, type EnvieSaisie } from "@/lib/wishlist/envies";
+import { AppareilPhotoIcon, ArticleIcon } from "./icones";
+
+/**
+ * Formulaire d'une envie (création ou modification), affiché dans une feuille.
+ * La photo est facultative : elle est compressée ici avant l'envoi (les photos
+ * de téléphone dépassent le plafond des Server Actions).
+ */
+export function EnvieForm({
+  envie,
+  onFerme,
+  onEnregistre,
+  onSupprimer,
+}: {
+  /** `null` : nouvel article. */
+  envie: Envie | null;
+  onFerme: () => void;
+  onEnregistre: (envie: Envie) => void;
+  onSupprimer: (envie: Envie) => void;
+}) {
+  const uid = useId();
+  const [champs, setChamps] = useState<EnvieSaisie>(envie ? versSaisie(envie) : ENVIE_VIDE);
+  // La photo choisie et son aperçu local (URL d'objet, libérée dès qu'elle
+  // change et à la fermeture de la feuille).
+  const [choix, setChoix] = useState<{ fichier: File; apercu: string } | null>(null);
+  const [retirer, setRetirer] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const apercuCourant = useRef<string | null>(null);
+
+  useEffect(() => () => {
+    if (apercuCourant.current) URL.revokeObjectURL(apercuCourant.current);
+  }, []);
+
+  function choisirPhoto(fichier: File | null) {
+    if (apercuCourant.current) URL.revokeObjectURL(apercuCourant.current);
+    apercuCourant.current = fichier ? URL.createObjectURL(fichier) : null;
+    setChoix(fichier && apercuCourant.current ? { fichier, apercu: apercuCourant.current } : null);
+  }
+
+  const fichier = choix?.fichier ?? null;
+  const apercu = choix?.apercu ?? null;
+  const photoActuelle = apercu ?? (!retirer ? (envie?.image_url ?? null) : null);
+
+  async function enregistrer(e: React.FormEvent) {
+    e.preventDefault();
+    if (envoi) return;
+    const propre = nettoyerEnvie(champs);
+    if (!propre.ok) {
+      setErreur(propre.erreur);
+      return;
+    }
+    setEnvoi(true);
+    setErreur(null);
+
+    const formData = new FormData();
+    formData.set("nom", champs.nom);
+    formData.set("prix", champs.prix);
+    if (fichier) formData.set("photo", fichier);
+    if (retirer && !fichier) formData.set("retirer_photo", "1");
+
+    try {
+      const total = await compresserFormData(formData, ["photo"]);
+      if (total > TAILLE_MAX_REQUETE_OCTETS) {
+        setErreur(`La photo est trop lourde (${formatTaille(total)}). Choisis-en une plus légère.`);
+        setEnvoi(false);
+        return;
+      }
+    } catch {
+      setErreur("La photo n'a pas pu être lue. Choisis-en une autre.");
+      setEnvoi(false);
+      return;
+    }
+
+    const resultat = await runAction(() => (envie ? modifierEnvie(envie.id, formData) : creerEnvie(formData)), {
+      silencieux: true,
+      erreur: envie ? "L'article n'a pas pu être enregistré. Réessaie." : "L'article n'a pas pu être ajouté. Réessaie.",
+    });
+    setEnvoi(false);
+    if (resultat.ok) onEnregistre(resultat.data);
+    else setErreur(resultat.error);
+  }
+
+  return (
+    <form onSubmit={enregistrer} className="flex flex-col gap-4" noValidate>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${uid}-nom`} className={label}>
+          Nom
+        </label>
+        <input
+          id={`${uid}-nom`}
+          value={champs.nom}
+          onChange={(e) => setChamps((a) => ({ ...a, nom: e.target.value }))}
+          maxLength={LONGUEUR_MAX_NOM}
+          autoComplete="off"
+          required
+          className={`${input} w-full`}
+        />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${uid}-prix`} className={label}>
+          Prix estimé en euros <span className="font-normal text-ink-2">(facultatif)</span>
+        </label>
+        <input
+          id={`${uid}-prix`}
+          value={champs.prix}
+          onChange={(e) => setChamps((a) => ({ ...a, prix: e.target.value }))}
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="49,90"
+          className={`${input} w-full tabular-nums`}
+        />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <span id={`${uid}-photo-titre`} className={label}>
+          Photo <span className="font-normal text-ink-2">(facultatif)</span>
+        </span>
+        <div className="flex items-center gap-3.5">
+          <span className="relative flex size-[72px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-alt text-ink-3 outline outline-1 -outline-offset-1 outline-black/10">
+            {photoActuelle ? (
+              <Image src={photoActuelle} alt="Aperçu de la photo" fill sizes="72px" unoptimized className="object-cover" />
+            ) : (
+              <ArticleIcon />
+            )}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {/* Un seul champ fichier, sans `capture` : le système propose lui-même
+                l'appareil photo ou la galerie. */}
+            <label className={`${secondaryButton} inline-flex min-h-11 cursor-pointer items-center gap-2 text-label has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kcal`}>
+              <AppareilPhotoIcon />
+              {photoActuelle ? "Changer la photo" : "Ajouter une photo"}
+              <input
+                type="file"
+                accept="image/*"
+                aria-labelledby={`${uid}-photo-titre`}
+                className="sr-only"
+                onChange={(e) => {
+                  const choisi = e.target.files?.[0] ?? null;
+                  if (choisi) {
+                    choisirPhoto(choisi);
+                    setRetirer(false);
+                  }
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {photoActuelle && (
+              <button
+                type="button"
+                onClick={() => {
+                  choisirPhoto(null);
+                  setRetirer(true);
+                }}
+                className={`${textButton} min-h-11`}
+              >
+                Retirer
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {erreur && (
+        <p role="alert" className={errorText}>
+          {erreur}
+        </p>
+      )}
+
+      <button type="submit" disabled={envoi} className={`${primaryButton} w-full`}>
+        {envoi ? "Envoi…" : envie ? "Enregistrer" : "Ajouter"}
+      </button>
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" onClick={onFerme} className={textButton}>
+          Annuler
+        </button>
+        {envie && (
+          <button type="button" onClick={() => onSupprimer(envie)} className={dangerButton}>
+            Supprimer
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}

@@ -2833,6 +2833,33 @@ export type Database = {
         }
         Relationships: []
       }
+      wishlist_items: {
+        Row: {
+          created_at: string
+          id: string
+          image_url: string | null
+          nom: string
+          prix_estime: number | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          image_url?: string | null
+          nom: string
+          prix_estime?: number | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          image_url?: string | null
+          nom?: string
+          prix_estime?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       vidage_passkey: {
         Row: {
           counter: number

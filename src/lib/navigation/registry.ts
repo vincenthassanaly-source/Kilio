@@ -181,6 +181,15 @@ const CARNET_ADRESSES_ICON = (c: string) =>
     createElement("path", { d: "M3.5 8h2M3.5 12h2M3.5 16h2" })
   );
 
+const WISHLIST_ICON = (c: string) =>
+  createElement(
+    "svg",
+    { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: c, strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
+    createElement("path", { d: "M5.5 8.5h13l-1 11a1.5 1.5 0 0 1-1.5 1.4H8a1.5 1.5 0 0 1-1.5-1.4l-1-11z" }),
+    createElement("path", { d: "M9 8.5V7a3 3 0 0 1 6 0v1.5" }),
+    createElement("path", { d: "M12 12.2l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2L9.1 14.3l2-.3.9-1.8z" })
+  );
+
 // Ordre canonique : les modules primaires (épinglés en barre du bas par
 // défaut) puis les modules secondaires. La grille "Plus" liste TOUJOURS
 // tous les items (voir resolveOrdreGrillePlus dans
@@ -310,6 +319,13 @@ export const NAV_ITEMS: NavItem[] = [
     description: "Médecin, dentiste, artisans : les contacts à retrouver vite",
     accentVar: "var(--accent-contacts)",
     icon: CARNET_ADRESSES_ICON,
+  },
+  {
+    href: "/wishlist",
+    label: "Wishlist",
+    description: "Ce que tu aimerais acheter, avec photo et prix estimé",
+    accentVar: "var(--accent-wishlist)",
+    icon: WISHLIST_ICON,
   },
   {
     href: "/scanner",
