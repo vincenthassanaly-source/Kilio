@@ -12,7 +12,39 @@ import type { Tables } from "@/lib/supabase/types";
 
 type Video = Tables<"collection_items">;
 
-function Lecteur({ video, muet }: { video: Video; muet: boolean }) {
+const ORIGINE_YOUTUBE = "https://www.youtube.com";
+const ORIGINE_TIKTOK = "https://www.tiktok.com";
+const CLE_SON = "kilio-collection-video-son";
+
+/** Préférence de son mémorisée sur l'appareil ; son activé par défaut. */
+function lireSonMemorise(): boolean {
+  try {
+    return window.localStorage.getItem(CLE_SON) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function memoriserSon(son: boolean) {
+  try {
+    window.localStorage.setItem(CLE_SON, son ? "1" : "0");
+  } catch {
+    // Stockage indisponible (navigation privée) : la préférence vaut pour cette session.
+  }
+}
+
+/** Coupe ou réactive le son d'un lecteur déjà chargé, sans recharger l'iframe. */
+function commanderMuet(iframe: HTMLIFrameElement, video: Video, muet: boolean) {
+  const cible = iframe.contentWindow;
+  if (!cible) return;
+  if (video.type === "tiktok") {
+    cible.postMessage({ "x-tiktok-player": true, type: muet ? "mute" : "unMute" }, ORIGINE_TIKTOK);
+  } else {
+    cible.postMessage(JSON.stringify({ event: "command", func: muet ? "mute" : "unMute", args: [] }), ORIGINE_YOUTUBE);
+  }
+}
+
+function Lecteur({ video }: { video: Video }) {
   const [idTiktok, setIdTiktok] = useState<string | null>(null);
   const [erreur, setErreur] = useState(false);
   const estTiktok = video.type === "tiktok";
@@ -37,7 +69,16 @@ function Lecteur({ video, muet }: { video: Video; muet: boolean }) {
     if (!id) return <Message texte="Impossible de charger cette vidéo YouTube." />;
     return (
       <iframe
-        src={`https://www.youtube.com/embed/${id}?autoplay=1${muet ? "&mute=1" : ""}&playsinline=1`}
+        // Toujours lancé muet (autoplay garanti) ; le son est réactivé via
+        // l'API postMessage quand la préférence est « son » (cf. VideoFeed).
+        src={`https://www.youtube.com/embed/${id}?autoplay=1&mute=1&enablejsapi=1&playsinline=1`}
+        onLoad={(event) =>
+          // Abonne la page aux événements du lecteur (onReady, état du son).
+          event.currentTarget.contentWindow?.postMessage(
+            JSON.stringify({ event: "listening", id: 1, channel: "widget" }),
+            ORIGINE_YOUTUBE,
+          )
+        }
         title="Vidéo YouTube"
         allow="autoplay; encrypted-media; fullscreen"
         allowFullScreen
@@ -50,9 +91,10 @@ function Lecteur({ video, muet }: { video: Video; muet: boolean }) {
   return (
     <>
       {/* `embed/v2` renvoie « Player authentication failed » : TikTok sert
-          désormais `player/v1` (cf. son oEmbed). Autoplay forcément muet. */}
+          désormais `player/v1` (cf. son oEmbed). Le son est piloté par
+          postMessage (`mute` / `unMute`) ; `muted` n'existe pas dans l'API. */}
       <iframe
-        src={`https://www.tiktok.com/player/v1/${idTiktok}?embed_from=oembed&music_info=1&description=1&autoplay=1&muted=1`}
+        src={`https://www.tiktok.com/player/v1/${idTiktok}?embed_from=oembed&music_info=1&description=1&autoplay=1`}
         title="Vidéo TikTok"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share"
         allowFullScreen
@@ -109,12 +151,18 @@ export function VideoFeed({
   onSupprimer: (video: Video) => void;
 }) {
   const [courant, setCourant] = useState(indexDepart);
-  // Après une suppression, la vidéo suivante s'affiche sans geste explicite :
-  // autoplay avec son bloqué par les navigateurs, on la lance donc en muet.
-  const [aSupprime, setASupprime] = useState(false);
+  // Préférence de son (mémorisée sur l'appareil) et état réel rapporté par le
+  // lecteur : le navigateur peut refuser le son automatique, auquel cas le
+  // bouton doit refléter le muet réel et un tap suffit pour l'activer.
+  const [son, setSon] = useState(lireSonMemorise);
+  const sonRef = useRef(son);
+  const [etatMuet, setEtatMuet] = useState<{ id: string; muet: boolean } | null>(null);
   const conteneurRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef(0);
+  const videoCourante: Video | undefined = videos[courant];
+  const muetEffectif =
+    videoCourante && etatMuet?.id === videoCourante.id ? etatMuet.muet : !son;
 
   useBackClose(true, onClose);
   useDialogFocus(overlayRef, onClose);
@@ -152,8 +200,69 @@ export function VideoFeed({
     if (!video) return;
     onSupprimer(video);
     if (courant >= videos.length - 1) onClose();
-    else setASupprime(true);
   }, [videos, courant, onSupprimer, onClose]);
+
+  const iframeCourante = useCallback(
+    () => overlayRef.current?.querySelector<HTMLIFrameElement>('[data-courant="true"] iframe') ?? null,
+    [],
+  );
+
+  // Écoute le lecteur de la vidéo courante : applique la préférence de son dès
+  // qu'il est prêt (YouTube démarre toujours muet) et suit l'état réel du son.
+  useEffect(() => {
+    const video = videoCourante;
+    if (!video) return;
+    const estTiktok = video.type === "tiktok";
+
+    function surMessage(event: MessageEvent) {
+      const iframe = iframeCourante();
+      if (!iframe || event.source !== iframe.contentWindow) return;
+
+      if (estTiktok) {
+        if (event.origin !== ORIGINE_TIKTOK) return;
+        const d = event.data as { "x-tiktok-player"?: boolean; type?: string; value?: unknown } | null;
+        if (!d || typeof d !== "object" || d["x-tiktok-player"] !== true) return;
+        if (d.type === "onPlayerReady") {
+          commanderMuet(iframe, video, !sonRef.current);
+        } else if (d.type === "onMute" && typeof d.value === "boolean") {
+          setEtatMuet({ id: video.id, muet: d.value });
+        } else if (d.type === "onPlayerError" && (d.value as { errorCode?: number } | undefined)?.errorCode === 3002) {
+          // Autoplay avec son refusé : on relance en muet, le bouton son prendra le relais.
+          commanderMuet(iframe, video, true);
+          iframe.contentWindow?.postMessage({ "x-tiktok-player": true, type: "play" }, ORIGINE_TIKTOK);
+          setEtatMuet({ id: video.id, muet: true });
+        }
+        return;
+      }
+
+      if (event.origin !== ORIGINE_YOUTUBE || typeof event.data !== "string") return;
+      let d: { event?: string; info?: { muted?: unknown } };
+      try {
+        d = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (d.event === "onReady") {
+        commanderMuet(iframe, video, !sonRef.current);
+      } else if (d.event === "infoDelivery" && typeof d.info?.muted === "boolean") {
+        setEtatMuet({ id: video.id, muet: d.info.muted });
+      }
+    }
+
+    window.addEventListener("message", surMessage);
+    return () => window.removeEventListener("message", surMessage);
+  }, [videoCourante, iframeCourante]);
+
+  function basculerSon() {
+    if (!videoCourante) return;
+    const muet = !muetEffectif;
+    sonRef.current = !muet;
+    setSon(!muet);
+    memoriserSon(!muet);
+    setEtatMuet({ id: videoCourante.id, muet });
+    const iframe = iframeCourante();
+    if (iframe) commanderMuet(iframe, videoCourante, muet);
+  }
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -189,10 +298,11 @@ export function VideoFeed({
               key={video.id}
               aria-label={video.titre || `Vidéo ${index + 1} sur ${videos.length}`}
               aria-hidden={index !== courant}
+              data-courant={index === courant}
               className="relative flex h-dvh w-full snap-start snap-always items-center justify-center"
             >
               {index === courant ? (
-                <Lecteur video={video} muet={aSupprime || courant !== indexDepart} />
+                <Lecteur video={video} />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element -- miniature externe (CDN YouTube/TikTok), hors remotePatterns
                 <img
@@ -224,6 +334,17 @@ export function VideoFeed({
         <div className="absolute right-4 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-2">
           <Fleche sens={-1} onClick={() => aller(-1)} desactive={courant === 0} />
           <Fleche sens={1} onClick={() => aller(1)} desactive={courant === videos.length - 1} />
+          <button
+            type="button"
+            onClick={basculerSon}
+            aria-label={muetEffectif ? "Activer le son" : "Couper le son"}
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M11 5L6 9H3v6h3l5 4V5z" />
+              {muetEffectif ? <path d="M16 9l5 6M21 9l-5 6" /> : <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />}
+            </svg>
+          </button>
           {/* Écarté des flèches pour éviter un tap involontaire. */}
           <button
             type="button"
