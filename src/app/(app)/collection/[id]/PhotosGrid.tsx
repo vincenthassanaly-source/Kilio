@@ -211,6 +211,7 @@ export function PhotosGrid({
             videos={videos}
             indexDepart={indexDepart(videos, lightboxItem.id)}
             onClose={() => setLightboxItem(null)}
+            onSupprimer={supprimer}
           />
         ) : (
           <ImageLightbox src={lightboxItem.url} onClose={() => setLightboxItem(null)} />

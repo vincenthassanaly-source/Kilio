@@ -100,12 +100,18 @@ export function VideoFeed({
   videos,
   indexDepart,
   onClose,
+  onSupprimer,
 }: {
   videos: Video[];
   indexDepart: number;
   onClose: () => void;
+  /** Supprime la vidéo (avec toast « Annuler ») ; `videos` doit alors la retirer. */
+  onSupprimer: (video: Video) => void;
 }) {
   const [courant, setCourant] = useState(indexDepart);
+  // Après une suppression, la vidéo suivante s'affiche sans geste explicite :
+  // autoplay avec son bloqué par les navigateurs, on la lance donc en muet.
+  const [aSupprime, setASupprime] = useState(false);
   const conteneurRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef(0);
@@ -138,6 +144,16 @@ export function VideoFeed({
     },
     [courant, videos.length],
   );
+
+  // Supprime la vidéo courante : la suivante prend sa place (même index) et se
+  // lance ; si c'était la dernière du fil, on ferme le lecteur.
+  const supprimerCourante = useCallback(() => {
+    const video = videos[courant];
+    if (!video) return;
+    onSupprimer(video);
+    if (courant >= videos.length - 1) onClose();
+    else setASupprime(true);
+  }, [videos, courant, onSupprimer, onClose]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -176,7 +192,7 @@ export function VideoFeed({
               className="relative flex h-dvh w-full snap-start snap-always items-center justify-center"
             >
               {index === courant ? (
-                <Lecteur video={video} muet={courant !== indexDepart} />
+                <Lecteur video={video} muet={aSupprime || courant !== indexDepart} />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element -- miniature externe (CDN YouTube/TikTok), hors remotePatterns
                 <img
@@ -208,6 +224,17 @@ export function VideoFeed({
         <div className="absolute right-4 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-2">
           <Fleche sens={-1} onClick={() => aller(-1)} desactive={courant === 0} />
           <Fleche sens={1} onClick={() => aller(1)} desactive={courant === videos.length - 1} />
+          {/* Écarté des flèches pour éviter un tap involontaire. */}
+          <button
+            type="button"
+            onClick={supprimerCourante}
+            aria-label="Supprimer la vidéo"
+            className="mt-6 flex h-11 w-11 items-center justify-center rounded-full bg-red-600/80 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+            </svg>
+          </button>
         </div>
         <p className="pointer-events-none absolute left-4 top-[calc(env(safe-area-inset-top)+28px)] z-10 rounded-full bg-black/40 px-2.5 py-0.5 text-xs font-bold text-white tabular-nums">
           {courant + 1} / {videos.length}
