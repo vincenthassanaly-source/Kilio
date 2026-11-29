@@ -30,7 +30,9 @@ function bottomNavPlus(page: Page) {
 // est bien dans le HTML serveur. L'accueil (tableau de bord, pas de
 // loading.tsx) est dans ce cas ; avec JS, elle s'affiche dès la première
 // image (LCP = FCP, voir le rapport).
-const SEGMENT_REVELE_PAR_SCRIPT = new Set(["/"]);
+// « Plus » les a rejoints quand sa grille de tuiles a dépassé les 12 800 octets (seuil
+// `progressiveChunkSize` de React) : le titre est dans le HTML serveur, dans un segment caché.
+const SEGMENT_REVELE_PAR_SCRIPT = new Set(["/", "/plus"]);
 
 test.describe("coquille rendue par le serveur (sans JavaScript)", () => {
   test.use({ javaScriptEnabled: false });
@@ -39,7 +41,9 @@ test.describe("coquille rendue par le serveur (sans JavaScript)", () => {
       if (SEGMENT_REVELE_PAR_SCRIPT.has(route.path)) {
         const html = await (await request.get(route.path)).text();
         expect(html).toContain('aria-label="Navigation principale"');
-        expect(html).toContain(`data-testid="${route.shellTestId}"`);
+        // Marqueur de coquille si la route en a un, sinon son <h1> exact.
+        if (route.shellTestId) expect(html).toContain(`data-testid="${route.shellTestId}"`);
+        else expect(html).toMatch(new RegExp(`<h1[^>]*>${route.title}</h1>`));
         return;
       }
       await page.goto(route.path);

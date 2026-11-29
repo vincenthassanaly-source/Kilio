@@ -51,7 +51,9 @@ test("Fiche recette : « Ajouter au Carnet » enregistre les portions", async ({
   await main(page).getByText("Curry de légumes HelloFresh").first().click();
   await expect(main(page).getByText("Portions consommées")).toBeVisible();
 
-  await main(page).getByRole("button", { name: "Ajouter une portion" }).click();
+  // Le compteur part de 1 portion et avance par demi-portion : deux taps pour 2 portions.
+  await main(page).getByRole("button", { name: "Ajouter une demi-portion" }).click();
+  await main(page).getByRole("button", { name: "Ajouter une demi-portion" }).click();
   await main(page).getByRole("button", { name: "Déjeuner" }).click();
   await main(page).getByRole("button", { name: "Ajouter au Carnet" }).click();
 
