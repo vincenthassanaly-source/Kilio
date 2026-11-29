@@ -35,7 +35,11 @@ const OPTIONS_TRI: readonly { value: Tri; label: string }[] = [
   { value: "prix", label: "Prix" },
 ];
 
-/** Rangée de pastilles « Tous » + une par valeur ; toucher la pastille active retire le filtre. */
+/**
+ * Rangée de pastilles « Tous » + une par valeur ; toucher la pastille active retire le filtre.
+ * Le défilement horizontal rogne aussi en vertical : `py-2` (compensé par `-my-2`)
+ * laisse la place à la zone de tap étendue (`zoneTapPill`) et à l'anneau de focus.
+ */
 function PastillesFiltre({
   libelle,
   valeurs,
@@ -49,7 +53,7 @@ function PastillesFiltre({
   onChoisir: (valeur: string) => void;
 }) {
   return (
-    <div role="group" aria-label={libelle} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+    <div role="group" aria-label={libelle} className="-mx-4 -my-2 flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none]">
       <button
         type="button"
         onClick={() => onChoisir("")}
@@ -146,6 +150,8 @@ export function WishlistView() {
         <p className={emptyState}>Rien dans ta wishlist pour l&apos;instant. Ajoute ce que tu aimerais acheter, avec une photo pour le reconnaître.</p>
       ) : (
         <>
+          {/* Le tri d'abord : il ne bouge pas quand la rangée des destinataires apparaît sous « Cadeaux ». */}
+          {envies.length > 1 && <SegmentedControl options={OPTIONS_TRI} value={tri} onChange={setTri} ariaLabel="Trier les articles" glissant />}
           {etiquettes.length > 0 && (
             <PastillesFiltre
               libelle="Filtrer par étiquette"
@@ -160,7 +166,6 @@ export function WishlistView() {
           {cadeauxActif && destinataires.length > 0 && (
             <PastillesFiltre libelle="Filtrer par destinataire" valeurs={destinataires} actif={pourActif} onChoisir={setPour} />
           )}
-          {envies.length > 1 && <SegmentedControl options={OPTIONS_TRI} value={tri} onChange={setTri} ariaLabel="Trier les articles" glissant />}
           {visibles.length === 0 ? (
             <p className={emptyState}>Aucun article ne correspond à ce filtre.</p>
           ) : (
