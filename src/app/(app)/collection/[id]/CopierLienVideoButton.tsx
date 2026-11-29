@@ -11,7 +11,16 @@ const DUREE_RETOUR_MS = 2000;
  * (YouTube/TikTok), puis affiche une coche (ou une croix en cas d'échec)
  * 2 s avant de revenir à l'icône de départ. Zone de tap de 44 px, pastille
  * visible de 28 px, comme le bouton Supprimer. */
-export function CopierLienVideoButton({ url }: { url: string }) {
+export function CopierLienVideoButton({
+  url,
+  variante = "tuile",
+}: {
+  url: string;
+  /** « tuile » : pastille en haut à gauche d'une vignette (positionnée en absolu).
+   * « lecteur » : bouton rond de 44 px, à placer dans la colonne d'actions du lecteur. */
+  variante?: "tuile" | "lecteur";
+}) {
+  const estLecteur = variante === "lecteur";
   const [etat, setEtat] = useState<Etat>("repos");
   const minuterie = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -44,10 +53,20 @@ export function CopierLienVideoButton({ url }: { url: string }) {
         type="button"
         onClick={copier}
         aria-label="Copier le lien de la vidéo"
-        className="group absolute left-0 top-0 flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none"
+        className={
+          estLecteur
+            ? "flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            : "group absolute left-0 top-0 flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none"
+        }
       >
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-black/50 text-white group-focus-visible:ring-2 group-focus-visible:ring-white">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <span
+          className={
+            estLecteur
+              ? "flex items-center justify-center"
+              : "flex h-7 w-7 items-center justify-center rounded-full bg-black/50 text-white group-focus-visible:ring-2 group-focus-visible:ring-white"
+          }
+        >
+          <svg width={estLecteur ? 18 : 14} height={estLecteur ? 18 : 14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {etat === "copie" ? (
               <path d="M5 12.5l4.5 4.5L19 7.5" />
             ) : etat === "echec" ? (

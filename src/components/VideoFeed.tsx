@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { idVideoTiktok } from "@/app/actions/collections";
+import { CopierLienVideoButton } from "@/app/(app)/collection/[id]/CopierLienVideoButton";
 import { useBackClose } from "@/hooks/useBackClose";
 import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { Portal } from "@/components/Portal";
@@ -345,6 +346,7 @@ export function VideoFeed({
               {muetEffectif ? <path d="M16 9l5 6M21 9l-5 6" /> : <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />}
             </svg>
           </button>
+          {videoCourante && <CopierLienVideoButton key={videoCourante.id} url={videoCourante.url} variante="lecteur" />}
           {/* Écarté des flèches pour éviter un tap involontaire. */}
           <button
             type="button"
