@@ -171,6 +171,16 @@ const REVUE_ICON = (c: string) =>
     createElement("path", { d: "m9 15 2 2 4-4" })
   );
 
+const CARNET_ADRESSES_ICON = (c: string) =>
+  createElement(
+    "svg",
+    { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: c, strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
+    createElement("path", { d: "M6.5 3.5h11a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5z" }),
+    createElement("circle", { cx: 12, cy: 10, r: 2.4 }),
+    createElement("path", { d: "M8.3 16.5a4 4 0 0 1 7.4 0" }),
+    createElement("path", { d: "M3.5 8h2M3.5 12h2M3.5 16h2" })
+  );
+
 // Ordre canonique : les modules primaires (épinglés en barre du bas par
 // défaut) puis les modules secondaires. La grille "Plus" liste TOUJOURS
 // tous les items (voir resolveOrdreGrillePlus dans
@@ -293,6 +303,13 @@ export const NAV_ITEMS: NavItem[] = [
     description: "Papiers, photos et PDF classés par catégorie",
     accentVar: "var(--accent-documents)",
     icon: DOCUMENTS_ICON,
+  },
+  {
+    href: "/carnet-adresses",
+    label: "Carnet d'adresses",
+    description: "Médecin, dentiste, artisans : les contacts à retrouver vite",
+    accentVar: "var(--accent-contacts)",
+    icon: CARNET_ADRESSES_ICON,
   },
   {
     href: "/scanner",

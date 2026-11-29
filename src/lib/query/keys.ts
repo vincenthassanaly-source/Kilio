@@ -42,6 +42,8 @@ export const queryKeys = {
   filmsPlateformes: ["films", "plateformes"] as const,
   filmsFournisseurs: ["films", "fournisseurs"] as const,
   filmsGenres: (media: string) => ["films", "genres", media] as const,
+  // Carnet d'adresses : une seule liste, filtrée et cherchée côté client.
+  contacts: ["contacts"] as const,
   collections: ["collections"] as const,
   collection: (id: string) => ["collection", id] as const,
   // Sans mutation côté app (écrites uniquement hors Server Action, cf.
