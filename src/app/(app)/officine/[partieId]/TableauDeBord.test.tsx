@@ -1,0 +1,71 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { PartieDetail } from "@/lib/officine/dto";
+import { creerEtatInitial } from "@/lib/officine/moteur/etat";
+import { simulerSemaines } from "@/lib/officine/moteur/semaine";
+import { genererOfficine } from "@/lib/officine/scenarios/reprise";
+import { TableauDeBord } from "./TableauDeBord";
+
+const officine = genererOfficine({ typologie: "urbain", graine: 4, dateOuverture: "2027-01-04" });
+const initial = creerEtatInitial(officine);
+
+const partie = (semaine: number) => ({
+  id: "11111111-1111-4111-8111-111111111111",
+  nom: "Ma partie",
+  typologie: "urbain" as const,
+  semaine,
+  dateDebut: "2027-01-04",
+  dateJeu: "2027-01-04",
+  parentId: null,
+  majLe: "2027-01-05T10:00:00Z",
+});
+
+describe("TableauDeBord", () => {
+  it("présente la situation de départ avant la première semaine", () => {
+    const detail: PartieDetail = { partie: partie(0), etat: initial, dernierRapport: null, historique: [] };
+    render(<TableauDeBord detail={detail} />);
+    expect(screen.getByRole("heading", { name: "Votre officine à la reprise" })).toBeInTheDocument();
+    expect(screen.getByText("EBE de référence")).toBeInTheDocument();
+    expect(screen.getByText("Mensualité")).toBeInTheDocument();
+    expect(screen.getByText(/Aucune semaine n'a encore été jouée/)).toBeInTheDocument();
+  });
+
+  it("résume la dernière semaine jouée avec ses indicateurs et ses graphiques", () => {
+    const jouees = simulerSemaines(initial, 4);
+    const detail: PartieDetail = {
+      partie: partie(4),
+      etat: jouees.etat,
+      dernierRapport: jouees.rapports[3],
+      historique: jouees.rapports.map((r) => ({
+        semaine: r.semaine + 1,
+        debut: r.debut,
+        chiffreAffaires: r.chiffreAffaires,
+        margeBruteGlobale: r.margeBruteGlobale,
+        tresorerie: r.tresorerie,
+      })),
+    };
+    render(<TableauDeBord detail={detail} />);
+    expect(screen.getByRole("heading", { name: /Semaine du 25 janv\. au 31 janv\./ })).toBeInTheDocument();
+    for (const libelle of ["Chiffre d'affaires", "Marge brute globale", "Trésorerie", "Stock", "À encaisser (tiers payant)", "À payer (fournisseurs)"]) {
+      expect(screen.getAllByText(libelle).length).toBeGreaterThan(0);
+    }
+    expect(screen.getByRole("list", { name: "Chiffre d'affaires par jour" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Évolution de la trésorerie" })).toBeInTheDocument();
+  });
+
+  it("annonce la réforme de la semaine du 20 janvier 2027", () => {
+    const jouees = simulerSemaines(initial, 3);
+    const detail: PartieDetail = { partie: partie(3), etat: jouees.etat, dernierRapport: jouees.rapports[2], historique: [] };
+    render(<TableauDeBord detail={detail} />);
+    expect(screen.getByRole("heading", { name: "Baisse du plancher de marge des grossistes-répartiteurs" })).toBeInTheDocument();
+    expect(screen.getByText(/Réforme en vigueur/)).toBeInTheDocument();
+  });
+
+  it("signale un découvert en rouge et le dit dans les alertes", () => {
+    const jouees = simulerSemaines(initial, 1);
+    const rapport = { ...jouees.rapports[0], tresorerie: -5000, alertes: ["Découvert bancaire : la trésorerie est négative."] };
+    render(<TableauDeBord detail={{ partie: partie(1), etat: jouees.etat, dernierRapport: rapport, historique: [] }} />);
+    expect(screen.getByText("Découvert bancaire : la trésorerie est négative.")).toBeInTheDocument();
+    expect(screen.getByText(/-50\s?€/)).toHaveClass("text-alert");
+  });
+});

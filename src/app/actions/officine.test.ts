@@ -1,0 +1,267 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fauxSupabase, type Appel, type Repondre } from "@/test/fake-supabase";
+import { genererOfficine, pieceOuvertureReprise } from "@/lib/officine/scenarios/reprise";
+import { creerEtatInitial } from "@/lib/officine/moteur/etat";
+import { simulerSemaines } from "@/lib/officine/moteur/semaine";
+import { lignesPourBase } from "@/lib/officine/persistance";
+
+const etat = vi.hoisted(() => ({ client: null as unknown, revalidatePath: vi.fn() }));
+
+vi.mock("next/cache", () => ({ revalidatePath: etat.revalidatePath }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => etat.client }));
+
+import {
+  avancerPartie,
+  chargerPartie,
+  changerDecisions,
+  creerPartie,
+  forkerPartie,
+  listerParties,
+  lireComptabilite,
+  renommerPartie,
+  revenirSemaine,
+  supprimerPartie,
+} from "./officine";
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const ID2 = "22222222-2222-4222-8222-222222222222";
+
+const officine = genererOfficine({ typologie: "urbain", graine: 7, dateOuverture: "2027-01-04" });
+const etatInitial = JSON.parse(JSON.stringify(creerEtatInitial(officine)));
+const ligne = (semaine = 0) => ({
+  id: ID,
+  nom: "Ma partie",
+  typologie: "urbain",
+  semaine,
+  date_debut: "2027-01-04",
+  parent_id: null,
+  updated_at: "2027-01-05T10:00:00Z",
+});
+
+function brancher(repondre: Repondre) {
+  const fake = fauxSupabase(repondre);
+  etat.client = fake.client;
+  return fake;
+}
+
+/** Réponses d'une partie à la semaine 0 avec son état initial ; `surcharge` prend la main en premier. */
+function partieAZero(surcharge: Repondre = () => undefined): Repondre {
+  return (a) =>
+    surcharge(a) ??
+    (a.table === "officine_parties" && a.action === "select" ? { data: ligne(0) } : undefined) ??
+    (a.table === "officine_etats" && a.action === "select" ? { data: { etat: etatInitial } } : undefined);
+}
+
+const rpcs = (appels: Appel[], nom: string) => appels.filter((a) => a.table === `rpc:${nom}`);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("creerPartie", () => {
+  it("refuse un nom vide ou trop long, et un type inconnu, sans rien écrire", async () => {
+    const fake = brancher(() => undefined);
+    expect(await creerPartie({ nom: "  ", typologie: "urbain" })).toEqual({ ok: false, error: expect.stringContaining("nom") });
+    expect(await creerPartie({ nom: "x".repeat(61), typologie: "urbain" })).toMatchObject({ ok: false });
+    expect(await creerPartie({ nom: "A", typologie: "lunaire" })).toEqual({ ok: false, error: "Choisis un type d'officine." });
+    expect(await creerPartie({ nom: "A", typologie: "urbain", graine: -1 })).toMatchObject({ ok: false });
+    expect(await creerPartie({ nom: "A", typologie: "urbain", graine: 1.5 })).toMatchObject({ ok: false });
+    expect(fake.appels).toHaveLength(0);
+  });
+
+  it("crée la partie avec son état initial et un bilan d'ouverture équilibré", async () => {
+    const fake = brancher((a) => (a.table === "rpc:officine_creer_partie" ? { data: ID } : undefined));
+    const resultat = await creerPartie({ nom: " Ma partie ", typologie: "urbain", graine: 7 });
+    expect(resultat).toEqual({ ok: true, data: { id: ID } });
+
+    const [appel] = rpcs(fake.appels, "officine_creer_partie");
+    const args = appel.payload as Record<string, unknown>;
+    expect(args).toMatchObject({ p_nom: "Ma partie", p_typologie: "urbain", p_graine: 7, p_date_debut: "2027-01-04" });
+    expect((args.p_etat as { semaine: number }).semaine).toBe(0);
+    expect(args.p_ecritures).toEqual(lignesPourBase([pieceOuvertureReprise(officine)]));
+    const lignes = args.p_ecritures as { debit_cts: number; credit_cts: number }[];
+    expect(lignes.reduce((s, l) => s + l.debit_cts - l.credit_cts, 0)).toBe(0);
+    expect(etat.revalidatePath).toHaveBeenCalledWith("/officine");
+  });
+
+  it("tire une graine entière côté serveur quand elle n'est pas fournie", async () => {
+    const fake = brancher((a) => (a.table === "rpc:officine_creer_partie" ? { data: ID } : undefined));
+    await creerPartie({ nom: "Sans graine", typologie: "rural" });
+    const graine = (rpcs(fake.appels, "officine_creer_partie")[0].payload as { p_graine: number }).p_graine;
+    expect(Number.isInteger(graine)).toBe(true);
+    expect(graine).toBeGreaterThanOrEqual(0);
+    expect(graine).toBeLessThan(2 ** 31);
+  });
+
+  it("renvoie un échec lisible si la base refuse", async () => {
+    brancher((a) => (a.table === "rpc:officine_creer_partie" ? { error: { message: "boom" } } : undefined));
+    expect(await creerPartie({ nom: "A", typologie: "urbain", graine: 1 })).toEqual({ ok: false, error: "Impossible de créer la partie. Réessaie." });
+  });
+});
+
+describe("listerParties", () => {
+  it("renvoie les parties avec la date de leur prochaine semaine", async () => {
+    brancher((a) => (a.table === "officine_parties" ? { data: [ligne(0), { ...ligne(3), id: ID2, parent_id: ID }] } : undefined));
+    const resultat = await listerParties();
+    expect(resultat.ok && resultat.data).toEqual([
+      expect.objectContaining({ id: ID, semaine: 0, dateJeu: "2027-01-04", parentId: null, typologie: "urbain" }),
+      expect.objectContaining({ id: ID2, semaine: 3, dateJeu: "2027-01-25", parentId: ID }),
+    ]);
+  });
+
+  it("échoue proprement sur une erreur de base", async () => {
+    brancher(() => ({ error: { message: "x" } }));
+    expect(await listerParties()).toEqual({ ok: false, error: "Impossible de charger les parties. Réessaie." });
+  });
+});
+
+describe("chargerPartie", () => {
+  it("refuse un identifiant invalide et une partie absente", async () => {
+    brancher(() => undefined);
+    expect(await chargerPartie("pas-un-uuid")).toEqual({ ok: false, error: "Partie introuvable." });
+    expect(await chargerPartie(ID)).toEqual({ ok: false, error: "Partie introuvable." });
+  });
+
+  it("charge l'état, le dernier rapport et l'historique du plus ancien au plus récent", async () => {
+    const jouees = simulerSemaines(creerEtatInitial(officine), 2);
+    const rapport = (i: number) => jouees.rapports[i];
+    brancher((a) => {
+      if (a.table === "officine_parties") return { data: ligne(2) };
+      if (a.table === "officine_etats") return { data: { etat: JSON.parse(JSON.stringify(jouees.etat)) } };
+      if (a.table === "officine_rapports" && a.terminal === "maybeSingle") return { data: { rapport: rapport(1) } };
+      if (a.table === "officine_rapports") return { data: [{ semaine: 2, rapport: rapport(1) }, { semaine: 1, rapport: rapport(0) }] };
+      return undefined;
+    });
+    const resultat = await chargerPartie(ID);
+    expect(resultat.ok).toBe(true);
+    if (!resultat.ok) return;
+    expect(resultat.data.partie.semaine).toBe(2);
+    expect(resultat.data.etat.semaine).toBe(2);
+    expect(resultat.data.dernierRapport?.semaine).toBe(1);
+    expect(resultat.data.historique.map((p) => p.semaine)).toEqual([1, 2]);
+    expect(resultat.data.historique[0].chiffreAffaires).toBe(rapport(0).chiffreAffaires);
+  });
+
+  it("signale un état incohérent avec la semaine de la partie", async () => {
+    brancher((a) => (a.table === "officine_parties" ? { data: ligne(5) } : a.table === "officine_etats" ? { data: { etat: etatInitial } } : undefined));
+    expect(await chargerPartie(ID)).toEqual({ ok: false, error: "L'état de la partie est incohérent." });
+  });
+});
+
+describe("avancerPartie", () => {
+  it("joue plusieurs semaines, chacune enregistrée avec la semaine attendue", async () => {
+    const fake = brancher(partieAZero());
+    expect(await avancerPartie(ID, 3)).toEqual({ ok: true, data: { semaine: 3 } });
+    const appels = rpcs(fake.appels, "officine_avancer_semaine");
+    expect(appels.map((a) => (a.payload as { p_semaine_attendue: number }).p_semaine_attendue)).toEqual([0, 1, 2]);
+    const premier = appels[0].payload as { p_etat: { semaine: number }; p_rapport: { semaine: number }; p_ecritures: unknown[] };
+    expect(premier.p_etat.semaine).toBe(1);
+    expect(premier.p_rapport.semaine).toBe(0);
+    expect(premier.p_ecritures.length).toBeGreaterThan(5);
+    expect(etat.revalidatePath).toHaveBeenCalledWith(`/officine/${ID}`);
+  });
+
+  it("refuse un nombre de semaines ou un identifiant invalide", async () => {
+    const fake = brancher(partieAZero());
+    expect(await avancerPartie(ID, 0)).toMatchObject({ ok: false });
+    expect(await avancerPartie(ID, 14)).toMatchObject({ ok: false });
+    expect(await avancerPartie(ID, 1.5)).toMatchObject({ ok: false });
+    expect(await avancerPartie("x", 1)).toEqual({ ok: false, error: "Partie introuvable." });
+    expect(fake.appels).toHaveLength(0);
+  });
+
+  it("explique un conflit de concurrence et s'arrête", async () => {
+    const fake = brancher(partieAZero((a) => (a.table === "rpc:officine_avancer_semaine" ? { error: { message: "Conflit : la partie est déjà à la semaine 1" } } : undefined)));
+    expect(await avancerPartie(ID, 3)).toEqual({ ok: false, error: "La partie a avancé entre-temps. Recharge la page." });
+    expect(rpcs(fake.appels, "officine_avancer_semaine")).toHaveLength(1);
+  });
+
+  it("renvoie un échec générique sur une autre erreur de base", async () => {
+    brancher(partieAZero((a) => (a.table === "rpc:officine_avancer_semaine" ? { error: { message: "autre" } } : undefined)));
+    expect(await avancerPartie(ID)).toEqual({ ok: false, error: "Impossible de jouer la semaine. Réessaie." });
+  });
+
+  it("n'écrit rien si l'état stocké est illisible", async () => {
+    const fake = brancher((a) =>
+      a.table === "officine_parties" ? { data: ligne(0) } : a.table === "officine_etats" ? { data: { etat: { version: 9 } } } : undefined,
+    );
+    expect(await avancerPartie(ID)).toMatchObject({ ok: false });
+    expect(rpcs(fake.appels, "officine_avancer_semaine")).toHaveLength(0);
+  });
+});
+
+describe("changerDecisions", () => {
+  it("enregistre des réglages valides sur l'état courant", async () => {
+    const fake = brancher(partieAZero());
+    const resultat = await changerDecisions(ID, { joursStockCible: 60, coefficientPrixNonRemboursable: 1.05 });
+    expect(resultat.ok && resultat.data).toMatchObject({ joursStockCible: 60, coefficientPrixNonRemboursable: 1.05 });
+    const maj = fake.appels.find((a) => a.table === "officine_etats" && a.action === "update")!;
+    expect((maj.payload as { etat: { decisions: { joursStockCible: number } } }).etat.decisions.joursStockCible).toBe(60);
+    expect(maj.filtres).toEqual([["eq", "partie_id", ID], ["eq", "semaine", 0]]);
+  });
+
+  it("refuse un réglage hors limites sans rien écrire, et ignore les clés inconnues", async () => {
+    const fake = brancher(partieAZero());
+    expect(await changerDecisions(ID, { remiseGeneriques: 0.5 })).toEqual({ ok: false, error: expect.stringContaining("hors limites") });
+    expect(await changerDecisions(ID, { joursStockCible: 5 })).toMatchObject({ ok: false });
+    expect(fake.appels.some((a) => a.action === "update")).toBe(false);
+
+    const autre = brancher(partieAZero());
+    await changerDecisions(ID, { pirate: 1 } as never);
+    const maj = autre.appels.find((a) => a.action === "update")!;
+    expect((maj.payload as { etat: { decisions: Record<string, number> } }).etat.decisions).not.toHaveProperty("pirate");
+  });
+});
+
+describe("lireComptabilite", () => {
+  it("calcule compte de résultat, bilan, balance et trésorerie à partir du journal", async () => {
+    const jouees = simulerSemaines(creerEtatInitial(officine), 6);
+    const lignes = lignesPourBase([pieceOuvertureReprise(officine), ...jouees.pieces]);
+    brancher((a) => (a.table === "officine_ecritures" ? { data: lignes } : undefined));
+    const resultat = await lireComptabilite(ID);
+    expect(resultat.ok).toBe(true);
+    if (!resultat.ok) return;
+    expect(resultat.data.bilan.equilibre).toBe(true);
+    expect(resultat.data.compteDeResultat.chiffreAffaires).toBeGreaterThan(0);
+    expect(resultat.data.tresorerie).toBe(jouees.etat.soldes["512"]);
+    expect(resultat.data.balance.length).toBeGreaterThan(10);
+    expect(resultat.data.journal).toHaveLength(80);
+    expect(resultat.data.journal[79].piece).toBe(lignes[lignes.length - 1].piece);
+  });
+});
+
+describe("revenirSemaine, forkerPartie, renommerPartie, supprimerPartie", () => {
+  it("remonte à une semaine déjà jouée et explique un refus", async () => {
+    const fake = brancher(() => undefined);
+    expect(await revenirSemaine(ID, 2)).toEqual({ ok: true, data: { semaine: 2 } });
+    expect(rpcs(fake.appels, "officine_revenir_semaine")[0].payload).toEqual({ p_partie: ID, p_semaine: 2 });
+    expect(await revenirSemaine(ID, -1)).toEqual({ ok: false, error: "Semaine invalide." });
+
+    brancher((a) => (a.table.startsWith("rpc:") ? { error: { message: "Semaine 9 hors de la partie (0 à 3)" } } : undefined));
+    expect(await revenirSemaine(ID, 9)).toEqual({ ok: false, error: "Cette semaine n'a pas encore été jouée." });
+  });
+
+  it("copie la partie avec un nom par défaut, à la semaine courante ou à une semaine choisie", async () => {
+    const fake = brancher((a) =>
+      a.table === "officine_parties" ? { data: { nom: "Ma partie", semaine: 4 } } : a.table === "rpc:officine_forker_partie" ? { data: ID2 } : undefined,
+    );
+    expect(await forkerPartie(ID)).toEqual({ ok: true, data: { id: ID2 } });
+    expect(rpcs(fake.appels, "officine_forker_partie")[0].payload).toEqual({ p_source: ID, p_semaine: 4, p_nom: "Ma partie (copie)" });
+    await forkerPartie(ID, { nom: "Stratégie B", semaine: 2 });
+    expect(rpcs(fake.appels, "officine_forker_partie")[1].payload).toEqual({ p_source: ID, p_semaine: 2, p_nom: "Stratégie B" });
+    expect(await forkerPartie(ID, { semaine: -3 })).toEqual({ ok: false, error: "Semaine invalide." });
+  });
+
+  it("renomme et supprime, en validant les entrées", async () => {
+    const fake = brancher(() => undefined);
+    expect(await renommerPartie(ID, " Nouveau ")).toEqual({ ok: true, data: undefined });
+    expect(fake.appels.find((a) => a.action === "update")!.payload).toEqual({ nom: "Nouveau" });
+    expect(await renommerPartie(ID, "")).toMatchObject({ ok: false });
+    expect(await renommerPartie("x", "A")).toEqual({ ok: false, error: "Partie introuvable." });
+
+    expect(await supprimerPartie(ID)).toEqual({ ok: true, data: undefined });
+    expect(fake.appels.find((a) => a.action === "delete")!.filtres).toEqual([["eq", "id", ID]]);
+    expect(await supprimerPartie("x")).toEqual({ ok: false, error: "Partie introuvable." });
+  });
+});

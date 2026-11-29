@@ -11,6 +11,11 @@ export const queryKeys = {
   pharmacieReferentiel: ["pharmacie-referentiel"] as const,
   pharmacieHuiles: ["pharmacie-huiles"] as const,
   courses: ["courses"] as const,
+  // Module Officine : tout sous la racine `officine`, pour tout invalider après avoir joué une semaine.
+  officine: ["officine"] as const,
+  officineParties: ["officine", "parties"] as const,
+  officinePartie: (id: string) => ["officine", "partie", id] as const,
+  officineCompta: (id: string) => ["officine", "compta", id] as const,
   habitudes: (date: string) => ["habitudes", date] as const,
   // Habitudes archivées (écran « Archives », lecture seule).
   habitudesArchivees: ["habitudes-archivees"] as const,
