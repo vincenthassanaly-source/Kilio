@@ -60,6 +60,10 @@ _Avoid_: transcription (pour le texte déjà enregistré ; une transcription est
 Le suivi alimentaire de Nutrition (`/nutrition/journal`) : repas du jour, kcal et macros. Nom complet « Carnet alimentaire » (titre d'écran), forme courte « Carnet » (onglet de Nutrition, messages, réglages). Le rappel s'appelle « Rappel de saisie des repas ».
 _Avoid_: Journal (réservé au module d'écriture), journal alimentaire
 
+**Wishlist**:
+Le module des articles que Vincent aimerait acheter (`/wishlist`, entrée du menu Plus) : un nom, un prix estimé et une photo facultatifs. Un article acheté est supprimé, il n'y a pas d'historique. Distincte de Courses (la liste d'épicerie).
+_Avoid_: Liste d'envies, À acheter, Souhaits
+
 **Carnet d'adresses**:
 Le module des contacts utiles (`/carnet-adresses`, entrée du menu Plus) : médecin, dentiste, artisans… Chaque fiche porte un nom, un **rôle** libre (« Dentiste »), un téléphone, un e-mail, une adresse, une ville et une note. Toujours écrit en entier : « Carnet » seul désigne le suivi alimentaire de Nutrition. Une phrase libre peut pré-remplir une fiche (une Suggestion : rien n'est écrit avant « Ajouter »).
 _Avoid_: Carnet (seul), Contacts, Répertoire
