@@ -39,6 +39,17 @@ describe("CopierLienVideoButton", () => {
     expect(screen.getByRole("status").textContent).toBe("Lien copié");
   });
 
+  it("copie aussi l'URL dans la variante « lecteur »", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    mockPressePapier(writeText);
+    render(<CopierLienVideoButton url={URL_VIDEO} variante="lecteur" />);
+
+    await cliquer();
+
+    expect(writeText).toHaveBeenCalledWith(URL_VIDEO);
+    expect(screen.getByRole("status").textContent).toBe("Lien copié");
+  });
+
   it("revient à l'état initial après 2 s", async () => {
     mockPressePapier(vi.fn().mockResolvedValue(undefined));
     render(<CopierLienVideoButton url={URL_VIDEO} />);
