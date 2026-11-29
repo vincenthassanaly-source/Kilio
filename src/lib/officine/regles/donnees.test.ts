@@ -14,7 +14,7 @@ import { resoudre, valeurA, verifierRegles } from "./resoudre";
 
 describe("catalogue de règles", () => {
   it("contient toutes les familles de règles", () => {
-    expect(Object.keys(CATALOGUE_REGLES)).toHaveLength(1 + 5 + 5 + 3 + 4);
+    expect(Object.keys(CATALOGUE_REGLES)).toHaveLength(1 + 6 + 5 + 3 + 4);
   });
 
   it.each(Object.entries(CATALOGUE_REGLES))("« %s » est cohérent (pas de chevauchement, source présente)", (_cle, regles) => {
@@ -44,7 +44,7 @@ describe("honoraires, TVA, plafonds", () => {
     const montants = Object.fromEntries(
       Object.entries(HONORAIRES_HT).map(([code, regles]) => [code, valeurA(regles, "2027-01-04")]),
     );
-    expect(montants).toEqual({ HDR: 60, HDA: 165, HDE: 350, HC: 30, HG: 270 });
+    expect(montants).toEqual({ HDR: 60, HDA: 165, HDE: 350, HC: 30, HG: 270, HB: 100 });
   });
 
   it("libelle chaque honoraire", () => {
@@ -61,8 +61,8 @@ describe("honoraires, TVA, plafonds", () => {
 });
 
 describe("marge des grossistes", () => {
-  it("est inconnue avant le 20 janvier 2027 et connue ensuite", () => {
-    expect(valeurA(MARGE_GROSSISTE, "2027-01-19")).toBeNull();
+  it("ne change que de plancher le 20 janvier 2027", () => {
+    expect(valeurA(MARGE_GROSSISTE, "2027-01-19")).toMatchObject({ taux: 0.0693, margeMin: 30, margeMax: 3250 });
     expect(valeurA(MARGE_GROSSISTE, "2027-01-20")).toMatchObject({ taux: 0.0693, margeMin: 22, margeMax: 3250 });
   });
 });

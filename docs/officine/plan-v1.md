@@ -103,19 +103,20 @@ Décisions de modélisation :
 
 **Import** : `scripts/import-bdpm.mjs`, exécuté à la main (le réseau de ce conteneur n'est pas garanti), qui télécharge `CIS_bdpm`, `CIS_CIP_bdpm`, `CIS_GENER`, `CIS_CPD`, `CIS_CIP_Dispo_Spec`, `CIS_MITM`, les analyse (tabulations, sans en-tête, jointure par CIS), sélectionne les références et les charge dans `officine_catalogue_produits`. Mention de la source et de la date conservée (obligation de licence), données non altérées.
 
-**Sélection des ~3 000 références** : la BDPM ne donne pas de volumes de vente. Il faut une source de poids de demande par référence. **Piste à vérifier en passe 3** : les données ouvertes de remboursements de l'Assurance maladie par référence (type OpenMedic), que je n'ai pas encore lues ni validées. À défaut, repli sur une pondération par classe thérapeutique et type générique, signalée comme estimée.
+**Sélection des ~3 000 références** : la BDPM ne donne pas de volumes de vente. Il faut une source de poids de demande par référence. **Source retenue : Open Medic** (Assurance maladie, licence ouverte, séries 2014-2025, nombre de boîtes délivrées par CIP13). Ses archives annuelles sont volumineuses : l'importeur accepte le CSV décompressé (`--open-medic`) et lit les colonnes `CIP13` et `BOITES` par leur nom (format non vérifié sur un fichier réel). À défaut, repli sur une pondération estimée (type de médicament, tranche de prix, au plus 3 boîtes par groupe générique), toujours signalée `estime`.
 
 **Chaîne de prix d'une boîte remboursable** (formule à valider contre la BDPM, voir tests) :
 
 ```
-prix_public_ttc = (PFHT + marge_grossiste(PFHT) + marge_officine(PFHT) + honoraire_boîte) × (1 + TVA)
+prix_medicament_ttc = (PFHT + marge_grossiste(PFHT) + marge_officine(PFHT)) × (1 + TVA)   // « prix du médicament » de la BDPM
+prix_public_ttc     = prix_medicament_ttc + honoraire_boîte_ttc                           // 1,02 € par boîte
 marge_officine(PFHT) = Σ tranches (barème MDL)         // arrêté du 12 nov. 2018
 coût_achat_officine  = PFHT × (1 − remise_effective)    // remise ≤ plafond légal de la catégorie
 ```
 
 Exemples chiffrés pour les tests de la marge officine : PFHT 10 € → 0,757 € ; PFHT 100 € → 5,9008 € ; PFHT 2 000 € → 97,6508 €. La règle d'arrondi au centime n'est pas documentée dans mes sources : elle sera fixée et tracée au premier test contre les prix publics BDPM.
 
-**Test de cohérence (critère d'acceptation)** : recalculer le prix public de chaque référence importée à partir de son PFHT, et comparer au prix public BDPM, à quelques centimes près. Un écart systématique révèle une erreur de modèle. Limite : le barème grossiste en vigueur **avant** le 20 janvier 2027 n'a pas été trouvé ; il sera relevé en passe 3.
+**Test de cohérence (réalisé au jalon 1)** : la BDPM ne publie pas le PFHT, seulement un prix TTC. Le test retenu inverse donc la chaîne : chaque prix réel doit être atteignable par un PFHT au centime près. Résultat sur 13 652 boîtes remboursables : **100 % à ±1 centime** (95,4 % à l'identique) ; toute règle fausse (plancher grossiste, plafond, TVA, arrondis) dégraderait nettement ce score. Un écart d'un centime sur 4,6 % des boîtes subsiste (convention d'arrondi du régulateur inconnue), d'où une tolérance de 1 centime.
 
 **Non remboursables, OTC, parapharmacie, dispositifs** : absents de la BDPM (prix libres). Modélisés par **familles agrégées** avec prix moyen, marge et TVA par famille, calibrés sur les ratios du dossier (parapharmacie ≈ 8 % du CA à 35–45 % de marge, confiance faible).
 
@@ -204,7 +205,7 @@ Chaque jalon est une PR autonome, fusionnée vers `kiliomain` selon `CLAUDE.md`.
 | Réalisme insuffisant malgré des ratios justes | Calibrage automatisé (§6), explications sourcées, niveaux de confiance affichés |
 | Poids de demande par référence introuvable | Piste Assurance maladie à vérifier ; repli par classe thérapeutique, signalé |
 | Import BDPM impossible depuis le conteneur | Script exécutable à la main ou en CI ; jeu d'échantillon figé pour les tests |
-| Barème grossiste d'avant 2027 introuvable | Recherche dédiée en passe 3 ; le test de prix public ne valide qu'après |
+| Convention d'arrondi du régulateur inconnue | Tolérance de 1 centime, validée sur 100 % des prix BDPM réels |
 | Évolution du moteur qui invalide d'anciennes parties | `version_moteur` enregistrée ; pas de garantie de compatibilité tant que le module n'est pas marqué stable |
 | Périmètre qui enfle | Le tableau du §1 fait foi ; tout ajout passe par une décision explicite |
 

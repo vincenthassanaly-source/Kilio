@@ -75,7 +75,7 @@ export const BAREME_MARGE_OFFICINE: readonly RegleDatee<readonly Tranche[]>[] = 
 
 // ── Honoraires de dispensation ───────────────────────────────────────────────
 
-export type CodeHonoraire = "HDR" | "HDA" | "HDE" | "HC" | "HG";
+export type CodeHonoraire = "HDR" | "HDA" | "HDE" | "HC" | "HG" | "HB";
 
 export const LIBELLES_HONORAIRES: Record<CodeHonoraire, string> = {
   HDR: "Honoraire à l'ordonnance",
@@ -83,14 +83,20 @@ export const LIBELLES_HONORAIRES: Record<CodeHonoraire, string> = {
   HDE: "Honoraire à l'ordonnance comportant des médicaments dits spécifiques",
   HC: "Honoraire pour ordonnance complexe",
   HG: "Honoraire par conditionnement trimestriel",
+  HB: "Honoraire de dispensation par boîte",
 };
 
-const honoraire = (valeur: Centimes, note?: string): RegleDatee<Centimes>[] => [
+const SOURCE_BDPM: Source = {
+  libelle: "Base de données publique des médicaments (BDPM), fichier des présentations",
+  url: "https://base-donnees-publique.medicaments.gouv.fr/telechargement",
+};
+
+const honoraire = (valeur: Centimes, note?: string, source: Source = SOURCE_AMELI_HONORAIRES): RegleDatee<Centimes>[] => [
   {
     valableDu: DEBUT_SIMULABLE,
     valableAu: null,
     valeur,
-    source: SOURCE_AMELI_HONORAIRES,
+    source,
     confiance: "A",
     note,
   },
@@ -103,6 +109,11 @@ export const HONORAIRES_HT: Record<CodeHonoraire, readonly RegleDatee<Centimes>[
   HDE: honoraire(350),
   HC: honoraire(30),
   HG: honoraire(270),
+  HB: honoraire(
+    100,
+    "1,00 € HT, soit 1,02 € TTC par boîte : valeur observée sur 11 850 présentations de la BDPM (2,76 € TTC en conditionnement trimestriel, identique à HG).",
+    SOURCE_BDPM,
+  ),
 };
 
 // ── TVA ──────────────────────────────────────────────────────────────────────
@@ -150,18 +161,20 @@ export type BaremeGrossiste = {
   seuilPfht: Centimes;
 };
 
-/**
- * `null` = barème antérieur non documenté (à relever en passe 3 de recherche) :
- * les consommateurs doivent gérer l'absence de valeur.
- */
-export const MARGE_GROSSISTE: readonly RegleDatee<BaremeGrossiste | null>[] = [
+export const MARGE_GROSSISTE: readonly RegleDatee<BaremeGrossiste>[] = [
   {
     valableDu: DEBUT_SIMULABLE,
     valableAu: "2027-01-19",
-    valeur: null,
-    source: { libelle: "Barème antérieur à l'arrêté du 3 août 2026 : non documenté" },
-    confiance: "N",
-    note: "À relever en passe 3 de recherche ; sert au test de cohérence des prix publics BDPM.",
+    valeur: { taux: 0.0693, margeMin: 30, margeMax: 3250, seuilPfht: 46897 },
+    source: {
+      libelle:
+        "Barème antérieur à l'arrêté du 3 août 2026 : plancher de 0,30 € (Le Pharmacien de France), taux et plafond déduits des prix BDPM",
+      url: "https://lepharmaciendefrance.fr/revision-de-la-marge-grossiste-une-perte-de-100-millions-deuros-pour-le-reseau/",
+    },
+    confiance: "C",
+    note:
+      "Seul le plancher est confirmé par la presse professionnelle. Taux (6,93 %) et plafond (32,50 €) retenus parce que ce modèle " +
+      "reproduit, à ±1 centime près, les 13 652 prix publics remboursables de la BDPM (novembre 2026).",
   },
   {
     valableDu: "2027-01-20",
@@ -169,7 +182,7 @@ export const MARGE_GROSSISTE: readonly RegleDatee<BaremeGrossiste | null>[] = [
     valeur: { taux: 0.0693, margeMin: 22, margeMax: 3250, seuilPfht: 46897 },
     source: SOURCE_GROSSISTE,
     confiance: "B",
-    note: "6,93 % du PFHT jusqu'à 468,97 €, minimum 0,22 €, plafond 32,50 € par boîte.",
+    note: "6,93 % du PFHT jusqu'à 468,97 €, minimum 0,22 €, plafond 32,50 € par boîte. Seul le plancher change (0,30 € → 0,22 €).",
   },
 ];
 

@@ -2833,6 +2833,108 @@ export type Database = {
         }
         Relationships: []
       }
+      officine_catalogue_meta: {
+        Row: {
+          date_bdpm: string
+          id: number
+          import_id: string
+          importe_le: string
+          nb_produits: number
+          nb_rejets: number
+          source_poids: string
+          taille_selection: number
+        }
+        Insert: {
+          date_bdpm: string
+          id?: number
+          import_id: string
+          importe_le?: string
+          nb_produits: number
+          nb_rejets: number
+          source_poids: string
+          taille_selection: number
+        }
+        Update: {
+          date_bdpm?: string
+          id?: number
+          import_id?: string
+          importe_le?: string
+          nb_produits?: number
+          nb_rejets?: number
+          source_poids?: string
+          taille_selection?: number
+        }
+        Relationships: []
+      }
+      officine_catalogue_produits: {
+        Row: {
+          categorie_remise: string
+          cip13: string
+          cis: string
+          created_at: string
+          denomination: string
+          ecart_prix_cts: number
+          groupe_generique: string | null
+          honoraire_cts: number
+          import_id: string
+          libelle: string
+          pfht_cts: number
+          poids_demande: number
+          prix_medicament_cts: number
+          prix_public_cts: number
+          rupture: string | null
+          source_poids: string
+          taux_remboursement: number | null
+          titulaire: string | null
+          type_generique: string | null
+          updated_at: string
+        }
+        Insert: {
+          categorie_remise: string
+          cip13: string
+          cis: string
+          created_at?: string
+          denomination: string
+          ecart_prix_cts?: number
+          groupe_generique?: string | null
+          honoraire_cts: number
+          import_id: string
+          libelle: string
+          pfht_cts: number
+          poids_demande?: number
+          prix_medicament_cts: number
+          prix_public_cts: number
+          rupture?: string | null
+          source_poids: string
+          taux_remboursement?: number | null
+          titulaire?: string | null
+          type_generique?: string | null
+          updated_at?: string
+        }
+        Update: {
+          categorie_remise?: string
+          cip13?: string
+          cis?: string
+          created_at?: string
+          denomination?: string
+          ecart_prix_cts?: number
+          groupe_generique?: string | null
+          honoraire_cts?: number
+          import_id?: string
+          libelle?: string
+          pfht_cts?: number
+          poids_demande?: number
+          prix_medicament_cts?: number
+          prix_public_cts?: number
+          rupture?: string | null
+          source_poids?: string
+          taux_remboursement?: number | null
+          titulaire?: string | null
+          type_generique?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       wishlist_items: {
         Row: {
           created_at: string

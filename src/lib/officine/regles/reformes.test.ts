@@ -22,7 +22,6 @@ describe("réformes", () => {
 
   it("restent cohérentes avec les règles : la marge grossiste change le jour de la réforme", () => {
     const reforme = REFORMES.find((r) => r.id === "marge-grossiste-2027")!;
-    const nouvelle = MARGE_GROSSISTE.find((r) => r.valeur !== null)!;
-    expect(nouvelle.valableDu).toBe(reforme.date);
+    expect(MARGE_GROSSISTE.some((r) => r.valableDu === reforme.date)).toBe(true);
   });
 });

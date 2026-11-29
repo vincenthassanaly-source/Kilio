@@ -20,13 +20,15 @@ export const REFORMES: readonly Reforme[] = [
   {
     id: "marge-grossiste-2027",
     date: "2027-01-20",
-    titre: "Nouvelle marge des grossistes-répartiteurs",
+    titre: "Baisse du plancher de marge des grossistes-répartiteurs",
     resume:
-      "Le barème de marge de la vente en gros passe à 6,93 % du prix fabricant HT (minimum 0,22 €, plafond 32,50 € par boîte, " +
-      "plafond atteint à 468,97 €). Les grossistes redistribuent une partie de leur marge en remises : l'impact estimé pour les " +
-      "officines est d'environ 100 M€ au total.",
+      "Le plancher de marge de la vente en gros des médicaments remboursables passe de 0,30 € à 0,22 € par boîte (taux de 6,93 % et " +
+      "plafond de 32,50 € inchangés). Les 8 centimes perdus par boîte touchent les médicaments à bas prix, en particulier les " +
+      "génériques et le paracétamol que les pharmaciens achètent directement au laboratoire : pour eux, la baisse du prix public " +
+      "est supportée à 100 % par l'officine. La FSPF chiffre le manque à gagner à plus de 100 M€ pour le réseau (environ 70 M€ " +
+      "pour les génériques et 37 M€ pour le paracétamol).",
     source: {
-      libelle: "Arrêté du 3 août 2026, JO du 11 août 2026",
+      libelle: "Arrêté du 3 août 2026, JO du 11 août 2026 ; chiffrage FSPF (Le Pharmacien de France, 11 septembre 2026)",
       reference: "JORFTEXT000054658822",
       url: "https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000054658822",
     },
