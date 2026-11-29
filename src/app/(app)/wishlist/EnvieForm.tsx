@@ -10,7 +10,9 @@ import {
   ENVIE_VIDE,
   LONGUEUR_MAX_NOM,
   LONGUEUR_MAX_POUR,
+  PRIX_MAX,
   estCadeau,
+  lirePrix,
   nettoyerEnvie,
   versSaisie,
   type Envie,
@@ -18,6 +20,18 @@ import {
 } from "@/lib/wishlist/envies";
 import { EtiquettesChamp } from "./EtiquettesChamp";
 import { AppareilPhotoIcon, ArticleIcon } from "./icones";
+
+/** Champ que vise une erreur de saisie : le message s'affiche sous lui et le focus y revient. */
+type ChampFautif = "nom" | "prix";
+
+/** Repère le champ en cause d'un refus de `nettoyerEnvie` (mêmes contrôles, dans le même ordre). */
+function champFautif(saisie: EnvieSaisie): ChampFautif | null {
+  const nom = saisie.nom.trim();
+  if (!nom || nom.length > LONGUEUR_MAX_NOM) return "nom";
+  const prix = lirePrix(saisie.prix);
+  if (prix !== null && (Number.isNaN(prix) || prix > PRIX_MAX)) return "prix";
+  return null;
+}
 
 /**
  * Formulaire d'une envie (création ou modification), affiché dans une feuille.
@@ -50,6 +64,10 @@ export function EnvieForm({
   const [retirer, setRetirer] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Champ visé par `erreur` (`null` : erreur générale, affichée au-dessus du bouton).
+  const [champErreur, setChampErreur] = useState<ChampFautif | null>(null);
+  const nomRef = useRef<HTMLInputElement>(null);
+  const prixRef = useRef<HTMLInputElement>(null);
   const apercuCourant = useRef<string | null>(null);
 
   useEffect(() => () => {
@@ -66,16 +84,29 @@ export function EnvieForm({
   const apercu = choix?.apercu ?? null;
   const photoActuelle = apercu ?? (!retirer ? (envie?.image_url ?? null) : null);
 
+  /** Saisie dans un champ : son erreur, devenue caduque, disparaît. */
+  function saisir(cle: keyof Omit<EnvieSaisie, "etiquettes">, valeur: string) {
+    setChamps((a) => ({ ...a, [cle]: valeur }));
+    if (champErreur === cle) signaler(null);
+  }
+
+  function signaler(message: string | null, champ: ChampFautif | null = null) {
+    setErreur(message);
+    setChampErreur(message ? champ : null);
+  }
+
   async function enregistrer(e: React.FormEvent) {
     e.preventDefault();
     if (envoi) return;
     const propre = nettoyerEnvie(champs);
     if (!propre.ok) {
-      setErreur(propre.erreur);
+      const champ = champFautif(champs);
+      signaler(propre.erreur, champ);
+      (champ === "nom" ? nomRef : champ === "prix" ? prixRef : null)?.current?.focus();
       return;
     }
     setEnvoi(true);
-    setErreur(null);
+    signaler(null);
 
     const formData = new FormData();
     formData.set("nom", champs.nom);
@@ -88,12 +119,12 @@ export function EnvieForm({
     try {
       const total = await compresserFormData(formData, ["photo"]);
       if (total > TAILLE_MAX_REQUETE_OCTETS) {
-        setErreur(`La photo est trop lourde (${formatTaille(total)}). Choisis-en une plus légère.`);
+        signaler(`La photo est trop lourde (${formatTaille(total)}). Choisis-en une plus légère.`);
         setEnvoi(false);
         return;
       }
     } catch {
-      setErreur("La photo n'a pas pu être lue. Choisis-en une autre.");
+      signaler("La photo n'a pas pu être lue. Choisis-en une autre.");
       setEnvoi(false);
       return;
     }
@@ -104,24 +135,41 @@ export function EnvieForm({
     });
     setEnvoi(false);
     if (resultat.ok) onEnregistre(resultat.data);
-    else setErreur(resultat.error);
+    else signaler(resultat.error);
   }
 
+  const erreurId = `${uid}-erreur`;
+  /** Attributs ARIA d'un champ selon qu'il porte l'erreur affichée. */
+  const etatChamp = (champ: ChampFautif) =>
+    erreur && champErreur === champ ? { "aria-invalid": true, "aria-describedby": erreurId } : {};
+  const messageErreur = (
+    <p id={erreurId} role="alert" className={`${errorText} text-pretty`}>
+      {erreur}
+    </p>
+  );
+
   return (
-    <form onSubmit={enregistrer} className="flex flex-col gap-4" noValidate>
+    <form onSubmit={enregistrer} className="flex flex-col gap-4" aria-busy={envoi} noValidate>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${uid}-nom`} className={label}>
           Nom
         </label>
+        {/* Nouvel article : le nom seul suffit, le clavier s'ouvre directement dessus. */}
         <input
+          ref={nomRef}
           id={`${uid}-nom`}
           value={champs.nom}
-          onChange={(e) => setChamps((a) => ({ ...a, nom: e.target.value }))}
+          onChange={(e) => saisir("nom", e.target.value)}
           maxLength={LONGUEUR_MAX_NOM}
+          autoFocus={!envie}
           autoComplete="off"
+          autoCapitalize="sentences"
+          enterKeyHint="done"
           required
+          {...etatChamp("nom")}
           className={`${input} w-full`}
         />
+        {erreur && champErreur === "nom" && messageErreur}
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -129,14 +177,18 @@ export function EnvieForm({
           Prix estimé en euros <span className="font-normal text-ink-2">(facultatif)</span>
         </label>
         <input
+          ref={prixRef}
           id={`${uid}-prix`}
           value={champs.prix}
-          onChange={(e) => setChamps((a) => ({ ...a, prix: e.target.value }))}
+          onChange={(e) => saisir("prix", e.target.value)}
           inputMode="decimal"
           autoComplete="off"
+          enterKeyHint="done"
           placeholder="49,90"
+          {...etatChamp("prix")}
           className={`${input} w-full tabular-nums`}
         />
+        {erreur && champErreur === "prix" && messageErreur}
       </div>
 
       <EtiquettesChamp
@@ -155,10 +207,12 @@ export function EnvieForm({
           <input
             id={`${uid}-pour`}
             value={champs.pour}
-            onChange={(e) => setChamps((a) => ({ ...a, pour: e.target.value }))}
+            onChange={(e) => saisir("pour", e.target.value)}
             maxLength={LONGUEUR_MAX_POUR}
             list={`${uid}-destinataires`}
             autoComplete="off"
+            autoCapitalize="words"
+            enterKeyHint="done"
             placeholder="Anouk"
             className={`${input} w-full`}
           />
@@ -170,12 +224,12 @@ export function EnvieForm({
         </div>
       )}
 
-      <div className="flex flex-col gap-2">
+      <div role="group" aria-labelledby={`${uid}-photo-titre`} className="flex flex-col gap-2">
         <span id={`${uid}-photo-titre`} className={label}>
           Photo <span className="font-normal text-ink-2">(facultatif)</span>
         </span>
         <div className="flex items-center gap-3.5">
-          <span className="relative flex size-[72px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-alt text-ink-3 outline outline-1 -outline-offset-1 outline-black/10">
+          <span className="relative flex size-[72px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-alt text-ink-3 outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10">
             {photoActuelle ? (
               <Image src={photoActuelle} alt="Aperçu de la photo" fill sizes="72px" unoptimized className="object-cover" />
             ) : (
@@ -191,7 +245,7 @@ export function EnvieForm({
               <input
                 type="file"
                 accept="image/*"
-                aria-labelledby={`${uid}-photo-titre`}
+                disabled={envoi}
                 className="sr-only"
                 onChange={(e) => {
                   const choisi = e.target.files?.[0] ?? null;
@@ -210,7 +264,9 @@ export function EnvieForm({
                   choisirPhoto(null);
                   setRetirer(true);
                 }}
-                className={`${textButton} min-h-11`}
+                disabled={envoi}
+                aria-label="Retirer la photo"
+                className={`${textButton} min-h-11 disabled:opacity-60`}
               >
                 Retirer
               </button>
@@ -219,21 +275,17 @@ export function EnvieForm({
         </div>
       </div>
 
-      {erreur && (
-        <p role="alert" className={errorText}>
-          {erreur}
-        </p>
-      )}
+      {erreur && !champErreur && messageErreur}
 
       <button type="submit" disabled={envoi} className={`${primaryButton} w-full`}>
-        {envoi ? "Envoi…" : envie ? "Enregistrer" : "Ajouter"}
+        {envoi ? (envie ? "Enregistrement…" : "Ajout…") : envie ? "Enregistrer" : "Ajouter"}
       </button>
       <div className="flex items-center justify-between gap-3">
         <button type="button" onClick={onFerme} className={textButton}>
           Annuler
         </button>
         {envie && (
-          <button type="button" onClick={() => onSupprimer(envie)} className={dangerButton}>
+          <button type="button" onClick={() => onSupprimer(envie)} disabled={envoi} className={dangerButton}>
             Supprimer
           </button>
         )}

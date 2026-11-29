@@ -52,7 +52,12 @@ export function EtiquettesChamp({
       </span>
 
       {pastilles.length > 0 && (
-        <div role="group" aria-labelledby={`${uid}-titre`} className="flex flex-wrap gap-2">
+        <div
+          role="group"
+          aria-labelledby={`${uid}-titre`}
+          aria-describedby={plein ? `${uid}-plein` : undefined}
+          className="flex flex-wrap gap-2"
+        >
           {pastilles.map((e) => {
             const actif = cochee(e);
             return (
@@ -86,20 +91,30 @@ export function EtiquettesChamp({
           maxLength={LONGUEUR_MAX_ETIQUETTE}
           disabled={plein}
           aria-label="Nouvelle étiquette"
+          aria-describedby={plein ? `${uid}-plein` : undefined}
           placeholder={plein ? `${MAX_ETIQUETTES} étiquettes au plus` : "Nouvelle étiquette"}
           autoComplete="off"
+          autoCapitalize="sentences"
           enterKeyHint="done"
           className={`${input} min-w-0 flex-1`}
         />
+        {/* « Ajouter » nommé en entier : le bouton du formulaire porte le même verbe. */}
         <button
           type="button"
           onClick={ajouterBrouillon}
           disabled={plein || !brouillon.trim()}
+          aria-label="Ajouter l'étiquette"
           className={`${secondaryButton} shrink-0 text-label`}
         >
           Ajouter
         </button>
       </div>
+
+      {/* Région toujours présente (vide et masquée sinon) pour que l'atteinte de la
+          limite soit annoncée ; le texte explique pourquoi les pastilles sont grisées. */}
+      <p id={`${uid}-plein`} aria-live="polite" className="text-small text-ink-2 text-pretty empty:hidden">
+        {plein ? `${MAX_ETIQUETTES} étiquettes au plus : décoche-en une pour en choisir une autre.` : null}
+      </p>
     </div>
   );
 }
