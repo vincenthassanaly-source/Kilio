@@ -46,6 +46,16 @@ export function ItineraireIcon(props: Props) {
   );
 }
 
+// Crayon discret à côté du nom : signale que toucher la fiche ouvre sa modification.
+export function ModifierIcon(props: Props) {
+  return (
+    <Svg {...props}>
+      <path d="M14.5 5.5 18.5 9.5" />
+      <path d="M4.5 19.5 5.3 15.6 15.9 5a1.9 1.9 0 0 1 2.7 0l.4.4a1.9 1.9 0 0 1 0 2.7L8.4 18.7z" />
+    </Svg>
+  );
+}
+
 export function RechercheIcon(props: Props) {
   return (
     <Svg {...props}>

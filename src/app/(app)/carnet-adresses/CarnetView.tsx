@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getContacts, supprimerContact } from "@/app/actions/carnet-adresses";
@@ -14,7 +14,7 @@ import { useMasques } from "@/lib/actions/elementsMasques";
 import { filtrerContacts, grouperParRole, rolesConnus, type Contact } from "@/lib/carnet-adresses/contacts";
 import { lireResultat } from "@/lib/films/lire";
 import { queryKeys } from "@/lib/query/keys";
-import { addCard, addCardIcon, addCardSousTitre, addCardTitre, emptyState, inputAvecIcone, pillTag, sectionTitle, zoneTapPill } from "@/lib/ui";
+import { addCard, addCardIcon, addCardSousTitre, addCardTitre, emptyState, inputAvecIcone, pillTag, sectionTitle, textButton, zoneTapPill } from "@/lib/ui";
 import { ContactForm } from "./ContactForm";
 import { ContactLigne } from "./ContactLigne";
 import { RechercheIcon } from "./icones";
@@ -45,6 +45,19 @@ export function CarnetView() {
   const roleActif = roles.includes(role) ? role : "";
   const visibles = useMemo(() => filtrerContacts(contacts, recherche, roleActif), [contacts, recherche, roleActif]);
   const rechercheActive = recherche.trim() !== "" || roleActif !== "";
+  const idSection = useId();
+  // Annoncé aux lecteurs d'écran à chaque frappe ou filtre : la liste change
+  // sans que le focus bouge.
+  const annonceResultats = !rechercheActive
+    ? ""
+    : visibles.length === 0
+      ? "Aucun contact trouvé"
+      : `${visibles.length} contact${visibles.length > 1 ? "s" : ""} trouvé${visibles.length > 1 ? "s" : ""}`;
+
+  function effacerRecherche() {
+    setRecherche("");
+    setRole("");
+  }
 
   const fermer = () => setFeuille(null);
   // Le retour système ferme la feuille au lieu de quitter l'écran.
@@ -111,7 +124,7 @@ export function CarnetView() {
           </div>
 
           {roles.length > 1 && (
-            <div role="group" aria-label="Filtrer par rôle" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+            <div role="group" aria-label="Filtrer par rôle" className="-mx-4 -my-2 flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
                 onClick={() => setRole("")}
@@ -134,8 +147,17 @@ export function CarnetView() {
             </div>
           )}
 
+          <p role="status" aria-live="polite" className="sr-only">
+            {annonceResultats}
+          </p>
+
           {visibles.length === 0 ? (
-            <p className={emptyState}>Aucun contact ne correspond à cette recherche.</p>
+            <div className={`${emptyState} flex flex-col items-center gap-1`}>
+              <p>Aucun contact ne correspond à cette recherche.</p>
+              <button type="button" onClick={effacerRecherche} className={textButton}>
+                Effacer la recherche
+              </button>
+            </div>
           ) : rechercheActive ? (
             <ul className="flex flex-col gap-2.5">
               {visibles.map((c) => (
@@ -144,9 +166,11 @@ export function CarnetView() {
             </ul>
           ) : (
             <div className="flex flex-col gap-5">
-              {grouperParRole(visibles).map((groupe) => (
-                <section key={groupe.role || "sans-role"} aria-label={groupe.role || "Sans rôle"} className="flex flex-col gap-2.5">
-                  <h2 className={sectionTitle}>{groupe.role || "Sans rôle"}</h2>
+              {grouperParRole(visibles).map((groupe, i) => (
+                <section key={groupe.role || "sans-role"} aria-labelledby={`${idSection}-${i}`} className="flex flex-col gap-2.5">
+                  <h2 id={`${idSection}-${i}`} className={sectionTitle}>
+                    {groupe.role || "Sans rôle"}
+                  </h2>
                   <ul className="flex flex-col gap-2.5">
                     {groupe.contacts.map((c) => (
                       <ContactLigne key={c.id} contact={c} afficherRole={false} onModifier={() => setFeuille(c)} />
