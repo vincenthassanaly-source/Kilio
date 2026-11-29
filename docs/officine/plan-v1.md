@@ -113,7 +113,7 @@ marge_officine(PFHT) = Σ tranches (barème MDL)         // arrêté du 12 nov. 
 coût_achat_officine  = PFHT × (1 − remise_effective)    // remise ≤ plafond légal de la catégorie
 ```
 
-Exemples chiffrés pour les tests de la marge officine : PFHT 10 € → 0,757 € ; PFHT 100 € → 5,9005 € ; PFHT 2 000 € → 97,6508 €. La règle d'arrondi au centime n'est pas documentée dans mes sources : elle sera fixée et tracée au premier test contre les prix publics BDPM.
+Exemples chiffrés pour les tests de la marge officine : PFHT 10 € → 0,757 € ; PFHT 100 € → 5,9008 € ; PFHT 2 000 € → 97,6508 €. La règle d'arrondi au centime n'est pas documentée dans mes sources : elle sera fixée et tracée au premier test contre les prix publics BDPM.
 
 **Test de cohérence (critère d'acceptation)** : recalculer le prix public de chaque référence importée à partir de son PFHT, et comparer au prix public BDPM, à quelques centimes près. Un écart systématique révèle une erreur de modèle. Limite : le barème grossiste en vigueur **avant** le 20 janvier 2027 n'a pas été trouvé ; il sera relevé en passe 3.
 
