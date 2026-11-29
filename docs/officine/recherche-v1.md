@@ -234,11 +234,13 @@ Tables prévues : barème MDL, honoraires, plafonds de remises, barème grossist
 
 ## 10. Ce qu'il reste à trancher ou à combler
 
-**Décisions pour toi**
+**Décisions validées le 29 novembre 2026**
 
-1. **Paramètres par défaut des 4 types d'officines** : partir des moyennes CGP du §3 et des ratios du §2, avec des écarts qualitatifs (loyer, personnel). Validé ?
-2. **Saisonnalité** : accepter des indices stylisés faute de courbes publiques ?
-3. **Plan comptable** : accepter un plan officinal inspiré du PCG, avec relecture ultérieure par un expert-comptable ?
+1. **Paramètres par défaut des 4 types d'officines** : moyennes CGP du §3 et ratios du §2, avec écarts qualitatifs (loyer, personnel) signalés comme hypothèses. ✅
+2. **Saisonnalité** : indices stylisés signalés comme estimés, remplaçables plus tard par des données GERS/IQVIA. ✅
+3. **Plan comptable** : plan officinal inspiré du PCG, relecture ultérieure par un expert-comptable. ✅
+
+Étape suivante : plan technique de la v1 (modèle de données, architecture, écrans), puis code.
 
 **Lacunes de données (sans blocage pour la v1)**
 
