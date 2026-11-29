@@ -1,9 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { lirePrix, nettoyerEnvie, trierEnvies, versSaisie, type Envie } from "./envies";
+import {
+  destinatairesConnus,
+  estCadeau,
+  etiquettesConnues,
+  filtrerEnvies,
+  lirePrix,
+  nettoyerEnvie,
+  nettoyerEtiquettes,
+  trierEnvies,
+  versSaisie,
+  type Envie,
+  type EnvieSaisie,
+} from "./envies";
 
-function envie(id: string, prix: number | null, created_at: string): Envie {
-  return { id, nom: id, prix_estime: prix, image_url: null, created_at, updated_at: created_at };
+function envie(id: string, prix: number | null, created_at: string, partiel: Partial<Envie> = {}): Envie {
+  return { id, nom: id, prix_estime: prix, image_url: null, etiquettes: [], pour: null, created_at, updated_at: created_at, ...partiel };
 }
+
+const saisie = (partiel: Partial<EnvieSaisie>): EnvieSaisie => ({ nom: "Lampe", prix: "", etiquettes: [], pour: "", ...partiel });
 
 describe("lirePrix", () => {
   it("accepte la virgule, le point, les espaces et le symbole euro", () => {
@@ -19,24 +33,97 @@ describe("lirePrix", () => {
   });
 });
 
+describe("nettoyerEtiquettes", () => {
+  it("nettoie les espaces, retire les vides et fusionne les doublons sans tenir compte de la casse ni des accents", () => {
+    expect(nettoyerEtiquettes(["  Maison ", "", "maison", "Vêtements", "VETEMENTS", "Tech   et  jeux"])).toEqual([
+      "Maison",
+      "Vêtements",
+      "Tech et jeux",
+    ]);
+  });
+});
+
+describe("estCadeau", () => {
+  it("reconnaît « Cadeaux » sans tenir compte de la casse ni des accents", () => {
+    expect(estCadeau(["Maison", "cadeaux"])).toBe(true);
+    expect(estCadeau(["CADEAUX"])).toBe(true);
+    expect(estCadeau(["Maison"])).toBe(false);
+    expect(estCadeau([])).toBe(false);
+  });
+});
+
 describe("nettoyerEnvie", () => {
   it("exige un nom et le nettoie", () => {
-    expect(nettoyerEnvie({ nom: "   ", prix: "" })).toEqual({ ok: false, erreur: "Le nom est requis." });
-    expect(nettoyerEnvie({ nom: "  Casque   audio ", prix: "89,5" })).toEqual({
+    expect(nettoyerEnvie(saisie({ nom: "   " }))).toEqual({ ok: false, erreur: "Le nom est requis." });
+    expect(nettoyerEnvie(saisie({ nom: "  Casque   audio ", prix: "89,5" }))).toEqual({
       ok: true,
-      valeur: { nom: "Casque audio", prix_estime: 89.5 },
+      valeur: { nom: "Casque audio", prix_estime: 89.5, etiquettes: [], pour: null },
     });
   });
   it("accepte l'absence de prix et refuse un prix invalide", () => {
-    expect(nettoyerEnvie({ nom: "Lampe", prix: "" })).toEqual({ ok: true, valeur: { nom: "Lampe", prix_estime: null } });
-    expect(nettoyerEnvie({ nom: "Lampe", prix: "beaucoup" }).ok).toBe(false);
+    expect(nettoyerEnvie(saisie({}))).toMatchObject({ ok: true, valeur: { prix_estime: null } });
+    expect(nettoyerEnvie(saisie({ prix: "beaucoup" })).ok).toBe(false);
+  });
+  it("garde le destinataire seulement avec l'étiquette Cadeaux", () => {
+    expect(nettoyerEnvie(saisie({ etiquettes: ["Cadeaux"], pour: "  Anouk " }))).toMatchObject({
+      ok: true,
+      valeur: { etiquettes: ["Cadeaux"], pour: "Anouk" },
+    });
+    expect(nettoyerEnvie(saisie({ etiquettes: ["Maison"], pour: "Anouk" }))).toMatchObject({
+      ok: true,
+      valeur: { pour: null },
+    });
+  });
+  it("enregistre un destinataire vide comme absent", () => {
+    expect(nettoyerEnvie(saisie({ etiquettes: ["Cadeaux"], pour: "   " }))).toMatchObject({ ok: true, valeur: { pour: null } });
+  });
+  it("refuse trop d'étiquettes, une étiquette trop longue ou un destinataire trop long", () => {
+    expect(nettoyerEnvie(saisie({ etiquettes: ["a", "b", "c", "d", "e", "f", "g"] })).ok).toBe(false);
+    expect(nettoyerEnvie(saisie({ etiquettes: ["x".repeat(41)] })).ok).toBe(false);
+    expect(nettoyerEnvie(saisie({ etiquettes: ["Cadeaux"], pour: "y".repeat(41) })).ok).toBe(false);
   });
 });
 
 describe("versSaisie", () => {
-  it("remet le prix au format français", () => {
-    expect(versSaisie(envie("a", 49.9, "2026-01-01")).prix).toBe("49,9");
+  it("remet le prix au format français et copie les étiquettes", () => {
+    const e = envie("a", 49.9, "2026-01-01", { etiquettes: ["Cadeaux"], pour: "Anouk" });
+    expect(versSaisie(e)).toEqual({ nom: "a", prix: "49,9", etiquettes: ["Cadeaux"], pour: "Anouk" });
     expect(versSaisie(envie("a", null, "2026-01-01")).prix).toBe("");
+  });
+});
+
+describe("étiquettes et destinataires connus", () => {
+  const liste = [
+    envie("a", null, "2026-01-01", { etiquettes: ["Maison", "Cadeaux"], pour: "Papa" }),
+    envie("b", null, "2026-01-02", { etiquettes: ["maison", "Tech"] }),
+    envie("c", null, "2026-01-03", { etiquettes: ["Cadeaux"], pour: "anouk" }),
+    envie("d", null, "2026-01-04", { etiquettes: ["Cadeaux"], pour: "Anouk" }),
+    envie("e", null, "2026-01-05", { etiquettes: ["Maison"], pour: "Oublié" }),
+  ];
+  it("liste chaque étiquette une fois, par ordre alphabétique", () => {
+    expect(etiquettesConnues(liste)).toEqual(["Cadeaux", "Maison", "Tech"]);
+  });
+  it("liste les destinataires des seuls cadeaux, sans doublon", () => {
+    expect(destinatairesConnus(liste)).toEqual(["anouk", "Papa"]);
+  });
+});
+
+describe("filtrerEnvies", () => {
+  const liste = [
+    envie("a", null, "2026-01-01", { etiquettes: ["Maison"] }),
+    envie("b", null, "2026-01-02", { etiquettes: ["Cadeaux", "Tech"], pour: "Anouk" }),
+    envie("c", null, "2026-01-03", { etiquettes: ["Cadeaux"], pour: "Papa" }),
+    envie("d", null, "2026-01-04", { etiquettes: ["Cadeaux"] }),
+  ];
+  it("ne filtre rien quand les deux filtres sont vides", () => {
+    expect(filtrerEnvies(liste, "", "").map((e) => e.id)).toEqual(["a", "b", "c", "d"]);
+  });
+  it("filtre par étiquette sans tenir compte de la casse", () => {
+    expect(filtrerEnvies(liste, "cadeaux", "").map((e) => e.id)).toEqual(["b", "c", "d"]);
+  });
+  it("cumule l'étiquette et le destinataire", () => {
+    expect(filtrerEnvies(liste, "Cadeaux", "anouk").map((e) => e.id)).toEqual(["b"]);
+    expect(filtrerEnvies(liste, "Maison", "Anouk")).toEqual([]);
   });
 });
 

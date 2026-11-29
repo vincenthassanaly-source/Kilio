@@ -2836,25 +2836,31 @@ export type Database = {
       wishlist_items: {
         Row: {
           created_at: string
+          etiquettes: string[]
           id: string
           image_url: string | null
           nom: string
+          pour: string | null
           prix_estime: number | null
           updated_at: string
         }
         Insert: {
           created_at?: string
+          etiquettes?: string[]
           id?: string
           image_url?: string | null
           nom: string
+          pour?: string | null
           prix_estime?: number | null
           updated_at?: string
         }
         Update: {
           created_at?: string
+          etiquettes?: string[]
           id?: string
           image_url?: string | null
           nom?: string
+          pour?: string | null
           prix_estime?: number | null
           updated_at?: string
         }

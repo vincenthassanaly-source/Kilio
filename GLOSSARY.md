@@ -61,7 +61,7 @@ Le suivi alimentaire de Nutrition (`/nutrition/journal`) : repas du jour, kcal e
 _Avoid_: Journal (réservé au module d'écriture), journal alimentaire
 
 **Wishlist**:
-Le module des articles que Vincent aimerait acheter (`/wishlist`, entrée du menu Plus) : un nom, un prix estimé et une photo facultatifs. Un article acheté est supprimé, il n'y a pas d'historique. Distincte de Courses (la liste d'épicerie).
+Le module des articles que Vincent aimerait acheter (`/wishlist`, entrée du menu Plus) : un nom, un prix estimé et une photo facultatifs. Un article acheté est supprimé, il n'y a pas d'historique. Distincte de Courses (la liste d'épicerie). Un article porte des **étiquettes** libres (« Maison », « Tech ») ; avec l'étiquette « Cadeaux », il porte aussi un **destinataire** (« Pour Anouk »).
 _Avoid_: Liste d'envies, À acheter, Souhaits
 
 **Carnet d'adresses**:

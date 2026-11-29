@@ -14,10 +14,19 @@ import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { lireResultat } from "@/lib/films/lire";
 import { queryKeys } from "@/lib/query/keys";
-import { addCard, addCardIcon, addCardSousTitre, addCardTitre, emptyState } from "@/lib/ui";
-import { trierEnvies, type Envie, type Tri } from "@/lib/wishlist/envies";
+import { addCard, addCardIcon, addCardSousTitre, addCardTitre, emptyState, zoneTapPill } from "@/lib/ui";
+import {
+  destinatairesConnus,
+  estCadeau,
+  etiquettesConnues,
+  filtrerEnvies,
+  trierEnvies,
+  type Envie,
+  type Tri,
+} from "@/lib/wishlist/envies";
 import { EnvieForm } from "./EnvieForm";
 import { EnvieLigne } from "./EnvieLigne";
+import { CHIP_ACTIF, CHIP_BASE, CHIP_INACTIF } from "./pastilles";
 
 const TYPE_MASQUE = "wishlist";
 
@@ -26,12 +35,52 @@ const OPTIONS_TRI: readonly { value: Tri; label: string }[] = [
   { value: "prix", label: "Prix" },
 ];
 
+/** Rangée de pastilles « Tous » + une par valeur ; toucher la pastille active retire le filtre. */
+function PastillesFiltre({
+  libelle,
+  valeurs,
+  actif,
+  onChoisir,
+}: {
+  libelle: string;
+  valeurs: readonly string[];
+  /** Valeur choisie, `""` pour « Tous ». */
+  actif: string;
+  onChoisir: (valeur: string) => void;
+}) {
+  return (
+    <div role="group" aria-label={libelle} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+      <button
+        type="button"
+        onClick={() => onChoisir("")}
+        aria-pressed={actif === ""}
+        className={`${CHIP_BASE} ${zoneTapPill} ${actif === "" ? CHIP_ACTIF : CHIP_INACTIF}`}
+      >
+        Tous
+      </button>
+      {valeurs.map((valeur) => (
+        <button
+          key={valeur}
+          type="button"
+          onClick={() => onChoisir(valeur === actif ? "" : valeur)}
+          aria-pressed={valeur === actif}
+          className={`${CHIP_BASE} ${zoneTapPill} whitespace-nowrap ${valeur === actif ? CHIP_ACTIF : CHIP_INACTIF}`}
+        >
+          {valeur}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** `null` : feuille fermée ; `"nouveau"` : création ; une envie : modification. */
 type Feuille = Envie | "nouveau" | null;
 
 export function WishlistView() {
   const queryClient = useQueryClient();
   const [tri, setTri] = useState<Tri>("recents");
+  const [etiquette, setEtiquette] = useState("");
+  const [pour, setPour] = useState("");
   const [feuille, setFeuille] = useState<Feuille>(null);
   const masques = useMasques(TYPE_MASQUE);
 
@@ -39,7 +88,17 @@ export function WishlistView() {
 
   // Un article en cours de suppression (toast « Annuler ») disparaît tout de suite.
   const envies = useMemo(() => (requete.data ?? []).filter((e) => !masques.has(e.id)), [requete.data, masques]);
-  const visibles = useMemo(() => trierEnvies(envies, tri), [envies, tri]);
+  const etiquettes = useMemo(() => etiquettesConnues(envies), [envies]);
+  const destinataires = useMemo(() => destinatairesConnus(envies), [envies]);
+  // Une étiquette ou un destinataire choisi qui n'existe plus (dernier article
+  // supprimé) ne filtre plus rien. Le filtre par personne n'existe qu'avec « Cadeaux ».
+  const etiquetteActive = etiquettes.find((e) => e === etiquette) ?? "";
+  const cadeauxActif = etiquetteActive !== "" && estCadeau([etiquetteActive]);
+  const pourActif = cadeauxActif ? (destinataires.find((d) => d === pour) ?? "") : "";
+  const visibles = useMemo(
+    () => trierEnvies(filtrerEnvies(envies, etiquetteActive, pourActif), tri),
+    [envies, etiquetteActive, pourActif, tri]
+  );
 
   const fermer = () => setFeuille(null);
   // Le retour système ferme la feuille au lieu de quitter l'écran.
@@ -87,12 +146,30 @@ export function WishlistView() {
         <p className={emptyState}>Rien dans ta wishlist pour l&apos;instant. Ajoute ce que tu aimerais acheter, avec une photo pour le reconnaître.</p>
       ) : (
         <>
+          {etiquettes.length > 0 && (
+            <PastillesFiltre
+              libelle="Filtrer par étiquette"
+              valeurs={etiquettes}
+              actif={etiquetteActive}
+              onChoisir={(valeur) => {
+                setEtiquette(valeur);
+                setPour("");
+              }}
+            />
+          )}
+          {cadeauxActif && destinataires.length > 0 && (
+            <PastillesFiltre libelle="Filtrer par destinataire" valeurs={destinataires} actif={pourActif} onChoisir={setPour} />
+          )}
           {envies.length > 1 && <SegmentedControl options={OPTIONS_TRI} value={tri} onChange={setTri} ariaLabel="Trier les articles" glissant />}
-          <ul className="flex flex-col gap-2.5">
-            {visibles.map((envie) => (
-              <EnvieLigne key={envie.id} envie={envie} onOuvrir={() => setFeuille(envie)} />
-            ))}
-          </ul>
+          {visibles.length === 0 ? (
+            <p className={emptyState}>Aucun article ne correspond à ce filtre.</p>
+          ) : (
+            <ul className="flex flex-col gap-2.5">
+              {visibles.map((envie) => (
+                <EnvieLigne key={envie.id} envie={envie} onOuvrir={() => setFeuille(envie)} />
+              ))}
+            </ul>
+          )}
         </>
       )}
 
@@ -101,6 +178,8 @@ export function WishlistView() {
           <Modal key="feuille-envie" title={feuille === "nouveau" ? "Nouvel article" : "Modifier l'article"} onClose={fermer}>
             <EnvieForm
               envie={feuille === "nouveau" ? null : feuille}
+              etiquettesConnues={etiquettes}
+              destinatairesConnus={destinataires}
               onFerme={fermer}
               onEnregistre={apresEnregistrement}
               onSupprimer={supprimer}

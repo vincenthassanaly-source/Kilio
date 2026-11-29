@@ -9,8 +9,11 @@ import { nettoyerEnvie, type Envie } from "@/lib/wishlist/envies";
 
 // Wishlist (table wishlist_items et bucket wishlist-images, créés par
 // scripts/migration-wishlist-2026-11-29.sql). Une seule liste, triée côté
-// client. Le formulaire envoie un FormData : `nom`, `prix`, `photo` (fichier
-// facultatif) et, à la modification, `retirer_photo` ("1").
+// client. Le formulaire envoie un FormData : `nom`, `prix`, `etiquette` (une
+// entrée par étiquette), `pour` (destinataire, gardé seulement avec l'étiquette
+// « Cadeaux »), `photo` (fichier facultatif) et, à la modification,
+// `retirer_photo` ("1"). Colonnes etiquettes et pour :
+// scripts/migration-wishlist-etiquettes-2026-11-29.sql.
 
 const BUCKET = "wishlist-images";
 /** Garde-fou : le client compresse avant l'envoi, un fichier plus gros n'est pas une photo normale. */
@@ -23,10 +26,12 @@ function revalidateWishlist() {
 function lireFormulaire(formData: FormData) {
   const nom = String(formData.get("nom") ?? "");
   const prix = String(formData.get("prix") ?? "");
+  const etiquettes = formData.getAll("etiquette").map(String);
+  const pour = String(formData.get("pour") ?? "");
   const photo = formData.get("photo");
   const fichier = photo instanceof File && photo.size > 0 ? photo : null;
   const retirerPhoto = formData.get("retirer_photo") === "1";
-  return { nom, prix, fichier, retirerPhoto };
+  return { saisie: { nom, prix, etiquettes, pour }, fichier, retirerPhoto };
 }
 
 function erreurPhoto(fichier: File): string | null {
@@ -55,8 +60,8 @@ export async function getEnvies(): Promise<ActionResult<Envie[]>> {
 }
 
 export async function creerEnvie(formData: FormData): Promise<ActionResult<Envie>> {
-  const { nom, prix, fichier } = lireFormulaire(formData);
-  const propre = nettoyerEnvie({ nom, prix });
+  const { saisie, fichier } = lireFormulaire(formData);
+  const propre = nettoyerEnvie(saisie);
   if (!propre.ok) return fail(propre.erreur);
   if (fichier) {
     const refus = erreurPhoto(fichier);
@@ -90,8 +95,8 @@ export async function creerEnvie(formData: FormData): Promise<ActionResult<Envie
 
 export async function modifierEnvie(id: string, formData: FormData): Promise<ActionResult<Envie>> {
   if (!estUuid(id)) return fail("Article introuvable.");
-  const { nom, prix, fichier, retirerPhoto } = lireFormulaire(formData);
-  const propre = nettoyerEnvie({ nom, prix });
+  const { saisie, fichier, retirerPhoto } = lireFormulaire(formData);
+  const propre = nettoyerEnvie(saisie);
   if (!propre.ok) return fail(propre.erreur);
   if (fichier) {
     const refus = erreurPhoto(fichier);
