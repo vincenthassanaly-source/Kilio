@@ -42,7 +42,7 @@ Le barème 2019 (annexe A : 10 / 13 / 6 / 6 %, plafond à 1 600 €) est caduc. 
 
 Garde (TTC par ordonnance) : nuit profonde 0 h–6 h 20 € ; nuit 20 h–0 h et 6 h–8 h 10 € ; dimanche et jours fériés 6 € ; hors horaires en journée 2 €.
 
-⚠ **Honoraire « par boîte » de 1,02 €** : cité par deux blogs, absent des pages ameli lues. Le fichier BDPM `CIS_CIP_bdpm` contient une colonne « Honoraires de dispensation en euro » par présentation : **la valeur sera vérifiée sur les données réelles au premier import.**
+**Honoraire « par boîte » (HB) : 1,00 € HT, soit 1,02 € TTC** — confiance **A**, vérifié sur les données réelles de la BDPM (novembre 2026) : 11 850 présentations à 1,02 € et 1 801 présentations en conditionnement trimestriel à 2,76 €, identique au code HG d'ameli.
 
 ### 1.3 Autres revenus conventionnels — confiance B
 
@@ -54,7 +54,11 @@ Garde (TTC par ordonnance) : nuit profonde 0 h–6 h 20 € ; nuit 20 h–0 h et
 
 ### 1.4 Marge des grossistes-répartiteurs — confiance B
 
-Arrêté du 3 août 2026 (JO du 11 août), **applicable le 20 janvier 2027** : 6,93 % du PFHT jusqu'à 468,97 €, minimum 0,22 €, plafond 32,50 € par boîte. Impact estimé : environ 100 M€ pour les officines (Le Moniteur). L'UPGF évalue 7 900 € pour l'officine médiane (3,1 % de sa rémunération réglementée), périmètre à confirmer. Candidat naturel d'événement de réforme.
+Barème : **6,93 % du PFHT, minimum par boîte, plafond de 32,50 €** (atteint à 468,97 €). L'arrêté du 3 août 2026 (JO du 11 août), **applicable le 20 janvier 2027**, ne change que le **plancher : 0,30 € → 0,22 €** (Le Pharmacien de France, Le Moniteur, confiance B). Le taux de 6,93 % et le plafond d'avant la réforme ne sont confirmés par aucun texte lu : ils sont retenus (confiance C) parce que ce modèle reproduit à ±1 centime les 13 652 prix publics remboursables de la BDPM.
+
+Impact : les 8 centimes perdus par boîte à bas prix pèsent à 100 % sur le pharmacien qui achète en direct au laboratoire (génériques, paracétamol) ; la FSPF chiffre plus de 100 M€ pour le réseau (environ 70 M€ génériques, 37 M€ paracétamol). L'UPGF évalue 7 900 € pour l'officine médiane (3,1 % de sa rémunération réglementée), périmètre à confirmer. Le même arrêté relève de 0,63 € à 0,80 € un montant de l'article 2 de l'arrêté du 4 août 1987, dont la portée n'est pas établie. Candidat naturel d'événement de réforme.
+
+**Correction de la v1 initiale** : le blog de Persée Pharma avait raison sur le barème d'avant (6,93 %, plancher de 0,30 €, plafond de 32,50 €) ; je l'avais écarté à tort comme un mélange avec le nouveau barème.
 
 ### 1.5 Remises commerciales : plafonds légaux — confiance B
 
@@ -211,7 +215,11 @@ Multiples par taille (CGP 2024) :
 - `CIS_bdpm` (spécialités, commercialisées ou arrêtées depuis moins de 2 ans), `CIS_COMPO`, `CIS_GENER` (types : 0 princeps, 1 générique, 2 complémentarité posologique, 4 générique substituable), `CIS_CPD` (conditions de prescription/délivrance), `CIS_HAS_SMR` et `CIS_HAS_ASMR`.
 - `CIS_CIP_Dispo_Spec` (ruptures) : codes 1 rupture de stock, 2 tension d'approvisionnement, 3 arrêt de commercialisation, 4 remise à disposition, avec dates de début, de mise à jour et de remise à disposition. `CIS_MITM` : médicaments d'intérêt thérapeutique majeur (CIS, ATC, titulaire, exploitant).
 - **Limites** : aucun fichier ne donne les **remises, conditions commerciales, marges de parapharmacie ni volumes de vente**. Ces paramètres seront modélisés par catégorie, en s'appuyant sur les ratios du §2.
-- **À faire à l'import** : vérifier sur un vrai fichier que « prix du médicament » correspond bien au PFHT et la valeur de l'honoraire par boîte.
+- **Constats sur les fichiers réels (novembre 2026, jalon 1)** :
+  - `CIS_CIP_bdpm` est en **UTF-8**, tandis que `CIS_bdpm`, `CIS_GENER_bdpm` (nom exact du fichier) et `CIS_CIP_Dispo_Spec` sont en **ISO-8859-1** ; ces deux derniers ont des fins de ligne CRLF.
+  - La BDPM **ne publie pas le PFHT** : le « prix du médicament » est un **prix TTC hors honoraire** (24,34 € + 1,02 € d'honoraire = 25,36 € de prix public). Le PFHT est reconstitué en inversant la chaîne de prix.
+  - Sur 20 892 présentations : 11 060 boîtes remboursables en vente, dont 449 en tension et 33 en rupture d'approvisionnement ; 5 637 non remboursables, 3 615 non commercialisées. Le modèle de prix retrouve **100 % des prix à ±1 centime** (95,4 % à l'identique), sans rejet pour incohérence.
+  - Open Medic (Assurance maladie, licence ouverte, séries 2014-2025) fournit le nombre de boîtes délivrées par CIP13 : source des poids de demande, à fournir à l'importeur (`--open-medic`) ; non téléchargée ici (archives volumineuses).
 
 ---
 
@@ -244,7 +252,7 @@ Tables prévues : barème MDL, honoraires, plafonds de remises, barème grossist
 
 **Lacunes de données (sans blocage pour la v1)**
 
-- Remises réellement négociées (recoupement indépendant) et honoraire par boîte.
+- Remises réellement négociées (recoupement indépendant).
 - Charges patronales réelles, frais d'acquisition, garanties bancaires.
 - Loyer et marge par zone, répartition du CA par famille de produits, marges OTC et parapharmacie fiables.
 - Statistiques de ruptures (ANSM) pour calibrer fréquence et durée.
