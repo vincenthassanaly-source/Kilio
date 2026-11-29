@@ -1,0 +1,105 @@
+"use client";
+
+import { useId, useState } from "react";
+import { LONGUEUR_MAX_ETIQUETTE, MAX_ETIQUETTES, cleTexte, nettoyerEtiquettes } from "@/lib/wishlist/envies";
+import { input, label, secondaryButton, zoneTapPill } from "@/lib/ui";
+import { CHIP_ACTIF, CHIP_BASE, CHIP_INACTIF } from "./pastilles";
+
+/**
+ * Étiquettes d'un article : les étiquettes déjà utilisées s'affichent en
+ * pastilles à cocher d'un tap, un champ en crée une nouvelle (Entrée, « Ajouter »
+ * ou en quittant le champ). Même orthographe réutilisée : une étiquette qui
+ * existe déjà, à la casse et aux accents près, est cochée au lieu d'être dupliquée.
+ */
+export function EtiquettesChamp({
+  etiquettes,
+  connues,
+  onChange,
+}: {
+  etiquettes: readonly string[];
+  /** Étiquettes déjà utilisées par d'autres articles. */
+  connues: readonly string[];
+  onChange: (etiquettes: string[]) => void;
+}) {
+  const uid = useId();
+  const [brouillon, setBrouillon] = useState("");
+
+  // Pastilles : les étiquettes connues, puis celles de cet article pas encore connues.
+  const pastilles = nettoyerEtiquettes([...connues, ...etiquettes]);
+  const cochee = (e: string) => etiquettes.some((x) => cleTexte(x) === cleTexte(e));
+  const plein = etiquettes.length >= MAX_ETIQUETTES;
+
+  function basculer(e: string) {
+    if (cochee(e)) onChange(etiquettes.filter((x) => cleTexte(x) !== cleTexte(e)));
+    else if (!plein) onChange(nettoyerEtiquettes([...etiquettes, e]));
+  }
+
+  function ajouterBrouillon() {
+    const texte = brouillon.replace(/\s+/g, " ").trim();
+    if (!texte) return;
+    // Une étiquette déjà connue reprend sa graphie existante.
+    const existante = pastilles.find((p) => cleTexte(p) === cleTexte(texte));
+    if (!plein || (existante && cochee(existante))) {
+      onChange(nettoyerEtiquettes([...etiquettes, existante ?? texte]));
+    }
+    setBrouillon("");
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <span id={`${uid}-titre`} className={label}>
+        Étiquettes <span className="font-normal text-ink-2">(facultatif)</span>
+      </span>
+
+      {pastilles.length > 0 && (
+        <div role="group" aria-labelledby={`${uid}-titre`} className="flex flex-wrap gap-2">
+          {pastilles.map((e) => {
+            const actif = cochee(e);
+            return (
+              <button
+                key={cleTexte(e)}
+                type="button"
+                onClick={() => basculer(e)}
+                aria-pressed={actif}
+                disabled={!actif && plein}
+                className={`${CHIP_BASE} ${zoneTapPill} whitespace-nowrap disabled:opacity-50 ${actif ? CHIP_ACTIF : CHIP_INACTIF}`}
+              >
+                {e}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="flex gap-2">
+        <input
+          id={`${uid}-nouvelle`}
+          value={brouillon}
+          onChange={(e) => setBrouillon(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              ajouterBrouillon();
+            }
+          }}
+          onBlur={ajouterBrouillon}
+          maxLength={LONGUEUR_MAX_ETIQUETTE}
+          disabled={plein}
+          aria-label="Nouvelle étiquette"
+          placeholder={plein ? `${MAX_ETIQUETTES} étiquettes au plus` : "Nouvelle étiquette"}
+          autoComplete="off"
+          enterKeyHint="done"
+          className={`${input} min-w-0 flex-1`}
+        />
+        <button
+          type="button"
+          onClick={ajouterBrouillon}
+          disabled={plein || !brouillon.trim()}
+          className={`${secondaryButton} shrink-0 text-label`}
+        >
+          Ajouter
+        </button>
+      </div>
+    </div>
+  );
+}

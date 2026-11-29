@@ -27,6 +27,7 @@ export function EnvieLigne({ envie, onOuvrir }: { envie: Envie; onOuvrir: () => 
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="line-clamp-2 break-words text-body font-semibold leading-snug text-ink text-balance">{envie.nom}</span>
+          {envie.pour && <span className="truncate text-small text-ink-2">Pour {envie.pour}</span>}
           {envie.prix_estime !== null && (
             <span className="text-small font-medium text-ink-2 tabular-nums">{formaterPrix(envie.prix_estime)}</span>
           )}

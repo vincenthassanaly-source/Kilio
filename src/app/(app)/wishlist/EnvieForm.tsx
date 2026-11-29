@@ -6,7 +6,17 @@ import { creerEnvie, modifierEnvie } from "@/app/actions/wishlist";
 import { runAction } from "@/lib/actions/runAction";
 import { TAILLE_MAX_REQUETE_OCTETS, compresserFormData, formatTaille } from "@/lib/images/compression";
 import { dangerButton, errorText, input, label, primaryButton, secondaryButton, textButton } from "@/lib/ui";
-import { ENVIE_VIDE, LONGUEUR_MAX_NOM, nettoyerEnvie, versSaisie, type Envie, type EnvieSaisie } from "@/lib/wishlist/envies";
+import {
+  ENVIE_VIDE,
+  LONGUEUR_MAX_NOM,
+  LONGUEUR_MAX_POUR,
+  estCadeau,
+  nettoyerEnvie,
+  versSaisie,
+  type Envie,
+  type EnvieSaisie,
+} from "@/lib/wishlist/envies";
+import { EtiquettesChamp } from "./EtiquettesChamp";
 import { AppareilPhotoIcon, ArticleIcon } from "./icones";
 
 /**
@@ -16,12 +26,18 @@ import { AppareilPhotoIcon, ArticleIcon } from "./icones";
  */
 export function EnvieForm({
   envie,
+  etiquettesConnues,
+  destinatairesConnus,
   onFerme,
   onEnregistre,
   onSupprimer,
 }: {
   /** `null` : nouvel article. */
   envie: Envie | null;
+  /** Étiquettes déjà utilisées, proposées en pastilles. */
+  etiquettesConnues: readonly string[];
+  /** Destinataires de cadeaux déjà saisis, proposés à la saisie. */
+  destinatairesConnus: readonly string[];
   onFerme: () => void;
   onEnregistre: (envie: Envie) => void;
   onSupprimer: (envie: Envie) => void;
@@ -64,6 +80,8 @@ export function EnvieForm({
     const formData = new FormData();
     formData.set("nom", champs.nom);
     formData.set("prix", champs.prix);
+    for (const etiquette of propre.valeur.etiquettes) formData.append("etiquette", etiquette);
+    if (propre.valeur.pour) formData.set("pour", propre.valeur.pour);
     if (fichier) formData.set("photo", fichier);
     if (retirer && !fichier) formData.set("retirer_photo", "1");
 
@@ -120,6 +138,37 @@ export function EnvieForm({
           className={`${input} w-full tabular-nums`}
         />
       </div>
+
+      <EtiquettesChamp
+        etiquettes={champs.etiquettes}
+        connues={etiquettesConnues}
+        onChange={(etiquettes) => setChamps((a) => ({ ...a, etiquettes }))}
+      />
+
+      {/* Le destinataire n'existe que pour un cadeau : le champ suit l'étiquette,
+          et le nom saisi est effacé à l'enregistrement si elle est décochée. */}
+      {estCadeau(champs.etiquettes) && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${uid}-pour`} className={label}>
+            Pour qui est ce cadeau ? <span className="font-normal text-ink-2">(facultatif)</span>
+          </label>
+          <input
+            id={`${uid}-pour`}
+            value={champs.pour}
+            onChange={(e) => setChamps((a) => ({ ...a, pour: e.target.value }))}
+            maxLength={LONGUEUR_MAX_POUR}
+            list={`${uid}-destinataires`}
+            autoComplete="off"
+            placeholder="Anouk"
+            className={`${input} w-full`}
+          />
+          <datalist id={`${uid}-destinataires`}>
+            {destinatairesConnus.map((d) => (
+              <option key={d} value={d} />
+            ))}
+          </datalist>
+        </div>
+      )}
 
       <div className="flex flex-col gap-2">
         <span id={`${uid}-photo-titre`} className={label}>
