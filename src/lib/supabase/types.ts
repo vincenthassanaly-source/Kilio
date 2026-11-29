@@ -2833,6 +2833,120 @@ export type Database = {
         }
         Relationships: []
       }
+      officine_ecritures: {
+        Row: {
+          compte: string
+          credit_cts: number
+          date: string
+          debit_cts: number
+          id: number
+          journal: string
+          libelle: string
+          partie_id: string
+          piece: string
+          semaine: number
+        }
+        Insert: {
+          compte: string
+          credit_cts?: number
+          date: string
+          debit_cts?: number
+          id?: number
+          journal: string
+          libelle: string
+          partie_id: string
+          piece: string
+          semaine: number
+        }
+        Update: {
+          compte?: string
+          credit_cts?: number
+          date?: string
+          debit_cts?: number
+          id?: number
+          journal?: string
+          libelle?: string
+          partie_id?: string
+          piece?: string
+          semaine?: number
+        }
+        Relationships: []
+      }
+      officine_etats: {
+        Row: {
+          etat: Json
+          partie_id: string
+          semaine: number
+        }
+        Insert: {
+          etat: Json
+          partie_id: string
+          semaine: number
+        }
+        Update: {
+          etat?: Json
+          partie_id?: string
+          semaine?: number
+        }
+        Relationships: []
+      }
+      officine_parties: {
+        Row: {
+          created_at: string
+          date_debut: string
+          graine: number
+          id: string
+          nom: string
+          parent_id: string | null
+          semaine: number
+          typologie: string
+          updated_at: string
+          version_moteur: number
+        }
+        Insert: {
+          created_at?: string
+          date_debut: string
+          graine: number
+          id?: string
+          nom: string
+          parent_id?: string | null
+          semaine?: number
+          typologie: string
+          updated_at?: string
+          version_moteur?: number
+        }
+        Update: {
+          created_at?: string
+          date_debut?: string
+          graine?: number
+          id?: string
+          nom?: string
+          parent_id?: string | null
+          semaine?: number
+          typologie?: string
+          updated_at?: string
+          version_moteur?: number
+        }
+        Relationships: []
+      }
+      officine_rapports: {
+        Row: {
+          partie_id: string
+          rapport: Json
+          semaine: number
+        }
+        Insert: {
+          partie_id: string
+          rapport: Json
+          semaine: number
+        }
+        Update: {
+          partie_id?: string
+          rapport?: Json
+          semaine?: number
+        }
+        Relationships: []
+      }
       officine_catalogue_meta: {
         Row: {
           date_bdpm: string
@@ -3000,6 +3114,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      officine_avancer_semaine: {
+        Args: { p_partie: string; p_semaine_attendue: number; p_etat: Json; p_rapport: Json; p_ecritures: Json }
+        Returns: undefined
+      }
+      officine_creer_partie: {
+        Args: { p_nom: string; p_typologie: string; p_graine: number; p_date_debut: string; p_etat: Json; p_ecritures: Json }
+        Returns: string
+      }
+      officine_forker_partie: {
+        Args: { p_source: string; p_semaine: number; p_nom: string }
+        Returns: string
+      }
+      officine_revenir_semaine: {
+        Args: { p_partie: string; p_semaine: number }
+        Returns: undefined
+      }
       pharma_rechercher: {
         Args: { q: string }
         Returns: {

@@ -190,6 +190,14 @@ const WISHLIST_ICON = (c: string) =>
     createElement("path", { d: "M12 12.2l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2L9.1 14.3l2-.3.9-1.8z" })
   );
 
+const OFFICINE_ICON = (c: string) =>
+  createElement(
+    "svg",
+    { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: c, strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
+    createElement("rect", { x: 3.5, y: 3.5, width: 17, height: 17, rx: 4 }),
+    createElement("path", { d: "M12 8v8M8 12h8" })
+  );
+
 // Ordre canonique : les modules primaires (épinglés en barre du bas par
 // défaut) puis les modules secondaires. La grille "Plus" liste TOUJOURS
 // tous les items (voir resolveOrdreGrillePlus dans
@@ -326,6 +334,13 @@ export const NAV_ITEMS: NavItem[] = [
     description: "Ce que tu aimerais acheter, avec photo et prix estimé",
     accentVar: "var(--accent-wishlist)",
     icon: WISHLIST_ICON,
+  },
+  {
+    href: "/officine",
+    label: "Officine",
+    description: "Simulation d'officine : apprendre le métier, la compta et la stratégie",
+    accentVar: "var(--accent-officine)",
+    icon: OFFICINE_ICON,
   },
   {
     href: "/scanner",

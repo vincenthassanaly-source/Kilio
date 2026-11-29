@@ -1,0 +1,331 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { fail, ok, type ActionResult } from "@/lib/actions/result";
+import { lundiDeSemaineDeJeu } from "@/lib/officine/calendrier";
+import { balance, bilan, compteDeResultat, ratiosSurCa, tresorerie } from "@/lib/officine/compta/etats";
+import type { ComptabiliteDto, PartieDetail, PartieResume, PointHistorique } from "@/lib/officine/dto";
+import { creerEtatInitial, validerDecisions, type Decisions, type EtatOfficine } from "@/lib/officine/moteur/etat";
+import { avancerSemaine, type RapportSemaine } from "@/lib/officine/moteur/semaine";
+import { lignesPourBase, lireEtat, piecesDepuisLignes, type LigneEcritureBase } from "@/lib/officine/persistance";
+import { genererOfficine, pieceOuvertureReprise } from "@/lib/officine/scenarios/reprise";
+import { TYPOLOGIES_ORDRE, type Typologie } from "@/lib/officine/scenarios/typologies";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAllRows } from "@/lib/supabase/pagination";
+import type { Json } from "@/lib/supabase/types";
+import { estUuid } from "@/lib/uuid";
+
+// Module Officine (tables officine_*, fonctions SQL officine_creer_partie,
+// officine_avancer_semaine, officine_revenir_semaine et officine_forker_partie :
+// scripts/migration-officine-parties-2026-11-29.sql). Le moteur tourne ici, côté
+// serveur ; la base ne fait que garder l'état, les rapports et le journal
+// comptable, et refuser une semaine rejouée ou une pièce déséquilibrée.
+
+const DATE_DEBUT_PAR_DEFAUT = "2027-01-04";
+const NOMBRE_MAX_SEMAINES = 13;
+const LONGUEUR_MAX_NOM = 60;
+const LIGNES_JOURNAL = 80;
+const CHAMPS_PARTIE = "id, nom, typologie, semaine, date_debut, parent_id, updated_at";
+
+type Supabase = ReturnType<typeof createAdminClient>;
+type LignePartie = {
+  id: string;
+  nom: string;
+  typologie: string;
+  semaine: number;
+  date_debut: string;
+  parent_id: string | null;
+  updated_at: string;
+};
+
+function revalider(partieId?: string) {
+  revalidatePath("/officine");
+  if (partieId) revalidatePath(`/officine/${partieId}`);
+}
+
+function versResume(ligne: LignePartie): PartieResume {
+  return {
+    id: ligne.id,
+    nom: ligne.nom,
+    typologie: ligne.typologie as Typologie,
+    semaine: ligne.semaine,
+    dateDebut: ligne.date_debut,
+    dateJeu: lundiDeSemaineDeJeu(ligne.date_debut, ligne.semaine),
+    parentId: ligne.parent_id,
+    majLe: ligne.updated_at,
+  };
+}
+
+function nomValide(nom: unknown): string | null {
+  if (typeof nom !== "string") return null;
+  const net = nom.trim();
+  return net.length > 0 && net.length <= LONGUEUR_MAX_NOM ? net : null;
+}
+
+/** Exécute une action en transformant toute exception inattendue en échec lisible (jamais d'écran d'erreur global). */
+async function proteger<T>(nom: string, message: string, corps: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  try {
+    return await corps();
+  } catch (erreur) {
+    console.error(`${nom}:`, erreur instanceof Error ? erreur.message : erreur);
+    return fail(message);
+  }
+}
+
+async function lirePartieEtEtat(supabase: Supabase, partieId: string): Promise<{ partie: LignePartie; etat: EtatOfficine } | string> {
+  const { data: partie, error } = await supabase.from("officine_parties").select(CHAMPS_PARTIE).eq("id", partieId).maybeSingle();
+  if (error) return "Impossible de charger la partie. Réessaie.";
+  if (!partie) return "Partie introuvable.";
+  const { data: ligne, error: erreurEtat } = await supabase
+    .from("officine_etats")
+    .select("etat")
+    .eq("partie_id", partieId)
+    .eq("semaine", partie.semaine)
+    .maybeSingle();
+  if (erreurEtat || !ligne) return "L'état de la partie est introuvable.";
+  const etat = lireEtat(ligne.etat);
+  if (etat.semaine !== partie.semaine) return "L'état de la partie est incohérent.";
+  return { partie, etat };
+}
+
+export async function listerParties(): Promise<ActionResult<PartieResume[]>> {
+  return proteger("listerParties", "Impossible de charger les parties. Réessaie.", async () => {
+    const supabase = createAdminClient();
+    const { data, error } = await supabase.from("officine_parties").select(CHAMPS_PARTIE).order("updated_at", { ascending: false });
+    if (error) {
+      console.error("listerParties:", error.message);
+      return fail("Impossible de charger les parties. Réessaie.");
+    }
+    return ok((data ?? []).map(versResume));
+  });
+}
+
+export async function creerPartie(entree: { nom: string; typologie: string; graine?: number }): Promise<ActionResult<{ id: string }>> {
+  return proteger("creerPartie", "Impossible de créer la partie. Réessaie.", async () => {
+    const nom = nomValide(entree.nom);
+    if (!nom) return fail(`Donne un nom à la partie (${LONGUEUR_MAX_NOM} caractères au plus).`);
+    if (!(TYPOLOGIES_ORDRE as readonly string[]).includes(entree.typologie)) return fail("Choisis un type d'officine.");
+    const typologie = entree.typologie as Typologie;
+    // La graine est tirée ici, côté serveur, jamais dans le moteur.
+    const graine = entree.graine ?? Math.floor(Math.random() * 2 ** 31);
+    if (!Number.isInteger(graine) || graine < 0 || graine >= 2 ** 31) return fail("La graine doit être un entier positif.");
+
+    const officine = genererOfficine({ typologie, graine, dateOuverture: DATE_DEBUT_PAR_DEFAUT });
+    const etat = creerEtatInitial(officine);
+    const supabase = createAdminClient();
+    const { data, error } = await supabase.rpc("officine_creer_partie", {
+      p_nom: nom,
+      p_typologie: typologie,
+      p_graine: graine,
+      p_date_debut: DATE_DEBUT_PAR_DEFAUT,
+      p_etat: etat as unknown as Json,
+      p_ecritures: lignesPourBase([pieceOuvertureReprise(officine)]) as unknown as Json,
+    });
+    if (error || !data) {
+      console.error("creerPartie:", error?.message);
+      return fail("Impossible de créer la partie. Réessaie.");
+    }
+    revalider();
+    return ok({ id: data });
+  });
+}
+
+export async function chargerPartie(partieId: string): Promise<ActionResult<PartieDetail>> {
+  if (!estUuid(partieId)) return fail("Partie introuvable.");
+  return proteger("chargerPartie", "Impossible de charger la partie. Réessaie.", async () => {
+    const supabase = createAdminClient();
+    const charge = await lirePartieEtEtat(supabase, partieId);
+    if (typeof charge === "string") return fail(charge);
+
+    const [{ data: dernier }, { data: historique, error: erreurHistorique }] = await Promise.all([
+      supabase.from("officine_rapports").select("rapport").eq("partie_id", partieId).eq("semaine", charge.partie.semaine).maybeSingle(),
+      supabase.from("officine_rapports").select("semaine, rapport").eq("partie_id", partieId).order("semaine", { ascending: false }).limit(52),
+    ]);
+    if (erreurHistorique) return fail("Impossible de charger l'historique de la partie.");
+
+    const points: PointHistorique[] = (historique ?? [])
+      .map((ligne) => {
+        const r = ligne.rapport as unknown as RapportSemaine;
+        return { semaine: ligne.semaine, debut: r.debut, chiffreAffaires: r.chiffreAffaires, margeBruteGlobale: r.margeBruteGlobale, tresorerie: r.tresorerie };
+      })
+      .reverse();
+
+    return ok({
+      partie: versResume(charge.partie),
+      etat: charge.etat,
+      dernierRapport: dernier ? (dernier.rapport as unknown as RapportSemaine) : null,
+      historique: points,
+    });
+  });
+}
+
+/** Joue 1 à 13 semaines d'affilée ; chaque semaine est enregistrée atomiquement (état, rapport, écritures). */
+export async function avancerPartie(partieId: string, nombre = 1): Promise<ActionResult<{ semaine: number }>> {
+  if (!estUuid(partieId)) return fail("Partie introuvable.");
+  if (!Number.isInteger(nombre) || nombre < 1 || nombre > NOMBRE_MAX_SEMAINES) {
+    return fail(`Choisis entre 1 et ${NOMBRE_MAX_SEMAINES} semaines.`);
+  }
+  return proteger("avancerPartie", "Impossible de jouer la semaine. Réessaie.", async () => {
+    const supabase = createAdminClient();
+    const charge = await lirePartieEtEtat(supabase, partieId);
+    if (typeof charge === "string") return fail(charge);
+
+    let etat = charge.etat;
+    for (let i = 0; i < nombre; i++) {
+      const resultat = avancerSemaine(etat);
+      const { error } = await supabase.rpc("officine_avancer_semaine", {
+        p_partie: partieId,
+        p_semaine_attendue: etat.semaine,
+        p_etat: resultat.etat as unknown as Json,
+        p_rapport: resultat.rapport as unknown as Json,
+        p_ecritures: lignesPourBase(resultat.pieces) as unknown as Json,
+      });
+      if (error) {
+        console.error("avancerPartie:", error.message);
+        revalider(partieId);
+        return fail(
+          error.message.startsWith("Conflit")
+            ? "La partie a avancé entre-temps. Recharge la page."
+            : "Impossible de jouer la semaine. Réessaie.",
+        );
+      }
+      etat = resultat.etat;
+    }
+    revalider(partieId);
+    return ok({ semaine: etat.semaine });
+  });
+}
+
+const CLES_DECISIONS: readonly (keyof Decisions)[] = ["joursStockCible", "coefficientPrixNonRemboursable", "partDirectGeneriques", "remiseGeneriques"];
+
+/** Modifie les réglages du joueur (stock cible, prix de la vente libre, achat direct, remise négociée). */
+export async function changerDecisions(partieId: string, modifications: Partial<Decisions>): Promise<ActionResult<Decisions>> {
+  if (!estUuid(partieId)) return fail("Partie introuvable.");
+  return proteger("changerDecisions", "Impossible d'enregistrer les réglages. Réessaie.", async () => {
+    const retenues: Partial<Decisions> = {};
+    for (const cle of CLES_DECISIONS) if (modifications[cle] !== undefined) retenues[cle] = modifications[cle];
+
+    const supabase = createAdminClient();
+    const charge = await lirePartieEtEtat(supabase, partieId);
+    if (typeof charge === "string") return fail(charge);
+
+    let decisions: Decisions;
+    try {
+      decisions = validerDecisions(charge.etat.decisions, retenues);
+    } catch (erreur) {
+      return fail(erreur instanceof RangeError ? erreur.message : "Réglage invalide.");
+    }
+    const { error } = await supabase
+      .from("officine_etats")
+      .update({ etat: { ...charge.etat, decisions } as unknown as Json })
+      .eq("partie_id", partieId)
+      .eq("semaine", charge.etat.semaine);
+    if (error) {
+      console.error("changerDecisions:", error.message);
+      return fail("Impossible d'enregistrer les réglages. Réessaie.");
+    }
+    revalider(partieId);
+    return ok(decisions);
+  });
+}
+
+/** États comptables de la partie, calculés à partir de tout le journal. */
+export async function lireComptabilite(partieId: string): Promise<ActionResult<ComptabiliteDto>> {
+  if (!estUuid(partieId)) return fail("Partie introuvable.");
+  return proteger("lireComptabilite", "Impossible de charger la comptabilité. Réessaie.", async () => {
+    const supabase = createAdminClient();
+    const lignes = await fetchAllRows<LigneEcritureBase>((from, to) =>
+      supabase
+        .from("officine_ecritures")
+        .select("piece, date, journal, libelle, compte, debit_cts, credit_cts")
+        .eq("partie_id", partieId)
+        .order("id")
+        .range(from, to) as unknown as PromiseLike<{ data: LigneEcritureBase[] | null; error: { message: string } | null }>,
+    );
+    const pieces = piecesDepuisLignes(lignes);
+    const resultat = compteDeResultat(pieces);
+    return ok({
+      compteDeResultat: resultat,
+      ratios: ratiosSurCa(resultat),
+      bilan: bilan(pieces),
+      balance: balance(pieces),
+      journal: lignes.slice(-LIGNES_JOURNAL).map((l) => ({
+        date: l.date,
+        piece: l.piece,
+        libelle: l.libelle,
+        compte: l.compte,
+        debit: Number(l.debit_cts),
+        credit: Number(l.credit_cts),
+      })),
+      tresorerie: tresorerie(pieces),
+    });
+  });
+}
+
+export async function revenirSemaine(partieId: string, semaine: number): Promise<ActionResult<{ semaine: number }>> {
+  if (!estUuid(partieId)) return fail("Partie introuvable.");
+  if (!Number.isInteger(semaine) || semaine < 0) return fail("Semaine invalide.");
+  return proteger("revenirSemaine", "Impossible de revenir en arrière. Réessaie.", async () => {
+    const supabase = createAdminClient();
+    const { error } = await supabase.rpc("officine_revenir_semaine", { p_partie: partieId, p_semaine: semaine });
+    if (error) {
+      console.error("revenirSemaine:", error.message);
+      return fail(error.message.includes("hors de la partie") ? "Cette semaine n'a pas encore été jouée." : "Impossible de revenir en arrière. Réessaie.");
+    }
+    revalider(partieId);
+    return ok({ semaine });
+  });
+}
+
+/** Copie la partie jusqu'à `semaine` (par défaut la semaine courante) pour comparer deux stratégies. */
+export async function forkerPartie(partieId: string, options: { nom?: string; semaine?: number } = {}): Promise<ActionResult<{ id: string }>> {
+  if (!estUuid(partieId)) return fail("Partie introuvable.");
+  if (options.semaine !== undefined && (!Number.isInteger(options.semaine) || options.semaine < 0)) return fail("Semaine invalide.");
+  return proteger("forkerPartie", "Impossible de copier la partie. Réessaie.", async () => {
+    const supabase = createAdminClient();
+    const { data: partie, error: erreurPartie } = await supabase.from("officine_parties").select("nom, semaine").eq("id", partieId).maybeSingle();
+    if (erreurPartie || !partie) return fail("Partie introuvable.");
+    const nom = nomValide(options.nom ?? `${partie.nom} (copie)`) ?? `${partie.nom.slice(0, LONGUEUR_MAX_NOM - 9)} (copie)`;
+    const { data, error } = await supabase.rpc("officine_forker_partie", {
+      p_source: partieId,
+      p_semaine: options.semaine ?? partie.semaine,
+      p_nom: nom,
+    });
+    if (error || !data) {
+      console.error("forkerPartie:", error?.message);
+      return fail("Impossible de copier la partie. Réessaie.");
+    }
+    revalider();
+    return ok({ id: data });
+  });
+}
+
+export async function renommerPartie(partieId: string, nom: string): Promise<ActionResult> {
+  if (!estUuid(partieId)) return fail("Partie introuvable.");
+  const net = nomValide(nom);
+  if (!net) return fail(`Donne un nom à la partie (${LONGUEUR_MAX_NOM} caractères au plus).`);
+  return proteger("renommerPartie", "Impossible de renommer la partie. Réessaie.", async () => {
+    const supabase = createAdminClient();
+    const { error } = await supabase.from("officine_parties").update({ nom: net }).eq("id", partieId);
+    if (error) {
+      console.error("renommerPartie:", error.message);
+      return fail("Impossible de renommer la partie. Réessaie.");
+    }
+    revalider(partieId);
+    return ok();
+  });
+}
+
+export async function supprimerPartie(partieId: string): Promise<ActionResult> {
+  if (!estUuid(partieId)) return fail("Partie introuvable.");
+  return proteger("supprimerPartie", "Impossible de supprimer la partie. Réessaie.", async () => {
+    const supabase = createAdminClient();
+    const { error } = await supabase.from("officine_parties").delete().eq("id", partieId);
+    if (error) {
+      console.error("supprimerPartie:", error.message);
+      return fail("Impossible de supprimer la partie. Réessaie.");
+    }
+    revalider();
+    return ok();
+  });
+}
