@@ -144,6 +144,20 @@ describe("chargerPartie", () => {
     expect(resultat.data.historique[0].chiffreAffaires).toBe(rapport(0).chiffreAffaires);
   });
 
+  it("borne l'historique à la semaine de la partie lue : une série en cours d'écriture ne fait pas dépasser les courbes", async () => {
+    const jouees = simulerSemaines(creerEtatInitial(officine), 2);
+    const fake = brancher((a) => {
+      if (a.table === "officine_parties") return { data: ligne(2) };
+      if (a.table === "officine_etats") return { data: { etat: JSON.parse(JSON.stringify(jouees.etat)) } };
+      if (a.table === "officine_rapports" && a.terminal === "maybeSingle") return { data: { rapport: jouees.rapports[1] } };
+      if (a.table === "officine_rapports") return { data: [] };
+      return undefined;
+    });
+    await chargerPartie(ID);
+    const historique = fake.appels.find((a) => a.table === "officine_rapports" && a.terminal !== "maybeSingle");
+    expect(historique?.filtres).toContainEqual(["lte", "semaine", 2]);
+  });
+
   it("signale un état incohérent avec la semaine de la partie", async () => {
     brancher((a) => (a.table === "officine_parties" ? { data: ligne(5) } : a.table === "officine_etats" ? { data: { etat: etatInitial } } : undefined));
     expect(await chargerPartie(ID)).toEqual({ ok: false, error: "L'état de la partie est incohérent." });

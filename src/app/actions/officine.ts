@@ -155,7 +155,14 @@ export async function chargerPartie(partieId: string): Promise<ActionResult<Part
 
     const [{ data: dernier }, { data: historique, error: erreurHistorique }] = await Promise.all([
       supabase.from("officine_rapports").select("rapport").eq("partie_id", partieId).eq("semaine", charge.partie.semaine).maybeSingle(),
-      supabase.from("officine_rapports").select("semaine, rapport").eq("partie_id", partieId).order("semaine", { ascending: false }).limit(52),
+      // Borné à la semaine lue : une série encore en cours d'écriture ne fait pas dépasser les courbes au-delà de l'en-tête.
+      supabase
+        .from("officine_rapports")
+        .select("semaine, rapport")
+        .eq("partie_id", partieId)
+        .lte("semaine", charge.partie.semaine)
+        .order("semaine", { ascending: false })
+        .limit(52),
     ]);
     if (erreurHistorique) return fail("Impossible de charger l'historique de la partie.");
 

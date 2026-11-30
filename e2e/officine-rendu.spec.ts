@@ -1,6 +1,6 @@
 // Officine : rendus que jsdom ne peut pas vérifier (hauteurs calculées, couleurs résolues).
 // Données : partie B des fixtures du faux Supabase (rural, semaine 40), voir gen-officine-fixtures.ts.
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 const PARTIE_B = "/officine/00000000-0000-4000-8000-0000000f0002";
 
@@ -266,5 +266,85 @@ test.describe("Bord de la partie B", () => {
     });
 
     expect(contraste).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+test.describe("Fiabilité de l'état de la partie", () => {
+  /** Copie de la partie B (semaine 40) : les autres tests lisent B tel quel. */
+  async function copierB(page: Page) {
+    await page.goto(PARTIE_B);
+    await page.getByRole("button", { name: "Réglages" }).click();
+    await page.getByRole("button", { name: /Créer une copie/ }).click();
+    await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
+    await expect(page.getByText(/Année 1 · semaine 40/).first()).toBeVisible();
+  }
+
+  test("un réglage suivi d'un changement d'onglet immédiat n'est ni oublié ni réécrit par le réglage suivant", async ({ page }) => {
+    await copierB(page);
+    await page.getByRole("button", { name: "Réglages", exact: true }).click();
+    await page.getByLabel("Stock visé").fill("90");
+    // Moins de 500 ms plus tard : on change d'onglet, puis on revient.
+    await page.getByRole("button", { name: /^Labos/ }).click();
+    await page.getByRole("button", { name: "Réglages", exact: true }).click();
+    await expect(page.getByLabel("Stock visé")).toHaveValue("90");
+
+    // Le réglage suivant ne réécrit pas l'ancien stock en base.
+    await page.getByLabel("Génériques achetés en direct").fill("0.35");
+    await expect(page.getByRole("status").filter({ hasText: "Enregistré." })).toBeVisible({ timeout: 10000 });
+    await page.reload();
+    await page.getByRole("button", { name: "Réglages", exact: true }).click();
+    await expect(page.getByLabel("Stock visé")).toHaveValue("90");
+    await expect(page.getByLabel("Génériques achetés en direct")).toHaveValue("0.35");
+  });
+
+  test("« Semaine jouée » n'est annoncé qu'une fois la nouvelle semaine affichée, et l'onglet reste dans l'adresse", async ({ page }) => {
+    await copierB(page);
+    await page.getByRole("button", { name: "Compta" }).click();
+    await expect(page).toHaveURL(/[?&]onglet=compta/);
+    await expect(page.getByText(/Exercice 2027/).first()).toBeVisible({ timeout: 15000 });
+
+    await page.getByRole("button", { name: "+4 semaines" }).click();
+    await page.getByRole("status").filter({ hasText: "4 semaines jouées." }).waitFor({ timeout: 30000 });
+    // Lu sans attendre : au moment de l'annonce, l'en-tête montre déjà la nouvelle semaine.
+    expect(await page.locator("header p").first().textContent()).toContain("semaine 44");
+
+    // Régression : la revalidation de l'action serveur remettait l'adresse de la dernière navigation (sans l'onglet).
+    await page.waitForTimeout(1000);
+    await expect(page).toHaveURL(/[?&]onglet=compta/);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Compte de résultat" })).toBeVisible({ timeout: 15000 });
+  });
+
+  test("le retour après « Comprendre » ramène au Bord, sans quitter la partie", async ({ page }) => {
+    await page.goto("/officine");
+    await page.goto(PARTIE_B);
+    await page.getByRole("button", { name: /^Comprendre : / }).first().click();
+    await expect(page.getByRole("heading", { name: "Glossaire" })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${PARTIE_B}$`));
+    await expect(page.getByRole("list", { name: "Chiffre d'affaires par jour" })).toBeVisible();
+  });
+
+  test("la notion ouverte par « Comprendre » reste en haut de l'écran quand les chiffres comptables arrivent", async ({ page }) => {
+    // La comptabilité n'est chargée qu'à l'arrivée sur Savoir : elle arrive après le saut et ajoute la carte EBE au-dessus de la notion.
+    await page.goto(PARTIE_B);
+    const lien = page.getByRole("button", { name: /^Comprendre : / }).last();
+    const nom = ((await lien.getAttribute("aria-label")) ?? "").replace("Comprendre : ", "");
+    await lien.click();
+    const notion = page.getByRole("button", { name: new RegExp(`^${nom}`), expanded: true });
+    await expect(page.getByRole("heading", { level: 3, name: "EBE" })).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(500);
+    const haut = (await notion.boundingBox())?.y ?? -1;
+    expect(haut).toBeGreaterThanOrEqual(0);
+    expect(haut).toBeLessThan(80);
+    await expect(notion).toBeFocused(); // le focus a suivi le saut
+  });
+
+  test("une partie introuvable a un titre et un chemin vers la liste, sans « Réessayer » inutile", async ({ page }) => {
+    await page.goto("/officine/00000000-0000-4000-8000-00000000dead");
+    await expect(page.getByRole("heading", { level: 1, name: "Partie introuvable" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
+    await page.getByRole("link", { name: /Voir mes parties/ }).click();
+    await expect(page).toHaveURL(/\/officine$/);
   });
 });

@@ -53,6 +53,17 @@ export type AvantJeu = (vider: (() => Promise<void>) | null) => void;
 
 type Statut = "" | "enregistrement" | "enregistre";
 
+// File des écritures de réglages, partagée par toutes les montées de l'onglet : une écriture partie au démontage
+// (changement d'onglet) passe toujours avant celle d'un geste fait au retour, jamais après.
+let fileEcritures: Promise<unknown> = Promise.resolve();
+let ecrituresEnFile = 0;
+function ecrireDansLOrdre<T>(ecrire: () => Promise<T>): Promise<T> {
+  ecrituresEnFile++;
+  const ecriture = fileEcritures.then(ecrire, ecrire).finally(() => ecrituresEnFile--);
+  fileEcritures = ecriture.catch(() => undefined);
+  return ecriture;
+}
+
 /** Réglages de gestion (enregistrés automatiquement) et gestion de la partie (nom, retour arrière, copie, suppression). */
 export function Reglages({ detail, enCours = false, avantJeu }: { detail: PartieDetail; enCours?: boolean; avantJeu?: AvantJeu }) {
   const { partie, etat } = detail;
@@ -73,15 +84,28 @@ export function Reglages({ detail, enCours = false, avantJeu }: { detail: Partie
 
   const invalider = () => queryClient.invalidateQueries({ queryKey: queryKeys.officine });
 
+  /** Envoie des réglages : le cache les reçoit tout de suite (un retour sur l'onglet les affiche, le geste suivant ne réécrit
+   * pas les anciens), puis l'écriture passe dans la file ; la dernière de la file relit la partie, la base fait alors foi. */
+  function envoyer(decisions: Decisions) {
+    const cle = queryKeys.officinePartie(partie.id);
+    void queryClient.cancelQueries({ queryKey: cle });
+    queryClient.setQueryData<PartieDetail>(cle, (d) => d && { ...d, etat: { ...d.etat, decisions } });
+    return ecrireDansLOrdre(async () => {
+      const resultat = await runAction(() => changerDecisions(partie.id, decisions));
+      if (ecrituresEnFile === 1) await invalider();
+      return resultat;
+    });
+  }
+
   async function enregistrer() {
     clearTimeout(minuteur.current);
     if (!enAttente.current) return;
     enAttente.current = false;
     setStatut("enregistrement");
-    const resultat = await runAction(() => changerDecisions(partie.id, dernieres.current));
+    const resultat = await envoyer(dernieres.current);
     if (resultat.ok) {
-      setStatut("enregistre");
-      await invalider();
+      // Un geste fait pendant l'écriture est encore en attente : « Enregistré. » viendra avec lui.
+      if (!enAttente.current) setStatut("enregistre");
     } else {
       setStatut("");
       enAttente.current = true;
@@ -110,13 +134,20 @@ export function Reglages({ detail, enCours = false, avantJeu }: { detail: Partie
   }, [avantJeu]);
 
   // Démontage (changement d'onglet ou de semaine) : un réglage en attente n'est jamais perdu.
-  useEffect(
-    () => () => {
-      clearTimeout(minuteur.current);
-      if (enAttente.current) void runAction(() => changerDecisions(partie.id, dernieres.current));
-    },
-    [partie.id],
-  );
+  // Page masquée ou quittée (rechargement, fermeture, autre application) : on n'attend pas la fin de la pause.
+  useEffect(() => {
+    const vider = () => void enregistrerRef.current();
+    const siMasquee = () => {
+      if (document.visibilityState === "hidden") vider();
+    };
+    document.addEventListener("visibilitychange", siMasquee);
+    window.addEventListener("pagehide", vider);
+    return () => {
+      document.removeEventListener("visibilitychange", siMasquee);
+      window.removeEventListener("pagehide", vider);
+      vider();
+    };
+  }, []);
 
   const cibleNombre = Number(cible);
   const cibleValide = cible.trim() !== "" && Number.isInteger(cibleNombre) && cibleNombre >= 0 && cibleNombre < partie.semaine;
@@ -128,7 +159,8 @@ export function Reglages({ detail, enCours = false, avantJeu }: { detail: Partie
     clearTimeout(minuteur.current);
     enAttente.current = false;
     setOccupe(true);
-    const resultat = await runAction(() => revenirSemaine(partie.id, cibleNombre));
+    // Dans la file : un réglage déjà parti s'écrit avant le retour arrière, jamais sur la semaine rétablie.
+    const resultat = await ecrireDansLOrdre(() => runAction(() => revenirSemaine(partie.id, cibleNombre)));
     setOccupe(false);
     if (resultat.ok) {
       setConfirmerRetour(false);
@@ -163,8 +195,9 @@ export function Reglages({ detail, enCours = false, avantJeu }: { detail: Partie
     const resultat = await runAction(() => supprimerPartie(partie.id));
     setOccupe(false);
     if (resultat.ok) {
-      await invalider();
+      // On quitte d'abord la partie, sans la relire : relue, elle afficherait « Partie introuvable » avant la liste.
       router.push("/officine");
+      await queryClient.invalidateQueries({ queryKey: queryKeys.officineParties });
     }
   }
 
@@ -193,6 +226,10 @@ export function Reglages({ detail, enCours = false, avantJeu }: { detail: Partie
                 disabled={enCours}
                 aria-valuetext={reglage.affichage(valeurs[reglage.cle])}
                 onChange={(e) => changer(reglage.cle, Number(e.target.value))}
+                // Curseur relâché (doigt, souris ou touche) : enregistré aussitôt, sans attendre la pause.
+                onPointerUp={() => void enregistrer()}
+                onKeyUp={() => void enregistrer()}
+                onBlur={() => void enregistrer()}
                 // h-11 : zone de toucher de 44 px (le curseur natif ne fait que 16 px) ; anneau de focus du design système.
                 className="h-11 w-full accent-[var(--accent-officine)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
               />

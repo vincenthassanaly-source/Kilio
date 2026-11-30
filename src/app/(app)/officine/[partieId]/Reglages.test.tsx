@@ -6,6 +6,7 @@ import { ok } from "@/lib/actions/result";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { creerEtatInitial } from "@/lib/officine/moteur/etat";
 import { genererOfficine } from "@/lib/officine/scenarios/reprise";
+import { queryKeys } from "@/lib/query/keys";
 
 const actions = vi.hoisted(() => ({
   changerDecisions: vi.fn(),
@@ -16,7 +17,8 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock("@/app/actions/officine", () => actions);
 vi.mock("@/lib/actions/runAction", () => ({ runAction: async (action: () => Promise<unknown>) => action() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const routeur = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => routeur }));
 
 import { DELAI_ENREGISTREMENT_MS, Reglages, type AvantJeu } from "./Reglages";
 
@@ -89,11 +91,86 @@ describe("Reglages : enregistrement automatique", () => {
     expect(actions.changerDecisions).not.toHaveBeenCalled();
   });
 
-  it("n'oublie pas un réglage en attente quand on change d'onglet (démontage)", () => {
+  it("n'oublie pas un réglage en attente quand on change d'onglet (démontage)", async () => {
     const { unmount } = afficher(detail(0));
     fireEvent.change(curseurStock(), { target: { value: "55" } });
     unmount();
-    expect(actions.changerDecisions).toHaveBeenCalledWith("p1", expect.objectContaining({ joursStockCible: 55 }));
+    await waitFor(() => expect(actions.changerDecisions).toHaveBeenCalledWith("p1", expect.objectContaining({ joursStockCible: 55 })));
+  });
+
+  it("enregistre dès que le curseur est relâché, sans attendre la pause", async () => {
+    afficher(detail(0));
+    fireEvent.change(curseurStock(), { target: { value: "62" } });
+    fireEvent.pointerUp(curseurStock());
+    await waitFor(() => expect(actions.changerDecisions).toHaveBeenCalledWith("p1", expect.objectContaining({ joursStockCible: 62 })), { timeout: 100 });
+  });
+
+  it("enregistre aussitôt quand la page est masquée (rechargement, fermeture, autre application)", async () => {
+    afficher(detail(0));
+    fireEvent.change(curseurStock(), { target: { value: "63" } });
+    window.dispatchEvent(new Event("pagehide"));
+    await waitFor(() => expect(actions.changerDecisions).toHaveBeenCalledWith("p1", expect.objectContaining({ joursStockCible: 63 })), { timeout: 100 });
+  });
+
+  it("au retour sur l'onglet, affiche le réglage parti au démontage, et le geste suivant ne réécrit pas l'ancienne valeur", async () => {
+    const client = new QueryClient();
+    const cle = queryKeys.officinePartie("p1");
+    client.setQueryData(cle, detail(0));
+    const monter = () =>
+      render(
+        <QueryClientProvider client={client}>
+          <Reglages detail={client.getQueryData<PartieDetail>(cle)!} />
+        </QueryClientProvider>,
+      );
+
+    const premier = monter();
+    fireEvent.change(curseurStock(), { target: { value: "90" } });
+    premier.unmount(); // changement d'onglet moins de 500 ms après le geste
+
+    monter();
+    expect(curseurStock()).toHaveValue("90");
+    fireEvent.change(screen.getByLabelText("Génériques achetés en direct"), { target: { value: "0.35" } });
+    fireEvent.pointerUp(screen.getByLabelText("Génériques achetés en direct"));
+    await waitFor(() => expect(actions.changerDecisions).toHaveBeenCalledTimes(2));
+    expect(actions.changerDecisions).toHaveBeenLastCalledWith("p1", expect.objectContaining({ joursStockCible: 90, partDirectGeneriques: 0.35 }));
+  });
+
+  it("écrit les réglages un par un, dans l'ordre des gestes, même d'une montée de l'onglet à l'autre", async () => {
+    let terminerPremiere: (r: unknown) => void = () => {};
+    actions.changerDecisions.mockReturnValueOnce(new Promise((resolve) => (terminerPremiere = resolve)));
+    const premier = afficher(detail(0));
+    fireEvent.change(curseurStock(), { target: { value: "70" } });
+    premier.unmount();
+    await waitFor(() => expect(actions.changerDecisions).toHaveBeenCalledTimes(1));
+
+    afficher(detail(0));
+    fireEvent.change(curseurStock(), { target: { value: "71" } });
+    fireEvent.pointerUp(curseurStock());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(actions.changerDecisions).toHaveBeenCalledTimes(1); // la seconde attend la première
+
+    terminerPremiere(ok(etat.decisions));
+    await waitFor(() => expect(actions.changerDecisions).toHaveBeenCalledTimes(2));
+    expect(actions.changerDecisions).toHaveBeenLastCalledWith("p1", expect.objectContaining({ joursStockCible: 71 }));
+  });
+});
+
+describe("Reglages : supprimer la partie", () => {
+  it("quitte la partie sans la relire, pour ne pas afficher « Partie introuvable » avant la liste", async () => {
+    actions.supprimerPartie.mockResolvedValue(ok());
+    const client = new QueryClient();
+    const invalider = vi.spyOn(client, "invalidateQueries");
+    render(
+      <QueryClientProvider client={client}>
+        <Reglages detail={detail(0)} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Supprimer la partie" }));
+    await userEvent.click(screen.getByRole("button", { name: "Supprimer" }));
+
+    await waitFor(() => expect(routeur.push).toHaveBeenCalledWith("/officine"));
+    expect(invalider).toHaveBeenCalledWith({ queryKey: queryKeys.officineParties });
+    expect(invalider).not.toHaveBeenCalledWith({ queryKey: queryKeys.officine });
   });
 });
 

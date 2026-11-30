@@ -6,8 +6,10 @@ import { avancerPartie, chargerPartie } from "@/app/actions/officine";
 import { ErrorInline } from "@/components/ErrorInline";
 import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
 import { Skeleton } from "@/components/skeletons/Skeleton";
+import { TransitionLink } from "@/components/TransitionLink";
 import { runAction } from "@/lib/actions/runAction";
 import { lireResultat } from "@/lib/films/lire";
+import { isNetworkError } from "@/lib/network";
 import { dateLongue, periodeDeJeu } from "@/lib/officine/format";
 import { queryKeys } from "@/lib/query/keys";
 import { metaText, primaryButton, screenTitle, secondaryButton } from "@/lib/ui";
@@ -16,6 +18,9 @@ import { Comptabilite } from "./Comptabilite";
 import { Fournisseurs } from "./Fournisseurs";
 import { Reglages, type AvantJeu } from "./Reglages";
 import { TableauDeBord } from "./TableauDeBord";
+
+/** Message renvoyé par le serveur pour une partie absente ou un identifiant invalide (`chargerPartie`). */
+const PARTIE_INTROUVABLE = "Partie introuvable.";
 
 type Onglet = "tableau" | "reglages" | "fournisseurs" | "compta" | "comprendre";
 
@@ -40,21 +45,43 @@ export function PartieView({ partieId }: { partieId: string }) {
   const queryClient = useQueryClient();
   // État initial lu dans l'adresse : sans risque d'écart d'hydratation, l'écran affiche un squelette tant que la partie n'est pas chargée.
   const [onglet, setOngletLocal] = useState<Onglet>(ongletDeLAdresse);
-  function setOnglet(suivant: Onglet) {
+  /** `etape` : ajoute une étape à l'historique (le retour y ramène) ; sinon l'adresse est seulement mise à jour. */
+  function setOnglet(suivant: Onglet, etape = false) {
     setOngletLocal(suivant);
-    // replaceState (et non pushState) : on garde l'onglet au rechargement sans ajouter d'étape à l'historique.
     const url = new URL(window.location.href);
     if (suivant === "tableau") url.searchParams.delete("onglet");
     else url.searchParams.set("onglet", suivant);
-    window.history.replaceState(window.history.state, "", url);
+    // État `null` et non `history.state` : Next ignore un état qui porte ses marqueurs internes, il ne connaîtrait pas
+    // l'onglet et remettrait l'ancienne adresse à la revalidation suivante (après avoir joué ou renommé).
+    if (etape) window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
   }
   // Notion du glossaire demandée depuis le tableau de bord (« Comprendre »), ouverte à l'arrivée sur l'onglet.
   const [notion, setNotion] = useState<string | undefined>(undefined);
+  // Retour système après un « Comprendre » du Bord : l'onglet suit l'adresse au lieu de quitter la partie.
+  useEffect(() => {
+    const suivreLAdresse = () => {
+      setNotion(undefined);
+      setOngletLocal(ongletDeLAdresse());
+    };
+    window.addEventListener("popstate", suivreLAdresse);
+    return () => window.removeEventListener("popstate", suivreLAdresse);
+  }, []);
   const [enCours, setEnCours] = useState(false);
   const { data, isPending, error, refetch } = useQuery({
     queryKey: queryKeys.officinePartie(partieId),
     queryFn: () => lireResultat(chargerPartie(partieId)),
+    // Une partie introuvable le restera : pas de nouvelle tentative, l'écran le dit tout de suite.
+    retry: (echecs, erreur) => erreur.message !== PARTIE_INTROUVABLE && echecs < 1,
   });
+
+  // Pendant le calcul, quitter ou recharger la page interromprait la série à mi-chemin : le navigateur demande confirmation.
+  useEffect(() => {
+    if (!enCours) return;
+    const retenir = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", retenir);
+    return () => window.removeEventListener("beforeunload", retenir);
+  }, [enCours]);
 
   // Région live permanente : « Calcul de 13 semaines… » pendant le jeu, puis le résultat. Visible aussi pour les voyants.
   const [annonce, setAnnonce] = useState("");
@@ -76,16 +103,18 @@ export function PartieView({ partieId }: { partieId: string }) {
   async function jouer(nombre: number) {
     // Boutons « aria-disabled » (et non `disabled`) : le focus reste sur le bouton touché, un second tap est ignoré ici.
     if (enCours) return;
-    const avant = data?.partie.semaine;
     setEnCours(true);
     setAnnonce(nombre === 1 ? "Calcul de la semaine…" : `Calcul de ${nombre} semaines…`);
     await viderReglages.current?.();
     const resultat = await runAction(() => avancerPartie(partieId, nombre));
+    // Relecture AVANT d'annoncer et de rendre la main : on ne rejoue jamais depuis un écran périmé.
+    // Même après un échec : une série interrompue a pu jouer une partie de ses semaines.
+    await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
     setEnCours(false);
     if (resultat.ok) {
       setAnnonce(nombre === 1 ? "Semaine jouée." : `${nombre} semaines jouées.`);
-      setPeriodeJouee(nombre >= 2 && avant !== undefined ? { depuis: avant } : null);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
+      // Point de départ tiré du résultat, et non de l'écran affiché (qui pouvait être en retard d'une série).
+      setPeriodeJouee(nombre >= 2 ? { depuis: resultat.data.semaine - nombre } : null);
     } else {
       setAnnonce("");
     }
@@ -100,7 +129,27 @@ export function PartieView({ partieId }: { partieId: string }) {
       </div>
     );
   }
-  if (error) return <ErrorInline niveau={2} message={error.message} retry={() => void refetch()} />;
+  if (error) {
+    const introuvable = error.message === PARTIE_INTROUVABLE;
+    return (
+      <div className="flex flex-col gap-3">
+        <ErrorInline
+          titre={introuvable ? "Partie introuvable" : "Partie indisponible"}
+          message={
+            introuvable
+              ? "Elle a peut-être été supprimée, ou son lien est incomplet."
+              : isNetworkError(error)
+                ? "Pas de connexion : la partie n'a pas pu être chargée."
+                : error.message
+          }
+          retry={introuvable ? undefined : () => void refetch()}
+        />
+        <TransitionLink href="/officine" className={`${secondaryButton} self-center`}>
+          Voir mes parties
+        </TransitionLink>
+      </div>
+    );
+  }
 
   const { partie } = data;
   return (
@@ -147,7 +196,7 @@ export function PartieView({ partieId }: { partieId: string }) {
           periodeJouee={periodeJouee ?? undefined}
           onComprendre={(id) => {
             setNotion(id);
-            setOnglet("comprendre");
+            setOnglet("comprendre", true);
           }}
         />
       ) : onglet === "reglages" ? (
@@ -164,7 +213,8 @@ export function PartieView({ partieId }: { partieId: string }) {
       ) : onglet === "compta" ? (
         <Comptabilite partieId={partie.id} semaine={partie.semaine} />
       ) : (
-        <Comprendre key={`${partie.id}-${partie.semaine}-${notion ?? ""}`} detail={data} termeInitial={notion} />
+        // Clé sans la semaine : jouer depuis Savoir garde la recherche et les notions ouvertes.
+        <Comprendre key={`${partie.id}-${notion ?? ""}`} detail={data} termeInitial={notion} />
       )}
       </div>
     </div>
