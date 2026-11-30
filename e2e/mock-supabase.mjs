@@ -14,6 +14,7 @@
 
 import http from "node:http";
 import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 
 const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54321);
 const LATENCY_MS = Number(process.env.MOCK_SUPABASE_LATENCY_MS ?? 400);
@@ -97,6 +98,11 @@ fixtures.pharma_cartes = [
   { id: "00000000-0000-4000-8000-0000000000d3", notion_id: "00000000-0000-4000-8000-0000000000c3", question: "Amoxicilline : à quelle famille appartient-elle ?", reponse: "Les pénicillines.", echeance: "2030-01-01T00:00:00+00:00", intervalle_jours: 20, facilite: 2.6, repetitions: 4, dernier_passage: "2026-09-25T00:00:00+00:00" },
   { id: "00000000-0000-4000-8000-0000000000d4", notion_id: "00000000-0000-4000-8000-0000000000c4", question: "Dose maximale de paracétamol par jour chez l'adulte ?", reponse: "3 g sans avis médical.", echeance: "2030-01-01T00:00:00+00:00", intervalle_jours: 9, facilite: 2.5, repetitions: 3, dernier_passage: "2026-09-25T00:00:00+00:00" },
 ];
+
+// Module Officine : parties jouées par le vrai moteur (voir gen-officine-fixtures.ts).
+// Le fichier JSON est facultatif : sans lui, le module officine reste vide.
+const officineJson = new URL("./officine-fixtures.json", import.meta.url);
+if (existsSync(officineJson)) Object.assign(fixtures, JSON.parse(readFileSync(officineJson, "utf8")));
 
 // Une tâche due aujourd'hui (date de Paris, comme aujourdhuiISO côté serveur) pour
 // vérifier que la cocher depuis le Dashboard met à jour /taches (parité des
@@ -417,6 +423,58 @@ function readBody(req) {
 // Journal des écritures reçues (tests de mutation) : GET /__writes.
 const writes = [];
 
+
+// RPC du module Officine : reproduisent, en mémoire, les fonctions SQL
+// (création, semaine jouée, retour arrière, copie). Les autres RPC répondent [].
+function officineRpc(nom, a) {
+  if (!nom.startsWith("officine_") || !a) return null;
+  const now = new Date().toISOString();
+  const ajouterEcritures = (partie, semaine, ecritures) => {
+    const rows = materialize("officine_ecritures");
+    let id = rows.reduce((m, r) => Math.max(m, r.id ?? 0), 0);
+    for (const l of ecritures ?? []) rows.push({ id: ++id, partie_id: partie, semaine, ...l });
+  };
+  if (nom === "officine_creer_partie") {
+    const id = randomUUID();
+    materialize("officine_parties").push({ id, nom: a.p_nom, parent_id: null, typologie: a.p_typologie, graine: a.p_graine, date_debut: a.p_date_debut, semaine: 0, version_moteur: 1, created_at: now, updated_at: now });
+    materialize("officine_etats").push({ partie_id: id, semaine: 0, etat: a.p_etat });
+    ajouterEcritures(id, 0, a.p_ecritures);
+    return id;
+  }
+  if (nom === "officine_avancer_semaine") {
+    const partie = materialize("officine_parties").find((p) => p.id === a.p_partie);
+    if (!partie || partie.semaine !== a.p_semaine_attendue) return { code: "P0001", message: "Conflit : la partie a avancé." };
+    const semaine = partie.semaine + 1;
+    partie.semaine = semaine;
+    partie.updated_at = now;
+    materialize("officine_etats").push({ partie_id: partie.id, semaine, etat: a.p_etat });
+    materialize("officine_rapports").push({ partie_id: partie.id, semaine, rapport: a.p_rapport });
+    ajouterEcritures(partie.id, semaine, a.p_ecritures);
+    return null;
+  }
+  if (nom === "officine_revenir_semaine") {
+    const partie = materialize("officine_parties").find((p) => p.id === a.p_partie);
+    if (!partie || a.p_semaine > partie.semaine) return { code: "P0001", message: "Semaine hors de la partie" };
+    partie.semaine = a.p_semaine;
+    for (const t of ["officine_etats", "officine_rapports", "officine_ecritures"]) {
+      fixtures[t] = materialize(t).filter((r) => r.partie_id !== partie.id || r.semaine <= a.p_semaine);
+    }
+    return null;
+  }
+  if (nom === "officine_forker_partie") {
+    const src = materialize("officine_parties").find((p) => p.id === a.p_source);
+    if (!src) return { code: "P0001", message: "Partie introuvable" };
+    const id = randomUUID();
+    materialize("officine_parties").push({ ...src, id, nom: a.p_nom, parent_id: src.id, semaine: a.p_semaine, created_at: now, updated_at: now });
+    for (const t of ["officine_etats", "officine_rapports"]) {
+      for (const r of [...materialize(t)]) if (r.partie_id === src.id && r.semaine <= a.p_semaine) materialize(t).push({ ...r, partie_id: id });
+    }
+    for (const r of [...materialize("officine_ecritures")]) if (r.partie_id === src.id && r.semaine <= a.p_semaine) ajouterEcritures(id, r.semaine, [Object.fromEntries(Object.entries(r).filter(([k]) => !["id", "partie_id", "semaine"].includes(k)))]);
+    return id;
+  }
+  return null;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
 
@@ -444,7 +502,9 @@ const server = http.createServer(async (req, res) => {
   const params = url.searchParams;
 
   if (isRpc) {
-    send(res, 200, []);
+    const sortie = officineRpc(table, body);
+    if (sortie && typeof sortie === "object" && sortie.code) send(res, 400, sortie);
+    else send(res, 200, sortie ?? []);
     return;
   }
 
