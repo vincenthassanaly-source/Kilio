@@ -5,6 +5,7 @@ import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { lundiDeSemaineDeJeu } from "@/lib/officine/calendrier";
 import { balance, bilan, compteDeResultat, ratiosSurCa, tresorerie } from "@/lib/officine/compta/etats";
 import type { ComptabiliteDto, PartieDetail, PartieResume, PointHistorique } from "@/lib/officine/dto";
+import { periodeDeJeu } from "@/lib/officine/format";
 import { creerEtatInitial, validerDecisions, type Decisions, type EtatOfficine } from "@/lib/officine/moteur/etat";
 import {
   accepter as accepterProposition,
@@ -269,7 +270,7 @@ export async function negocier(
     const { etat } = charge;
     const prochaine = prochaineNegociation(etat, laboId);
     if (accepter && prochaine !== null) {
-      return fail(`Ce laboratoire ne renégociera qu'à partir de la semaine ${prochaine + 1}.`);
+      return fail(`Ce laboratoire ne renégociera qu'à partir de « ${periodeDeJeu(prochaine)} ».`);
     }
     const proposition = proposerAuLabo(etat, laboId, engagement, lundiDeSemaineDeJeu(etat.dateDebut, etat.semaine));
     if (!accepter) return ok<ResultatDeNegociation>({ proposition, appliquee: false });

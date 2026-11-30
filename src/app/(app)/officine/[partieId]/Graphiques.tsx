@@ -1,3 +1,4 @@
+import { dateLongue, eurosEntiers } from "@/lib/officine/format";
 import { metaText } from "@/lib/ui";
 
 const INITIALES_JOURS = ["L", "M", "M", "J", "V", "S", "D"];
@@ -21,13 +22,17 @@ export function BarresJours({ jours }: { jours: readonly { date: string; chiffre
   return (
     <ul aria-label="Chiffre d'affaires par jour" className="flex h-28 items-end gap-2">
       {jours.map((jour, i) => (
-        <li key={jour.date} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-          <div
-            role="img"
-            aria-label={`${INITIALES_JOURS[i]} : ${Math.round(jour.chiffreAffaires / 100)} euros`}
-            className="w-full rounded-t-md bg-[var(--accent-officine)]"
-            style={{ height: `${jour.chiffreAffaires === 0 ? 2 : Math.max(6, (jour.chiffreAffaires / max) * 100)}%`, opacity: jour.chiffreAffaires === 0 ? 0.25 : 1 }}
-          />
+        <li key={jour.date} className="flex h-full flex-1 flex-col items-center gap-1">
+          {/* La barre se mesure en % de CE conteneur (hauteur définie par flex-1), pas de la colonne qui contient aussi la lettre :
+              sinon la colonne flex écrase toutes les barres à la même hauteur. */}
+          <div className="flex min-h-0 w-full flex-1 items-end">
+            <div
+              role="img"
+              aria-label={`${dateLongue(jour.date)} : ${jour.chiffreAffaires === 0 ? "fermé" : eurosEntiers(jour.chiffreAffaires)}`}
+              className="w-full rounded-t-md bg-[var(--accent-officine)]"
+              style={{ height: `${jour.chiffreAffaires === 0 ? 2 : Math.max(6, (jour.chiffreAffaires / max) * 100)}%`, opacity: jour.chiffreAffaires === 0 ? 0.25 : 1 }}
+            />
+          </div>
           <span className="text-caption text-ink-3" aria-hidden="true">
             {INITIALES_JOURS[i]}
           </span>

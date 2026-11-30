@@ -59,7 +59,8 @@ describe("Fournisseurs", () => {
   it("indique quand renégocier si le laboratoire vient d'être négocié", () => {
     const e = { fournisseurs: { ...etat.fournisseurs, pharmedis: { ...etat.fournisseurs.pharmedis, derniereNegociation: 0, engagement: 0.6 } } };
     afficher(detail(e));
-    expect(screen.getByText(/ne renégociera qu'à partir de la semaine 14/)).toBeInTheDocument();
+    // Délai de 13 semaines après la semaine 0 : l'en-tête affiche « Année 1 · semaine 13 » quand c'est possible.
+    expect(screen.getByText(/ne renégociera qu'à partir de « Année 1 · semaine 13 »/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Voir sa proposition" })).toHaveLength(2);
   });
 });

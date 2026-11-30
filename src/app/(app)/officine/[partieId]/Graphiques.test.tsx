@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { dateLongue, eurosEntiers } from "@/lib/officine/format";
 import { BarresJours, Sparkline } from "./Graphiques";
 
 describe("Sparkline", () => {
@@ -33,8 +34,12 @@ describe("BarresJours", () => {
     render(<BarresJours jours={jours} />);
     expect(screen.getByRole("list", { name: "Chiffre d'affaires par jour" })).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(7);
-    expect(screen.getByRole("img", { name: "L : 1000 euros" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "S : 6000 euros" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "D : 0 euros" })).toBeInTheDocument();
+    // Nom complet du jour (et non une initiale ambiguë : « M » = mardi ou mercredi) avec le montant ; jour fermé dit « fermé ».
+    expect(screen.getByRole("img", { name: `${dateLongue("2027-01-04")} : ${eurosEntiers(100000)}` })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: `${dateLongue("2027-01-09")} : ${eurosEntiers(600000)}` })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: `${dateLongue("2027-01-10")} : fermé` })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: new RegExp(`^${dateLongue("2027-01-05")}`) })).not.toBe(
+      screen.getByRole("img", { name: new RegExp(`^${dateLongue("2027-01-06")}`) }),
+    );
   });
 });

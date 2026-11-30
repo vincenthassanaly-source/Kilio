@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { negocier } from "@/app/actions/officine";
 import { runAction } from "@/lib/actions/runAction";
 import type { PartieDetail } from "@/lib/officine/dto";
-import { pourcentage } from "@/lib/officine/format";
+import { periodeDeJeu, pourcentage } from "@/lib/officine/format";
 import { LABORATOIRES, prochaineNegociation, remiseMoyenne, type Laboratoire, type ResultatNegociation } from "@/lib/officine/moteur/fournisseurs";
 import { queryKeys } from "@/lib/query/keys";
 import { card, metaText, primaryButton, secondaryButton, sectionTitle } from "@/lib/ui";
@@ -59,7 +59,7 @@ function CarteLabo({ labo, detail }: { labo: Laboratoire; detail: PartieDetail }
       </dl>
 
       {attente !== null ? (
-        <p className={metaText}>Ce laboratoire ne renégociera qu&apos;à partir de la semaine {attente + 1}.</p>
+        <p className={metaText}>Ce laboratoire ne renégociera qu&apos;à partir de &laquo;&nbsp;{periodeDeJeu(attente)}&nbsp;&raquo;.</p>
       ) : (
         <>
           <div className="flex flex-col gap-1.5">
