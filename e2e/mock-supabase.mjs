@@ -466,10 +466,16 @@ function officineRpc(nom, a) {
     if (!src) return { code: "P0001", message: "Partie introuvable" };
     const id = randomUUID();
     materialize("officine_parties").push({ ...src, id, nom: a.p_nom, parent_id: src.id, semaine: a.p_semaine, created_at: now, updated_at: now });
+    // Copie en une passe par table : `materialize` relit toute la table (copie JSON), il ne faut donc pas l'appeler par ligne.
     for (const t of ["officine_etats", "officine_rapports"]) {
-      for (const r of [...materialize(t)]) if (r.partie_id === src.id && r.semaine <= a.p_semaine) materialize(t).push({ ...r, partie_id: id });
+      const rows = materialize(t);
+      const copies = rows.filter((r) => r.partie_id === src.id && r.semaine <= a.p_semaine).map((r) => ({ ...r, partie_id: id }));
+      rows.push(...copies);
     }
-    for (const r of [...materialize("officine_ecritures")]) if (r.partie_id === src.id && r.semaine <= a.p_semaine) ajouterEcritures(id, r.semaine, [Object.fromEntries(Object.entries(r).filter(([k]) => !["id", "partie_id", "semaine"].includes(k)))]);
+    const ecritures = materialize("officine_ecritures");
+    let prochainId = ecritures.reduce((m, r) => Math.max(m, r.id ?? 0), 0);
+    const aCopier = ecritures.filter((r) => r.partie_id === src.id && r.semaine <= a.p_semaine);
+    for (const r of aCopier) ecritures.push({ ...r, id: ++prochainId, partie_id: id });
     return id;
   }
   return null;

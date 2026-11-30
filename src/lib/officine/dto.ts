@@ -28,6 +28,8 @@ export type PointHistorique = {
   chiffreAffaires: Centimes;
   margeBruteGlobale: Centimes;
   tresorerie: Centimes;
+  /** Alertes et réformes de cette semaine (déjà dans le rapport) : de quoi résumer une série de semaines jouées d'un coup. */
+  alertes?: string[];
 };
 
 export type PartieDetail = {

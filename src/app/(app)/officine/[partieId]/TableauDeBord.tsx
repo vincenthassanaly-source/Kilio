@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { PartieDetail } from "@/lib/officine/dto";
-import { dateCourte, eurosEntiers, pourcentage } from "@/lib/officine/format";
+import { dateCourte, eurosEntiers, periodeDeJeu, pourcentage } from "@/lib/officine/format";
+import { resumerPeriode } from "@/lib/officine/resume";
 import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
 import { card, eyebrow, metaText, sectionTitle } from "@/lib/ui";
 import { BarresJours, Sparkline } from "./Graphiques";
@@ -81,19 +82,70 @@ function Depart({ detail }: { detail: PartieDetail }) {
   );
 }
 
+/** « +44 055 € » / « −1 200 € » : écart signé entre deux montants en centimes. */
+function ecart(avant: number, apres: number): string {
+  const d = apres - avant;
+  return `${d > 0 ? "+" : d < 0 ? "−" : ""}${eurosEntiers(Math.abs(d))}`;
+}
+
+/** Ce que le Bord ferait disparaître après une série de semaines jouées d'un coup : évolution et alertes des semaines sautées. */
+function ResumePeriode({ detail, depuis }: { detail: PartieDetail; depuis: number }) {
+  const resume = resumerPeriode(detail.historique, depuis, detail.partie.semaine);
+  if (!resume) return null;
+  return (
+    <Bloc
+      titre={`Pendant ces ${resume.semaines} semaines`}
+      enfants={
+        <>
+          <p className="text-body text-ink-2">
+            Chiffre d&apos;affaires cumulé : <strong className="text-ink">{eurosEntiers(resume.chiffreAffaires)}</strong>
+          </p>
+          <dl className="flex flex-col gap-1.5">
+            {resume.evolutions.map((e) => (
+              <div key={e.libelle} className="flex flex-col">
+                <dt className={metaText}>{e.libelle}</dt>
+                <dd className="text-body tabular-nums text-ink">
+                  {e.avant === null ? eurosEntiers(e.apres) : `${eurosEntiers(e.avant)} → ${eurosEntiers(e.apres)} (${ecart(e.avant, e.apres)})`}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {resume.alertes.length > 0 ? (
+            <>
+              <p className={eyebrow}>À retenir sur la période</p>
+              <ul className="flex flex-col gap-2">
+                {resume.alertes.map((a) => (
+                  <li key={a.texte} className="text-body text-ink">
+                    <span className="text-ink-3">{periodeDeJeu(a.semaine)} · </span>
+                    {a.texte}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
 /** Tableau de bord d'une partie : la dernière semaine jouée, ses alertes et l'évolution récente. */
-export function TableauDeBord({ detail, onComprendre }: { detail: PartieDetail } & Notions) {
+export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: PartieDetail; periodeJouee?: { depuis: number } } & Notions) {
   const rapport = detail.dernierRapport;
   if (!rapport) return <Depart detail={detail} />;
 
   const partMarge = rapport.chiffreAffaires > 0 ? rapport.margeBruteGlobale / rapport.chiffreAffaires : 0;
+  // Semaine précédente : de quoi dire si la trésorerie ou le chiffre d'affaires ont bougé (« Rien à signaler » ne suffit pas).
+  const precedente = detail.historique.find((p) => p.semaine === detail.partie.semaine - 1);
   return (
     <div className="flex flex-col gap-4">
+      {periodeJouee ? <ResumePeriode detail={detail} depuis={periodeJouee.depuis} /> : null}
       <Bloc
         titre={`Semaine du ${dateCourte(rapport.debut)} au ${dateCourte(rapport.fin)}`}
         enfants={
           <div className="grid grid-cols-2 gap-3">
-            <Indicateur libelle="Chiffre d'affaires" valeur={eurosEntiers(rapport.chiffreAffaires)} aide={`${rapport.joursOuvres} jours d'ouverture`} />
+            <Indicateur libelle="Chiffre d'affaires" valeur={eurosEntiers(rapport.chiffreAffaires)} aide={`${rapport.joursOuvres} jours d'ouverture${precedente ? ` · ${ecart(precedente.chiffreAffaires, rapport.chiffreAffaires)} vs semaine précédente` : ""}`}
+            />
             <Indicateur
               libelle="Marge brute globale"
               valeur={eurosEntiers(rapport.margeBruteGlobale)}
@@ -101,7 +153,12 @@ export function TableauDeBord({ detail, onComprendre }: { detail: PartieDetail }
               notions={["mbg"]}
               onComprendre={onComprendre}
             />
-            <Indicateur libelle="Trésorerie" valeur={eurosEntiers(rapport.tresorerie)} alerte={rapport.tresorerie < 0} />
+            <Indicateur
+              libelle="Trésorerie"
+              valeur={eurosEntiers(rapport.tresorerie)}
+              alerte={rapport.tresorerie < 0}
+              aide={precedente ? `${ecart(precedente.tresorerie, rapport.tresorerie)} vs semaine précédente` : undefined}
+            />
             <Indicateur
               libelle="Stock"
               valeur={`${Math.round(rapport.joursDeStock)} jours`}

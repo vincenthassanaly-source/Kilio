@@ -53,9 +53,13 @@ export function PartieView({ partieId }: { partieId: string }) {
     viderReglages.current = vider;
   }, []);
 
+  // Série de semaines jouée d'un coup : le Bord la résume (alertes et évolution des semaines sautées).
+  const [periodeJouee, setPeriodeJouee] = useState<{ depuis: number } | null>(null);
+
   async function jouer(nombre: number) {
     // Boutons « aria-disabled » (et non `disabled`) : le focus reste sur le bouton touché, un second tap est ignoré ici.
     if (enCours) return;
+    const avant = data?.partie.semaine;
     setEnCours(true);
     setAnnonce(nombre === 1 ? "Calcul de la semaine…" : `Calcul de ${nombre} semaines…`);
     await viderReglages.current?.();
@@ -63,6 +67,7 @@ export function PartieView({ partieId }: { partieId: string }) {
     setEnCours(false);
     if (resultat.ok) {
       setAnnonce(nombre === 1 ? "Semaine jouée." : `${nombre} semaines jouées.`);
+      setPeriodeJouee(nombre >= 2 && avant !== undefined ? { depuis: avant } : null);
       await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
     } else {
       setAnnonce("");
@@ -122,6 +127,7 @@ export function PartieView({ partieId }: { partieId: string }) {
       {onglet === "tableau" ? (
         <TableauDeBord
           detail={data}
+          periodeJouee={periodeJouee ?? undefined}
           onComprendre={(id) => {
             setNotion(id);
             setOnglet("comprendre");
