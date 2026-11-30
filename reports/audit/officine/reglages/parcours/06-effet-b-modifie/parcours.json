@@ -1,0 +1,386 @@
+{
+  "nom": "06-effet-b-modifie",
+  "theme": "clair",
+  "etapes": [
+    {
+      "n": 1,
+      "action": "goto",
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "statut": "anomalie",
+      "erreur": null,
+      "anomalies": [
+        "HTTP 404 : GET http://localhost:3100/_vercel/speed-insights/script.js",
+        "console.error : Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "console.error : Refused to execute script from 'http://localhost:3100/_vercel/speed-insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled.",
+        "requête échouée : GET http://localhost:3100/_vercel/speed-insights/script.js (net::ERR_ABORTED)"
+      ],
+      "ecritures": [],
+      "ms": 2330,
+      "fichier": "01-goto.png"
+    },
+    {
+      "n": 2,
+      "action": "click",
+      "cible": "role=button[name='Réglages']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 432,
+      "fichier": "02-click.png"
+    },
+    {
+      "n": 3,
+      "action": "press",
+      "cible": "role=slider[name='Stock visé']",
+      "touche": "Home",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 362,
+      "fichier": "03-press.png"
+    },
+    {
+      "n": 4,
+      "action": "press",
+      "cible": "role=slider[name='Prix de la vente libre']",
+      "touche": "End",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 355,
+      "fichier": "04-press.png"
+    },
+    {
+      "n": 5,
+      "action": "press",
+      "cible": "role=slider[name='Génériques achetés en direct']",
+      "touche": "End",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 353,
+      "fichier": "05-press.png"
+    },
+    {
+      "n": 6,
+      "action": "click",
+      "cible": "role=button[name='Enregistrer les choix']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 437,
+      "fichier": "06-click.png"
+    },
+    {
+      "n": 7,
+      "action": "wait",
+      "ms": 2343,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [
+        {
+          "method": "PATCH",
+          "table": "officine_etats",
+          "query": "?partie_id=eq.00000000-0000-4000-8000-0000000f0002&semaine=eq.40",
+          "body": {
+            "etat": {
+              "version": 1,
+              "graine": 5678,
+              "typologie": "rural",
+              "dateDebut": "2027-01-04",
+              "semaine": 40,
+              "chiffreAffaires": 231600000,
+              "profil": {
+                "chiffreAffaires": 231600000,
+                "ventes": 203183784,
+                "honorairesDispensation": 21065445,
+                "autresPrestations": 7350771,
+                "margeCommerciale": 36269664,
+                "margeBruteGlobale": 64685880,
+                "achatsMarchandises": 166914120,
+                "chargesExternes": 11358946,
+                "loyer": 2650786,
+                "impotsTaxes": 949974,
+                "fraisPersonnel": 23947440,
+                "cotisationsExploitant": 3937200,
+                "ebe": 24492320
+              },
+              "marche": {
+                "remboursables": {
+                  "generiques": {
+                    "ventesAnnuelles": 21131114,
+                    "boitesAnnuelles": 63015.87689738467,
+                    "pfht": 280
+                  },
+                  "standard": {
+                    "ventesAnnuelles": 55297483,
+                    "boitesAnnuelles": 88290.93294141049,
+                    "pfht": 545
+                  },
+                  "chers": {
+                    "ventesAnnuelles": 55640863,
+                    "boitesAnnuelles": 1980.2724291558204,
+                    "pfht": 25000
+                  }
+                },
+                "otcAnnuel": 52586324,
+                "paraAnnuel": 18528000,
+                "tauxMargeNonRemboursable": 0.2985910239277921,
+                "ordonnancesAnnuelles": 63869.617611646245,
+                "honoraireOrdonnanceMoyen": 90,
+                "prestationsAnnuelles": 7350771
+              },
+              "soldes": {
+                "37": 21257937,
+                "101": -29853689,
+                "164": -163907895,
+                "207": 175609934,
+                "215": 11580000,
+                "401": -18736687,
+                "421": 0,
+                "431": -1204657,
+                "512": 11674871,
+                "606": 3592116,
+                "609": -4558113,
+                "613": 1988091,
+                "616": 1306224,
+                "622": 1632780,
+                "635": 712485,
+                "641": 12828987,
+                "644": 4186170,
+                "645": 5131593,
+                "646": 2887947,
+                "661": 4484164,
+                "681": 1719630,
+                "2815": -1719630,
+                "4111": 1807036,
+                "4112": 816081,
+                "6037": 1346223,
+                "6071": 93554134,
+                "6072": 27337885,
+                "6073": 10054456,
+                "7061": -16138769,
+                "7062": -4827724,
+                "7071": -100847622,
+                "7072": -39069097,
+                "7073": -14456387,
+                "44551": -130154,
+                "44566": 171799,
+                "44571": -230119
+              },
+              "stockCout": 21386741,
+              "coutsRecents": [
+                3025372,
+                3023111,
+                3200440,
+                3072004,
+                3074741,
+                3115217,
+                3239928,
+                3098332
+              ],
+              "encaissements": [
+                {
+                  "semaine": 40,
+                  "compte": "4111",
+                  "montant": 1807036
+                },
+                {
+                  "semaine": 40,
+                  "compte": "4112",
+                  "montant": 816081
+                }
+              ],
+              "decaissements": [
+                {
+                  "semaine": 40,
+                  "compte": "401",
+                  "montant": 1984343
+                },
+                {
+                  "semaine": 40,
+                  "compte": "401",
+                  "montant": 1277441
+                },
+                {
+                  "semaine": 41,
+                  "compte": "401",
+                  "montant": 1916161
+                },
+                {
+                  "semaine": 41,
+                  "compte": "401",
+                  "montant": 1327163
+                },
+                {
+                  "semaine": 42,
+                  "compte": "401",
+                  "montant": 1990745
+                },
+                {
+                  "semaine": 42,
+                  "compte": "401",
+                  "montant": 1344236
+                },
+                {
+                  "semaine": 43,
+                  "compte": "401",
+                  "montant": 2016354
+                },
+                {
+                  "semaine": 43,
+                  "compte": "401",
+                  "montant": 1392524
+                },
+                {
+                  "semaine": 44,
+                  "compte": "401",
+                  "montant": 2088786
+                },
+                {
+                  "semaine": 41,
+                  "compte": "431",
+                  "montant": 1204657
+                },
+                {
+                  "semaine": 41,
+                  "compte": "44551",
+                  "montant": 130154
+                },
+                {
+                  "semaine": 44,
+                  "compte": "401",
+                  "montant": 1359574
+                },
+                {
+                  "semaine": 45,
+                  "compte": "401",
+                  "montant": 2039360
+                }
+              ],
+              "pret": {
+                "capital": 171431155,
+                "tauxAnnuel": 0.04,
+                "dureeMois": 144,
+                "mensualite": 1500928,
+                "dateDebut": "2027-01-04"
+              },
+              "decisions": {
+                "joursStockCible": 15,
+                "coefficientPrixNonRemboursable": 1.25,
+                "partDirectGeneriques": 1,
+                "remiseGeneriques": 0.28
+              },
+              "fournisseurs": {
+                "generika": {
+                  "relation": 50,
+                  "remise": 0.28,
+                  "engagement": 0,
+                  "derniereNegociation": null
+                },
+                "pharmedis": {
+                  "relation": 50,
+                  "remise": 0.28,
+                  "engagement": 0,
+                  "derniereNegociation": null
+                },
+                "biopharm": {
+                  "relation": 50,
+                  "remise": 0.28,
+                  "engagement": 0,
+                  "derniereNegociation": null
+                }
+              }
+            }
+          }
+        }
+      ],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "fichier": "07-wait.png"
+    },
+    {
+      "n": 8,
+      "action": "click",
+      "cible": "role=button[name='Semaine suivante']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 392,
+      "fichier": "08-click.png"
+    },
+    {
+      "n": 9,
+      "action": "wait",
+      "ms": 3340,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "fichier": "09-wait.png"
+    },
+    {
+      "n": 10,
+      "action": "click",
+      "cible": "role=button[name='Tableau de bord']",
+      "note": "Bord semaine 41 réglages modifiés",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 398,
+      "fichier": "10-click.png"
+    },
+    {
+      "n": 11,
+      "action": "scroll",
+      "pixels": 600,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 355,
+      "fichier": "11-scroll.png"
+    },
+    {
+      "n": 12,
+      "action": "scroll",
+      "pixels": 600,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 333,
+      "fichier": "12-scroll.png"
+    },
+    {
+      "n": 13,
+      "action": "click",
+      "cible": "role=button[name='Réglages']",
+      "note": "réglages conservés après la semaine ?",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 384,
+      "fichier": "13-click.png"
+    }
+  ]
+}

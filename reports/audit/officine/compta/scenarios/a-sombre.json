@@ -1,0 +1,9 @@
+{ "nom": "a-sombre", "theme": "sombre", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0001" },
+ { "action": "click", "cible": "role=button[name='Compta']", "note": "onglet Compta" },
+ { "action": "wait", "ms": 1500 },
+ { "action": "click", "cible": "role=button[name='Bilan']" },
+ { "action": "click", "cible": "role=button[name='Balance']" },
+ { "action": "click", "cible": "role=button[name='Journal']" },
+ { "action": "click", "cible": "role=button[name='Résultat']", "note": "retour Résultat" }
+]}

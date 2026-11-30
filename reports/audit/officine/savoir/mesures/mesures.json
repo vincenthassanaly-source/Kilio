@@ -1,0 +1,464 @@
+{
+  "A-light": {
+    "debrief": "Rien à expliquer pour l'instant\n\nJouez votre première semaine : le débrief et l'explication de chaque indicateur (règle, source, comparaison au secteur) apparaîtront ici. Le glossaire est déjà disponible plus bas.",
+    "cartes": [],
+    "valeurs": [],
+    "boutonsNotion": [
+      {
+        "t": "Voir le chiffre dans le jeu",
+        "contraste": 4.17,
+        "h": 21
+      }
+    ],
+    "pills": [
+      {
+        "cls": "Confiance B",
+        "contraste": 6.97,
+        "fs": "11px",
+        "title": "Source sectorielle fiable, ou source officielle seulement citée par un tiers."
+      }
+    ],
+    "metaMinContraste": [
+      {
+        "cls": "text-small text-ink-3",
+        "contraste": 5.41
+      },
+      {
+        "cls": "text-small text-ink-2",
+        "contraste": 7.69
+      },
+      {
+        "cls": "text-body text-ink-2",
+        "contraste": 8.26
+      },
+      {
+        "cls": "text-small text-ink-2",
+        "contraste": 8.26
+      },
+      {
+        "cls": "",
+        "contraste": 16.97
+      },
+      {
+        "cls": "text-body text-ink",
+        "contraste": 16.98
+      }
+    ],
+    "titres": [
+      "H1 Pharmacie du Marché (début)",
+      "H2 Rien à expliquer pour l'instant",
+      "H2 Glossaire"
+    ],
+    "petits": [
+      {
+        "t": "Voir le chiffre dans le jeu",
+        "h": 21,
+        "w": 166
+      }
+    ],
+    "scrollMargin": "0px",
+    "debordement": false,
+    "focus": null
+  },
+  "A-dark": {
+    "debrief": "Rien à expliquer pour l'instant\n\nJouez votre première semaine : le débrief et l'explication de chaque indicateur (règle, source, comparaison au secteur) apparaîtront ici. Le glossaire est déjà disponible plus bas.",
+    "cartes": [],
+    "valeurs": [],
+    "boutonsNotion": [
+      {
+        "t": "Voir le chiffre dans le jeu",
+        "contraste": 7.5,
+        "h": 21
+      }
+    ],
+    "pills": [
+      {
+        "cls": "Confiance B",
+        "contraste": 6.01,
+        "fs": "11px",
+        "title": "Source sectorielle fiable, ou source officielle seulement citée par un tiers."
+      }
+    ],
+    "metaMinContraste": [
+      {
+        "cls": "text-small text-ink-3",
+        "contraste": 5.65
+      },
+      {
+        "cls": "text-body text-ink-2",
+        "contraste": 7.05
+      },
+      {
+        "cls": "text-small text-ink-2",
+        "contraste": 7.05
+      },
+      {
+        "cls": "text-small text-ink-2",
+        "contraste": 7.68
+      },
+      {
+        "cls": "",
+        "contraste": 14.96
+      },
+      {
+        "cls": "text-body text-ink",
+        "contraste": 15.12
+      }
+    ],
+    "titres": [
+      "H1 Pharmacie du Marché (début)",
+      "H2 Rien à expliquer pour l'instant",
+      "H2 Glossaire"
+    ],
+    "petits": [
+      {
+        "t": "Voir le chiffre dans le jeu",
+        "h": 21,
+        "w": 166
+      }
+    ],
+    "scrollMargin": "0px",
+    "debordement": false,
+    "focus": null
+  },
+  "B-light": {
+    "debrief": "Débrief du 4 oct. au 10 oct.\n\nDu 4 oct. au 10 oct., le chiffre d'affaires est de 43 894 € sur 6 jours d'ouverture, avec une marge brute globale de 12 911 € (29,4 % du chiffre d'affaires).\n\nLe plus gros mouvement est la trésorerie, qui monte de 15 279 € (101 470 € puis 116 749 €). Les encaissements (tiers payant, comptoir) ont dépassé les paiements de la semaine.\n\nLa marge brute globale est proche de la moyenne CGP 2024 (28,3 %), à 27,6 % sur les 40 dernières semaines.\n\nConseil : rien d'urgent cette semaine. Poursuivez en surveillant la trésorerie et les jours de stock.",
+    "cartes": [
+      "Chiffre d'affaires | Confiance N | 43 894 € | 6 jours d'ouverture | Le chiffre d'affaires dépend de la taille de l'officine : aucun verdict n'est donné. Chiffre d'affaires annuel de référence de votre officine : 2 316 000 € ; moyenne CGP 2024 : 2 511 100 €. | Règle et source | Formule | Ventes HT des médicaments remboursables, de la vente libre et de la parapharmacie, plus les honoraires de dispensation et les prestations, sur la semaine. | Règles appliquées | Le prix de vente HT d'une boîte remboursable est le prix fabricant, plus la marge du grossiste, plus la marge de l'officine fixée par le barème de la marge dégressive lissée. | Confiance A | Arrêté du 12 novembre 2018, annexe B (barème de marge du pharmacien d'officine) | (s'ouvre dans un nouvel onglet) | Chaque boîte remboursable dispensée ajoute un honoraire de 1,00 € HT, auquel s'ajoute l'honoraire à l'ordonnance. | Confiance A | Base de données publique des médicaments (BDPM), fichier des présentations | (s'ouvre dans un nouvel onglet) | Le volume vendu suit une saisonnalité stylisée (pic hivernal, creux estival) et un aléa de la semaine ; les jours fériés réduisent les jours d'ouverture. | Confiance N | Modèle du moteur de simulation (moteur/semaine.ts), hypothèse non sourcée | Voir la notion : Honoraires de dispensation",
+      "Marge brute globale | Confiance B | 12 911 € | 29,4 % du chiffre d'affaires cette semaine | Proche | Proche de la moyenne CGP 2024 (28,3 %) : 27,6 % sur les 40 dernières semaines. | Règle et source | Formule | Marge commerciale (ventes de marchandises moins leur coût d'achat net des remises) plus honoraires de dispensation plus prestations. | Règles appliquées | La marge de l'officine sur chaque boîte remboursable suit le barème de la marge dégressive lissée, tranche par tranche. | Confiance A | Arrêté du 12 novembre 2018, annexe B (barème de marge du pharmacien d'officine) | (s'ouvre dans un nouvel onglet) | Votre remise de 28 % sur les génériques s'ajoute à la marge, dans la limite du plafond légal de 40 % du prix fabricant HT. | Confiance B | LFSS 2026, article 37 (plafonds de remises des médicaments) | (s'ouvre dans un nouvel onglet) | La marge brute globale additionne la marge commerciale, les honoraires de dispensation et les autres prestations (définition CGP). | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Référence du secteur | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Voir la notion : Marge brute globale",
+      "Trésorerie | Confiance N | 116 749 € | 5,0 % du chiffre d'affaires annuel de référence | En dessous | En dessous de la moyenne CGP 2024 (9,8 % du chiffre d'affaires) : 5,0 %. | La trésorerie varie beaucoup d'une semaine à l'autre : elle chute en fin de mois et remonte avec les encaissements. | Règle et source | Formule | Solde du compte bancaire : encaissements (comptoir, tiers payant) moins paiements (fournisseurs, charges, impôts, échéances du prêt). | Règles appliquées | Le tiers payant est encaissé la semaine suivante (crédit clients moyen du CGP : 8 jours), sauf rejet d'une complémentaire. | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Les fournisseurs sont réglés à cinq ou six semaines (crédit fournisseurs moyen du CGP : 39 jours). | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Loyer, paie, cotisations, TVA et mensualité du prêt de reprise (15 009 €) sortent en fin de mois ou quelques semaines après. | Confiance N | Modèle du moteur de simulation (moteur/semaine.ts), hypothèse non sourcée | Référence du secteur | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Voir la notion : Besoin en fonds de roulement",
+      "Jours de stock | Confiance N | 48 jours | Cible : 49 jours | Proche | Proche de la moyenne CGP 2024 (44 jours) : 48 jours. | Règle et source | Formule | Stock à son coût d'achat, divisé par le coût d'achat moyen des marchandises vendues par jour (huit dernières semaines). | Règles appliquées | Une officine moyenne garde 44 jours de stock, soit 8,33 rotations par an (CGP 2024). | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Chaque semaine, vous rachetez ce qui a été vendu et le stock se rapproche d'un quart de l'écart avec votre cible de 49 jours. | Confiance N | Modèle du moteur de simulation (moteur/semaine.ts), hypothèse non sourcée | Une démarque de 0,3 % du stock est constatée chaque fin de mois. | Confiance N | Modèle du moteur de simulation (moteur/semaine.ts), hypothèse non sourcée | Référence du secteur | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Voir la notion : Rotation et jours de stock",
+      "Taux de service | Confiance N | 99,5 % | Stock au-dessus du seuil de 40 jours | Le dossier de recherche ne donne pas de taux de service sectoriel : aucun verdict n'est possible, c'est une hypothèse de modélisation. | Règle et source | Formule | Part de la demande servie immédiatement ; ce qui n'est pas servi est une vente perdue. | Règles appliquées | Le taux de service vaut 100 % moins 0,5 %, moins 0,4 % par jour de stock manquant sous 40 jours, borné entre 80 % et 99,5 %. | Confiance N | Modèle du moteur de simulation (moteur/semaine.ts), hypothèse non sourcée | Voir la notion : Taux de service",
+      "Remise sur les génériques | Confiance C | 28,0 % | Plafond légal : 40 % | Proche | Dans la fourchette observée (25 % à 30 %) : 28,0 %. | Règle et source | Formule | Moyenne des remises obtenues auprès des laboratoires, en part du prix fabricant HT des génériques, ramenée au plafond légal. | Règles appliquées | La remise est plafonnée à 40 % du prix fabricant HT pour les génériques (LFSS 2026, art. 37). | Confiance B | LFSS 2026, article 37 (plafonds de remises des médicaments) | (s'ouvre dans un nouvel onglet) | En pratique, les remises négociées vont de 25 % à 30 % (chiffre non recoupé). | Confiance C | Dossier de recherche Officine §1.5 : remises génériques négociées de 25 à 30 % en moyenne (non recoupé) | Référence du secteur | Confiance C | Dossier de recherche Officine §1.5 : remises génériques négociées de 25 à 30 % en moyenne (non recoupé) | Voir la notion : Remise sur les génériques"
+    ],
+    "valeurs": [
+      "20px",
+      "20px",
+      "20px",
+      "20px",
+      "20px",
+      "20px"
+    ],
+    "boutonsNotion": [
+      {
+        "t": "Voir la notion : Honoraires de dispensation",
+        "contraste": 4.17,
+        "h": 21
+      },
+      {
+        "t": "Voir la notion : Marge brute globale",
+        "contraste": 4.17,
+        "h": 21
+      },
+      {
+        "t": "Voir la notion : Besoin en fonds de roulement",
+        "contraste": 4.17,
+        "h": 42
+      },
+      {
+        "t": "Voir la notion : Rotation et jours de stock",
+        "contraste": 4.17,
+        "h": 21
+      },
+      {
+        "t": "Voir la notion : Taux de service",
+        "contraste": 4.17,
+        "h": 21
+      },
+      {
+        "t": "Voir la notion : Remise sur les génériques",
+        "contraste": 4.17,
+        "h": 21
+      },
+      {
+        "t": "Voir le chiffre dans le jeu",
+        "contraste": 4.17,
+        "h": 21
+      }
+    ],
+    "pills": [
+      {
+        "cls": "Confiance N",
+        "contraste": 6.97,
+        "fs": "11px",
+        "title": "Non sourcé : connaissance générale ou hypothèse de modélisation."
+      },
+      {
+        "cls": "Confiance A",
+        "contraste": 6.97,
+        "fs": "11px",
+        "title": "Source officielle lue directement (ameli, Légifrance, BDPM)."
+      },
+      {
+        "cls": "Confiance B",
+        "contraste": 6.97,
+        "fs": "11px",
+        "title": "Source sectorielle fiable, ou source officielle seulement citée par un tiers."
+      },
+      {
+        "cls": "Proche",
+        "contraste": 6.97,
+        "fs": "11px",
+        "title": ""
+      },
+      {
+        "cls": "En dessous",
+        "contraste": 6.97,
+        "fs": "11px",
+        "title": ""
+      },
+      {
+        "cls": "Confiance C",
+        "contraste": 6.97,
+        "fs": "11px",
+        "title": "Blog ou chiffre isolé, à recouper."
+      }
+    ],
+    "metaMinContraste": [
+      {
+        "cls": "text-small text-ink-3",
+        "contraste": 5.41
+      },
+      {
+        "cls": "text-small text-ink-2",
+        "contraste": 7.69
+      },
+      {
+        "cls": "text-small text-ink-2",
+        "contraste": 8.26
+      },
+      {
+        "cls": "text-body text-ink-2",
+        "contraste": 8.26
+      },
+      {
+        "cls": "",
+        "contraste": 16.97
+      },
+      {
+        "cls": "text-body text-ink",
+        "contraste": 16.98
+      }
+    ],
+    "titres": [
+      "H1 Pharmacie des Tilleuls (an 1)",
+      "H2 Débrief du 4 oct. au 10 oct.",
+      "H2 Indicateurs clés",
+      "H3 Chiffre d'affaires",
+      "H3 Marge brute globale",
+      "H3 Trésorerie",
+      "H3 Jours de stock",
+      "H3 Taux de service",
+      "H3 Remise sur les génériques",
+      "H2 Glossaire"
+    ],
+    "petits": [
+      {
+        "t": "Voir la notion : Honoraires de dispensat",
+        "h": 21,
+        "w": 286
+      },
+      {
+        "t": "Voir la notion : Marge brute globale",
+        "h": 21,
+        "w": 236
+      },
+      {
+        "t": "Voir la notion : Rotation et jours de st",
+        "h": 21,
+        "w": 272
+      },
+      {
+        "t": "Voir la notion : Taux de service",
+        "h": 21,
+        "w": 207
+      },
+      {
+        "t": "Voir la notion : Remise sur les génériqu",
+        "h": 21,
+        "w": 278
+      },
+      {
+        "t": "Voir le chiffre dans le jeu",
+        "h": 21,
+        "w": 166
+      }
+    ],
+    "scrollMargin": "0px",
+    "debordement": false,
+    "focus": {
+      "actif": "BUTTON Voir la notion : Honoraires de dispensat",
+      "haut": 556
+    }
+  },
+  "B-dark": {
+    "debrief": "Débrief du 4 oct. au 10 oct.\n\nDu 4 oct. au 10 oct., le chiffre d'affaires est de 43 894 € sur 6 jours d'ouverture, avec une marge brute globale de 12 911 € (29,4 % du chiffre d'affaires).\n\nLe plus gros mouvement est la trésorerie, qui monte de 15 279 € (101 470 € puis 116 749 €). Les encaissements (tiers payant, comptoir) ont dépassé les paiements de la semaine.\n\nLa marge brute globale est proche de la moyenne CGP 2024 (28,3 %), à 27,6 % sur les 40 dernières semaines.\n\nConseil : rien d'urgent cette semaine. Poursuivez en surveillant la trésorerie et les jours de stock.",
+    "cartes": [
+      "Chiffre d'affaires | Confiance N | 43 894 € | 6 jours d'ouverture | Le chiffre d'affaires dépend de la taille de l'officine : aucun verdict n'est donné. Chiffre d'affaires annuel de référence de votre officine : 2 316 000 € ; moyenne CGP 2024 : 2 511 100 €. | Règle et source | Formule | Ventes HT des médicaments remboursables, de la vente libre et de la parapharmacie, plus les honoraires de dispensation et les prestations, sur la semaine. | Règles appliquées | Le prix de vente HT d'une boîte remboursable est le prix fabricant, plus la marge du grossiste, plus la marge de l'officine fixée par le barème de la marge dégressive lissée. | Confiance A | Arrêté du 12 novembre 2018, annexe B (barème de marge du pharmacien d'officine) | (s'ouvre dans un nouvel onglet) | Chaque boîte remboursable dispensée ajoute un honoraire de 1,00 € HT, auquel s'ajoute l'honoraire à l'ordonnance. | Confiance A | Base de données publique des médicaments (BDPM), fichier des présentations | (s'ouvre dans un nouvel onglet) | Le volume vendu suit une saisonnalité stylisée (pic hivernal, creux estival) et un aléa de la semaine ; les jours fériés réduisent les jours d'ouverture. | Confiance N | Modèle du moteur de simulation (moteur/semaine.ts), hypothèse non sourcée | Voir la notion : Honoraires de dispensation",
+      "Marge brute globale | Confiance B | 12 911 € | 29,4 % du chiffre d'affaires cette semaine | Proche | Proche de la moyenne CGP 2024 (28,3 %) : 27,6 % sur les 40 dernières semaines. | Règle et source | Formule | Marge commerciale (ventes de marchandises moins leur coût d'achat net des remises) plus honoraires de dispensation plus prestations. | Règles appliquées | La marge de l'officine sur chaque boîte remboursable suit le barème de la marge dégressive lissée, tranche par tranche. | Confiance A | Arrêté du 12 novembre 2018, annexe B (barème de marge du pharmacien d'officine) | (s'ouvre dans un nouvel onglet) | Votre remise de 28 % sur les génériques s'ajoute à la marge, dans la limite du plafond légal de 40 % du prix fabricant HT. | Confiance B | LFSS 2026, article 37 (plafonds de remises des médicaments) | (s'ouvre dans un nouvel onglet) | La marge brute globale additionne la marge commerciale, les honoraires de dispensation et les autres prestations (définition CGP). | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Référence du secteur | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Voir la notion : Marge brute globale",
+      "Trésorerie | Confiance N | 116 749 € | 5,0 % du chiffre d'affaires annuel de référence | En dessous | En dessous de la moyenne CGP 2024 (9,8 % du chiffre d'affaires) : 5,0 %. | La trésorerie varie beaucoup d'une semaine à l'autre : elle chute en fin de mois et remonte avec les encaissements. | Règle et source | Formule | Solde du compte bancaire : encaissements (comptoir, tiers payant) moins paiements (fournisseurs, charges, impôts, échéances du prêt). | Règles appliquées | Le tiers payant est encaissé la semaine suivante (crédit clients moyen du CGP : 8 jours), sauf rejet d'une complémentaire. | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Les fournisseurs sont réglés à cinq ou six semaines (crédit fournisseurs moyen du CGP : 39 jours). | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Loyer, paie, cotisations, TVA et mensualité du prêt de reprise (15 009 €) sortent en fin de mois ou quelques semaines après. | Confiance N | Modèle du moteur de simulation (moteur/semaine.ts), hypothèse non sourcée | Référence du secteur | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Voir la notion : Besoin en fonds de roulement",
+      "Jours de stock | Confiance N | 48 jours | Cible : 49 jours | Proche | Proche de la moyenne CGP 2024 (44 jours) : 48 jours. | Règle et source | Formule | Stock à son coût d'achat, divisé par le coût d'achat moyen des marchandises vendues par jour (huit dernières semaines). | Règles appliquées | Une officine moyenne garde 44 jours de stock, soit 8,33 rotations par an (CGP 2024). | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Chaque semaine, vous rachetez ce qui a été vendu et le stock se rapproche d'un quart de l'écart avec votre cible de 49 jours. | Confiance N | Modèle du moteur de simulation (moteur/semaine.ts), hypothèse non sourcée | Une démarque de 0,3 % du stock est constatée chaque fin de mois. | Confiance N | Modèle du moteur de simulation (moteur/semaine.ts), hypothèse non sourcée | Référence du secteur | Confiance B | CGP Experts Comptables, Statistiques professionnelles de la pharmacie, édition 2025 (bilans clos en 2024, 1 853 officines) | (s'ouvre dans un nouvel onglet) | Voir la notion : Rotation et jours de stock",
+      "Taux de service | Confiance N | 99,5 % | Stock au-dessus du seuil de 40 jours | Le dossier de recherche ne donne pas de taux de service sectoriel : aucun verdict n'est possible, c'est une hypothèse de modélisation. | Règle et source | Formule | Part de la demande servie immédiatement ; ce qui n'est pas servi est une vente perdue. | Règles appliquées | Le taux de service vaut 100 % moins 0,5 %, moins 0,4 % par jour de stock manquant sous 40 jours, borné entre 80 % et 99,5 %. | Confiance N | Modèle du moteur de simulation (moteur/semaine.ts), hypothèse non sourcée | Voir la notion : Taux de service",
+      "Remise sur les génériques | Confiance C | 28,0 % | Plafond légal : 40 % | Proche | Dans la fourchette observée (25 % à 30 %) : 28,0 %. | Règle et source | Formule | Moyenne des remises obtenues auprès des laboratoires, en part du prix fabricant HT des génériques, ramenée au plafond légal. | Règles appliquées | La remise est plafonnée à 40 % du prix fabricant HT pour les génériques (LFSS 2026, art. 37). | Confiance B | LFSS 2026, article 37 (plafonds de remises des médicaments) | (s'ouvre dans un nouvel onglet) | En pratique, les remises négociées vont de 25 % à 30 % (chiffre non recoupé). | Confiance C | Dossier de recherche Officine §1.5 : remises génériques négociées de 25 à 30 % en moyenne (non recoupé) | Référence du secteur | Confiance C | Dossier de recherche Officine §1.5 : remises génériques négociées de 25 à 30 % en moyenne (non recoupé) | Voir la notion : Remise sur les génériques"
+    ],
+    "valeurs": [
+      "20px",
+      "20px",
+      "20px",
+      "20px",
+      "20px",
+      "20px"
+    ],
+    "boutonsNotion": [
+      {
+        "t": "Voir la notion : Honoraires de dispensation",
+        "contraste": 7.5,
+        "h": 21
+      },
+      {
+        "t": "Voir la notion : Marge brute globale",
+        "contraste": 7.5,
+        "h": 21
+      },
+      {
+        "t": "Voir la notion : Besoin en fonds de roulement",
+        "contraste": 7.5,
+        "h": 42
+      },
+      {
+        "t": "Voir la notion : Rotation et jours de stock",
+        "contraste": 7.5,
+        "h": 21
+      },
+      {
+        "t": "Voir la notion : Taux de service",
+        "contraste": 7.5,
+        "h": 21
+      },
+      {
+        "t": "Voir la notion : Remise sur les génériques",
+        "contraste": 7.5,
+        "h": 21
+      },
+      {
+        "t": "Voir le chiffre dans le jeu",
+        "contraste": 7.5,
+        "h": 21
+      }
+    ],
+    "pills": [
+      {
+        "cls": "Confiance N",
+        "contraste": 6.01,
+        "fs": "11px",
+        "title": "Non sourcé : connaissance générale ou hypothèse de modélisation."
+      },
+      {
+        "cls": "Confiance A",
+        "contraste": 6.01,
+        "fs": "11px",
+        "title": "Source officielle lue directement (ameli, Légifrance, BDPM)."
+      },
+      {
+        "cls": "Confiance B",
+        "contraste": 6.01,
+        "fs": "11px",
+        "title": "Source sectorielle fiable, ou source officielle seulement citée par un tiers."
+      },
+      {
+        "cls": "Proche",
+        "contraste": 6.01,
+        "fs": "11px",
+        "title": ""
+      },
+      {
+        "cls": "En dessous",
+        "contraste": 6.01,
+        "fs": "11px",
+        "title": ""
+      },
+      {
+        "cls": "Confiance C",
+        "contraste": 6.01,
+        "fs": "11px",
+        "title": "Blog ou chiffre isolé, à recouper."
+      }
+    ],
+    "metaMinContraste": [
+      {
+        "cls": "text-small text-ink-3",
+        "contraste": 5.65
+      },
+      {
+        "cls": "text-small text-ink-2",
+        "contraste": 7.05
+      },
+      {
+        "cls": "text-body text-ink-2",
+        "contraste": 7.05
+      },
+      {
+        "cls": "text-small text-ink-2",
+        "contraste": 7.68
+      },
+      {
+        "cls": "",
+        "contraste": 14.96
+      },
+      {
+        "cls": "text-body text-ink",
+        "contraste": 15.12
+      }
+    ],
+    "titres": [
+      "H1 Pharmacie des Tilleuls (an 1)",
+      "H2 Débrief du 4 oct. au 10 oct.",
+      "H2 Indicateurs clés",
+      "H3 Chiffre d'affaires",
+      "H3 Marge brute globale",
+      "H3 Trésorerie",
+      "H3 Jours de stock",
+      "H3 Taux de service",
+      "H3 Remise sur les génériques",
+      "H2 Glossaire"
+    ],
+    "petits": [
+      {
+        "t": "Voir la notion : Honoraires de dispensat",
+        "h": 21,
+        "w": 286
+      },
+      {
+        "t": "Voir la notion : Marge brute globale",
+        "h": 21,
+        "w": 236
+      },
+      {
+        "t": "Voir la notion : Rotation et jours de st",
+        "h": 21,
+        "w": 272
+      },
+      {
+        "t": "Voir la notion : Taux de service",
+        "h": 21,
+        "w": 207
+      },
+      {
+        "t": "Voir la notion : Remise sur les génériqu",
+        "h": 21,
+        "w": 278
+      },
+      {
+        "t": "Voir le chiffre dans le jeu",
+        "h": 21,
+        "w": 166
+      }
+    ],
+    "scrollMargin": "0px",
+    "debordement": false,
+    "focus": {
+      "actif": "BUTTON Voir la notion : Honoraires de dispensat",
+      "haut": 556
+    }
+  }
+}

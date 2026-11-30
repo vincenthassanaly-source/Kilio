@@ -1,0 +1,150 @@
+{
+  "nom": "04-non-enregistre-semaine",
+  "theme": "clair",
+  "etapes": [
+    {
+      "n": 1,
+      "action": "goto",
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "statut": "anomalie",
+      "erreur": null,
+      "anomalies": [
+        "HTTP 404 : GET http://localhost:3100/_vercel/speed-insights/script.js",
+        "console.error : Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "console.error : Refused to execute script from 'http://localhost:3100/_vercel/speed-insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled.",
+        "requête échouée : GET http://localhost:3100/_vercel/speed-insights/script.js (net::ERR_ABORTED)"
+      ],
+      "ecritures": [],
+      "ms": 2290,
+      "fichier": "01-goto.png"
+    },
+    {
+      "n": 2,
+      "action": "click",
+      "cible": "role=button[name='Réglages']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 397,
+      "fichier": "02-click.png"
+    },
+    {
+      "n": 3,
+      "action": "press",
+      "cible": "role=slider[name='Stock visé']",
+      "touche": "End",
+      "note": "stock 90, non enregistré",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 351,
+      "fichier": "03-press.png"
+    },
+    {
+      "n": 4,
+      "action": "press",
+      "cible": "role=slider[name='Prix de la vente libre']",
+      "touche": "End",
+      "note": "prix +25 %, non enregistré",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 349,
+      "fichier": "04-press.png"
+    },
+    {
+      "n": 5,
+      "action": "click",
+      "cible": "role=button[name='Semaine suivante']",
+      "note": "jouer sans enregistrer",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 382,
+      "fichier": "05-click.png"
+    },
+    {
+      "n": 6,
+      "action": "wait",
+      "ms": 3335,
+      "note": "curseurs remis à zéro sans avertissement ?",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "fichier": "06-wait.png"
+    },
+    {
+      "n": 7,
+      "action": "click",
+      "cible": "role=button[name='Tableau de bord']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 391,
+      "fichier": "07-click.png"
+    },
+    {
+      "n": 8,
+      "action": "click",
+      "cible": "role=button[name='Réglages']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 376,
+      "fichier": "08-click.png"
+    },
+    {
+      "n": 9,
+      "action": "press",
+      "cible": "role=slider[name='Stock visé']",
+      "touche": "Home",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 371,
+      "fichier": "09-press.png"
+    },
+    {
+      "n": 10,
+      "action": "click",
+      "cible": "role=button[name='Compta']",
+      "note": "changer d'onglet sans enregistrer",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 375,
+      "fichier": "10-click.png"
+    },
+    {
+      "n": 11,
+      "action": "click",
+      "cible": "role=button[name='Réglages']",
+      "note": "saisie perdue ?",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 391,
+      "fichier": "11-click.png"
+    }
+  ]
+}

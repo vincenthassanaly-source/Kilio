@@ -1,0 +1,458 @@
+{
+  "light-390": {
+    "sliders": [
+      {
+        "w": 324,
+        "h": 16,
+        "nom": "Part des génériques que vous promettez en direct",
+        "valuetext": null,
+        "accent": "lab(49.2667 -45.8859 -13.5659)"
+      },
+      {
+        "w": 324,
+        "h": 16,
+        "nom": "Part des génériques que vous promettez en direct",
+        "valuetext": null,
+        "accent": "lab(49.2667 -45.8859 -13.5659)"
+      },
+      {
+        "w": 324,
+        "h": 16,
+        "nom": "Part des génériques que vous promettez en direct",
+        "valuetext": null,
+        "accent": "lab(49.2667 -45.8859 -13.5659)"
+      }
+    ],
+    "valeurs": [
+      {
+        "t": "50 %",
+        "w": 31,
+        "h": 42,
+        "lignes": 2
+      },
+      {
+        "t": "50 %",
+        "w": 31,
+        "h": 42,
+        "lignes": 2
+      },
+      {
+        "t": "50 %",
+        "w": 31,
+        "h": 42,
+        "lignes": 2
+      }
+    ],
+    "dd": [
+      {
+        "t": "28,0 %",
+        "fs": "18px"
+      },
+      {
+        "t": "50/100",
+        "fs": "18px"
+      },
+      {
+        "t": "aucun",
+        "fs": "18px"
+      }
+    ],
+    "h3": [
+      {
+        "t": "Générika Santé",
+        "fs": "15px",
+        "fam": "Inter"
+      },
+      {
+        "t": "Pharmédis Labs",
+        "fs": "15px",
+        "fam": "Inter"
+      },
+      {
+        "t": "Biopharm Génériques",
+        "fs": "15px",
+        "fam": "Inter"
+      }
+    ],
+    "meta": [
+      {
+        "t": "Part des génériques achetée en direct en",
+        "contraste": 8.26
+      },
+      {
+        "t": "Grand génériqueur, très ferme sur les pr",
+        "contraste": 8.26
+      }
+    ],
+    "boutons": [
+      {
+        "t": "Voir sa proposition",
+        "w": 324,
+        "h": 46
+      },
+      {
+        "t": "Accepter 30,1 %",
+        "w": 324,
+        "h": 44
+      },
+      {
+        "t": "Voir sa proposition",
+        "w": 324,
+        "h": 46
+      }
+    ],
+    "status": [
+      "Générika Santé propose 30,1 % contre 28,0 % aujourd'hui, en ",
+      "",
+      "",
+      "Hors ligne"
+    ],
+    "debordement": false,
+    "focus": {
+      "outline": "none 3px lab(9.78257 -5.94573 3.80925)",
+      "boxShadow": "none"
+    }
+  },
+  "light-360": {
+    "sliders": [
+      {
+        "w": 294,
+        "h": 16,
+        "nom": "Part des génériques que vous promettez en direct",
+        "valuetext": null,
+        "accent": "lab(49.2667 -45.8859 -13.5659)"
+      },
+      {
+        "w": 294,
+        "h": 16,
+        "nom": "Part des génériques que vous promettez en direct",
+        "valuetext": null,
+        "accent": "lab(49.2667 -45.8859 -13.5659)"
+      },
+      {
+        "w": 294,
+        "h": 16,
+        "nom": "Part des génériques que vous promettez en direct",
+        "valuetext": null,
+        "accent": "lab(49.2667 -45.8859 -13.5659)"
+      }
+    ],
+    "valeurs": [
+      {
+        "t": "50 %",
+        "w": 28,
+        "h": 42,
+        "lignes": 2
+      },
+      {
+        "t": "50 %",
+        "w": 28,
+        "h": 42,
+        "lignes": 2
+      },
+      {
+        "t": "50 %",
+        "w": 28,
+        "h": 42,
+        "lignes": 2
+      }
+    ],
+    "dd": [
+      {
+        "t": "28,0 %",
+        "fs": "18px"
+      },
+      {
+        "t": "50/100",
+        "fs": "18px"
+      },
+      {
+        "t": "aucun",
+        "fs": "18px"
+      }
+    ],
+    "h3": [
+      {
+        "t": "Générika Santé",
+        "fs": "15px",
+        "fam": "Inter"
+      },
+      {
+        "t": "Pharmédis Labs",
+        "fs": "15px",
+        "fam": "Inter"
+      },
+      {
+        "t": "Biopharm Génériques",
+        "fs": "15px",
+        "fam": "Inter"
+      }
+    ],
+    "meta": [
+      {
+        "t": "Part des génériques achetée en direct en",
+        "contraste": 8.26
+      },
+      {
+        "t": "Grand génériqueur, très ferme sur les pr",
+        "contraste": 8.26
+      }
+    ],
+    "boutons": [
+      {
+        "t": "Voir sa proposition",
+        "w": 294,
+        "h": 46
+      },
+      {
+        "t": "Accepter 30,1 %",
+        "w": 294,
+        "h": 44
+      },
+      {
+        "t": "Voir sa proposition",
+        "w": 294,
+        "h": 46
+      }
+    ],
+    "status": [
+      "Générika Santé propose 30,1 % contre 28,0 % aujourd'hui, en ",
+      "",
+      "",
+      "Hors ligne"
+    ],
+    "debordement": false,
+    "focus": {
+      "outline": "none 3px lab(9.78257 -5.94573 3.80925)",
+      "boxShadow": "none"
+    }
+  },
+  "dark-390": {
+    "sliders": [
+      {
+        "w": 324,
+        "h": 16,
+        "nom": "Part des génériques que vous promettez en direct",
+        "valuetext": null,
+        "accent": "lab(68.8927 -42.5424 -12.7478)"
+      },
+      {
+        "w": 324,
+        "h": 16,
+        "nom": "Part des génériques que vous promettez en direct",
+        "valuetext": null,
+        "accent": "lab(68.8927 -42.5424 -12.7478)"
+      },
+      {
+        "w": 324,
+        "h": 16,
+        "nom": "Part des génériques que vous promettez en direct",
+        "valuetext": null,
+        "accent": "lab(68.8927 -42.5424 -12.7478)"
+      }
+    ],
+    "valeurs": [
+      {
+        "t": "50 %",
+        "w": 31,
+        "h": 42,
+        "lignes": 2
+      },
+      {
+        "t": "50 %",
+        "w": 31,
+        "h": 42,
+        "lignes": 2
+      },
+      {
+        "t": "50 %",
+        "w": 31,
+        "h": 42,
+        "lignes": 2
+      }
+    ],
+    "dd": [
+      {
+        "t": "28,0 %",
+        "fs": "18px"
+      },
+      {
+        "t": "50/100",
+        "fs": "18px"
+      },
+      {
+        "t": "aucun",
+        "fs": "18px"
+      }
+    ],
+    "h3": [
+      {
+        "t": "Générika Santé",
+        "fs": "15px",
+        "fam": "Inter"
+      },
+      {
+        "t": "Pharmédis Labs",
+        "fs": "15px",
+        "fam": "Inter"
+      },
+      {
+        "t": "Biopharm Génériques",
+        "fs": "15px",
+        "fam": "Inter"
+      }
+    ],
+    "meta": [
+      {
+        "t": "Part des génériques achetée en direct en",
+        "contraste": 7.05
+      },
+      {
+        "t": "Grand génériqueur, très ferme sur les pr",
+        "contraste": 7.05
+      }
+    ],
+    "boutons": [
+      {
+        "t": "Voir sa proposition",
+        "w": 324,
+        "h": 46
+      },
+      {
+        "t": "Accepter 30,1 %",
+        "w": 324,
+        "h": 44
+      },
+      {
+        "t": "Voir sa proposition",
+        "w": 324,
+        "h": 46
+      }
+    ],
+    "status": [
+      "Générika Santé propose 30,1 % contre 28,0 % aujourd'hui, en ",
+      "",
+      "",
+      "Hors ligne"
+    ],
+    "debordement": false,
+    "focus": {
+      "outline": "none 3px lab(94.286 -2.60806 -0.811625)",
+      "boxShadow": "none"
+    }
+  },
+  "dark-360": {
+    "sliders": [
+      {
+        "w": 294,
+        "h": 16,
+        "nom": "Part des génériques que vous promettez en direct",
+        "valuetext": null,
+        "accent": "lab(68.8927 -42.5424 -12.7478)"
+      },
+      {
+        "w": 294,
+        "h": 16,
+        "nom": "Part des génériques que vous promettez en direct",
+        "valuetext": null,
+        "accent": "lab(68.8927 -42.5424 -12.7478)"
+      },
+      {
+        "w": 294,
+        "h": 16,
+        "nom": "Part des génériques que vous promettez en direct",
+        "valuetext": null,
+        "accent": "lab(68.8927 -42.5424 -12.7478)"
+      }
+    ],
+    "valeurs": [
+      {
+        "t": "50 %",
+        "w": 28,
+        "h": 42,
+        "lignes": 2
+      },
+      {
+        "t": "50 %",
+        "w": 28,
+        "h": 42,
+        "lignes": 2
+      },
+      {
+        "t": "50 %",
+        "w": 28,
+        "h": 42,
+        "lignes": 2
+      }
+    ],
+    "dd": [
+      {
+        "t": "28,0 %",
+        "fs": "18px"
+      },
+      {
+        "t": "50/100",
+        "fs": "18px"
+      },
+      {
+        "t": "aucun",
+        "fs": "18px"
+      }
+    ],
+    "h3": [
+      {
+        "t": "Générika Santé",
+        "fs": "15px",
+        "fam": "Inter"
+      },
+      {
+        "t": "Pharmédis Labs",
+        "fs": "15px",
+        "fam": "Inter"
+      },
+      {
+        "t": "Biopharm Génériques",
+        "fs": "15px",
+        "fam": "Inter"
+      }
+    ],
+    "meta": [
+      {
+        "t": "Part des génériques achetée en direct en",
+        "contraste": 7.05
+      },
+      {
+        "t": "Grand génériqueur, très ferme sur les pr",
+        "contraste": 7.05
+      }
+    ],
+    "boutons": [
+      {
+        "t": "Voir sa proposition",
+        "w": 294,
+        "h": 46
+      },
+      {
+        "t": "Accepter 30,1 %",
+        "w": 294,
+        "h": 44
+      },
+      {
+        "t": "Voir sa proposition",
+        "w": 294,
+        "h": 46
+      }
+    ],
+    "status": [
+      "Générika Santé propose 30,1 % contre 28,0 % aujourd'hui, en ",
+      "",
+      "",
+      "Hors ligne"
+    ],
+    "debordement": false,
+    "focus": {
+      "outline": "none 3px lab(94.286 -2.60806 -0.811625)",
+      "boxShadow": "none"
+    }
+  }
+}

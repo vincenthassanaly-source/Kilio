@@ -1,0 +1,18 @@
+{ "nom": "b-savoir-sombre", "theme": "sombre", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0002" },
+ { "action": "click", "cible": "role=button[name='Comprendre : explications et glossaire']", "note": "onglet Savoir, partie B s40" },
+ { "action": "wait", "ms": 800 },
+ { "action": "scroll", "pixels": 600 },
+ { "action": "scroll", "pixels": 600 },
+ { "action": "click", "cible": "role=button[name='Règle et source'] >> nth=1", "note": "déplier règle MBG" },
+ { "action": "scroll", "pixels": 400 },
+ { "action": "click", "cible": "role=button[name=/Voir la notion/]", "note": "voir la notion MBG" },
+ { "action": "wait", "ms": 600 },
+ { "action": "scroll", "pixels": 600 },
+ { "action": "scroll", "pixels": 600 },
+ { "action": "scroll", "pixels": 600 },
+ { "action": "scroll", "pixels": 600 },
+ { "action": "scroll", "pixels": 600 },
+ { "action": "scroll", "pixels": 600 },
+ { "action": "scroll", "pixels": 600 }
+]}
