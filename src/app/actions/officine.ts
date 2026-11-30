@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { lundiDeSemaineDeJeu } from "@/lib/officine/calendrier";
 import { balance, bilan, compteDeResultat, ratiosSurCa, tresorerie } from "@/lib/officine/compta/etats";
+import { exercices, piecesDeLExercice, piecesJusquaLaFin } from "@/lib/officine/compta/exercices";
 import type { ComptabiliteDto, PartieDetail, PartieResume, PointHistorique } from "@/lib/officine/dto";
 import { periodeDeJeu } from "@/lib/officine/format";
 import { creerEtatInitial, validerDecisions, type Decisions, type EtatOfficine } from "@/lib/officine/moteur/etat";
@@ -290,8 +291,12 @@ export async function negocier(
   });
 }
 
-/** États comptables de la partie, calculés à partir de tout le journal. */
-export async function lireComptabilite(partieId: string): Promise<ActionResult<ComptabiliteDto>> {
+/**
+ * États comptables de la partie, calculés à partir du journal, pour un exercice (année civile ; par défaut le
+ * plus récent). Le compte de résultat est celui de l'exercice (sans la pièce de clôture qui le solderait) ;
+ * le bilan, la balance, le journal et la trésorerie sont arrêtés à la fin de cet exercice.
+ */
+export async function lireComptabilite(partieId: string, annee?: number): Promise<ActionResult<ComptabiliteDto>> {
   if (!estUuid(partieId)) return fail("Partie introuvable.");
   return proteger("lireComptabilite", "Impossible de charger la comptabilité. Réessaie.", async () => {
     const supabase = createAdminClient();
@@ -304,13 +309,20 @@ export async function lireComptabilite(partieId: string): Promise<ActionResult<C
         .range(from, to) as unknown as PromiseLike<{ data: LigneEcritureBase[] | null; error: { message: string } | null }>,
     );
     const pieces = piecesDepuisLignes(lignes);
-    const resultat = compteDeResultat(pieces);
+    const liste = exercices(pieces);
+    const exercice = liste.find((e) => e.annee === annee) ?? liste[liste.length - 1];
+    if (!exercice) return fail("Aucune écriture pour le moment.");
+    const resultat = compteDeResultat(piecesDeLExercice(pieces, exercice.annee));
+    const jusquaLaFin = piecesJusquaLaFin(pieces, exercice.annee);
+    const lignesJusquaLaFin = lignes.filter((l) => Number(l.date.slice(0, 4)) <= exercice.annee);
     return ok({
+      exercices: liste,
+      exercice,
       compteDeResultat: resultat,
       ratios: ratiosSurCa(resultat),
-      bilan: bilan(pieces),
-      balance: balance(pieces),
-      journal: lignes.slice(-LIGNES_JOURNAL).map((l) => ({
+      bilan: bilan(jusquaLaFin),
+      balance: balance(jusquaLaFin),
+      journal: lignesJusquaLaFin.slice(-LIGNES_JOURNAL).map((l) => ({
         date: l.date,
         piece: l.piece,
         libelle: l.libelle,
@@ -318,7 +330,7 @@ export async function lireComptabilite(partieId: string): Promise<ActionResult<C
         debit: Number(l.debit_cts),
         credit: Number(l.credit_cts),
       })),
-      tresorerie: tresorerie(pieces),
+      tresorerie: tresorerie(jusquaLaFin),
     });
   });
 }

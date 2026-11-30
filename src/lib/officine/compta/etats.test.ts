@@ -92,7 +92,7 @@ describe("bilan", () => {
     ]);
     expect(b.passif.map((l) => [l.poste, l.montant])).toEqual([
       ["capital", 10000],
-      ["resultat", 37000],
+      ["resultat_en_cours", 37000],
       ["fournisseurs", 61260],
       ["dettes_fiscales_sociales", 2100],
     ]);
@@ -111,7 +111,7 @@ describe("bilan", () => {
 
   it("garde une perte en résultat négatif au passif", () => {
     const b = bilan([ouverture, loyer]);
-    expect(b.passif.map((l) => [l.poste, l.montant])).toContainEqual(["resultat", -3000]);
+    expect(b.passif.map((l) => [l.poste, l.montant])).toContainEqual(["resultat_en_cours", -3000]);
     expect(b.totalActif).toBe(7000);
     expect(b.equilibre).toBe(true);
   });

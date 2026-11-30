@@ -59,6 +59,36 @@ test.describe("Réglages et gestion d'une partie", () => {
   });
 });
 
+test.describe("Compta par exercice", () => {
+  test("lignes de l'EBE, période libellée, et exercice clos toujours lisible après le 31 décembre", async ({ page }) => {
+    // Copie de la partie B (semaine 40), puis +13 semaines pour passer la clôture du 31/12/2027.
+    await page.goto(PARTIE_B);
+    await page.getByRole("button", { name: "Réglages" }).click();
+    await page.getByRole("button", { name: /Créer une copie/ }).click();
+    await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
+
+    await page.getByRole("button", { name: "Compta" }).click();
+    await expect(page.getByText(/Exercice 2027 \(en cours\)/)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Impôts et taxes", { exact: true })).toBeVisible();
+    await expect(page.getByText("Cotisations de l'exploitant", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "+13 semaines" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "13 semaines jouées." })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("button", { name: /Exercice 2028 en cours/ })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Exercice 2028 \(en cours\)/)).toBeVisible();
+
+    // L'exercice clos reste lisible : sa clôture ne solde plus son compte de résultat à zéro.
+    await page.getByRole("button", { name: /Exercice 2027 clos/ }).click();
+    await expect(page.getByText(/Exercice 2027 \(clos\)/)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Aucune vente pour le moment/)).toHaveCount(0);
+    await expect(page.getByText("Excédent brut d'exploitation", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Bilan" }).click();
+    await expect(page.getByText(/Bilan arrêté au/)).toBeVisible();
+    await expect(page.getByText("Résultat des exercices clos")).toBeVisible();
+  });
+});
+
 test.describe("Bord de la partie B", () => {
   test("les barres des ventes ont des hauteurs proportionnelles aux montants", async ({ page }) => {
     await page.goto(PARTIE_B);
