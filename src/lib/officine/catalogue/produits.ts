@@ -15,7 +15,7 @@ export type EntreesCatalogue = {
   disponibilites: readonly DisponibiliteBdpm[];
 };
 
-export type RaisonRejet =
+type RaisonRejet =
   | "presentation_inactive"
   | "non_commercialisee"
   | "specialite_inconnue"

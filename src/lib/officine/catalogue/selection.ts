@@ -12,7 +12,7 @@ export const TAILLE_SELECTION_DEFAUT = 3000;
  * officine ne stocke que quelques marques par molécule ; sans ce plafond, les
  * génériques bon marché occuperaient toute la sélection.
  */
-export const MAX_PAR_GROUPE_ESTIME = 3;
+const MAX_PAR_GROUPE_ESTIME = 3;
 
 const POIDS_TYPE: Record<TypeGenerique | "autre", number> = {
   generique: 1,

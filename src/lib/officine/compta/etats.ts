@@ -199,7 +199,7 @@ export function ratiosSurCa(resultat: CompteDeResultat): RatiosSurCa {
 
 // ── Bilan ────────────────────────────────────────────────────────────────────
 
-export type LigneBilan = { poste: PosteAffiche; libelle: string; montant: Centimes };
+type LigneBilan = { poste: PosteAffiche; libelle: string; montant: Centimes };
 
 export type Bilan = {
   actif: LigneBilan[];

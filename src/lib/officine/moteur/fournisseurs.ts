@@ -41,7 +41,7 @@ export type EtatFournisseur = {
   derniereNegociation: number | null;
 };
 
-export const DELAI_ENTRE_NEGOCIATIONS = 13;
+const DELAI_ENTRE_NEGOCIATIONS = 13;
 const REMISE_PLANCHER = 0.2;
 const RELATION_DEPART = 50;
 

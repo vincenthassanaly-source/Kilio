@@ -14,7 +14,7 @@ import type { CompteAchat, CompteVente } from "./plan";
 /** AC achats, VE ventes, BQ banque, PAIE paie, OD opérations diverses, AN à-nouveaux. */
 export type Journal = "AC" | "VE" | "BQ" | "PAIE" | "OD" | "AN";
 
-export type Ligne = { compte: string; debit: Centimes; credit: Centimes };
+type Ligne = { compte: string; debit: Centimes; credit: Centimes };
 
 export type Piece = {
   id: string;

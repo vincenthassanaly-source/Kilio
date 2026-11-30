@@ -7,7 +7,7 @@ import { POINT_CONVENTIONNEL } from "./donnees";
 import { valeurA } from "./resoudre";
 
 /** 35 heures hebdomadaires lissées sur le mois. */
-export const HEURES_MENSUELLES_TEMPS_PLEIN = 151.67;
+const HEURES_MENSUELLES_TEMPS_PLEIN = 151.67;
 
 /** Coefficients de repère (grille de départ, minimums conventionnels). */
 export const COEFFICIENTS_REFERENCE = {

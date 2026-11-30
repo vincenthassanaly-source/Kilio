@@ -36,7 +36,7 @@ const VARIATION_CA = 0.12;
 export const CA_MINIMUM = keur(500);
 export const CA_MAXIMUM = keur(8000);
 
-export type Acquisition = {
+type Acquisition = {
   prixFonds: Centimes;
   materiel: Centimes;
   stock: Centimes;
