@@ -1,0 +1,61 @@
+{
+ "nom": "11-liste-vide-goto-clair",
+ "theme": "clair",
+ "etapes": [
+  {
+   "action": "goto",
+   "url": "/officine/00000000-0000-4000-8000-0000000f0001"
+  },
+  {
+   "action": "click",
+   "cible": "role=button[name=/^réglages$/i]"
+  },
+  {
+   "action": "click",
+   "cible": "role=button[name=/supprimer la partie/i]"
+  },
+  {
+   "action": "click",
+   "cible": "role=button[name=/^supprimer$/i]"
+  },
+  {
+   "action": "wait",
+   "ms": 2000
+  },
+  {
+   "action": "goto",
+   "url": "/officine/00000000-0000-4000-8000-0000000f0002"
+  },
+  {
+   "action": "click",
+   "cible": "role=button[name=/^réglages$/i]"
+  },
+  {
+   "action": "click",
+   "cible": "role=button[name=/supprimer la partie/i]"
+  },
+  {
+   "action": "click",
+   "cible": "role=button[name=/^supprimer$/i]"
+  },
+  {
+   "action": "wait",
+   "ms": 2000,
+   "note": "retour sur la liste vide"
+  },
+  {
+   "action": "goto",
+   "url": "/officine",
+   "note": "liste vide"
+  },
+  {
+   "action": "reload",
+   "note": "rechargement liste vide"
+  },
+  {
+   "action": "click",
+   "cible": "role=button[name=/ajouter une partie/i]",
+   "note": "création depuis la liste vide"
+  }
+ ]
+}
