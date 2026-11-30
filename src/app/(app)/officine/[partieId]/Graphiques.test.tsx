@@ -9,18 +9,47 @@ describe("Sparkline", () => {
     expect(screen.getByText("Pas encore assez de semaines jouées.")).toBeInTheDocument();
   });
 
-  it("trace une courbe nommée pour les lecteurs d'écran, avec un point par valeur", () => {
+  it("trace une courbe nommée pour les lecteurs d'écran, avec un point par valeur, sur une échelle qui part de zéro", () => {
     render(<Sparkline valeurs={[10, 30, 20]} ariaLabel="Chiffre d'affaires des semaines" />);
-    const courbe = screen.getByRole("img", { name: "Chiffre d'affaires des semaines" });
+    const courbe = screen.getByRole("img", { name: /^Chiffre d'affaires des semaines\./ });
     const points = courbe.querySelector("polyline")!.getAttribute("points")!.split(" ");
     expect(points).toHaveLength(3);
-    expect(points[0]).toBe("0.00,27.00"); // la plus basse valeur en bas
-    expect(points[1]).toBe("50.00,1.00"); // la plus haute en haut
+    expect(points[1]).toBe("50.00,1.00"); // la plus haute valeur en haut du cadre
+    expect(points[0]).toBe("0.00,18.33"); // 10 sur une échelle 0-30 : plus au tiers de la hauteur qu'au plancher
+  });
+
+  it("ne transforme plus une hausse de 1 % en envolée : l'échelle part de zéro", () => {
+    render(<Sparkline valeurs={[100, 101]} ariaLabel="Presque plat" />);
+    const points = screen.getByRole("img", { name: /^Presque plat\./ }).querySelector("polyline")!.getAttribute("points")!.split(" ");
+    const [, y1] = points[0].split(",").map(Number);
+    const [, y2] = points[1].split(",").map(Number);
+    expect(Math.abs(y2 - y1)).toBeLessThan(1); // avant : une diagonale du bas au haut du cadre (26 unités)
+  });
+
+  it("marque le zéro par une ligne pointillée quand la série passe sous zéro, et pas autrement", () => {
+    const { container, rerender } = render(<Sparkline valeurs={[-50, 100]} ariaLabel="Découvert" />);
+    expect(container.querySelector("line")).not.toBeNull();
+    rerender(<Sparkline valeurs={[50, 100]} ariaLabel="Positif" />);
+    expect(container.querySelector("line")).toBeNull();
+  });
+
+  it("écrit les valeurs sous la courbe et dans son nom accessible : début, fin, plus bas et plus haut, avec les dates", () => {
+    render(
+      <Sparkline
+        valeurs={[1000, 400, 900]}
+        dates={["2027-01-04", "2027-01-11", "2027-01-18"]}
+        formater={(n) => `${n} €`}
+        ariaLabel="Trésorerie"
+      />,
+    );
+    const attendu = /semaine du 4 janv\. : 1000 € → semaine du 18 janv\. : 900 € · plus bas 400 € · plus haut 1000 €/;
+    expect(screen.getByRole("img", { name: attendu })).toBeInTheDocument();
+    expect(screen.getByText(attendu)).toBeInTheDocument(); // aussi visible, pas seulement annoncé
   });
 
   it("gère une série constante sans diviser par zéro", () => {
     render(<Sparkline valeurs={[5, 5, 5]} ariaLabel="Plat" />);
-    expect(screen.getByRole("img", { name: "Plat" }).querySelector("polyline")!.getAttribute("points")).not.toContain("NaN");
+    expect(screen.getByRole("img", { name: /^Plat\./ }).querySelector("polyline")!.getAttribute("points")).not.toContain("NaN");
   });
 });
 

@@ -30,7 +30,8 @@ function Indicateur({
   return (
     <div className="flex flex-col gap-0.5 rounded-row border border-line bg-surface p-3.5 shadow-card">
       <p className={eyebrow}>{libelle}</p>
-      <p className={`font-display text-xl font-semibold tabular-nums ${alerte ? "text-alert" : "text-ink"}`}>{valeur}</p>
+      {/* 22 px (`text-heading`, chiffre-clé de carte) ; `overflow-wrap:anywhere` : un montant à 7-8 chiffres coupe au lieu de déborder de la carte. */}
+      <p className={`font-display text-heading font-semibold tabular-nums [overflow-wrap:anywhere] ${alerte ? "text-alert" : "text-ink"}`}>{valeur}</p>
       {aide ? <p className={metaText}>{aide}</p> : null}
       {liens.length > 0 ? (
         <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-2">
@@ -210,16 +211,26 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
       />
 
       <Bloc
-        titre="Évolution récente"
+        titre={detail.historique.length >= 2 ? `Sur les ${detail.historique.length} dernières semaines` : "Évolution"}
         enfants={
           <>
             <div className="flex flex-col gap-1">
               <p className={eyebrow}>Chiffre d&apos;affaires hebdomadaire</p>
-              <Sparkline valeurs={detail.historique.map((p) => p.chiffreAffaires)} ariaLabel="Évolution du chiffre d'affaires hebdomadaire" />
+              <Sparkline
+                valeurs={detail.historique.map((p) => p.chiffreAffaires)}
+                dates={detail.historique.map((p) => p.debut)}
+                formater={eurosEntiers}
+                ariaLabel="Évolution du chiffre d'affaires hebdomadaire"
+              />
             </div>
             <div className="flex flex-col gap-1">
               <p className={eyebrow}>Trésorerie</p>
-              <Sparkline valeurs={detail.historique.map((p) => p.tresorerie)} ariaLabel="Évolution de la trésorerie" />
+              <Sparkline
+                valeurs={detail.historique.map((p) => p.tresorerie)}
+                dates={detail.historique.map((p) => p.debut)}
+                formater={eurosEntiers}
+                ariaLabel="Évolution de la trésorerie"
+              />
             </div>
           </>
         }

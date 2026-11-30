@@ -280,13 +280,13 @@ export function Reglages({ detail, enCours = false, avantJeu }: { detail: Partie
               <button type="button" className={secondaryButton} onClick={() => setConfirmerSuppression(false)}>
                 Annuler
               </button>
-              <button type="button" className={`${secondaryButton} text-alert`} disabled={occupe} onClick={supprimer}>
+              <button type="button" className={dangerButton} disabled={occupe} onClick={supprimer}>
                 Supprimer
               </button>
             </div>
           </div>
         ) : (
-          <button type="button" className={`${secondaryButton} text-alert`} onClick={() => setConfirmerSuppression(true)}>
+          <button type="button" className={secondaryButton} onClick={() => setConfirmerSuppression(true)}>
             Supprimer la partie
           </button>
         )}

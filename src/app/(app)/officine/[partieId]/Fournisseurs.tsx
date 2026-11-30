@@ -74,15 +74,15 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
       <dl className="grid grid-cols-3 gap-2 text-center">
         <div>
           <dt className={metaText}>Remise</dt>
-          <dd className="font-display text-lg font-semibold tabular-nums text-ink">{pourcentage(f.remise)}</dd>
+          <dd className="font-display text-heading-sm font-semibold tabular-nums text-ink">{pourcentage(f.remise)}</dd>
         </div>
         <div>
           <dt className={metaText}>Relation</dt>
-          <dd className="font-display text-lg font-semibold tabular-nums text-ink">{Math.round(f.relation)}/100</dd>
+          <dd className="font-display text-heading-sm font-semibold tabular-nums text-ink">{Math.round(f.relation)}/100</dd>
         </div>
         <div>
           <dt className={metaText}>Engagement</dt>
-          <dd className="font-display text-lg font-semibold tabular-nums text-ink">{f.engagement > 0 ? pourcentage(f.engagement, 0) : "—"}</dd>
+          <dd className="font-display text-heading-sm font-semibold tabular-nums text-ink">{f.engagement > 0 ? pourcentage(f.engagement, 0) : "—"}</dd>
         </div>
       </dl>
 
