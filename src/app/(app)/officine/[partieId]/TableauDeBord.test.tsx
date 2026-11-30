@@ -53,7 +53,7 @@ describe("TableauDeBord", () => {
       expect(screen.getAllByText(libelle).length).toBeGreaterThan(0);
     }
     expect(screen.getByRole("list", { name: "Chiffre d'affaires par jour" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Évolution de la trésorerie" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^Évolution de la trésorerie\./ })).toBeInTheDocument();
   });
 
   it("annonce la réforme de la semaine du 20 janvier 2027", () => {

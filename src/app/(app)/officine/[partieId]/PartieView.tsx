@@ -10,7 +10,7 @@ import { runAction } from "@/lib/actions/runAction";
 import { lireResultat } from "@/lib/films/lire";
 import { dateLongue, periodeDeJeu } from "@/lib/officine/format";
 import { queryKeys } from "@/lib/query/keys";
-import { metaText, primaryButton, secondaryButton } from "@/lib/ui";
+import { metaText, primaryButton, screenTitle, secondaryButton } from "@/lib/ui";
 import { Comprendre } from "./Comprendre";
 import { Comptabilite } from "./Comptabilite";
 import { Fournisseurs } from "./Fournisseurs";
@@ -106,7 +106,7 @@ export function PartieView({ partieId }: { partieId: string }) {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
-        <h1 className="font-display text-heading-sm font-semibold text-ink">{partie.nom}</h1>
+        <h1 className={screenTitle}>{partie.nom}</h1>
         <p className={metaText}>
           {periodeDeJeu(partie.semaine)} · prochaine semaine : {dateLongue(partie.dateJeu)}
         </p>

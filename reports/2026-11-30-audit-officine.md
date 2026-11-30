@@ -67,13 +67,13 @@ couvrent la plupart des P1 (section 2). Aucun P0 n'est confirmé en usage réel 
 | 3a | #376 | T4 : Compta par exercice (clos lisible), EBE avec toutes ses lignes, bilan sans double compte, balance D/C |
 | 3b | #377 | T6 : résumé de la période jouée sur le Bord, écart à la semaine précédente |
 | 4 | #378 | T5 : Labos (offre perdante, promesse intenable, palier en danger puis perdu, confirmation) ; règle du moteur inchangée |
-| 5 | cette PR | T8 (onglet dans l'adresse, par `replaceState`), T9 (curseurs de 44 px, `aria-valuetext`, anneau de focus), noms accessibles des onglets, Savoir : légende de « Confiance » et recherche « trésorerie » |
+| 5 | #379 | T8 (onglet dans l'adresse, par `replaceState`), T9 (curseurs de 44 px, `aria-valuetext`, anneau de focus), noms accessibles des onglets, Savoir : légende de « Confiance » et recherche « trésorerie » |
+| 6 | cette PR | T3 (courbes sur une échelle qui part de zéro, valeurs et dates écrites sous le trait et dans le nom accessible, titre « Sur les N dernières semaines »), T10 (chiffres à 22 px et titres de carte à 17 px selon DESIGN.md, titre de partie en `screenTitle`, `dangerButton` pour la confirmation de suppression), montants extrêmes qui coupent au lieu de déborder |
 
 **Reste au backlog (non traité)**
-- **Tailles de texte hors DESIGN.md** (chiffres en `text-xl`, titre de partie à 17 px, `dangerButton` pour la suppression) : passer à 22 px aggraverait le débordement des montants à 7 chiffres à 360 px (Bord 12), à traiter ensemble.
 - **Retour arrière du téléphone** : l'onglet est conservé au rechargement, mais `replaceState` n'ajoute pas d'étape à l'historique ; après « Comprendre », le retour quitte encore la partie.
 - **Jargon** non expliqué hors « Confiance » (BFR, D/C dans le journal, « Disponibilités » vs « Trésorerie »), P3 et P2 isolés des rapports par zone.
-- **Courbes** (T3, hors barres) : échelle min-max, pas de valeurs ni de dates, pas d'équivalent textuel, zéro non ancré.
+- **Courbes** : le toucher sur une courbe ne montre toujours pas la valeur d'une semaine précise (les valeurs extrêmes sont écrites, pas les intermédiaires), et les semaines fériées à faible chiffre d'affaires ne sont pas signalées (graphiques 6 et 7).
 - **Non vérifié en e2e** : l'annonce d'un palier perdu (exige de jouer jusqu'à la semaine 52 avec un engagement non tenu) et la liste d'alertes de la période (aucune alerte entre les semaines 41 et 53 de la partie de test).
 - **Dossier d'audit** : 55 Mo de captures et 8 fichiers parasites restent dans l'historique (le garde-fou de l'environnement a refusé le nettoyage).
 

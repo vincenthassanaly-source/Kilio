@@ -1,18 +1,51 @@
-import { dateLongue, eurosEntiers } from "@/lib/officine/format";
+import { dateCourte, dateLongue, eurosEntiers } from "@/lib/officine/format";
 import { metaText } from "@/lib/ui";
 
 const INITIALES_JOURS = ["L", "M", "M", "J", "V", "S", "D"];
 
-/** Courbe simple d'une série de valeurs (la plus basse en bas du cadre, la plus haute en haut). */
-export function Sparkline({ valeurs, ariaLabel }: { valeurs: readonly number[]; ariaLabel: string }) {
+/**
+ * Courbe d'une série de valeurs, sur une échelle HONNÊTE : le zéro est toujours dans le cadre (une hausse de 1 %
+ * ne ressemble plus à une envolée, et une trésorerie basse n'est plus dessinée comme une caisse vide). Une ligne
+ * pointillée marque le zéro quand la série passe sous zéro. Les valeurs (début, fin, plus bas, plus haut) sont
+ * écrites sous la courbe et reprises dans son nom accessible : la courbe n'est plus la seule source d'information.
+ */
+export function Sparkline({
+  valeurs,
+  ariaLabel,
+  formater = String,
+  dates,
+}: {
+  valeurs: readonly number[];
+  ariaLabel: string;
+  /** Mise en forme des valeurs écrites (par défaut le nombre brut). */
+  formater?: (valeur: number) => string;
+  /** Date de début de chaque valeur (ISO), pour dire de quand à quand va la courbe. */
+  dates?: readonly string[];
+}) {
   if (valeurs.length < 2) return <p className={metaText}>Pas encore assez de semaines jouées.</p>;
-  const min = Math.min(...valeurs);
-  const ecart = Math.max(...valeurs) - min || 1;
-  const points = valeurs.map((v, i) => `${((i / (valeurs.length - 1)) * 100).toFixed(2)},${(27 - ((v - min) / ecart) * 26).toFixed(2)}`).join(" ");
+  const min = Math.min(0, ...valeurs);
+  const max = Math.max(0, ...valeurs);
+  const ecart = max - min || 1;
+  const y = (v: number) => 27 - ((v - min) / ecart) * 26;
+  const points = valeurs.map((v, i) => `${((i / (valeurs.length - 1)) * 100).toFixed(2)},${y(v).toFixed(2)}`).join(" ");
+
+  const debut = valeurs[0];
+  const fin = valeurs[valeurs.length - 1];
+  const plusBas = Math.min(...valeurs);
+  const plusHaut = Math.max(...valeurs);
+  const quand = (indice: number, defaut: string) => (dates?.[indice] ? `semaine du ${dateCourte(dates[indice])}` : defaut);
+  const resume = `${quand(0, "Début")} : ${formater(debut)} → ${quand(valeurs.length - 1, "fin")} : ${formater(fin)} · plus bas ${formater(plusBas)} · plus haut ${formater(plusHaut)}`;
+
   return (
-    <svg role="img" aria-label={ariaLabel} viewBox="0 0 100 28" preserveAspectRatio="none" className="h-14 w-full text-[var(--accent-officine)]">
-      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
+    <>
+      <svg role="img" aria-label={`${ariaLabel}. ${resume}`} viewBox="0 0 100 28" preserveAspectRatio="none" className="h-14 w-full text-[var(--accent-officine)]">
+        {min < 0 ? <line x1="0" x2="100" y1={y(0)} y2={y(0)} stroke="currentColor" strokeOpacity="0.45" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" /> : null}
+        <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
+      <p className={`${metaText} tabular-nums`} aria-hidden="true">
+        {resume}
+      </p>
+    </>
   );
 }
 

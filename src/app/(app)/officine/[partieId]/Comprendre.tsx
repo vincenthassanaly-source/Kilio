@@ -96,7 +96,7 @@ function CarteIndicateur({ explication, ouvrirNotion }: { explication: Explicati
         </h3>
         <BadgeConfiance confiance={explication.confiance} />
       </div>
-      <p className="font-display text-xl font-semibold tabular-nums text-ink">{explication.valeurTexte}</p>
+      <p className="font-display text-heading font-semibold tabular-nums text-ink [overflow-wrap:anywhere]">{explication.valeurTexte}</p>
       {explication.complement ? <p className={metaText}>{explication.complement}</p> : null}
 
       {comparaison ? (

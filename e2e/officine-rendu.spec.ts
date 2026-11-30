@@ -169,6 +169,40 @@ test.describe("Compta par exercice", () => {
   });
 });
 
+test.describe("Courbes et montants", () => {
+  test("les courbes écrivent leurs valeurs, leurs dates et leur échelle sous le trait", async ({ page }) => {
+    await page.goto(PARTIE_B);
+    const courbe = page.getByRole("img", { name: /^Évolution de la trésorerie\./ });
+    await expect(courbe).toBeVisible({ timeout: 15000 });
+    // Le nom accessible porte les repères (avant : « Évolution de la trésorerie » et rien d'autre).
+    await expect(courbe).toHaveAttribute("aria-label", /semaine du .* : .*€ → semaine du .* : .*€ · plus bas .*€ · plus haut .*€/);
+    // Et les mêmes repères sont écrits sous la courbe, visibles de tous.
+    await expect(page.getByText(/plus bas .*€ · plus haut .*€/).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Sur les \d+ dernières semaines$/ })).toBeVisible();
+  });
+
+  test("un montant à 8 chiffres ne déborde pas de sa carte à 360 px", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/officine/00000000-0000-4000-8000-0000000f0001");
+    await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible({ timeout: 15000 });
+    // Aucune partie de test n'a un montant aussi grand : on en simule un (espaces insécables, comme `eurosEntiers`), la seule
+    // façon de vérifier que la mise en page coupe au lieu de déborder.
+    const debordements = await page.evaluate(() => {
+      const valeurs = [...document.querySelectorAll<HTMLElement>('[class*="font-display"][class*="tabular-nums"]')];
+      for (const el of valeurs) el.textContent = "12 345 678 €";
+      return {
+        nombre: valeurs.length,
+        deborde: valeurs
+          // Le <p> garde la largeur de sa carte même quand son texte la dépasse : c'est scrollWidth (contenu) contre clientWidth (boîte) qui le révèle.
+          .map((el) => ({ texte: el.textContent, depasse: el.scrollWidth > el.clientWidth + 0.5 }))
+          .filter((m) => m.depasse),
+      };
+    });
+    expect(debordements.nombre).toBeGreaterThan(0);
+    expect(debordements.deborde).toEqual([]);
+  });
+});
+
 test.describe("Bord de la partie B", () => {
   test("les barres des ventes ont des hauteurs proportionnelles aux montants", async ({ page }) => {
     await page.goto(PARTIE_B);
