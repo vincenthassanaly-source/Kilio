@@ -1,0 +1,9 @@
+{ "nom": "09-clavier-sombre", "theme": "sombre", "etapes": [
+ { "action": "goto", "url": "/officine" },
+ { "action": "click", "cible": "role=button[name=/ajouter une partie/i]" },
+ { "action": "fill", "cible": "role=textbox[name=/nom de la partie/i]", "valeur": "Test clavier" },
+ { "action": "press", "touche": "Tab", "note": "focus suivant" },
+ { "action": "press", "touche": "ArrowDown", "note": "flèche dans le groupe radio" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab", "note": "focus sur le bouton" }
+]}

@@ -1,0 +1,14 @@
+{ "nom": "a-progression-clair", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0001", "note": "partie A, état de départ" },
+ { "action": "scroll", "pixels": 1500, "note": "bas de page : aucun graphique" },
+ { "action": "click", "cible": "role=button[name=/^Semaine suivante/i]", "note": "1 semaine jouée" },
+ { "action": "wait", "ms": 1500 },
+ { "action": "expect_text", "texte": "Évolution récente" },
+ { "action": "scroll", "pixels": 3000, "note": "1 point : message" },
+ { "action": "click", "cible": "role=button[name=/^Semaine suivante/i]", "note": "2 semaines jouées" },
+ { "action": "wait", "ms": 1500 },
+ { "action": "scroll", "pixels": 3000, "note": "2 points" },
+ { "action": "click", "cible": "role=button[name=/13 semaines/i]", "note": "+13 semaines (15 au total)" },
+ { "action": "wait", "ms": 4000 },
+ { "action": "scroll", "pixels": 3000, "note": "15 points" }
+]}

@@ -1,0 +1,7 @@
+{ "nom": "b-s40-sombre", "theme": "sombre", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0002", "note": "Bord partie B semaine 40" },
+ { "action": "scroll", "pixels": 500 },
+ { "action": "scroll", "pixels": 600 },
+ { "action": "scroll", "pixels": 600 },
+ { "action": "scroll", "pixels": 800 }
+]}

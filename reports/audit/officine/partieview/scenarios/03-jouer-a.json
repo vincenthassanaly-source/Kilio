@@ -1,0 +1,12 @@
+{"nom":"03-jouer-a","theme":"clair","etapes":[
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-0000000f0001"},
+{"action":"click","cible":"role=button[name='Semaine suivante']","note":"jouer 1 semaine"},
+{"action":"wait","ms":2500},
+{"action":"expect_text","texte":"semaine 1 "},
+{"action":"click","cible":"role=button[name='+13 semaines']","note":"jouer 13 semaines (capture pendant)"},
+{"action":"screenshot","note":"pendant le calcul"},
+{"action":"wait","ms":15000},
+{"action":"expect_text","texte":"semaine 14"},
+{"action":"reload"},
+{"action":"expect_text","texte":"semaine 14"}
+]}

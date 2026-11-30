@@ -1,0 +1,164 @@
+{
+  "nom": "b-comprendre",
+  "theme": "clair",
+  "etapes": [
+    {
+      "n": 1,
+      "action": "goto",
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "statut": "anomalie",
+      "erreur": null,
+      "anomalies": [
+        "HTTP 404 : GET http://localhost:3100/_vercel/speed-insights/script.js",
+        "console.error : Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "console.error : Refused to execute script from 'http://localhost:3100/_vercel/speed-insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled.",
+        "requête échouée : GET http://localhost:3100/_vercel/speed-insights/script.js (net::ERR_ABORTED)"
+      ],
+      "ecritures": [],
+      "ms": 2920,
+      "fichier": "01-goto.png"
+    },
+    {
+      "n": 2,
+      "action": "click",
+      "cible": "role=button[name='Comprendre : Marge brute globale']",
+      "note": "lien Comprendre MBG",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 465,
+      "fichier": "02-click.png"
+    },
+    {
+      "n": 3,
+      "action": "wait",
+      "ms": 932,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "fichier": "03-wait.png"
+    },
+    {
+      "n": 4,
+      "action": "click",
+      "cible": "role=button[name='Tableau de bord']",
+      "note": "retour au Bord",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 389,
+      "fichier": "04-click.png"
+    },
+    {
+      "n": 5,
+      "action": "click",
+      "cible": "role=button[name='Comprendre : Rotation et jours de stock']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 398,
+      "fichier": "05-click.png"
+    },
+    {
+      "n": 6,
+      "action": "wait",
+      "ms": 942,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "fichier": "06-wait.png"
+    },
+    {
+      "n": 7,
+      "action": "click",
+      "cible": "role=button[name='Tableau de bord']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 442,
+      "fichier": "07-click.png"
+    },
+    {
+      "n": 8,
+      "action": "click",
+      "cible": "role=button[name='Comprendre : Taux de service']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 409,
+      "fichier": "08-click.png"
+    },
+    {
+      "n": 9,
+      "action": "wait",
+      "ms": 979,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "fichier": "09-wait.png"
+    },
+    {
+      "n": 10,
+      "action": "click",
+      "cible": "role=button[name='Tableau de bord']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 512,
+      "fichier": "10-click.png"
+    },
+    {
+      "n": 11,
+      "action": "click",
+      "cible": "role=button[name='Comprendre : Tiers payant']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 511,
+      "fichier": "11-click.png"
+    },
+    {
+      "n": 12,
+      "action": "wait",
+      "ms": 962,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "fichier": "12-wait.png"
+    },
+    {
+      "n": 13,
+      "action": "back",
+      "note": "retour arrière navigateur après Comprendre",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "ms": 349,
+      "fichier": "13-back.png"
+    }
+  ]
+}

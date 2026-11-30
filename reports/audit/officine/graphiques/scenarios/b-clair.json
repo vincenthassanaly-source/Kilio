@@ -1,0 +1,7 @@
+{ "nom": "b-historique-clair", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0002", "note": "partie B, onglet Bord" },
+ { "action": "expect_text", "texte": "Évolution récente" },
+ { "action": "scroll", "pixels": 900, "note": "descendre vers ventes de la semaine" },
+ { "action": "scroll", "pixels": 900, "note": "descendre vers évolution récente" },
+ { "action": "scroll", "pixels": 1500, "note": "bas de page" }
+]}

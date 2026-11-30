@@ -1,0 +1,71 @@
+{
+  "nom": "b-s40-sombre",
+  "theme": "sombre",
+  "etapes": [
+    {
+      "n": 1,
+      "action": "goto",
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "note": "Bord partie B semaine 40",
+      "statut": "anomalie",
+      "erreur": null,
+      "anomalies": [
+        "HTTP 404 : GET http://localhost:3100/_vercel/speed-insights/script.js",
+        "console.error : Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "console.error : Refused to execute script from 'http://localhost:3100/_vercel/speed-insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled.",
+        "requête échouée : GET http://localhost:3100/_vercel/speed-insights/script.js (net::ERR_ABORTED)"
+      ],
+      "ecritures": [],
+      "ms": 2510,
+      "fichier": "01-goto.png"
+    },
+    {
+      "n": 2,
+      "action": "scroll",
+      "pixels": 500,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 335,
+      "fichier": "02-scroll.png"
+    },
+    {
+      "n": 3,
+      "action": "scroll",
+      "pixels": 600,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 328,
+      "fichier": "03-scroll.png"
+    },
+    {
+      "n": 4,
+      "action": "scroll",
+      "pixels": 600,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 330,
+      "fichier": "04-scroll.png"
+    },
+    {
+      "n": 5,
+      "action": "scroll",
+      "pixels": 800,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 345,
+      "fichier": "05-scroll.png"
+    }
+  ]
+}

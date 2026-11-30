@@ -1,0 +1,149 @@
+{
+  "nom": "08-navigation",
+  "theme": "clair",
+  "etapes": [
+    {
+      "n": 1,
+      "action": "goto",
+      "url": "http://localhost:3100/officine",
+      "statut": "anomalie",
+      "erreur": null,
+      "anomalies": [
+        "HTTP 404 : GET http://localhost:3100/_vercel/speed-insights/script.js",
+        "console.error : Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "console.error : Refused to execute script from 'http://localhost:3100/_vercel/speed-insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled.",
+        "requête échouée : GET http://localhost:3100/_vercel/speed-insights/script.js (net::ERR_ABORTED)"
+      ],
+      "ecritures": [],
+      "ms": 7151,
+      "fichier": "01-goto.png"
+    },
+    {
+      "n": 2,
+      "action": "click",
+      "cible": "role=link[name=/Tilleuls/]",
+      "note": "ouvrir B depuis accueil",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 482,
+      "fichier": "02-click.png"
+    },
+    {
+      "n": 3,
+      "action": "click",
+      "cible": "role=button[name='Compta']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 1732,
+      "fichier": "03-click.png"
+    },
+    {
+      "n": 4,
+      "action": "back",
+      "note": "retour navigateur",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "ms": 354,
+      "fichier": "04-back.png"
+    },
+    {
+      "n": 5,
+      "action": "click",
+      "cible": "role=link[name=/Tilleuls/]",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 363,
+      "fichier": "05-click.png"
+    },
+    {
+      "n": 6,
+      "action": "click",
+      "cible": "role=button[name='Compta']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 367,
+      "fichier": "06-click.png"
+    },
+    {
+      "n": 7,
+      "action": "reload",
+      "note": "onglet conservé au rechargement ?",
+      "statut": "anomalie",
+      "erreur": null,
+      "anomalies": [
+        "requête échouée : POST http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002 (net::ERR_ABORTED)",
+        "HTTP 404 : GET http://localhost:3100/_vercel/speed-insights/script.js",
+        "console.error : Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "console.error : Refused to execute script from 'http://localhost:3100/_vercel/speed-insights/script.js' because its MIME type ('text/html') is not executable, and strict MIME type checking is enabled.",
+        "requête échouée : GET http://localhost:3100/_vercel/speed-insights/script.js (net::ERR_ABORTED)"
+      ],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 2465,
+      "fichier": "07-reload.png"
+    },
+    {
+      "n": 8,
+      "action": "press",
+      "touche": "Tab",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 337,
+      "fichier": "08-press.png"
+    },
+    {
+      "n": 9,
+      "action": "press",
+      "touche": "Tab",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 405,
+      "fichier": "09-press.png"
+    },
+    {
+      "n": 10,
+      "action": "press",
+      "touche": "Tab",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 392,
+      "fichier": "10-press.png"
+    },
+    {
+      "n": 11,
+      "action": "press",
+      "touche": "Tab",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 380,
+      "fichier": "11-press.png"
+    }
+  ]
+}

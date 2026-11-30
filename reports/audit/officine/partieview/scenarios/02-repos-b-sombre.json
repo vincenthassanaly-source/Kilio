@@ -1,0 +1,8 @@
+{"nom":"02-repos-b-sombre","theme":"sombre","etapes":[
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-0000000f0002","note":"partie B semaine 40"},
+{"action":"scroll","pixels":1500},
+{"action":"scroll","pixels":5000,"note":"tout en bas"},
+{"action":"click","cible":"role=button[name='Réglages']","note":"onglet Réglages en bas de page ?"},
+{"action":"scroll","pixels":5000},
+{"action":"click","cible":"role=button[name='Compta']"}
+]}

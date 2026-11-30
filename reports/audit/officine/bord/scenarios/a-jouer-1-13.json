@@ -1,0 +1,17 @@
+{ "nom": "a-jouer-1-13", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0001" },
+ { "action": "click", "cible": "role=button[name='Semaine suivante']", "note": "jouer 1 semaine" },
+ { "action": "wait", "ms": 2500 },
+ { "action": "expect_text", "texte": "Semaine du" },
+ { "action": "scroll", "pixels": 500 },
+ { "action": "scroll", "pixels": 600 },
+ { "action": "scroll", "pixels": 800 },
+ { "action": "scroll", "pixels": -3000 },
+ { "action": "click", "cible": "role=button[name='+13 semaines']", "note": "jouer 13 semaines" },
+ { "action": "wait", "ms": 4000 },
+ { "action": "expect_text", "texte": "semaine 14" },
+ { "action": "scroll", "pixels": 500 },
+ { "action": "scroll", "pixels": 600 },
+ { "action": "scroll", "pixels": 800 },
+ { "action": "reload", "note": "rechargement : l'onglet Bord reste-t-il ?" }
+]}

@@ -1,0 +1,15 @@
+{ "nom": "b-comprendre", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0002" },
+ { "action": "click", "cible": "role=button[name='Comprendre : Marge brute globale']", "note": "lien Comprendre MBG" },
+ { "action": "wait", "ms": 600 },
+ { "action": "click", "cible": "role=button[name='Tableau de bord']", "note": "retour au Bord" },
+ { "action": "click", "cible": "role=button[name='Comprendre : Rotation et jours de stock']" },
+ { "action": "wait", "ms": 600 },
+ { "action": "click", "cible": "role=button[name='Tableau de bord']" },
+ { "action": "click", "cible": "role=button[name='Comprendre : Taux de service']" },
+ { "action": "wait", "ms": 600 },
+ { "action": "click", "cible": "role=button[name='Tableau de bord']" },
+ { "action": "click", "cible": "role=button[name='Comprendre : Tiers payant']" },
+ { "action": "wait", "ms": 600 },
+ { "action": "back", "note": "retour arrière navigateur après Comprendre" }
+]}

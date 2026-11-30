@@ -1,0 +1,61 @@
+{
+  "nom": "01-repos-clair",
+  "theme": "clair",
+  "etapes": [
+    {
+      "n": 1,
+      "action": "goto",
+      "url": "http://localhost:3100/officine",
+      "note": "liste au repos (2 parties)",
+      "statut": "anomalie",
+      "erreur": null,
+      "anomalies": [
+        "HTTP 404 : GET http://localhost:3100/_vercel/speed-insights/script.js",
+        "console.error : Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "console.error : Refused to execute script from 'http://localhost:3100/_vercel/speed-insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled.",
+        "requête échouée : GET http://localhost:3100/_vercel/speed-insights/script.js (net::ERR_ABORTED)"
+      ],
+      "ecritures": [],
+      "ms": 1923,
+      "fichier": "01-goto.png"
+    },
+    {
+      "n": 2,
+      "action": "expect_text",
+      "texte": "Pharmacie des Tilleuls (an 1)",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "ms": 359,
+      "fichier": "02-expect_text.png"
+    },
+    {
+      "n": 3,
+      "action": "click",
+      "cible": "role=button[name=/ajouter une partie/i]",
+      "note": "ouvrir la création",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "ms": 434,
+      "fichier": "03-click.png"
+    },
+    {
+      "n": 4,
+      "action": "scroll",
+      "pixels": 600,
+      "note": "bas de la feuille",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "ms": 378,
+      "fichier": "04-scroll.png"
+    }
+  ]
+}

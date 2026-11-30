@@ -1,0 +1,13 @@
+{ "nom": "10-ouvrir-partie-et-creation-lente", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine" },
+ { "action": "click", "cible": "role=link[name=/pharmacie du marché/i]", "note": "ouvrir une partie depuis la liste" },
+ { "action": "wait", "ms": 3000 },
+ { "action": "back", "note": "retour à la liste" },
+ { "action": "click", "cible": "role=button[name=/ajouter une partie/i]" },
+ { "action": "fill", "cible": "role=textbox[name=/nom de la partie/i]", "valeur": "Attente longue" },
+ { "action": "click", "cible": "role=button[name=/reprendre cette officine/i]" },
+ { "action": "wait", "ms": 10000, "note": "10 s après créer" },
+ { "action": "click", "cible": "role=button[name=/reprendre cette officine/i]", "note": "second tap après retour du bouton" },
+ { "action": "wait", "ms": 5000 },
+ { "action": "press", "touche": "Escape" }
+]}

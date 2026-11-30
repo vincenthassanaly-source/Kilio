@@ -1,0 +1,143 @@
+{
+  "nom": "10-ouvrir-partie-et-creation-lente",
+  "theme": "clair",
+  "etapes": [
+    {
+      "n": 1,
+      "action": "goto",
+      "url": "http://localhost:3100/officine",
+      "statut": "anomalie",
+      "erreur": null,
+      "anomalies": [
+        "HTTP 404 : GET http://localhost:3100/_vercel/speed-insights/script.js",
+        "console.error : Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "console.error : Refused to execute script from 'http://localhost:3100/_vercel/speed-insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled.",
+        "requête échouée : GET http://localhost:3100/_vercel/speed-insights/script.js (net::ERR_ABORTED)"
+      ],
+      "ecritures": [],
+      "ms": 1809,
+      "fichier": "01-goto.png"
+    },
+    {
+      "n": 2,
+      "action": "click",
+      "cible": "role=link[name=/pharmacie du marché/i]",
+      "note": "ouvrir une partie depuis la liste",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 406,
+      "fichier": "02-click.png"
+    },
+    {
+      "n": 3,
+      "action": "wait",
+      "ms": 3336,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "fichier": "03-wait.png"
+    },
+    {
+      "n": 4,
+      "action": "back",
+      "note": "retour à la liste",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "ms": 333,
+      "fichier": "04-back.png"
+    },
+    {
+      "n": 5,
+      "action": "click",
+      "cible": "role=button[name=/ajouter une partie/i]",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "ms": 416,
+      "fichier": "05-click.png"
+    },
+    {
+      "n": 6,
+      "action": "fill",
+      "cible": "role=textbox[name=/nom de la partie/i]",
+      "valeur": "Attente longue",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "ms": 374,
+      "fichier": "06-fill.png"
+    },
+    {
+      "n": 7,
+      "action": "click",
+      "cible": "role=button[name=/reprendre cette officine/i]",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "ms": 406,
+      "fichier": "07-click.png"
+    },
+    {
+      "n": 8,
+      "action": "wait",
+      "ms": 10368,
+      "note": "10 s après créer",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "fichier": "08-wait.png"
+    },
+    {
+      "n": 9,
+      "action": "click",
+      "cible": "role=button[name=/reprendre cette officine/i]",
+      "note": "second tap après retour du bouton",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "ms": 421,
+      "fichier": "09-click.png"
+    },
+    {
+      "n": 10,
+      "action": "wait",
+      "ms": 5371,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "fichier": "10-wait.png"
+    },
+    {
+      "n": 11,
+      "action": "press",
+      "touche": "Escape",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine",
+      "ms": 372,
+      "fichier": "11-press.png"
+    }
+  ]
+}

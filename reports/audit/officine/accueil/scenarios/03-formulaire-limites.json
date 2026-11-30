@@ -1,0 +1,17 @@
+{ "nom": "03-formulaire-limites", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine" },
+ { "action": "click", "cible": "role=button[name=/ajouter une partie/i]" },
+ { "action": "click", "cible": "role=button[name=/reprendre cette officine/i]", "note": "nom vide : bouton désactivé ?" },
+ { "action": "fill", "cible": "role=textbox[name=/nom de la partie/i]", "valeur": "     ", "note": "nom fait d'espaces" },
+ { "action": "fill", "cible": "role=textbox[name=/nom de la partie/i]", "valeur": "Pharmacie de la Grande Place et des Quatre Chemins du Vieux Bourg Saint Martin", "note": "nom de 80 caractères (max 60)" },
+ { "action": "check", "cible": "role=radio[name=/rurale/i]" },
+ { "action": "check", "cible": "role=radio[name=/petite ville/i]" },
+ { "action": "check", "cible": "role=radio[name=/centre commercial/i]" },
+ { "action": "check", "cible": "role=radio[name=/quartier urbain/i]" },
+ { "action": "fill", "cible": "role=textbox[name=/graine/i]", "valeur": "12abc-3,5", "note": "graine non numérique" },
+ { "action": "fill", "cible": "role=textbox[name=/graine/i]", "valeur": "99999999999", "note": "graine hors bornes" },
+ { "action": "click", "cible": "role=button[name=/reprendre cette officine/i]", "note": "soumettre graine hors bornes" },
+ { "action": "wait", "ms": 1500 },
+ { "action": "screenshot", "note": "message d'erreur ?" },
+ { "action": "press", "touche": "Escape", "note": "fermer par Échap" }
+]}

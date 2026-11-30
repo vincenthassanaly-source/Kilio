@@ -1,0 +1,22 @@
+{"nom":"07-gestion-b","theme":"clair","etapes":[
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-0000000f0002"},
+{"action":"click","cible":"role=button[name='Réglages']"},
+{"action":"scroll","pixels":2000},
+{"action":"click","cible":"role=button[name=/Revenir 4 semaines/]","note":"retour arrière sans confirmation"},
+{"action":"wait","ms":2500},
+{"action":"scroll","pixels":-3000},
+{"action":"expect_text","texte":"semaine 36"},
+{"action":"click","cible":"role=button[name='Réglages']"},
+{"action":"scroll","pixels":2000},
+{"action":"click","cible":"role=button[name=/Créer une copie/]","note":"copie"},
+{"action":"wait","ms":4000},
+{"action":"expect_text","texte":"(copie)"},
+{"action":"click","cible":"role=button[name='Réglages']"},
+{"action":"scroll","pixels":2000},
+{"action":"click","cible":"role=button[name='Supprimer la partie']","note":"demande de confirmation"},
+{"action":"click","cible":"role=button[name='Annuler']"},
+{"action":"click","cible":"role=button[name='Supprimer la partie']"},
+{"action":"click","cible":"role=button[name='Supprimer']","note":"suppression de la copie"},
+{"action":"wait","ms":3000},
+{"action":"back","note":"retour arrière navigateur vers la partie supprimée"}
+]}
