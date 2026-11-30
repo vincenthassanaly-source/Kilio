@@ -1,0 +1,18 @@
+{ "nom": "b-bord-vs-compta", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0002", "note": "Bord semaine 40" },
+ { "action": "click", "cible": "role=button[name='Compta']" },
+ { "action": "wait", "ms": 1500 },
+ { "action": "click", "cible": "role=button[name='Semaine suivante']", "note": "jouer 1 semaine depuis Compta : squelette ?" },
+ { "action": "wait", "ms": 300 },
+ { "action": "wait", "ms": 3000 },
+ { "action": "click", "cible": "role=button[name='Journal']" },
+ { "action": "reload", "note": "l'onglet Compta survit-il au rechargement ?" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" }
+]}
