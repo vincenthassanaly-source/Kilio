@@ -1,15 +1,45 @@
 import type { ReactNode } from "react";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { dateCourte, eurosEntiers, pourcentage } from "@/lib/officine/format";
+import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
 import { card, eyebrow, metaText, sectionTitle } from "@/lib/ui";
 import { BarresJours, Sparkline } from "./Graphiques";
 
-function Indicateur({ libelle, valeur, aide, alerte = false }: { libelle: string; valeur: string; aide?: string; alerte?: boolean }) {
+const LIEN_COMPRENDRE =
+  "relative self-start rounded text-label font-semibold text-[var(--accent-officine)] hover:underline after:absolute after:-inset-x-1 after:-inset-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+
+type Notions = { onComprendre?: (termeId: string) => void };
+
+function Indicateur({
+  libelle,
+  valeur,
+  aide,
+  alerte = false,
+  notions = [],
+  onComprendre,
+}: {
+  libelle: string;
+  valeur: string;
+  aide?: string;
+  alerte?: boolean;
+  /** Identifiants des notions du glossaire expliquant ce chiffre (onglet « Savoir »). */
+  notions?: string[];
+} & Notions) {
+  const liens = onComprendre ? notions.flatMap((id) => trouverTerme(id) ?? []) : [];
   return (
     <div className="flex flex-col gap-0.5 rounded-row border border-line bg-surface p-3.5 shadow-card">
       <p className={eyebrow}>{libelle}</p>
       <p className={`font-display text-xl font-semibold tabular-nums ${alerte ? "text-alert" : "text-ink"}`}>{valeur}</p>
       {aide ? <p className={metaText}>{aide}</p> : null}
+      {liens.length > 0 ? (
+        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-2">
+          {liens.map((terme) => (
+            <button key={terme.id} type="button" className={LIEN_COMPRENDRE} aria-label={`Comprendre : ${terme.terme}`} onClick={() => onComprendre?.(terme.id)}>
+              {liens.length > 1 ? (terme.sigle ?? terme.terme) : "Comprendre"}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -52,7 +82,7 @@ function Depart({ detail }: { detail: PartieDetail }) {
 }
 
 /** Tableau de bord d'une partie : la dernière semaine jouée, ses alertes et l'évolution récente. */
-export function TableauDeBord({ detail }: { detail: PartieDetail }) {
+export function TableauDeBord({ detail, onComprendre }: { detail: PartieDetail } & Notions) {
   const rapport = detail.dernierRapport;
   if (!rapport) return <Depart detail={detail} />;
 
@@ -64,10 +94,22 @@ export function TableauDeBord({ detail }: { detail: PartieDetail }) {
         enfants={
           <div className="grid grid-cols-2 gap-3">
             <Indicateur libelle="Chiffre d'affaires" valeur={eurosEntiers(rapport.chiffreAffaires)} aide={`${rapport.joursOuvres} jours d'ouverture`} />
-            <Indicateur libelle="Marge brute globale" valeur={eurosEntiers(rapport.margeBruteGlobale)} aide={`${pourcentage(partMarge)} du CA`} />
+            <Indicateur
+              libelle="Marge brute globale"
+              valeur={eurosEntiers(rapport.margeBruteGlobale)}
+              aide={`${pourcentage(partMarge)} du CA`}
+              notions={["mbg"]}
+              onComprendre={onComprendre}
+            />
             <Indicateur libelle="Trésorerie" valeur={eurosEntiers(rapport.tresorerie)} alerte={rapport.tresorerie < 0} />
-            <Indicateur libelle="Stock" valeur={`${Math.round(rapport.joursDeStock)} jours`} aide={`Taux de service ${pourcentage(rapport.tauxDeService)}`} />
-            <Indicateur libelle="À encaisser (tiers payant)" valeur={eurosEntiers(rapport.creancesTiersPayant)} />
+            <Indicateur
+              libelle="Stock"
+              valeur={`${Math.round(rapport.joursDeStock)} jours`}
+              aide={`Taux de service ${pourcentage(rapport.tauxDeService)}`}
+              notions={["rotation-jours-de-stock", "taux-de-service"]}
+              onComprendre={onComprendre}
+            />
+            <Indicateur libelle="À encaisser (tiers payant)" valeur={eurosEntiers(rapport.creancesTiersPayant)} notions={["tiers-payant"]} onComprendre={onComprendre} />
             <Indicateur libelle="À payer (fournisseurs)" valeur={eurosEntiers(rapport.dettesFournisseurs)} />
           </div>
         }

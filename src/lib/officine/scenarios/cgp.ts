@@ -49,6 +49,29 @@ export const STOCK_PART_CA = 0.0976;
 export const DELAI_CLIENTS_JOURS = 8;
 export const DELAI_FOURNISSEURS_JOURS = 39;
 
+/**
+ * Moyennes sectorielles CGP 2024 (docs/officine/recherche-v1.md §2, confiance B), en part du chiffre
+ * d'affaires sauf mention : points de comparaison de la pédagogie (« au-dessus / proche / en dessous
+ * de la moyenne CGP »).
+ */
+export const REFERENCE_CGP = {
+  margeBruteGlobale: 0.283,
+  chargesExternes: 0.0508,
+  loyer: 0.0132,
+  fraisPersonnel: 0.1099,
+  ebe: 0.1013,
+  stockPartCa: STOCK_PART_CA,
+  /** Jours de stock (rotation de 8,33 fois par an). */
+  joursDeStock: 44,
+  rotationStock: 8.33,
+  delaiClientsJours: DELAI_CLIENTS_JOURS,
+  delaiFournisseursJours: DELAI_FOURNISSEURS_JOURS,
+  /** Valeurs absolues d'une officine moyenne (CA de 2 511,1 K€). */
+  chiffreAffaires: keur(2511.1),
+  fondsDeRoulement: keur(298.9),
+  tresorerie: keur(244.9),
+} as const;
+
 /** Apport personnel moyen : 17 % du prix d'achat. */
 export const APPORT_PART_PRIX = 0.17;
 
