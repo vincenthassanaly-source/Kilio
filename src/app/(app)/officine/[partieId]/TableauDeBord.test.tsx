@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { creerEtatInitial } from "@/lib/officine/moteur/etat";
 import { simulerSemaines } from "@/lib/officine/moteur/semaine";
@@ -19,6 +20,8 @@ const partie = (semaine: number) => ({
   parentId: null,
   majLe: "2027-01-05T10:00:00Z",
 });
+
+afterEach(cleanup);
 
 describe("TableauDeBord", () => {
   it("présente la situation de départ avant la première semaine", () => {
@@ -67,5 +70,24 @@ describe("TableauDeBord", () => {
     render(<TableauDeBord detail={{ partie: partie(1), etat: jouees.etat, dernierRapport: rapport, historique: [] }} />);
     expect(screen.getByText("Découvert bancaire : la trésorerie est négative.")).toBeInTheDocument();
     expect(screen.getByText(/-50\s?€/)).toHaveClass("text-alert");
+  });
+
+  it("renvoie les libellés clés vers l'onglet Savoir quand on lui donne le rappel", async () => {
+    const jouees = simulerSemaines(initial, 2);
+    const detail: PartieDetail = { partie: partie(2), etat: jouees.etat, dernierRapport: jouees.rapports[1], historique: [] };
+    const onComprendre = vi.fn();
+    render(<TableauDeBord detail={detail} onComprendre={onComprendre} />);
+    await userEvent.click(screen.getByRole("button", { name: "Comprendre : Marge brute globale" }));
+    expect(onComprendre).toHaveBeenLastCalledWith("mbg");
+    await userEvent.click(screen.getByRole("button", { name: "Comprendre : Taux de service" }));
+    expect(onComprendre).toHaveBeenLastCalledWith("taux-de-service");
+    await userEvent.click(screen.getByRole("button", { name: "Comprendre : Tiers payant" }));
+    expect(onComprendre).toHaveBeenLastCalledWith("tiers-payant");
+  });
+
+  it("n'affiche aucun lien « Comprendre » sans rappel", () => {
+    const jouees = simulerSemaines(initial, 2);
+    render(<TableauDeBord detail={{ partie: partie(2), etat: jouees.etat, dernierRapport: jouees.rapports[1], historique: [] }} />);
+    expect(screen.queryByRole("button", { name: /^Comprendre/ })).not.toBeInTheDocument();
   });
 });

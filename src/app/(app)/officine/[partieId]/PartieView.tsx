@@ -11,24 +11,28 @@ import { lireResultat } from "@/lib/films/lire";
 import { dateLongue, periodeDeJeu } from "@/lib/officine/format";
 import { queryKeys } from "@/lib/query/keys";
 import { metaText, primaryButton, secondaryButton } from "@/lib/ui";
+import { Comprendre } from "./Comprendre";
 import { Comptabilite } from "./Comptabilite";
 import { Fournisseurs } from "./Fournisseurs";
 import { Reglages } from "./Reglages";
 import { TableauDeBord } from "./TableauDeBord";
 
-type Onglet = "tableau" | "reglages" | "fournisseurs" | "compta";
+type Onglet = "tableau" | "reglages" | "fournisseurs" | "compta" | "comprendre";
 
 const ONGLETS: readonly SegmentOption<Onglet>[] = [
   { value: "tableau", label: "Bord", ariaLabel: "Tableau de bord" },
   { value: "reglages", label: "Réglages" },
   { value: "fournisseurs", label: "Labos", ariaLabel: "Laboratoires" },
   { value: "compta", label: "Compta" },
+  { value: "comprendre", label: "Savoir", ariaLabel: "Comprendre : explications et glossaire" },
 ];
 
-/** Écran d'une partie : en-tête, boutons pour jouer, puis les trois onglets. */
+/** Écran d'une partie : en-tête, boutons pour jouer, puis les onglets. */
 export function PartieView({ partieId }: { partieId: string }) {
   const queryClient = useQueryClient();
   const [onglet, setOnglet] = useState<Onglet>("tableau");
+  // Notion du glossaire demandée depuis le tableau de bord (« Comprendre »), ouverte à l'arrivée sur l'onglet.
+  const [notion, setNotion] = useState<string | undefined>(undefined);
   const [enCours, setEnCours] = useState(false);
   const { data, isPending, error, refetch } = useQuery({
     queryKey: queryKeys.officinePartie(partieId),
@@ -75,16 +79,34 @@ export function PartieView({ partieId }: { partieId: string }) {
         </button>
       </div>
 
-      <SegmentedControl options={ONGLETS} value={onglet} onChange={setOnglet} ariaLabel="Sections de la partie" glissant />
+      <SegmentedControl
+        options={ONGLETS}
+        value={onglet}
+        onChange={(suivant) => {
+          setNotion(undefined);
+          setOnglet(suivant);
+        }}
+        ariaLabel="Sections de la partie"
+        taille="sm"
+        glissant
+      />
 
       {onglet === "tableau" ? (
-        <TableauDeBord detail={data} />
+        <TableauDeBord
+          detail={data}
+          onComprendre={(id) => {
+            setNotion(id);
+            setOnglet("comprendre");
+          }}
+        />
       ) : onglet === "reglages" ? (
         <Reglages key={`${partie.id}-${partie.semaine}`} detail={data} />
       ) : onglet === "fournisseurs" ? (
         <Fournisseurs key={`${partie.id}-${partie.semaine}`} detail={data} />
-      ) : (
+      ) : onglet === "compta" ? (
         <Comptabilite partieId={partie.id} semaine={partie.semaine} />
+      ) : (
+        <Comprendre key={`${partie.id}-${partie.semaine}-${notion ?? ""}`} detail={data} termeInitial={notion} />
       )}
     </div>
   );
