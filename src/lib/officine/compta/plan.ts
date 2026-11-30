@@ -6,9 +6,9 @@
 // obtenues sur achats (génériques), rémunération et cotisations de l'exploitant.
 // Module neutre (ni "use server" ni "use client").
 
-export type NatureCompte = "actif" | "passif" | "charge" | "produit";
+type NatureCompte = "actif" | "passif" | "charge" | "produit";
 
-export type PosteBilan =
+type PosteBilan =
   | "fonds_commercial"
   | "immobilisations_corporelles"
   | "stocks"

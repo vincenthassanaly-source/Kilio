@@ -37,7 +37,7 @@ export type PartieDetail = {
   historique: PointHistorique[];
 };
 
-export type LigneJournal = {
+type LigneJournal = {
   date: string;
   piece: string;
   libelle: string;

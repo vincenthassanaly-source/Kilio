@@ -8,7 +8,7 @@ import type { CategorieRemise, CategorieTva } from "../regles/donnees";
 export type TypeGenerique = "princeps" | "generique" | "complement_posologique" | "generique_substituable";
 export type StatutRupture = "rupture" | "tension";
 /** `open_medic` : boîtes réellement délivrées ; `estime` : pondération de repli, à signaler comme estimée. */
-export type SourcePoids = "open_medic" | "estime";
+type SourcePoids = "open_medic" | "estime";
 
 export type ProduitCatalogue = {
   cip13: string;

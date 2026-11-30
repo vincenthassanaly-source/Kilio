@@ -90,7 +90,14 @@ async function lirePartieEtEtat(supabase: Supabase, partieId: string): Promise<{
     .eq("semaine", partie.semaine)
     .maybeSingle();
   if (erreurEtat || !ligne) return "L'état de la partie est introuvable.";
-  const etat = lireEtat(ligne.etat);
+  let etat: EtatOfficine;
+  try {
+    etat = lireEtat(ligne.etat);
+  } catch (erreur) {
+    // État stocké illisible (format inattendu) : message clair plutôt qu'un échec générique.
+    console.error("lirePartieEtEtat:", erreur instanceof Error ? erreur.message : erreur);
+    return "L'état de la partie est illisible. Elle ne peut pas être ouverte.";
+  }
   if (etat.semaine !== partie.semaine) return "L'état de la partie est incohérent.";
   return { partie, etat };
 }

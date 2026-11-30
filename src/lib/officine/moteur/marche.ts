@@ -24,7 +24,7 @@ const PART_HONORAIRES_PAR_BOITE = 166.2 / (166.2 + 62.2);
 export const BOITES_PAR_ORDONNANCE = 2.4;
 const PFHT_REFERENCE = { chers: 25000, generiques: 280 };
 
-export type SegmentMarche = {
+type SegmentMarche = {
   ventesAnnuelles: Centimes;
   boitesAnnuelles: number;
   /** Prix fabricant HT moyen d'une boîte du segment. */

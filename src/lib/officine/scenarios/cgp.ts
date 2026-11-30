@@ -38,7 +38,7 @@ export const TRANCHES_MBG: readonly (PalierCa & { taux: number })[] = [
 ];
 
 /** Loyer en part du CA : 2,18 % sous 1 M€, 1,23 % au-delà de 2,5 M€ (interpolation entre les deux). */
-export const LOYER_PART_CA = { caBas: keur(1000), tauxBas: 0.0218, caHaut: keur(2500), tauxHaut: 0.0123 } as const;
+const LOYER_PART_CA = { caBas: keur(1000), tauxBas: 0.0218, caHaut: keur(2500), tauxHaut: 0.0123 } as const;
 
 /** Charges externes hors loyer : 5,08 % du CA au total dont 1,32 % de loyer. */
 export const AUTRES_CHARGES_EXTERNES_PART_CA = 0.0508 - 0.0132;

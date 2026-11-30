@@ -16,6 +16,72 @@ _Avoid_: Suggestion, mesure
 Le geste « Reprendre dans mes idées » d'une proposition de parti : il crée un brouillon d'idée à partir d'elle, que Vincent complète puis valide. Ce n'est ni « Ajouter » ni « Suggestion » : la proposition d'origine reste telle quelle.
 _Avoid_: « Copier », « Importer » (pour ce geste)
 
+## Officine (simulation de pharmacie)
+
+Vocabulaire du module Officine. Les définitions complètes, les chiffres du jeu, les sources et le niveau de confiance de chaque notion sont dans `src/lib/officine/pedagogie/glossaire.ts` (ici, seul le sens ; aucun montant n'est dupliqué).
+
+**Partie (Officine)**:
+Une simulation d'officine : un type d'officine, une graine, une date de départ et l'état de gestion semaine par semaine. Une partie avance par semaine, peut revenir à une semaine passée et être copiée pour comparer deux stratégies. Même graine et mêmes décisions donnent toujours la même année.
+_Avoid_: Session, sauvegarde
+
+**Tarif forfaitaire de responsabilité (TFR)**:
+Prix de référence fixé pour un groupe de médicaments équivalents (un princeps et ses génériques) : l'Assurance maladie rembourse sur cette base et le surplus éventuel reste à la charge du patient.
+
+**Marge dégressive lissée (MDL)**:
+Barème réglementé de la marge de l'officine sur chaque boîte remboursable, appliqué par tranche du prix fabricant HT. Les médicaments chers rapportent un taux plus faible.
+
+**Honoraires de dispensation**:
+Rémunération fixe de l'acte de dispensation (par boîte et par ordonnance), indépendante du prix du médicament : elle stabilise la marge.
+
+**Rémunération sur objectifs de santé publique (ROSP)**:
+Prime annuelle de l'Assurance maladie quand l'officine atteint les objectifs de la convention. Expliquée dans le glossaire du jeu, mais non simulée en v1.
+
+**Marge brute globale (MBG)**:
+Marge commerciale (ventes de marchandises moins leur coût d'achat) plus les honoraires de dispensation et les autres prestations : la richesse créée avant les charges.
+
+**Excédent brut d'exploitation (EBE)**:
+Ce qui reste de la marge brute globale après charges externes, impôts et taxes, personnel et cotisations du titulaire, avant rémunération du titulaire, amortissements et intérêts.
+
+**Capacité d'autofinancement (CAF)**:
+Argent réellement dégagé par l'activité : le résultat net plus les amortissements, qui sont une charge sans sortie d'argent.
+
+**Besoin en fonds de roulement (BFR)**:
+Argent immobilisé par le cycle d'exploitation : stock plus créances (tiers payant) moins dettes fournisseurs.
+
+**Fonds de roulement**:
+Ressources stables moins emplois stables : ce qui reste pour financer le cycle d'exploitation.
+
+**Tiers payant**:
+Le patient n'avance pas l'argent : l'officine facture l'Assurance maladie et la complémentaire, qui paient avec un délai.
+
+**Grossiste-répartiteur**:
+Intermédiaire qui stocke les médicaments de tous les laboratoires et livre l'officine plusieurs fois par jour, à marge réglementée.
+
+**Achat direct**:
+Commande passée directement au laboratoire plutôt qu'au grossiste-répartiteur : meilleures remises, mais plus de commandes à gérer.
+
+**Remise sur les génériques**:
+Réduction du laboratoire sur le prix fabricant HT des génériques, négociée puis déduite du coût d'achat (compte « remises obtenues »).
+
+**Plafond de remise**:
+Limite légale de la remise d'un laboratoire ou d'un grossiste, en part du prix fabricant HT, par année civile et par ligne de produits.
+
+**Taux de service**:
+Part de la demande servie tout de suite grâce au stock ; un produit manquant est une vente perdue.
+
+**Rotation et jours de stock**:
+Les jours de stock disent combien de jours de ventes (au prix d'achat) le stock représente ; la rotation est le nombre de renouvellements par an.
+
+**Démarque**:
+Perte de valeur du stock sans vente (péremption, casse, vol, erreurs), constatée à l'inventaire.
+
+**Impôt sur les sociétés (IS)**:
+Impôt sur le bénéfice d'une officine exploitée en société, calculé à la clôture de l'exercice.
+
+**Niveau de confiance (A, B, C, N)**:
+Fiabilité d'une règle chiffrée du module Officine : A source officielle lue directement, B source sectorielle fiable ou source officielle seulement citée par un tiers, C blog ou chiffre isolé à recouper, N non sourcé (connaissance générale ou hypothèse de modélisation, à faire relire).
+_Avoid_: Score de fiabilité
+
 ## Vocabulaire des actions
 
 Charte des libellés visibles (boutons, aria-labels, toasts, messages). Un verbe par geste, partout.
