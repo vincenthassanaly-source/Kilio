@@ -162,7 +162,14 @@ export async function chargerPartie(partieId: string): Promise<ActionResult<Part
     const points: PointHistorique[] = (historique ?? [])
       .map((ligne) => {
         const r = ligne.rapport as unknown as RapportSemaine;
-        return { semaine: ligne.semaine, debut: r.debut, chiffreAffaires: r.chiffreAffaires, margeBruteGlobale: r.margeBruteGlobale, tresorerie: r.tresorerie };
+        return {
+          semaine: ligne.semaine,
+          debut: r.debut,
+          chiffreAffaires: r.chiffreAffaires,
+          margeBruteGlobale: r.margeBruteGlobale,
+          tresorerie: r.tresorerie,
+          alertes: r.alertes ?? [],
+        };
       })
       .reverse();
 

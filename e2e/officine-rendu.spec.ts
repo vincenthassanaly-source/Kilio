@@ -59,6 +59,22 @@ test.describe("Réglages et gestion d'une partie", () => {
   });
 });
 
+test.describe("Bord après une série de semaines", () => {
+  test("+13 semaines : le Bord résume la période au lieu de ne montrer que la dernière semaine", async ({ page }) => {
+    await page.goto(PARTIE_B);
+    await page.getByRole("button", { name: "Réglages" }).click();
+    await page.getByRole("button", { name: /Créer une copie/ }).click();
+    await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
+
+    await page.getByRole("button", { name: "+13 semaines" }).click();
+    await expect(page.getByRole("heading", { name: "Pendant ces 13 semaines" })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText("Trésorerie", { exact: true }).first()).toBeVisible();
+    // Évolution de la trésorerie « avant → après » (les alertes de la période ne s'affichent que s'il y en a : aucune de la semaine 41 à 53 sur B).
+    await expect(page.getByText(/→/).first()).toBeVisible();
+    await expect(page.getByText(/vs semaine précédente/).first()).toBeVisible();
+  });
+});
+
 test.describe("Compta par exercice", () => {
   test("lignes de l'EBE, période libellée, et exercice clos toujours lisible après le 31 décembre", async ({ page }) => {
     // Copie de la partie B (semaine 40), puis +13 semaines pour passer la clôture du 31/12/2027.

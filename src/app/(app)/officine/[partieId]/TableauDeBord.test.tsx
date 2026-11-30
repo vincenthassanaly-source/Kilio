@@ -64,6 +64,38 @@ describe("TableauDeBord", () => {
     expect(screen.getByText(/Réforme en vigueur/)).toBeInTheDocument();
   });
 
+  describe("après une série de semaines jouées d'un coup", () => {
+    const jouees = simulerSemaines(initial, 13);
+    // Comme en base : la ligne d'une semaine est numérotée par le nombre de semaines jouées (1 à 13), pas par l'index interne du rapport.
+    const historique = jouees.rapports.map((r, i) => ({
+      semaine: i + 1,
+      debut: r.debut,
+      chiffreAffaires: r.chiffreAffaires,
+      margeBruteGlobale: r.margeBruteGlobale,
+      tresorerie: r.tresorerie,
+      alertes: r.alertes,
+    }));
+    const detail: PartieDetail = { partie: partie(13), etat: jouees.etat, dernierRapport: jouees.rapports[12], historique };
+
+    it("résume la période : les alertes et réformes des semaines sautées ne disparaissent plus", () => {
+      render(<TableauDeBord detail={detail} periodeJouee={{ depuis: 0 }} />);
+      expect(screen.getByRole("heading", { name: "Pendant ces 13 semaines" })).toBeInTheDocument();
+      expect(screen.getByText("À retenir sur la période")).toBeInTheDocument();
+      // La réforme du 20 janvier 2027 (semaine 3) n'est plus « perdue » après +13.
+      expect(screen.getAllByText(/Réforme en vigueur/).length).toBeGreaterThan(0);
+    });
+
+    it("n'affiche pas ce résumé sans série jouée d'un coup", () => {
+      render(<TableauDeBord detail={detail} />);
+      expect(screen.queryByRole("heading", { name: /Pendant ces/ })).not.toBeInTheDocument();
+    });
+
+    it("dit si la trésorerie et le chiffre d'affaires ont bougé depuis la semaine précédente", () => {
+      render(<TableauDeBord detail={detail} />);
+      expect(screen.getAllByText(/vs semaine précédente/).length).toBe(2); // chiffre d'affaires et trésorerie
+    });
+  });
+
   it("signale un découvert en rouge et le dit dans les alertes", () => {
     const jouees = simulerSemaines(initial, 1);
     const rapport = { ...jouees.rapports[0], tresorerie: -5000, alertes: ["Découvert bancaire : la trésorerie est négative."] };
