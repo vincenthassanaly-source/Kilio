@@ -251,7 +251,7 @@ describe("negocier", () => {
     const fake = brancher((a) =>
       a.table === "officine_parties" && a.action === "select" ? { data: ligne(0) } : a.table === "officine_etats" && a.action === "select" ? { data: { etat: recent } } : undefined,
     );
-    expect(await negocier(ID, "pharmedis", 0.5, true)).toEqual({ ok: false, error: expect.stringContaining("semaine 14") });
+    expect(await negocier(ID, "pharmedis", 0.5, true)).toEqual({ ok: false, error: expect.stringContaining("Année 1 · semaine 13") });
     expect(await negocier(ID, "inconnu", 0.5)).toEqual({ ok: false, error: "Laboratoire inconnu." });
     expect(await negocier(ID, "biopharm", 2)).toMatchObject({ ok: false });
     expect(await negocier("pas-un-uuid", "biopharm", 0.5)).toEqual({ ok: false, error: "Partie introuvable." });

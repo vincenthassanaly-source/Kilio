@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { avancerPartie, chargerPartie } from "@/app/actions/officine";
 import { ErrorInline } from "@/components/ErrorInline";
@@ -39,11 +39,27 @@ export function PartieView({ partieId }: { partieId: string }) {
     queryFn: () => lireResultat(chargerPartie(partieId)),
   });
 
+  // Région live permanente : « Calcul de 13 semaines… » pendant le jeu, puis le résultat. Visible aussi pour les voyants.
+  const [annonce, setAnnonce] = useState("");
+  useEffect(() => {
+    if (enCours || !annonce) return;
+    const minuteur = setTimeout(() => setAnnonce(""), 5000);
+    return () => clearTimeout(minuteur);
+  }, [enCours, annonce]);
+
   async function jouer(nombre: number) {
+    // Boutons « aria-disabled » (et non `disabled`) : le focus reste sur le bouton touché, un second tap est ignoré ici.
+    if (enCours) return;
     setEnCours(true);
+    setAnnonce(nombre === 1 ? "Calcul de la semaine…" : `Calcul de ${nombre} semaines…`);
     const resultat = await runAction(() => avancerPartie(partieId, nombre));
     setEnCours(false);
-    if (resultat.ok) await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
+    if (resultat.ok) {
+      setAnnonce(nombre === 1 ? "Semaine jouée." : `${nombre} semaines jouées.`);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
+    } else {
+      setAnnonce("");
+    }
   }
 
   if (isPending) {
@@ -68,16 +84,19 @@ export function PartieView({ partieId }: { partieId: string }) {
       </header>
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={primaryButton} disabled={enCours} onClick={() => jouer(1)}>
+        <button type="button" className={`${primaryButton} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(1)}>
           Semaine suivante
         </button>
-        <button type="button" className={secondaryButton} disabled={enCours} onClick={() => jouer(4)}>
+        <button type="button" className={`${secondaryButton} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(4)}>
           +4 semaines
         </button>
-        <button type="button" className={secondaryButton} disabled={enCours} onClick={() => jouer(13)}>
+        <button type="button" className={`${secondaryButton} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(13)}>
           +13 semaines
         </button>
       </div>
+      <p role="status" className={`${metaText} min-h-5`}>
+        {annonce}
+      </p>
 
       <SegmentedControl
         options={ONGLETS}
@@ -91,6 +110,8 @@ export function PartieView({ partieId }: { partieId: string }) {
         glissant
       />
 
+      {/* Pendant le calcul, le contenu affiché est celui de l'ancienne semaine : on l'atténue et on le déclare occupé. */}
+      <div aria-busy={enCours} className={`flex flex-col gap-4 transition-opacity ${enCours ? "opacity-60" : ""}`}>
       {onglet === "tableau" ? (
         <TableauDeBord
           detail={data}
@@ -108,6 +129,7 @@ export function PartieView({ partieId }: { partieId: string }) {
       ) : (
         <Comprendre key={`${partie.id}-${partie.semaine}-${notion ?? ""}`} detail={data} termeInitial={notion} />
       )}
+      </div>
     </div>
   );
 }

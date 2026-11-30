@@ -27,13 +27,31 @@ function NouvellePartie({ onClose }: { onClose: () => void }) {
 
   async function creer(e: React.FormEvent) {
     e.preventDefault();
+    if (enCours) return;
     setEnCours(true);
     const valeurGraine = graine.trim() === "" ? undefined : Number(graine);
     const resultat = await runAction(() => creerPartie({ nom: nom.trim(), typologie, graine: valeurGraine }));
-    setEnCours(false);
-    if (!resultat.ok) return;
-    await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
-    router.push(`/officine/${resultat.data.id}`);
+    // Le bouton reste verrouillé jusqu'à la navigation : un second tap créerait un doublon.
+    if (!resultat.ok) {
+      setEnCours(false);
+      return;
+    }
+    // La liste se rafraîchit à l'arrivée sur l'écran : ne pas attendre ce rechargement pour naviguer (il se met en pause hors ligne).
+    void queryClient.invalidateQueries({ queryKey: queryKeys.officine });
+    const url = `/officine/${resultat.data.id}`;
+    // useBackClose referme la feuille par un history.back() asynchrone ; naviguer avant ferait annuler le push par ce retour
+    // arrière (l'écran revenait sur la liste, feuille ouverte). On attend son popstate, avec un repli si aucun n'arrive.
+    let fait = false;
+    const aller = () => {
+      if (fait) return;
+      fait = true;
+      window.removeEventListener("popstate", aller);
+      clearTimeout(repli);
+      router.push(url);
+    };
+    const repli = setTimeout(aller, 400);
+    window.addEventListener("popstate", aller);
+    onClose();
   }
 
   return (

@@ -10,23 +10,26 @@ couvrent la plupart des P1 (section 2). Aucun P0 n'est confirmé en usage réel 
 
 ## 1. Réserves à connaître avant de lire
 
-1. **Le P0 de l'accueil est rétrogradé.** L'agent « accueil » rapporte qu'après la création d'une partie on
-   n'arrive jamais dessus et qu'un second tap crée un doublon. Cause : `router.push` attend
-   `await invalidateQueries` (`OfficineAccueil.tsx:33-36`), que TanStack Query met en pause quand le
-   navigateur se croit hors ligne. Or le badge « Hors ligne » est un artefact de ma pile isolée (réseau privé
-   sans interface autre que `lo`). Ce qui reste réel : le bouton est réactivé avant la navigation
-   (`setEnCours(false)`), donc une fenêtre de doublon existe même en ligne ; et l'app étant une PWA, la
-   création hors ligne est un cas d'usage plausible. **À reproduire en ligne avant de trancher ; au plus P1.**
+1. **Le P0 de l'accueil est CONFIRMÉ (correction d'une première analyse erronée).** L'agent « accueil »
+   rapporte qu'après la création d'une partie on n'arrive jamais dessus et qu'un second tap crée un doublon.
+   Cette synthèse avait d'abord rétrogradé ce constat en y voyant un artefact du badge « Hors ligne » de la pile
+   isolée. **C'était faux** : l'agent de vérification (`reports/audit/officine/verification/constats.md`) a rejoué
+   le parcours avec `navigator.onLine === true` et le défaut se reproduit à l'identique, en ligne comme hors
+   ligne. Vraie cause : `useBackClose` (`OfficineAccueil.tsx`, hook posé sur la feuille) appelle `history.back()`
+   au nettoyage de son effet quand `cacheComponents` masque l'écran, ce qui annule le `router.push`. L'URL passe
+   à `/officine/<id>` puis revient sur `/officine` ~5 ms plus tard, la feuille reste ouverte, et un second tap
+   crée une seconde partie. TanStack Query n'est pas en cause. **Corrigé** (fermeture de la feuille avant la
+   navigation, bouton verrouillé jusqu'à la navigation), avec test e2e prouvé rouge sans le correctif.
 2. **Un défaut de mon outillage a faussé deux zones, corrigé depuis.** Le faux Supabase ignorait `offset` :
    la lecture paginée de la compta de B (1 162 lignes) bouclait sans fin. Conséquences : l'agent « compta » a
    audité B avec une copie corrigée de l'outil, et l'agent « savoir » n'a pas pu voir la carte EBE
    (« Calcul de l'EBE en cours » sans fin). Corrigé dans `e2e/mock-supabase.mjs` (pagination vérifiée :
-   1000, 162, 0 lignes). **La carte EBE de Savoir n'a pas été ré-auditée.** Les deux constats « squelette sans
+   1000, 162, 0 lignes). **La carte EBE de Savoir a depuis été vérifiée** (partie B, semaine 40 : 175 248 €, identique à la ligne EBE de
+   Compta ; masquée en début d'année comme prévu). Les deux constats « squelette sans
    fin » (savoir 11, compta 17) viennent de ce défaut ; seul le manque de délai de repli est réel (P3).
 3. **Toutes les critiques impeccable ont tourné en mode dégradé** (un seul contexte, aucun agent n'avait
    d'outil de sous-agent). Les scores (audit 14 à 17/20, critique 22 à 28/40) sont indicatifs.
-4. **Non vérifié par aucun agent** : lecteur d'écran réel, appareil tactile physique, navigateur réellement en
-   ligne, trésorerie négative (aucune fixture), partie de plus de 54 semaines, échec réseau en cours de « +13 ».
+4. **Non vérifié par aucun agent** : lecteur d'écran réel, appareil tactile physique, trésorerie négative (aucune fixture), partie de plus de 54 semaines, échec réseau en cours de « +13 ».
 5. Je n'ai pas rejoué chaque constat moi-même ; cette synthèse repose sur les rapports (preuves citées :
    capture ou `fichier:ligne`). J'ai seulement regardé les captures de départ des deux écrans principaux.
 
