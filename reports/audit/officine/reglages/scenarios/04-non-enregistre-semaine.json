@@ -1,0 +1,11 @@
+{"nom":"04-non-enregistre-semaine","theme":"clair","etapes":[
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-0000000f0001"},{"action":"click","cible":"role=button[name='Réglages']"},
+{"action":"press","cible":"role=slider[name='Stock visé']","touche":"End","note":"stock 90, non enregistré"},
+{"action":"press","cible":"role=slider[name='Prix de la vente libre']","touche":"End","note":"prix +25 %, non enregistré"},
+{"action":"click","cible":"role=button[name='Semaine suivante']","note":"jouer sans enregistrer"},
+{"action":"wait","ms":3000,"note":"curseurs remis à zéro sans avertissement ?"},
+{"action":"click","cible":"role=button[name='Tableau de bord']"},
+{"action":"click","cible":"role=button[name='Réglages']"},
+{"action":"press","cible":"role=slider[name='Stock visé']","touche":"Home"},
+{"action":"click","cible":"role=button[name='Compta']","note":"changer d'onglet sans enregistrer"},
+{"action":"click","cible":"role=button[name='Réglages']","note":"saisie perdue ?"}]}

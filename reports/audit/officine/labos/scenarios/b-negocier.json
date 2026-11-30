@@ -1,0 +1,16 @@
+{ "nom": "b-negocier", "theme": "sombre", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0002" },
+ { "action": "click", "cible": "role=button[name=/^Laboratoires$/]" },
+ { "action": "scroll", "pixels": 250 },
+ { "action": "click", "cible": "role=button[name=/Voir sa proposition/] >> nth=0", "note": "proposition à l'engagement par défaut" },
+ { "action": "wait", "ms": 800 },
+ { "action": "press", "cible": "role=slider[name=/promettez/i] >> nth=0", "touche": "End" },
+ { "action": "click", "cible": "role=button[name=/Voir sa proposition/] >> nth=0" },
+ { "action": "wait", "ms": 800 },
+ { "action": "click", "cible": "role=button[name=/^Accepter/] >> nth=0" },
+ { "action": "wait", "ms": 1500 },
+ { "action": "screenshot", "note": "délai en semaine 40" },
+ { "action": "scroll", "pixels": -2000 },
+ { "action": "click", "cible": "role=button[name=/^Réglages$/]" },
+ { "action": "scroll", "pixels": 400 }
+]}

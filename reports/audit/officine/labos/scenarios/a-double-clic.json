@@ -1,0 +1,12 @@
+{ "nom": "a-double-clic", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0001" },
+ { "action": "click", "cible": "role=button[name=/^Laboratoires$/]" },
+ { "action": "scroll", "pixels": 250 },
+ { "action": "dblclick", "cible": "role=button[name=/Voir sa proposition/] >> nth=0", "note": "double clic Voir" },
+ { "action": "wait", "ms": 800 },
+ { "action": "dblclick", "cible": "role=button[name=/^Accepter/] >> nth=0", "note": "double clic Accepter" },
+ { "action": "wait", "ms": 2500 },
+ { "action": "screenshot" },
+ { "action": "scroll", "pixels": -2000 },
+ { "action": "wait", "ms": 3000 }
+]}

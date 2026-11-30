@@ -1,0 +1,7 @@
+{"nom":"08-revenir-b","theme":"clair","etapes":[
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-0000000f0002"},{"action":"click","cible":"role=button[name='Réglages']"},
+{"action":"press","cible":"role=slider[name='Stock visé']","touche":"End"},
+{"action":"click","cible":"role=button[name='Enregistrer les choix']","note":"enregistre stock 90 en semaine 40"},{"action":"wait","ms":2000},
+{"action":"scroll","pixels":800},
+{"action":"click","cible":"role=button[name=/Revenir 4 semaines/]"},{"action":"wait","ms":3000},
+{"action":"scroll","pixels":-2000,"note":"stock affiché après retour en semaine 36"}]}

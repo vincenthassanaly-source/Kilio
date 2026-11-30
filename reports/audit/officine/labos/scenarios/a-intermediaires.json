@@ -1,0 +1,20 @@
+{ "nom": "a-intermediaires", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0001" },
+ { "action": "click", "cible": "role=button[name=/^Laboratoires$/]" },
+ { "action": "scroll", "pixels": 700 },
+ { "action": "press", "cible": "role=slider[name=/promettez/i] >> nth=1", "touche": "ArrowRight", "note": "Pharmédis +5" },
+ { "action": "press", "cible": "role=slider[name=/promettez/i] >> nth=1", "touche": "ArrowRight" },
+ { "action": "click", "cible": "role=button[name=/Voir sa proposition/] >> nth=1" },
+ { "action": "wait", "ms": 800 },
+ { "action": "press", "cible": "role=slider[name=/promettez/i] >> nth=1", "touche": "ArrowLeft", "note": "Pharmédis -5" },
+ { "action": "press", "cible": "role=slider[name=/promettez/i] >> nth=1", "touche": "ArrowLeft" },
+ { "action": "press", "cible": "role=slider[name=/promettez/i] >> nth=1", "touche": "ArrowLeft" },
+ { "action": "press", "cible": "role=slider[name=/promettez/i] >> nth=1", "touche": "ArrowLeft" },
+ { "action": "click", "cible": "role=button[name=/Voir sa proposition/] >> nth=1" },
+ { "action": "wait", "ms": 800 },
+ { "action": "scroll", "pixels": 500 },
+ { "action": "press", "cible": "role=slider[name=/promettez/i] >> nth=2", "touche": "Home" },
+ { "action": "click", "cible": "role=button[name=/Voir sa proposition/] >> nth=2", "note": "Biopharm 0 %" },
+ { "action": "wait", "ms": 800 },
+ { "action": "scroll", "pixels": 400 }
+]}
