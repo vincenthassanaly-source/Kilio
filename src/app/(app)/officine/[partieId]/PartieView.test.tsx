@@ -13,7 +13,19 @@ vi.mock("@/app/actions/officine", () => ({ avancerPartie, chargerPartie }));
 vi.mock("@/lib/actions/runAction", () => ({ runAction: async (action: () => Promise<unknown>) => action() }));
 // Les onglets ont leurs propres tests : ici on ne vérifie que le cadre de la partie.
 vi.mock("./TableauDeBord", () => ({ TableauDeBord: () => <p>Contenu du bord</p> }));
-vi.mock("./Reglages", () => ({ Reglages: () => null }));
+const viderReglages = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("./Reglages", async () => {
+  const { useEffect } = await import("react");
+  return {
+    Reglages: ({ avantJeu }: { avantJeu?: (vider: (() => Promise<void>) | null) => void }) => {
+      useEffect(() => {
+        avantJeu?.(viderReglages);
+        return () => avantJeu?.(null);
+      }, [avantJeu]);
+      return <p>Contenu des réglages</p>;
+    },
+  };
+});
 vi.mock("./Fournisseurs", () => ({ Fournisseurs: () => null }));
 vi.mock("./Comptabilite", () => ({ Comptabilite: () => null }));
 vi.mock("./Comprendre", () => ({ Comprendre: () => null }));
@@ -65,6 +77,23 @@ describe("PartieView : retour d'information quand on joue des semaines", () => {
     terminer(ok({ semaine: 13 }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("13 semaines jouées."));
     expect(bouton).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("enregistre le réglage en attente AVANT de jouer, pour que la semaine parte avec les valeurs affichées", async () => {
+    const ordre: string[] = [];
+    viderReglages.mockReset();
+    viderReglages.mockImplementation(async () => void ordre.push("réglages enregistrés"));
+    avancerPartie.mockImplementation(async () => {
+      ordre.push("semaine jouée");
+      return ok({ semaine: 1 });
+    });
+    afficher();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Réglages" }));
+    await userEvent.click(screen.getByRole("button", { name: "Semaine suivante" }));
+
+    await waitFor(() => expect(avancerPartie).toHaveBeenCalledTimes(1));
+    expect(ordre).toEqual(["réglages enregistrés", "semaine jouée"]);
   });
 
   it("n'annonce aucun succès quand la semaine n'a pas pu être jouée", async () => {

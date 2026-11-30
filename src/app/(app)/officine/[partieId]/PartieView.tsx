@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { avancerPartie, chargerPartie } from "@/app/actions/officine";
 import { ErrorInline } from "@/components/ErrorInline";
@@ -14,7 +14,7 @@ import { metaText, primaryButton, secondaryButton } from "@/lib/ui";
 import { Comprendre } from "./Comprendre";
 import { Comptabilite } from "./Comptabilite";
 import { Fournisseurs } from "./Fournisseurs";
-import { Reglages } from "./Reglages";
+import { Reglages, type AvantJeu } from "./Reglages";
 import { TableauDeBord } from "./TableauDeBord";
 
 type Onglet = "tableau" | "reglages" | "fournisseurs" | "compta" | "comprendre";
@@ -47,11 +47,18 @@ export function PartieView({ partieId }: { partieId: string }) {
     return () => clearTimeout(minuteur);
   }, [enCours, annonce]);
 
+  // Réglage en attente dans l'onglet Réglages : à enregistrer AVANT de jouer, pour que la semaine parte avec les valeurs affichées.
+  const viderReglages = useRef<(() => Promise<void>) | null>(null);
+  const avantJeu = useCallback<AvantJeu>((vider) => {
+    viderReglages.current = vider;
+  }, []);
+
   async function jouer(nombre: number) {
     // Boutons « aria-disabled » (et non `disabled`) : le focus reste sur le bouton touché, un second tap est ignoré ici.
     if (enCours) return;
     setEnCours(true);
     setAnnonce(nombre === 1 ? "Calcul de la semaine…" : `Calcul de ${nombre} semaines…`);
+    await viderReglages.current?.();
     const resultat = await runAction(() => avancerPartie(partieId, nombre));
     setEnCours(false);
     if (resultat.ok) {
@@ -121,7 +128,7 @@ export function PartieView({ partieId }: { partieId: string }) {
           }}
         />
       ) : onglet === "reglages" ? (
-        <Reglages key={`${partie.id}-${partie.semaine}`} detail={data} />
+        <Reglages key={`${partie.id}-${partie.semaine}`} detail={data} enCours={enCours} avantJeu={avantJeu} />
       ) : onglet === "fournisseurs" ? (
         <Fournisseurs key={`${partie.id}-${partie.semaine}`} detail={data} />
       ) : onglet === "compta" ? (
