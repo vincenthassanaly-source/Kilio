@@ -26,6 +26,39 @@ test.describe("Création d'une partie", () => {
   });
 });
 
+test.describe("Réglages et gestion d'une partie", () => {
+  test("réglage enregistré tout seul, renommage, et retour arrière confirmé", async ({ page }, testInfo) => {
+    const nom = `Copie réglages ${testInfo.project.name}`;
+    // On travaille sur une copie de la partie B : les autres tests lisent B tel quel.
+    await page.goto(PARTIE_B);
+    await page.getByRole("button", { name: "Réglages" }).click();
+    await page.getByRole("button", { name: /Créer une copie/ }).click();
+    await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
+    await expect(page.getByText(/Année 1 · semaine 40/).first()).toBeVisible();
+
+    // Réglage : plus de bouton « Enregistrer », la valeur s'enregistre seule et survit au rechargement.
+    await page.getByRole("button", { name: "Réglages" }).click();
+    await expect(page.getByRole("button", { name: /Enregistrer/ })).toHaveCount(0);
+    await page.getByLabel("Stock visé").fill("60");
+    await expect(page.getByRole("status").filter({ hasText: "Enregistré." })).toBeVisible({ timeout: 10000 });
+    await page.reload();
+    await page.getByRole("button", { name: "Réglages" }).click();
+    await expect(page.getByLabel("Stock visé")).toHaveValue("60");
+
+    // Renommage : le titre de la partie change.
+    await page.getByLabel("Nom de la partie").fill(nom);
+    await page.getByRole("button", { name: "Renommer" }).click();
+    await expect(page.getByRole("heading", { name: nom, level: 1 })).toBeVisible();
+
+    // Retour arrière : semaine cible choisie, confirmation qui dit ce qui sera effacé, puis l'en-tête recule.
+    await expect(page.getByLabel("Revenir à la semaine")).toHaveValue("36");
+    await page.getByRole("button", { name: /Revenir en arrière/ }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "efface définitivement" })).toContainText("efface définitivement 4 semaines jouées");
+    await page.getByRole("button", { name: "Revenir à la semaine 36" }).click();
+    await expect(page.getByText(/Année 1 · semaine 36/).first()).toBeVisible({ timeout: 10000 });
+  });
+});
+
 test.describe("Bord de la partie B", () => {
   test("les barres des ventes ont des hauteurs proportionnelles aux montants", async ({ page }) => {
     await page.goto(PARTIE_B);

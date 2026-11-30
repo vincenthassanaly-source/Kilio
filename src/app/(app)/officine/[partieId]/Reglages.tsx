@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { changerDecisions, forkerPartie, revenirSemaine, supprimerPartie } from "@/app/actions/officine";
+import { changerDecisions, forkerPartie, renommerPartie, revenirSemaine, supprimerPartie } from "@/app/actions/officine";
 import { runAction } from "@/lib/actions/runAction";
 import type { PartieDetail } from "@/lib/officine/dto";
-import { pourcentage } from "@/lib/officine/format";
+import { periodeDeJeu, pourcentage } from "@/lib/officine/format";
 import { LIMITES_DECISIONS, type Decisions } from "@/lib/officine/moteur/etat";
 import { queryKeys } from "@/lib/query/keys";
-import { card, metaText, primaryButton, secondaryButton, sectionTitle } from "@/lib/ui";
+import { card, dangerButton, input, label, metaText, secondaryButton, sectionTitle } from "@/lib/ui";
 
 // La remise sur les génériques se négocie dans l'onglet Labos : elle n'est pas réglable ici.
 type Reglage = {
@@ -44,29 +44,106 @@ const REGLAGES: Reglage[] = [
   },
 ];
 
-/** Réglages de gestion et gestion de la partie (point de reprise, copie, suppression). */
-export function Reglages({ detail }: { detail: PartieDetail }) {
+/** Pause après le dernier geste sur un curseur avant d'enregistrer. */
+export const DELAI_ENREGISTREMENT_MS = 500;
+const LONGUEUR_MAX_NOM = 60;
+
+/** Les réglages remettent à l'écran de la partie une fonction (ou `null` au démontage) qui enregistre sur-le-champ un réglage en attente : elle est appelée avant de jouer une semaine. */
+export type AvantJeu = (vider: (() => Promise<void>) | null) => void;
+
+type Statut = "" | "enregistrement" | "enregistre";
+
+/** Réglages de gestion (enregistrés automatiquement) et gestion de la partie (nom, retour arrière, copie, suppression). */
+export function Reglages({ detail, enCours = false, avantJeu }: { detail: PartieDetail; enCours?: boolean; avantJeu?: AvantJeu }) {
   const { partie, etat } = detail;
   const queryClient = useQueryClient();
   const router = useRouter();
   const [valeurs, setValeurs] = useState<Decisions>(etat.decisions);
+  const [statut, setStatut] = useState<Statut>("");
   const [occupe, setOccupe] = useState(false);
   const [confirmerSuppression, setConfirmerSuppression] = useState(false);
+  const [nom, setNom] = useState(partie.nom);
+  const [cible, setCible] = useState(String(Math.max(0, partie.semaine - 4)));
+  const [confirmerRetour, setConfirmerRetour] = useState(false);
+
+  // Enregistrement automatique : les valeurs les plus récentes vivent dans une ref (lue par le minuteur et le démontage).
+  const dernieres = useRef<Decisions>(etat.decisions);
+  const enAttente = useRef(false);
+  const minuteur = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const invalider = () => queryClient.invalidateQueries({ queryKey: queryKeys.officine });
-  const modifie = REGLAGES.some((r) => valeurs[r.cle] !== etat.decisions[r.cle]);
 
   async function enregistrer() {
-    setOccupe(true);
-    const resultat = await runAction(() => changerDecisions(partie.id, valeurs));
-    setOccupe(false);
-    if (resultat.ok) await invalider();
+    clearTimeout(minuteur.current);
+    if (!enAttente.current) return;
+    enAttente.current = false;
+    setStatut("enregistrement");
+    const resultat = await runAction(() => changerDecisions(partie.id, dernieres.current));
+    if (resultat.ok) {
+      setStatut("enregistre");
+      await invalider();
+    } else {
+      setStatut("");
+      enAttente.current = true;
+    }
+  }
+  const enregistrerRef = useRef(enregistrer);
+  useEffect(() => {
+    enregistrerRef.current = enregistrer;
+  });
+
+  function changer(cle: Reglage["cle"], valeur: number) {
+    const suivantes = { ...dernieres.current, [cle]: valeur };
+    dernieres.current = suivantes;
+    setValeurs(suivantes);
+    enAttente.current = true;
+    setStatut("");
+    clearTimeout(minuteur.current);
+    minuteur.current = setTimeout(() => void enregistrerRef.current(), DELAI_ENREGISTREMENT_MS);
   }
 
+  // L'écran de la partie nous appelle avant de jouer : la semaine ne part jamais avec d'anciennes valeurs.
+  useEffect(() => {
+    if (!avantJeu) return;
+    avantJeu(() => enregistrerRef.current());
+    return () => avantJeu(null);
+  }, [avantJeu]);
+
+  // Démontage (changement d'onglet ou de semaine) : un réglage en attente n'est jamais perdu.
+  useEffect(
+    () => () => {
+      clearTimeout(minuteur.current);
+      if (enAttente.current) void runAction(() => changerDecisions(partie.id, dernieres.current));
+    },
+    [partie.id],
+  );
+
+  const cibleNombre = Number(cible);
+  const cibleValide = cible.trim() !== "" && Number.isInteger(cibleNombre) && cibleNombre >= 0 && cibleNombre < partie.semaine;
+  const semainesEffacees = partie.semaine - cibleNombre;
+
   async function revenir() {
-    const cible = Math.max(0, partie.semaine - 4);
+    if (!cibleValide) return;
+    // Ce réglage en attente porterait sur une semaine qui va être effacée.
+    clearTimeout(minuteur.current);
+    enAttente.current = false;
     setOccupe(true);
-    const resultat = await runAction(() => revenirSemaine(partie.id, cible));
+    const resultat = await runAction(() => revenirSemaine(partie.id, cibleNombre));
+    setOccupe(false);
+    if (resultat.ok) {
+      setConfirmerRetour(false);
+      await invalider();
+    }
+  }
+
+  const nomPropre = nom.trim();
+  const nomModifiable = nomPropre.length > 0 && nomPropre.length <= LONGUEUR_MAX_NOM && nomPropre !== partie.nom;
+
+  async function renommer(e: React.FormEvent) {
+    e.preventDefault();
+    if (!nomModifiable || occupe) return;
+    setOccupe(true);
+    const resultat = await runAction(() => renommerPartie(partie.id, nomPropre));
     setOccupe(false);
     if (resultat.ok) await invalider();
   }
@@ -113,24 +190,84 @@ export function Reglages({ detail }: { detail: PartieDetail }) {
                 max={max}
                 step={reglage.pas}
                 value={valeurs[reglage.cle]}
-                onChange={(e) => setValeurs((v) => ({ ...v, [reglage.cle]: Number(e.target.value) }))}
+                disabled={enCours}
+                onChange={(e) => changer(reglage.cle, Number(e.target.value))}
                 className="w-full accent-[var(--accent-officine)]"
               />
               <p className={metaText}>{reglage.aide}</p>
             </div>
           );
         })}
-        <button type="button" className={primaryButton} disabled={!modifie || occupe} onClick={enregistrer}>
-          Enregistrer les choix
-        </button>
-        <p className={metaText}>Les nouveaux réglages s&apos;appliquent à partir de la prochaine semaine jouée.</p>
+        <p role="status" className={`${metaText} min-h-5`}>
+          {statut === "enregistrement" ? "Enregistrement…" : statut === "enregistre" ? "Enregistré." : ""}
+        </p>
+        <p className={metaText}>Vos choix s&apos;enregistrent automatiquement et s&apos;appliquent à partir de la prochaine semaine jouée.</p>
       </section>
 
       <section className={`${card} flex flex-col gap-3`}>
         <h2 className={sectionTitle}>Cette partie</h2>
-        <button type="button" className={secondaryButton} disabled={occupe || partie.semaine === 0} onClick={revenir}>
-          Revenir 4 semaines en arrière
-        </button>
+
+        <form onSubmit={renommer} className="flex flex-col gap-1.5">
+          <label htmlFor="partie-nom" className={label}>
+            Nom de la partie
+          </label>
+          <div className="flex gap-2">
+            <input id="partie-nom" className={`${input} min-w-0 flex-1`} value={nom} onChange={(e) => setNom(e.target.value)} maxLength={LONGUEUR_MAX_NOM} />
+            <button type="submit" className={secondaryButton} disabled={!nomModifiable || occupe}>
+              Renommer
+            </button>
+          </div>
+        </form>
+
+        {partie.semaine === 0 ? (
+          <p className={metaText}>Aucune semaine n&apos;a encore été jouée : il n&apos;y a rien à annuler.</p>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="retour-semaine" className={label}>
+              Revenir à la semaine
+            </label>
+            <input
+              id="retour-semaine"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={partie.semaine - 1}
+              className={input}
+              value={cible}
+              onChange={(e) => {
+                setCible(e.target.value);
+                setConfirmerRetour(false);
+              }}
+            />
+            <p className={metaText}>
+              {cibleValide
+                ? `« ${periodeDeJeu(cibleNombre)} » (la partie est à « ${periodeDeJeu(partie.semaine)} »).`
+                : `Choisissez un nombre de semaines entre 0 et ${partie.semaine - 1}.`}
+            </p>
+            {confirmerRetour && cibleValide ? (
+              <div className="flex flex-col gap-2" role="alert">
+                <p className="text-body text-ink">
+                  Revenir à « {periodeDeJeu(cibleNombre)} » efface définitivement {semainesEffacees} semaine{semainesEffacees > 1 ? "s" : ""} jouée
+                  {semainesEffacees > 1 ? "s" : ""} : leurs rapports, leurs écritures comptables et les réglages enregistrés depuis. Cette action ne
+                  peut pas être annulée.
+                </p>
+                <div className="flex gap-2">
+                  <button type="button" className={secondaryButton} onClick={() => setConfirmerRetour(false)}>
+                    Annuler
+                  </button>
+                  <button type="button" className={dangerButton} disabled={occupe} onClick={revenir}>
+                    Revenir à la semaine {cibleNombre}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" className={secondaryButton} disabled={occupe || !cibleValide} onClick={() => setConfirmerRetour(true)}>
+                Revenir en arrière…
+              </button>
+            )}
+          </div>
+        )}
+
         <button type="button" className={secondaryButton} disabled={occupe} onClick={copier}>
           Créer une copie pour tester une autre stratégie
         </button>
