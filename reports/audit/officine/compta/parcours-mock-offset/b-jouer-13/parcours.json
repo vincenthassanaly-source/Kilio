@@ -1,0 +1,159 @@
+{
+  "nom": "b-jouer-13",
+  "theme": "clair",
+  "etapes": [
+    {
+      "n": 1,
+      "action": "goto",
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "statut": "anomalie",
+      "erreur": null,
+      "anomalies": [
+        "HTTP 404 : GET http://localhost:3100/_vercel/speed-insights/script.js",
+        "console.error : Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "console.error : Refused to execute script from 'http://localhost:3100/_vercel/speed-insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled.",
+        "requête échouée : GET http://localhost:3100/_vercel/speed-insights/script.js (net::ERR_ABORTED)"
+      ],
+      "ecritures": [],
+      "ms": 2353,
+      "fichier": "01-goto.png"
+    },
+    {
+      "n": 2,
+      "action": "click",
+      "cible": "role=button[name='Compta']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 398,
+      "fichier": "02-click.png"
+    },
+    {
+      "n": 3,
+      "action": "wait",
+      "ms": 1830,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "fichier": "03-wait.png"
+    },
+    {
+      "n": 4,
+      "action": "click",
+      "cible": "role=button[name='+13 semaines']",
+      "note": "jouer 13 semaines depuis Compta",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 366,
+      "fichier": "04-click.png"
+    },
+    {
+      "n": 5,
+      "action": "wait",
+      "ms": 6333,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "fichier": "05-wait.png"
+    },
+    {
+      "n": 6,
+      "action": "expect_text",
+      "texte": "Année 2 · semaine 1",
+      "statut": "échec",
+      "erreur": "locator.waitFor: Timeout 5000ms exceeded.",
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 5030,
+      "fichier": "06-expect_text.png"
+    },
+    {
+      "n": 7,
+      "action": "screenshot",
+      "note": "résultat après passage d'exercice",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 328,
+      "fichier": "07-screenshot.png"
+    },
+    {
+      "n": 8,
+      "action": "click",
+      "cible": "role=button[name='Bilan']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 382,
+      "fichier": "08-click.png"
+    },
+    {
+      "n": 9,
+      "action": "click",
+      "cible": "role=button[name='Balance']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 392,
+      "fichier": "09-click.png"
+    },
+    {
+      "n": 10,
+      "action": "click",
+      "cible": "role=button[name='Journal']",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 397,
+      "fichier": "10-click.png"
+    },
+    {
+      "n": 11,
+      "action": "click",
+      "cible": "role=button[name='Tableau de bord']",
+      "note": "comparer au Bord",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 383,
+      "fichier": "11-click.png"
+    },
+    {
+      "n": 12,
+      "action": "reload",
+      "note": "rechargement",
+      "statut": "anomalie",
+      "erreur": null,
+      "anomalies": [
+        "HTTP 404 : GET http://localhost:3100/_vercel/speed-insights/script.js",
+        "console.error : Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "console.error : Refused to execute script from 'http://localhost:3100/_vercel/speed-insights/script.js' because its MIME type ('text/html') is not executable, and strict MIME type checking is enabled.",
+        "requête échouée : GET http://localhost:3100/_vercel/speed-insights/script.js (net::ERR_ABORTED)"
+      ],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0002",
+      "ms": 2429,
+      "fichier": "12-reload.png"
+    }
+  ]
+}

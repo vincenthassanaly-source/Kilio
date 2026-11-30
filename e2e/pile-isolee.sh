@@ -8,7 +8,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "${PILE_ISOLEE_INTERNE:-}" != "1" ]; then
-  exec unshare -n env PILE_ISOLEE_INTERNE=1 "$0" "$@"
+  # --pid/--fork : à la sortie, le noyau tue tout ce qui a été lancé (next-server forké compris).
+  exec unshare -n -p -f --mount-proc --kill-child env PILE_ISOLEE_INTERNE=1 "$0" "$@"
 fi
 python3 - <<'PY'
 import fcntl, socket, struct

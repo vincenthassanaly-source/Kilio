@@ -512,7 +512,10 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" || req.method === "HEAD") {
     const rows = applyOrder(applyFilters(withToday(fixtures[table] ?? []), params), params);
     const limit = Number(params.get("limit") ?? NaN);
-    result = withRelations(table, Number.isFinite(limit) ? rows.slice(0, limit) : rows, params.get("select"));
+    const offset = Number(params.get("offset") ?? 0) || 0;
+    // `offset` est indispensable : fetchAllRows pagine par .range(), sans lui la
+    // lecture relit sans fin la première page (audit officine, constat Compta).
+    result = withRelations(table, Number.isFinite(limit) ? rows.slice(offset, offset + limit) : rows.slice(offset), params.get("select"));
   } else {
     writes.push({ method: req.method, table, query: url.search, body });
     const rows = materialize(table);
