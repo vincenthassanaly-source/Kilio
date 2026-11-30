@@ -6,6 +6,7 @@
 import type { Centimes } from "./argent";
 import type { Journal, Piece } from "./compta/ecritures";
 import type { EtatOfficine } from "./moteur/etat";
+import { fournisseursInitiaux } from "./moteur/fournisseurs";
 
 export type LigneEcritureBase = {
   piece: string;
@@ -61,5 +62,10 @@ export function lireEtat(brut: unknown): EtatOfficine {
   if (!Array.isArray(brut.coutsRecents) || !brut.coutsRecents.every(estNombre)) throw illisible();
   if (!Array.isArray(brut.encaissements) || !Array.isArray(brut.decaissements)) throw illisible();
   if (!estObjet(brut.marche) || !estObjet(brut.profil) || !estObjet(brut.pret)) throw illisible();
+  // Parties créées avant le jalon 6 : laboratoires aux conditions de départ.
+  if (brut.fournisseurs === undefined) {
+    return { ...(brut as unknown as EtatOfficine), fournisseurs: fournisseursInitiaux((brut.decisions as { remiseGeneriques: number }).remiseGeneriques) };
+  }
+  if (!estObjet(brut.fournisseurs)) throw illisible();
   return brut as unknown as EtatOfficine;
 }

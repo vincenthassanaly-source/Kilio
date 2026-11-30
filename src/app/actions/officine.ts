@@ -6,6 +6,13 @@ import { lundiDeSemaineDeJeu } from "@/lib/officine/calendrier";
 import { balance, bilan, compteDeResultat, ratiosSurCa, tresorerie } from "@/lib/officine/compta/etats";
 import type { ComptabiliteDto, PartieDetail, PartieResume, PointHistorique } from "@/lib/officine/dto";
 import { creerEtatInitial, validerDecisions, type Decisions, type EtatOfficine } from "@/lib/officine/moteur/etat";
+import {
+  accepter as accepterProposition,
+  LABORATOIRES,
+  proposer as proposerAuLabo,
+  prochaineNegociation,
+  type ResultatNegociation,
+} from "@/lib/officine/moteur/fournisseurs";
 import { avancerSemaine, type RapportSemaine } from "@/lib/officine/moteur/semaine";
 import { lignesPourBase, lireEtat, piecesDepuisLignes, type LigneEcritureBase } from "@/lib/officine/persistance";
 import { genererOfficine, pieceOuvertureReprise } from "@/lib/officine/scenarios/reprise";
@@ -196,9 +203,10 @@ export async function avancerPartie(partieId: string, nombre = 1): Promise<Actio
   });
 }
 
-const CLES_DECISIONS: readonly (keyof Decisions)[] = ["joursStockCible", "coefficientPrixNonRemboursable", "partDirectGeneriques", "remiseGeneriques"];
+// La remise sur les génériques ne se règle pas à la main : elle découle des négociations (`negocier`).
+const CLES_DECISIONS: readonly (keyof Decisions)[] = ["joursStockCible", "coefficientPrixNonRemboursable", "partDirectGeneriques"];
 
-/** Modifie les réglages du joueur (stock cible, prix de la vente libre, achat direct, remise négociée). */
+/** Modifie les réglages du joueur (stock cible, prix de la vente libre, part d'achat direct). */
 export async function changerDecisions(partieId: string, modifications: Partial<Decisions>): Promise<ActionResult<Decisions>> {
   if (!estUuid(partieId)) return fail("Partie introuvable.");
   return proteger("changerDecisions", "Impossible d'enregistrer les réglages. Réessaie.", async () => {
@@ -226,6 +234,51 @@ export async function changerDecisions(partieId: string, modifications: Partial<
     }
     revalider(partieId);
     return ok(decisions);
+  });
+}
+
+type ResultatDeNegociation = { proposition: ResultatNegociation; appliquee: boolean };
+
+/**
+ * Négocie avec un laboratoire. Sans `accepter`, calcule seulement sa proposition (aucune écriture) ;
+ * avec `accepter: true`, l'enregistre : remise, engagement et relation, puis délai avant de renégocier.
+ */
+export async function negocier(
+  partieId: string,
+  laboId: string,
+  engagement: number,
+  accepter = false,
+): Promise<ActionResult<ResultatDeNegociation>> {
+  if (!estUuid(partieId)) return fail("Partie introuvable.");
+  if (!LABORATOIRES.some((l) => l.id === laboId)) return fail("Laboratoire inconnu.");
+  if (typeof engagement !== "number" || !Number.isFinite(engagement) || engagement < 0 || engagement > 1) {
+    return fail("L'engagement doit être compris entre 0 % et 100 %.");
+  }
+  return proteger("negocier", "Impossible de négocier. Réessaie.", async () => {
+    const supabase = createAdminClient();
+    const charge = await lirePartieEtEtat(supabase, partieId);
+    if (typeof charge === "string") return fail(charge);
+
+    const { etat } = charge;
+    const prochaine = prochaineNegociation(etat, laboId);
+    if (accepter && prochaine !== null) {
+      return fail(`Ce laboratoire ne renégociera qu'à partir de la semaine ${prochaine + 1}.`);
+    }
+    const proposition = proposerAuLabo(etat, laboId, engagement, lundiDeSemaineDeJeu(etat.dateDebut, etat.semaine));
+    if (!accepter) return ok<ResultatDeNegociation>({ proposition, appliquee: false });
+
+    const nouvelEtat = accepterProposition(etat, proposition);
+    const { error } = await supabase
+      .from("officine_etats")
+      .update({ etat: nouvelEtat as unknown as Json })
+      .eq("partie_id", partieId)
+      .eq("semaine", etat.semaine);
+    if (error) {
+      console.error("negocier:", error.message);
+      return fail("Impossible d'enregistrer la négociation. Réessaie.");
+    }
+    revalider(partieId);
+    return ok<ResultatDeNegociation>({ proposition, appliquee: true });
   });
 }
 

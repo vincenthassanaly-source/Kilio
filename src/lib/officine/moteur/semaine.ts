@@ -38,6 +38,7 @@ import { reformesDeLaSemaine } from "../regles/reformes";
 import { echeancier } from "../scenarios/pret";
 import { appliquerPiece, type Echeance, type EtatOfficine } from "./etat";
 import { BOITES_PAR_ORDONNANCE } from "./marche";
+import { bilanAnnuel } from "./fournisseurs";
 import { conditionsEffectives, coutBoite, prixVenteHt, remiseBoite, CONDITIONS_DEFAUT, type Conditions, type SegmentRemboursable } from "./prix";
 import { indiceSaisonnier } from "./saison";
 
@@ -274,6 +275,7 @@ export function avancerSemaine(etatEntree: EtatOfficine): ResultatSemaine {
   // 6. Rapport.
   const reformes = reformesDeLaSemaine(lundi).map(({ id: idReforme, titre, resume }) => ({ id: idReforme, titre, resume }));
   for (const r of reformes) alertes.push(`Réforme en vigueur : ${r.titre}.`);
+  if (semaine % 52 === 51) alertes.push(...bilanAnnuel(etat));
   if (solde("512") < 0) alertes.push("Découvert bancaire : la trésorerie est négative.");
   if (joursDeStock < 30) alertes.push("Stock bas : le taux de service baisse, des ventes sont perdues.");
   if (joursDeStock > 70) alertes.push("Stock élevé : de la trésorerie est immobilisée.");

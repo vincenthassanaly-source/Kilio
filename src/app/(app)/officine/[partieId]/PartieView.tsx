@@ -12,14 +12,16 @@ import { dateLongue, periodeDeJeu } from "@/lib/officine/format";
 import { queryKeys } from "@/lib/query/keys";
 import { metaText, primaryButton, secondaryButton } from "@/lib/ui";
 import { Comptabilite } from "./Comptabilite";
+import { Fournisseurs } from "./Fournisseurs";
 import { Reglages } from "./Reglages";
 import { TableauDeBord } from "./TableauDeBord";
 
-type Onglet = "tableau" | "reglages" | "compta";
+type Onglet = "tableau" | "reglages" | "fournisseurs" | "compta";
 
 const ONGLETS: readonly SegmentOption<Onglet>[] = [
-  { value: "tableau", label: "Tableau de bord" },
+  { value: "tableau", label: "Bord", ariaLabel: "Tableau de bord" },
   { value: "reglages", label: "Réglages" },
+  { value: "fournisseurs", label: "Labos", ariaLabel: "Laboratoires" },
   { value: "compta", label: "Compta" },
 ];
 
@@ -79,6 +81,8 @@ export function PartieView({ partieId }: { partieId: string }) {
         <TableauDeBord detail={data} />
       ) : onglet === "reglages" ? (
         <Reglages key={`${partie.id}-${partie.semaine}`} detail={data} />
+      ) : onglet === "fournisseurs" ? (
+        <Fournisseurs key={`${partie.id}-${partie.semaine}`} detail={data} />
       ) : (
         <Comptabilite partieId={partie.id} semaine={partie.semaine} />
       )}

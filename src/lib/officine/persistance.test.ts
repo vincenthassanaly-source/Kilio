@@ -9,6 +9,21 @@ const officine = genererOfficine({ typologie: "rural", graine: 3, dateOuverture:
 const etat = creerEtatInitial(officine);
 const pieces = [pieceOuvertureReprise(officine), ...simulerSemaines(etat, 3).pieces];
 
+describe("lireEtat et fournisseurs", () => {
+  it("complète une partie créée avant les fournisseurs avec les conditions de départ", () => {
+    const ancien = JSON.parse(JSON.stringify(etat)) as Record<string, unknown>;
+    delete ancien.fournisseurs;
+    const relu = lireEtat(ancien);
+    expect(Object.keys(relu.fournisseurs).sort()).toEqual(["biopharm", "generika", "pharmedis"]);
+    expect(relu.fournisseurs.generika.remise).toBe(etat.decisions.remiseGeneriques);
+  });
+
+  it("refuse des fournisseurs qui ne sont pas un objet", () => {
+    const brut = JSON.parse(JSON.stringify(etat));
+    expect(() => lireEtat({ ...brut, fournisseurs: [] })).toThrow("illisible");
+  });
+});
+
 describe("lignesPourBase / piecesDepuisLignes", () => {
   it("aplatit les pièces en lignes de journal au format de la base", () => {
     const lignes = lignesPourBase(pieces);

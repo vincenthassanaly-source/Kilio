@@ -19,6 +19,7 @@ import {
   forkerPartie,
   listerParties,
   lireComptabilite,
+  negocier,
   renommerPartie,
   revenirSemaine,
   supprimerPartie,
@@ -203,7 +204,7 @@ describe("changerDecisions", () => {
 
   it("refuse un réglage hors limites sans rien écrire, et ignore les clés inconnues", async () => {
     const fake = brancher(partieAZero());
-    expect(await changerDecisions(ID, { remiseGeneriques: 0.5 })).toEqual({ ok: false, error: expect.stringContaining("hors limites") });
+    expect(await changerDecisions(ID, { partDirectGeneriques: 1.5 })).toEqual({ ok: false, error: expect.stringContaining("hors limites") });
     expect(await changerDecisions(ID, { joursStockCible: 5 })).toMatchObject({ ok: false });
     expect(fake.appels.some((a) => a.action === "update")).toBe(false);
 
@@ -211,6 +212,50 @@ describe("changerDecisions", () => {
     await changerDecisions(ID, { pirate: 1 } as never);
     const maj = autre.appels.find((a) => a.action === "update")!;
     expect((maj.payload as { etat: { decisions: Record<string, number> } }).etat.decisions).not.toHaveProperty("pirate");
+  });
+});
+
+describe("changerDecisions et remise négociée", () => {
+  it("ignore une remise réglée à la main : elle ne vient que des négociations", async () => {
+    const fake = brancher(partieAZero());
+    await changerDecisions(ID, { remiseGeneriques: 0.4, joursStockCible: 50 });
+    const maj = fake.appels.find((a) => a.action === "update")!;
+    const decisions = (maj.payload as { etat: { decisions: Record<string, number> } }).etat.decisions;
+    expect(decisions.remiseGeneriques).toBe(etatInitial.decisions.remiseGeneriques);
+    expect(decisions.joursStockCible).toBe(50);
+  });
+});
+
+describe("negocier", () => {
+  it("calcule une proposition sans rien écrire", async () => {
+    const fake = brancher(partieAZero());
+    const resultat = await negocier(ID, "biopharm", 0.8);
+    expect(resultat.ok && resultat.data.appliquee).toBe(false);
+    expect(resultat.ok && resultat.data.proposition.remiseProposee).toBeGreaterThan(0.2);
+    expect(fake.appels.some((a) => a.action === "update")).toBe(false);
+  });
+
+  it("enregistre la remise, l'engagement et le délai quand on accepte", async () => {
+    const fake = brancher(partieAZero());
+    const resultat = await negocier(ID, "biopharm", 0.8, true);
+    expect(resultat.ok && resultat.data.appliquee).toBe(true);
+    const maj = fake.appels.find((a) => a.table === "officine_etats" && a.action === "update")!;
+    const etatMaj = (maj.payload as { etat: { fournisseurs: Record<string, { remise: number; engagement: number; derniereNegociation: number }>; decisions: { remiseGeneriques: number } } }).etat;
+    expect(etatMaj.fournisseurs.biopharm).toMatchObject({ engagement: 0.8, derniereNegociation: 0 });
+    expect(etatMaj.decisions.remiseGeneriques).not.toBe(etatInitial.decisions.remiseGeneriques);
+    expect(maj.filtres).toEqual([["eq", "partie_id", ID], ["eq", "semaine", 0]]);
+  });
+
+  it("refuse de renégocier trop tôt, un laboratoire inconnu et un engagement invalide", async () => {
+    const recent = { ...etatInitial, fournisseurs: { ...etatInitial.fournisseurs, pharmedis: { ...etatInitial.fournisseurs.pharmedis, derniereNegociation: 0 } } };
+    const fake = brancher((a) =>
+      a.table === "officine_parties" && a.action === "select" ? { data: ligne(0) } : a.table === "officine_etats" && a.action === "select" ? { data: { etat: recent } } : undefined,
+    );
+    expect(await negocier(ID, "pharmedis", 0.5, true)).toEqual({ ok: false, error: expect.stringContaining("semaine 14") });
+    expect(await negocier(ID, "inconnu", 0.5)).toEqual({ ok: false, error: "Laboratoire inconnu." });
+    expect(await negocier(ID, "biopharm", 2)).toMatchObject({ ok: false });
+    expect(await negocier("pas-un-uuid", "biopharm", 0.5)).toEqual({ ok: false, error: "Partie introuvable." });
+    expect(fake.appels.some((a) => a.action === "update")).toBe(false);
   });
 });
 
