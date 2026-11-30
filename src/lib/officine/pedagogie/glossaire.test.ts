@@ -71,6 +71,14 @@ describe("glossaire", () => {
     expect(rechercherTermes("zzzz")).toEqual([]);
   });
 
+  it("cherche aussi dans le « pourquoi » quand aucun terme ne répond directement (« trésorerie » ne renvoie plus un vide)", () => {
+    const ids = rechercherTermes("trésorerie").map((t) => t.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids).toContain("bfr");
+    // Un terme qui répond directement garde la priorité : pas de bruit ajouté.
+    expect(rechercherTermes("DEMARQUE").map((t) => t.id)).toEqual(["demarque"]);
+  });
+
   it("formate les taux sans décimale inutile", () => {
     expect(taux(0.4)).toBe("40 %");
     expect(taux(0.055)).toBe("5,5 %");

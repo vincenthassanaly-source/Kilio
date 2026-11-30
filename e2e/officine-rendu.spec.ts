@@ -59,6 +59,49 @@ test.describe("Réglages et gestion d'une partie", () => {
   });
 });
 
+test.describe("Onglet de la partie", () => {
+  test("l'onglet choisi est dans l'adresse et survit au rechargement", async ({ page }) => {
+    await page.goto(PARTIE_B);
+    await page.getByRole("button", { name: "Compta" }).click();
+    await expect(page).toHaveURL(/[?&]onglet=compta/);
+    await expect(page.getByText(/Exercice 2027/).first()).toBeVisible({ timeout: 15000 });
+
+    await page.reload();
+    // Sans re-cliquer : on revient sur la Compta, pas sur le Bord.
+    await expect(page.getByText(/Exercice 2027/).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("heading", { name: "Compte de résultat" })).toBeVisible();
+
+    await page.getByRole("button", { name: /^Bord/ }).click();
+    await expect(page).not.toHaveURL(/onglet=/);
+  });
+
+  test("Savoir : la recherche « trésorerie » trouve des notions, et le sens de « Confiance » est écrit", async ({ page }) => {
+    await page.goto(`${PARTIE_B}?onglet=comprendre`);
+    await expect(page.getByText("Que veut dire « Confiance A, B, C ou N » ?")).toBeVisible({ timeout: 15000 });
+    await page.getByLabel("Rechercher une notion").fill("trésorerie");
+    // Avant : 0 résultat. Maintenant : les notions qui parlent de trésorerie (BFR, CAF, fonds de roulement…).
+    await expect(page.getByText(/Besoin en fonds de roulement|BFR/).first()).toBeVisible();
+    await expect(page.getByText(/Aucune notion/)).toHaveCount(0);
+  });
+
+  test("les curseurs de Réglages ont une zone de toucher d'au moins 44 px et un texte lu avec son unité", async ({ page }) => {
+    await page.goto(`${PARTIE_B}?onglet=reglages`);
+    const stock = page.getByLabel("Stock visé");
+    await expect(stock).toBeVisible({ timeout: 15000 });
+    const boite = await stock.boundingBox();
+    expect(boite?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await expect(stock).toHaveAttribute("aria-valuetext", /\d+ jours/);
+    await expect(page.getByLabel("Prix de la vente libre")).toHaveAttribute("aria-valuetext", /% vs prix de référence/);
+  });
+
+  test("les noms accessibles des onglets commencent par le mot affiché", async ({ page }) => {
+    await page.goto(PARTIE_B);
+    for (const mot of ["Bord", "Réglages", "Labos", "Compta", "Savoir"]) {
+      await expect(page.getByRole("button", { name: new RegExp(`^${mot}`) })).toBeVisible();
+    }
+  });
+});
+
 test.describe("Labos", () => {
   test("avertit d'une promesse intenable, puis confirme l'accord enregistré", async ({ page }) => {
     await page.goto(PARTIE_B);
@@ -66,7 +109,7 @@ test.describe("Labos", () => {
     await page.getByRole("button", { name: /Créer une copie/ }).click();
     await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
 
-    await page.getByRole("button", { name: "Laboratoires" }).click();
+    await page.getByRole("button", { name: /^Labos/ }).click();
     await expect(page.getByText(/La relation \(0 à 100\) mesure la confiance/)).toBeVisible({ timeout: 15000 });
 
     const curseur = page.getByLabel("Part des génériques que vous promettez en direct").first();

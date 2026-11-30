@@ -6,7 +6,7 @@ import { compteDeResultat, ratiosSurCa } from "@/lib/officine/compta/etats";
 import type { ComptabiliteDto, PartieDetail } from "@/lib/officine/dto";
 import { creerEtatInitial } from "@/lib/officine/moteur/etat";
 import { simulerSemaines } from "@/lib/officine/moteur/semaine";
-import { GLOSSAIRE } from "@/lib/officine/pedagogie/glossaire";
+import { GLOSSAIRE, LIBELLES_CONFIANCE } from "@/lib/officine/pedagogie/glossaire";
 import { genererOfficine } from "@/lib/officine/scenarios/reprise";
 
 const lireComptabilite = vi.hoisted(() => vi.fn());
@@ -66,6 +66,22 @@ describe("Comprendre", () => {
     expect(screen.queryByRole("heading", { name: "Indicateurs clés" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Glossaire" })).toBeInTheDocument();
     expect(lireComptabilite).not.toHaveBeenCalled();
+  });
+
+  it("écrit le sens des niveaux de confiance A, B, C et N, lisible sans survol, dès le départ de la partie", () => {
+    afficher(depart);
+    expect(screen.getByText("Que veut dire « Confiance A, B, C ou N » ?")).toBeInTheDocument();
+    for (const [niveau, texte] of Object.entries(LIBELLES_CONFIANCE)) {
+      // Le niveau est dans un <strong> : on cherche la ligne par son texte propre (après « : »), puis on vérifie la ligne entière.
+      const ligne = screen.getByText((contenu, element) => element?.tagName === "LI" && contenu.includes(texte));
+      expect(ligne).toHaveTextContent(`${niveau} : ${texte}`);
+    }
+  });
+
+  it("donne le sens du niveau dans le texte du badge (lu par un lecteur d'écran, pas seulement en infobulle)", () => {
+    afficher(detail(4));
+    const badge = screen.getAllByText(/^Confiance [ABCN]/)[0];
+    expect(badge.textContent).toMatch(/Confiance [ABCN] : .{10,}/);
   });
 
   it("présente le débrief de la dernière semaine en 3 à 5 phrases", () => {

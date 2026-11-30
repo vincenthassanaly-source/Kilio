@@ -342,10 +342,16 @@ export function glossaireTrie(): TermeGlossaire[] {
   return [...GLOSSAIRE].sort((a, b) => a.terme.localeCompare(b.terme, "fr"));
 }
 
-/** Termes dont le nom, le sigle ou la définition contiennent la requête (accents et casse ignorés). Requête vide : tout. */
+/**
+ * Termes dont le nom, le sigle ou la définition contiennent la requête (accents et casse ignorés). Requête vide : tout.
+ * Quand aucun terme ne répond ainsi (« trésorerie » est un chiffre central du jeu mais pas un terme du glossaire),
+ * on cherche dans le « pourquoi » et la note : les notions qui en parlent s'affichent au lieu d'un vide.
+ */
 export function rechercherTermes(requete: string): TermeGlossaire[] {
   const q = normaliser(requete);
   const tous = glossaireTrie();
   if (q === "") return tous;
-  return tous.filter((t) => normaliser(`${t.terme} ${t.sigle ?? ""} ${t.definition}`).includes(q));
+  const directs = tous.filter((t) => normaliser(`${t.terme} ${t.sigle ?? ""} ${t.definition}`).includes(q));
+  if (directs.length > 0) return directs;
+  return tous.filter((t) => normaliser(`${t.pourquoi} ${t.note ?? ""}`).includes(q));
 }
