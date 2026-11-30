@@ -125,7 +125,8 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
                 setEngagement(Number(e.target.value));
                 setProposition(null);
               }}
-              className="w-full accent-[var(--accent-officine)]"
+              // h-11 : zone de toucher de 44 px (le curseur natif ne fait que 16 px) ; anneau de focus du design système.
+              className="h-11 w-full accent-[var(--accent-officine)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
             />
             <p className={metaText}>C&apos;est la part globale de vos achats de génériques passée en direct, la même pour les trois laboratoires.</p>
             {promesseIntenable ? (

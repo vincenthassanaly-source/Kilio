@@ -19,18 +19,35 @@ import { TableauDeBord } from "./TableauDeBord";
 
 type Onglet = "tableau" | "reglages" | "fournisseurs" | "compta" | "comprendre";
 
+// Le nom accessible commence par le mot affiché (WCAG 2.5.3 « étiquette dans le nom ») : « Savoir » et non « Comprendre ».
 const ONGLETS: readonly SegmentOption<Onglet>[] = [
-  { value: "tableau", label: "Bord", ariaLabel: "Tableau de bord" },
+  { value: "tableau", label: "Bord", ariaLabel: "Bord : tableau de bord" },
   { value: "reglages", label: "Réglages" },
-  { value: "fournisseurs", label: "Labos", ariaLabel: "Laboratoires" },
+  { value: "fournisseurs", label: "Labos", ariaLabel: "Labos : laboratoires" },
   { value: "compta", label: "Compta" },
-  { value: "comprendre", label: "Savoir", ariaLabel: "Comprendre : explications et glossaire" },
+  { value: "comprendre", label: "Savoir", ariaLabel: "Savoir : explications et glossaire" },
 ];
+
+/** Onglet demandé par l'adresse (`?onglet=compta`) : un rechargement ne ramène plus au Bord. */
+function ongletDeLAdresse(): Onglet {
+  if (typeof window === "undefined") return "tableau";
+  const demande = new URLSearchParams(window.location.search).get("onglet");
+  return ONGLETS.find((o) => o.value === demande)?.value ?? "tableau";
+}
 
 /** Écran d'une partie : en-tête, boutons pour jouer, puis les onglets. */
 export function PartieView({ partieId }: { partieId: string }) {
   const queryClient = useQueryClient();
-  const [onglet, setOnglet] = useState<Onglet>("tableau");
+  // État initial lu dans l'adresse : sans risque d'écart d'hydratation, l'écran affiche un squelette tant que la partie n'est pas chargée.
+  const [onglet, setOngletLocal] = useState<Onglet>(ongletDeLAdresse);
+  function setOnglet(suivant: Onglet) {
+    setOngletLocal(suivant);
+    // replaceState (et non pushState) : on garde l'onglet au rechargement sans ajouter d'étape à l'historique.
+    const url = new URL(window.location.href);
+    if (suivant === "tableau") url.searchParams.delete("onglet");
+    else url.searchParams.set("onglet", suivant);
+    window.history.replaceState(window.history.state, "", url);
+  }
   // Notion du glossaire demandée depuis le tableau de bord (« Comprendre »), ouverte à l'arrivée sur l'onglet.
   const [notion, setNotion] = useState<string | undefined>(undefined);
   const [enCours, setEnCours] = useState(false);

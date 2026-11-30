@@ -49,6 +49,8 @@ function BadgeConfiance({ confiance }: { confiance: Confiance }) {
   return (
     <span className={pillTag} title={LIBELLES_CONFIANCE[confiance]}>
       Confiance {confiance}
+      {/* Le sens du niveau, lu aussi au toucher et par un lecteur d'écran (l'infobulle `title` n'est ni l'un ni l'autre). */}
+      <span className="sr-only"> : {LIBELLES_CONFIANCE[confiance]}</span>
     </span>
   );
 }
@@ -268,6 +270,17 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
           </p>
         </section>
       )}
+
+      <details className={`${card} text-small`}>
+        <summary className={`cursor-pointer rounded font-medium text-ink ${FOCUS}`}>Que veut dire « Confiance A, B, C ou N » ?</summary>
+        <ul className="mt-2 flex flex-col gap-1">
+          {Object.entries(LIBELLES_CONFIANCE).map(([niveau, texte]) => (
+            <li key={niveau} className="text-ink-2">
+              <strong className="text-ink">{niveau}</strong> : {texte}
+            </li>
+          ))}
+        </ul>
+      </details>
 
       {rapport ? (
         <section className={`${card} flex flex-col gap-3`} aria-labelledby="comprendre-indicateurs">
