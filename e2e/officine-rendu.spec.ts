@@ -59,6 +59,27 @@ test.describe("Réglages et gestion d'une partie", () => {
   });
 });
 
+test.describe("Labos", () => {
+  test("avertit d'une promesse intenable, puis confirme l'accord enregistré", async ({ page }) => {
+    await page.goto(PARTIE_B);
+    await page.getByRole("button", { name: "Réglages" }).click();
+    await page.getByRole("button", { name: /Créer une copie/ }).click();
+    await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
+
+    await page.getByRole("button", { name: "Laboratoires" }).click();
+    await expect(page.getByText(/La relation \(0 à 100\) mesure la confiance/)).toBeVisible({ timeout: 15000 });
+
+    const curseur = page.getByLabel("Part des génériques que vous promettez en direct").first();
+    await curseur.fill("100");
+    await expect(page.getByText(/100 % promis contre .* achetés en direct/).first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Voir sa proposition" }).first().click();
+    await page.getByRole("button", { name: /^Accepter/ }).click();
+    await expect(page.getByText(/Accord enregistré : remise .*engagement 100 %/)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/ne renégociera qu'à partir de/).first()).toBeVisible();
+  });
+});
+
 test.describe("Bord après une série de semaines", () => {
   test("+13 semaines : le Bord résume la période au lieu de ne montrer que la dernière semaine", async ({ page }) => {
     await page.goto(PARTIE_B);
