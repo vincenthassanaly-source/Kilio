@@ -1,5 +1,8 @@
 # Audit du module officine (UI/UX et usage réel)
 
+> **Mise à jour** : une critique impeccable n° 2 en mode dual-agent (non dégradée) a été menée après les lots 1 à 6 : voir `reports/2026-11-30-critique-officine.md`.
+
+
 Date : 2026-11-30. Méthode : 8 agents Opus en lecture seule, un par zone, chacun avec le skill
 `impeccable` (audit puis critique), un usage réel sur mobile 390 px (clair et sombre) avec une capture par
 action, sur un faux Supabase jetable alimenté par le vrai moteur (partie A : semaine 0 ; partie B : semaine 40).
