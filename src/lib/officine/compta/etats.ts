@@ -233,7 +233,8 @@ export function bilan(pieces: readonly Piece[]): Bilan {
       else ajouter(passif, compte.poste, -solde);
     }
   }
-  ajouter(passif, "resultat", resultatEnCours);
+  // Poste à part du compte 120 (résultats des exercices clos) : après la clôture, les deux coexistent et ne doivent pas être additionnés sous un seul libellé.
+  ajouter(passif, "resultat_en_cours", resultatEnCours);
 
   for (const [poste, montant] of [...actif]) {
     if (montant >= 0) continue;
@@ -241,7 +242,7 @@ export function bilan(pieces: readonly Piece[]): Bilan {
     ajouter(passif, poste === "disponibilites" ? "concours_bancaires" : "autres_dettes", -montant);
   }
   for (const [poste, montant] of [...passif]) {
-    if (montant >= 0 || poste === "resultat") continue;
+    if (montant >= 0 || poste === "resultat" || poste === "resultat_en_cours") continue;
     passif.delete(poste);
     ajouter(actif, "autres_creances", -montant);
   }

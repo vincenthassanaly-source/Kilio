@@ -3,6 +3,7 @@
 
 import type { Centimes } from "./argent";
 import type { Bilan, CompteDeResultat, LigneBalance, RatiosSurCa } from "./compta/etats";
+import type { Exercice } from "./compta/exercices";
 import type { EtatOfficine } from "./moteur/etat";
 import type { RapportSemaine } from "./moteur/semaine";
 import type { Typologie } from "./scenarios/typologies";
@@ -47,6 +48,10 @@ type LigneJournal = {
 };
 
 export type ComptabiliteDto = {
+  /** Exercices (années civiles) de la partie, du plus ancien au plus récent. */
+  exercices: Exercice[];
+  /** Exercice affiché : le compte de résultat est le sien ; le bilan, la balance et le journal sont arrêtés à sa fin. */
+  exercice: Exercice;
   compteDeResultat: CompteDeResultat;
   ratios: RatiosSurCa;
   bilan: Bilan;

@@ -25,7 +25,7 @@ type PosteBilan =
   | "comptes_courants";
 
 /** Postes de bilan, plus ceux créés par le reclassement des soldes anormaux. */
-export type PosteAffiche = PosteBilan | "autres_creances" | "autres_dettes";
+export type PosteAffiche = PosteBilan | "autres_creances" | "autres_dettes" | "resultat_en_cours";
 
 export type Compte = {
   numero: string;
@@ -112,7 +112,9 @@ export const LIBELLES_POSTES: Record<PosteAffiche, string> = {
   autres_creances: "Autres créances",
   capital: "Capital",
   reserves_report: "Report à nouveau",
-  resultat: "Résultat de l'exercice",
+  // Compte 120 : résultat des exercices déjà clos. Le résultat de l'exercice en cours (produits − charges non soldés) est un poste à part.
+  resultat: "Résultat des exercices clos",
+  resultat_en_cours: "Résultat de l'exercice en cours",
   emprunts: "Emprunts bancaires",
   concours_bancaires: "Concours bancaires",
   fournisseurs: "Fournisseurs",
@@ -135,6 +137,7 @@ export const ORDRE_PASSIF: readonly PosteAffiche[] = [
   "capital",
   "reserves_report",
   "resultat",
+  "resultat_en_cours",
   "emprunts",
   "concours_bancaires",
   "fournisseurs",
