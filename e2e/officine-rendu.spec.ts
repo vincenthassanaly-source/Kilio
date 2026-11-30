@@ -4,6 +4,28 @@ import { test, expect } from "@playwright/test";
 
 const PARTIE_B = "/officine/00000000-0000-4000-8000-0000000f0002";
 
+test.describe("Création d'une partie", () => {
+  test("arrive sur la partie créée, feuille fermée, et n'en crée qu'une même avec un second tap", async ({ page }, testInfo) => {
+    // Nom propre à chaque projet : le faux Supabase garde les parties créées d'un projet à l'autre.
+    const nom = `Création e2e ${testInfo.project.name}`;
+    await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => true }));
+    await page.goto("/officine");
+    await page.getByRole("button", { name: /Ajouter une partie/ }).click();
+    await page.getByLabel("Nom de la partie").fill(nom);
+    const creer = page.getByRole("button", { name: "Reprendre cette officine" });
+    await creer.click();
+    // Régression : useBackClose annulait la navigation (history.back) et la feuille restait ouverte sur la liste.
+    await creer.click({ timeout: 500 }).catch(() => {});
+
+    await expect(page).toHaveURL(/\/officine\/[0-9a-f-]{36}$/, { timeout: 10000 });
+    await expect(page.getByRole("heading", { name: nom })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.goto("/officine");
+    await expect(page.getByRole("link", { name: new RegExp(nom) })).toHaveCount(1);
+  });
+});
+
 test.describe("Bord de la partie B", () => {
   test("les barres des ventes ont des hauteurs proportionnelles aux montants", async ({ page }) => {
     await page.goto(PARTIE_B);
