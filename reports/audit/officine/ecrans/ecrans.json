@@ -1,0 +1,38 @@
+[
+  {
+    "route": "/officine",
+    "dynamique": false,
+    "url": "/officine",
+    "theme": "clair",
+    "fichier": "officine.clair.png",
+    "statut": 200,
+    "titre": "Kilio"
+  },
+  {
+    "route": "/officine/[partieId]",
+    "dynamique": true,
+    "url": "/officine/00000000-0000-4000-8000-0000000f0002",
+    "theme": "clair",
+    "fichier": "officine__partieId_.clair.png",
+    "statut": 200,
+    "titre": "Kilio"
+  },
+  {
+    "route": "/officine",
+    "dynamique": false,
+    "url": "/officine",
+    "theme": "sombre",
+    "fichier": "officine.sombre.png",
+    "statut": 200,
+    "titre": "Kilio"
+  },
+  {
+    "route": "/officine/[partieId]",
+    "dynamique": true,
+    "url": "/officine/00000000-0000-4000-8000-0000000f0002",
+    "theme": "sombre",
+    "fichier": "officine__partieId_.sombre.png",
+    "statut": 200,
+    "titre": "Kilio"
+  }
+]

@@ -1,0 +1,6 @@
+{ "nom": "02-repos-sombre", "theme": "sombre", "etapes": [
+ { "action": "goto", "url": "/officine", "note": "liste au repos (2 parties)" },
+ { "action": "expect_text", "texte": "Pharmacie des Tilleuls (an 1)" },
+ { "action": "click", "cible": "role=button[name=/ajouter une partie/i]", "note": "ouvrir la création" },
+ { "action": "scroll", "pixels": 600, "note": "bas de la feuille" }
+]}

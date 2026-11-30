@@ -1,0 +1,9 @@
+{ "nom": "a-13-semaines-clair", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0001" },
+ { "action": "click", "cible": "role=button[name=/13 semaines/i]", "note": "+13 semaines" },
+ { "action": "wait", "ms": 5000 },
+ { "action": "expect_text", "texte": "Évolution récente" },
+ { "action": "scroll", "pixels": 3000, "note": "graphiques avec 13 points" },
+ { "action": "reload", "note": "rechargement" },
+ { "action": "scroll", "pixels": 3000, "note": "après rechargement" }
+]}

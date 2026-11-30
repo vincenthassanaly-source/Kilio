@@ -1,0 +1,610 @@
+{
+  "light-390": {
+    "liens": [
+      {
+        "nom": "Comprendre : explications et glossaire",
+        "texte": "Savoir",
+        "h": 44,
+        "w": 67,
+        "top": 269,
+        "bottom": 313,
+        "afterTop": "auto",
+        "afterBottom": "auto",
+        "textAlign": "center",
+        "contraste": 14.32
+      },
+      {
+        "nom": "Comprendre : Marge brute globale",
+        "texte": "Comprendre",
+        "h": 21,
+        "w": 85,
+        "top": 478,
+        "bottom": 499,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 4.17
+      },
+      {
+        "nom": "Comprendre : Rotation et jours de stock",
+        "texte": "Rotation et jours de stock",
+        "h": 42,
+        "w": 126,
+        "top": 640,
+        "bottom": 682,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 4.17
+      },
+      {
+        "nom": "Comprendre : Taux de service",
+        "texte": "Taux de service",
+        "h": 21,
+        "w": 107,
+        "top": 690,
+        "bottom": 711,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 4.17
+      },
+      {
+        "nom": "Comprendre : Tiers payant",
+        "texte": "Comprendre",
+        "h": 21,
+        "w": 85,
+        "top": 830,
+        "bottom": 851,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 4.17
+      }
+    ],
+    "valeurs": [
+      {
+        "t": "43 894 €",
+        "fs": "20px",
+        "sw": 126,
+        "cw": 126
+      },
+      {
+        "t": "12 911 €",
+        "fs": "20px",
+        "sw": 126,
+        "cw": 126
+      },
+      {
+        "t": "116 749 €",
+        "fs": "20px",
+        "sw": 126,
+        "cw": 126
+      },
+      {
+        "t": "48 jours",
+        "fs": "20px",
+        "sw": 126,
+        "cw": 126
+      },
+      {
+        "t": "26 231 €",
+        "fs": "20px",
+        "sw": 126,
+        "cw": 126
+      },
+      {
+        "t": "187 367 €",
+        "fs": "20px",
+        "sw": 126,
+        "cw": 126
+      }
+    ],
+    "eyebrows": [
+      {
+        "t": "Chiffre d'affaires",
+        "contraste": 5.41
+      },
+      {
+        "t": "Marge brute globale",
+        "contraste": 5.41
+      }
+    ],
+    "barres": [
+      "L : 8086 euros",
+      "M : 7219 euros",
+      "M : 7219 euros",
+      "J : 7075 euros",
+      "V : 7797 euros",
+      "S : 6497 euros",
+      "D : 0 euros"
+    ],
+    "svgs": [
+      "Évolution du chiffre d'affaires hebdomadaire",
+      "Évolution de la trésorerie"
+    ],
+    "alertes": [
+      "Semaine du 4 oct. au 10 oct.",
+      "À retenir",
+      "Ventes de la semaine",
+      "Évolution récente"
+    ],
+    "debordement": false,
+    "extreme": [
+      {
+        "t": "-1 234 567 €",
+        "sw": 127,
+        "cw": 126,
+        "deborde": true
+      },
+      {
+        "t": "12 345 678 €",
+        "sw": 130,
+        "cw": 126,
+        "deborde": true
+      },
+      {
+        "t": "-12 345 678 €",
+        "sw": 140,
+        "cw": 126,
+        "deborde": true
+      }
+    ]
+  },
+  "light-360": {
+    "liens": [
+      {
+        "nom": "Comprendre : explications et glossaire",
+        "texte": "Savoir",
+        "h": 44,
+        "w": 60,
+        "top": 269,
+        "bottom": 313,
+        "afterTop": "auto",
+        "afterBottom": "auto",
+        "textAlign": "center",
+        "contraste": 14.32
+      },
+      {
+        "nom": "Comprendre : Marge brute globale",
+        "texte": "Comprendre",
+        "h": 21,
+        "w": 85,
+        "top": 498,
+        "bottom": 519,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 4.17
+      },
+      {
+        "nom": "Comprendre : Rotation et jours de stock",
+        "texte": "Rotation et jours de stock",
+        "h": 42,
+        "w": 111,
+        "top": 659,
+        "bottom": 701,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 4.17
+      },
+      {
+        "nom": "Comprendre : Taux de service",
+        "texte": "Taux de service",
+        "h": 21,
+        "w": 107,
+        "top": 709,
+        "bottom": 730,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 4.17
+      },
+      {
+        "nom": "Comprendre : Tiers payant",
+        "texte": "Comprendre",
+        "h": 21,
+        "w": 85,
+        "top": 849,
+        "bottom": 870,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 4.17
+      }
+    ],
+    "valeurs": [
+      {
+        "t": "43 894 €",
+        "fs": "20px",
+        "sw": 111,
+        "cw": 111
+      },
+      {
+        "t": "12 911 €",
+        "fs": "20px",
+        "sw": 111,
+        "cw": 111
+      },
+      {
+        "t": "116 749 €",
+        "fs": "20px",
+        "sw": 111,
+        "cw": 111
+      },
+      {
+        "t": "48 jours",
+        "fs": "20px",
+        "sw": 111,
+        "cw": 111
+      },
+      {
+        "t": "26 231 €",
+        "fs": "20px",
+        "sw": 111,
+        "cw": 111
+      },
+      {
+        "t": "187 367 €",
+        "fs": "20px",
+        "sw": 111,
+        "cw": 111
+      }
+    ],
+    "eyebrows": [
+      {
+        "t": "Chiffre d'affaires",
+        "contraste": 5.41
+      },
+      {
+        "t": "Marge brute globale",
+        "contraste": 5.41
+      }
+    ],
+    "barres": [
+      "L : 8086 euros",
+      "M : 7219 euros",
+      "M : 7219 euros",
+      "J : 7075 euros",
+      "V : 7797 euros",
+      "S : 6497 euros",
+      "D : 0 euros"
+    ],
+    "svgs": [
+      "Évolution du chiffre d'affaires hebdomadaire",
+      "Évolution de la trésorerie"
+    ],
+    "alertes": [
+      "Semaine du 4 oct. au 10 oct.",
+      "À retenir",
+      "Ventes de la semaine",
+      "Évolution récente"
+    ],
+    "debordement": false,
+    "extreme": [
+      {
+        "t": "-1 234 567 €",
+        "sw": 127,
+        "cw": 111,
+        "deborde": true
+      },
+      {
+        "t": "12 345 678 €",
+        "sw": 130,
+        "cw": 111,
+        "deborde": true
+      },
+      {
+        "t": "-12 345 678 €",
+        "sw": 140,
+        "cw": 111,
+        "deborde": true
+      }
+    ]
+  },
+  "dark-390": {
+    "liens": [
+      {
+        "nom": "Comprendre : explications et glossaire",
+        "texte": "Savoir",
+        "h": 44,
+        "w": 67,
+        "top": 269,
+        "bottom": 313,
+        "afterTop": "auto",
+        "afterBottom": "auto",
+        "textAlign": "center",
+        "contraste": 12.9
+      },
+      {
+        "nom": "Comprendre : Marge brute globale",
+        "texte": "Comprendre",
+        "h": 21,
+        "w": 85,
+        "top": 478,
+        "bottom": 499,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 7.5
+      },
+      {
+        "nom": "Comprendre : Rotation et jours de stock",
+        "texte": "Rotation et jours de stock",
+        "h": 42,
+        "w": 126,
+        "top": 640,
+        "bottom": 682,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 7.5
+      },
+      {
+        "nom": "Comprendre : Taux de service",
+        "texte": "Taux de service",
+        "h": 21,
+        "w": 107,
+        "top": 690,
+        "bottom": 711,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 7.5
+      },
+      {
+        "nom": "Comprendre : Tiers payant",
+        "texte": "Comprendre",
+        "h": 21,
+        "w": 85,
+        "top": 830,
+        "bottom": 851,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 7.5
+      }
+    ],
+    "valeurs": [
+      {
+        "t": "43 894 €",
+        "fs": "20px",
+        "sw": 126,
+        "cw": 126
+      },
+      {
+        "t": "12 911 €",
+        "fs": "20px",
+        "sw": 126,
+        "cw": 126
+      },
+      {
+        "t": "116 749 €",
+        "fs": "20px",
+        "sw": 126,
+        "cw": 126
+      },
+      {
+        "t": "48 jours",
+        "fs": "20px",
+        "sw": 126,
+        "cw": 126
+      },
+      {
+        "t": "26 231 €",
+        "fs": "20px",
+        "sw": 126,
+        "cw": 126
+      },
+      {
+        "t": "187 367 €",
+        "fs": "20px",
+        "sw": 126,
+        "cw": 126
+      }
+    ],
+    "eyebrows": [
+      {
+        "t": "Chiffre d'affaires",
+        "contraste": 5.65
+      },
+      {
+        "t": "Marge brute globale",
+        "contraste": 5.65
+      }
+    ],
+    "barres": [
+      "L : 8086 euros",
+      "M : 7219 euros",
+      "M : 7219 euros",
+      "J : 7075 euros",
+      "V : 7797 euros",
+      "S : 6497 euros",
+      "D : 0 euros"
+    ],
+    "svgs": [
+      "Évolution du chiffre d'affaires hebdomadaire",
+      "Évolution de la trésorerie"
+    ],
+    "alertes": [
+      "Semaine du 4 oct. au 10 oct.",
+      "À retenir",
+      "Ventes de la semaine",
+      "Évolution récente"
+    ],
+    "debordement": false,
+    "extreme": [
+      {
+        "t": "-1 234 567 €",
+        "sw": 127,
+        "cw": 126,
+        "deborde": true
+      },
+      {
+        "t": "12 345 678 €",
+        "sw": 130,
+        "cw": 126,
+        "deborde": true
+      },
+      {
+        "t": "-12 345 678 €",
+        "sw": 140,
+        "cw": 126,
+        "deborde": true
+      }
+    ]
+  },
+  "dark-360": {
+    "liens": [
+      {
+        "nom": "Comprendre : explications et glossaire",
+        "texte": "Savoir",
+        "h": 44,
+        "w": 60,
+        "top": 269,
+        "bottom": 313,
+        "afterTop": "auto",
+        "afterBottom": "auto",
+        "textAlign": "center",
+        "contraste": 12.9
+      },
+      {
+        "nom": "Comprendre : Marge brute globale",
+        "texte": "Comprendre",
+        "h": 21,
+        "w": 85,
+        "top": 498,
+        "bottom": 519,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 7.5
+      },
+      {
+        "nom": "Comprendre : Rotation et jours de stock",
+        "texte": "Rotation et jours de stock",
+        "h": 42,
+        "w": 111,
+        "top": 659,
+        "bottom": 701,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 7.5
+      },
+      {
+        "nom": "Comprendre : Taux de service",
+        "texte": "Taux de service",
+        "h": 21,
+        "w": 107,
+        "top": 709,
+        "bottom": 730,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 7.5
+      },
+      {
+        "nom": "Comprendre : Tiers payant",
+        "texte": "Comprendre",
+        "h": 21,
+        "w": 85,
+        "top": 849,
+        "bottom": 870,
+        "afterTop": "-12px",
+        "afterBottom": "-12px",
+        "textAlign": "center",
+        "contraste": 7.5
+      }
+    ],
+    "valeurs": [
+      {
+        "t": "43 894 €",
+        "fs": "20px",
+        "sw": 111,
+        "cw": 111
+      },
+      {
+        "t": "12 911 €",
+        "fs": "20px",
+        "sw": 111,
+        "cw": 111
+      },
+      {
+        "t": "116 749 €",
+        "fs": "20px",
+        "sw": 111,
+        "cw": 111
+      },
+      {
+        "t": "48 jours",
+        "fs": "20px",
+        "sw": 111,
+        "cw": 111
+      },
+      {
+        "t": "26 231 €",
+        "fs": "20px",
+        "sw": 111,
+        "cw": 111
+      },
+      {
+        "t": "187 367 €",
+        "fs": "20px",
+        "sw": 111,
+        "cw": 111
+      }
+    ],
+    "eyebrows": [
+      {
+        "t": "Chiffre d'affaires",
+        "contraste": 5.65
+      },
+      {
+        "t": "Marge brute globale",
+        "contraste": 5.65
+      }
+    ],
+    "barres": [
+      "L : 8086 euros",
+      "M : 7219 euros",
+      "M : 7219 euros",
+      "J : 7075 euros",
+      "V : 7797 euros",
+      "S : 6497 euros",
+      "D : 0 euros"
+    ],
+    "svgs": [
+      "Évolution du chiffre d'affaires hebdomadaire",
+      "Évolution de la trésorerie"
+    ],
+    "alertes": [
+      "Semaine du 4 oct. au 10 oct.",
+      "À retenir",
+      "Ventes de la semaine",
+      "Évolution récente"
+    ],
+    "debordement": false,
+    "extreme": [
+      {
+        "t": "-1 234 567 €",
+        "sw": 127,
+        "cw": 111,
+        "deborde": true
+      },
+      {
+        "t": "12 345 678 €",
+        "sw": 130,
+        "cw": 111,
+        "deborde": true
+      },
+      {
+        "t": "-12 345 678 €",
+        "sw": 140,
+        "cw": 111,
+        "deborde": true
+      }
+    ]
+  }
+}

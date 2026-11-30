@@ -1,0 +1,128 @@
+{
+  "nom": "a-double-clic",
+  "theme": "clair",
+  "etapes": [
+    {
+      "n": 1,
+      "action": "goto",
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "statut": "anomalie",
+      "erreur": null,
+      "anomalies": [
+        "HTTP 404 : GET http://localhost:3100/_vercel/speed-insights/script.js",
+        "console.error : Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "console.error : Refused to execute script from 'http://localhost:3100/_vercel/speed-insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled.",
+        "requête échouée : GET http://localhost:3100/_vercel/speed-insights/script.js (net::ERR_ABORTED)"
+      ],
+      "ecritures": [],
+      "ms": 5381,
+      "fichier": "01-goto.png"
+    },
+    {
+      "n": 2,
+      "action": "click",
+      "cible": "role=button[name=/^Laboratoires$/]",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 454,
+      "fichier": "02-click.png"
+    },
+    {
+      "n": 3,
+      "action": "scroll",
+      "pixels": 250,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 345,
+      "fichier": "03-scroll.png"
+    },
+    {
+      "n": 4,
+      "action": "dblclick",
+      "cible": "role=button[name=/Voir sa proposition/] >> nth=0",
+      "note": "double clic Voir",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 389,
+      "fichier": "04-dblclick.png"
+    },
+    {
+      "n": 5,
+      "action": "wait",
+      "ms": 1164,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "fichier": "05-wait.png"
+    },
+    {
+      "n": 6,
+      "action": "dblclick",
+      "cible": "role=button[name=/^Accepter/] >> nth=0",
+      "note": "double clic Accepter",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 445,
+      "fichier": "06-dblclick.png"
+    },
+    {
+      "n": 7,
+      "action": "wait",
+      "ms": 2864,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "fichier": "07-wait.png"
+    },
+    {
+      "n": 8,
+      "action": "screenshot",
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 343,
+      "fichier": "08-screenshot.png"
+    },
+    {
+      "n": 9,
+      "action": "scroll",
+      "pixels": -2000,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "ms": 363,
+      "fichier": "09-scroll.png"
+    },
+    {
+      "n": 10,
+      "action": "wait",
+      "ms": 3332,
+      "statut": "ok",
+      "erreur": null,
+      "anomalies": [],
+      "ecritures": [],
+      "url": "http://localhost:3100/officine/00000000-0000-4000-8000-0000000f0001",
+      "fichier": "10-wait.png"
+    }
+  ]
+}

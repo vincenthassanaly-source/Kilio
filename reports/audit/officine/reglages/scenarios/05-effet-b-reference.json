@@ -1,0 +1,4 @@
+{"nom":"05-effet-b-reference","theme":"clair","etapes":[
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-0000000f0002"},
+{"action":"click","cible":"role=button[name='Semaine suivante']"},{"action":"wait","ms":3000},
+{"action":"screenshot","note":"Bord semaine 41 réglages d'origine"},{"action":"scroll","pixels":600},{"action":"scroll","pixels":600}]}

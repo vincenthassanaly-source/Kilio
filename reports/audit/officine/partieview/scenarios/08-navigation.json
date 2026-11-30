@@ -1,0 +1,13 @@
+{"nom":"08-navigation","theme":"clair","etapes":[
+{"action":"goto","url":"/officine"},
+{"action":"click","cible":"role=link[name=/Tilleuls/]","note":"ouvrir B depuis accueil"},
+{"action":"click","cible":"role=button[name='Compta']"},
+{"action":"back","note":"retour navigateur"},
+{"action":"click","cible":"role=link[name=/Tilleuls/]"},
+{"action":"click","cible":"role=button[name='Compta']"},
+{"action":"reload","note":"onglet conservé au rechargement ?"},
+{"action":"press","touche":"Tab"},
+{"action":"press","touche":"Tab"},
+{"action":"press","touche":"Tab"},
+{"action":"press","touche":"Tab"}
+]}

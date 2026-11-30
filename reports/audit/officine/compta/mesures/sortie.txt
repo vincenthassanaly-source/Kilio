@@ -1,0 +1,285 @@
+
+### A-clair chargement=795ms actions=[{"ms":1390,"octets":1119},{"ms":414,"octets":1089}]
+ Résultat: 12 lignes, débord=false, hauteur=844, petits=[{"t":"0,0 %","c":5.41,"fs":"12px"},{"t":"0,0 %","c":5.41,"fs":"12px"},{"t":"0,0 %","c":5.41,"fs":"12px"}]
+   retours à la ligne=0, contraste min montants=8.26, tab=tabular-nums, fs=16px
+   Chiffre d'affaires                                      | 0 € | h=36
+   Marge commerciale                                       | 0 € | h=35
+   Marge brute globale                                     | 0 €0,0 % | h=36
+   Charges externes                                        | 0 €0,0 % | h=35
+   Frais de personnel                                      | 0 €0,0 % | h=35
+   Excédent brut d'exploitation                            | 0 €0,0 % | h=36
+   Rémunération de l'exploitant                            | 0 € | h=35
+   Amortissements                                          | 0 € | h=35
+   Résultat d'exploitation                                 | 0 € | h=36
+   Résultat financier                                      | 0 € | h=35
+   Impôt sur les sociétés                                  | 0 € | h=35
+   Résultat net                                            | 0 €0,0 % | h=36
+ Bilan: 10 lignes, débord=false, hauteur=844, petits=[]
+   retours à la ligne=1, contraste min montants=8.26, tab=tabular-nums, fs=16px
+   Fonds commercial                                        | 1 590 485 € | h=35
+   Immobilisations corporelles nettes                      | 116 000 € | h=57
+   Stocks de marchandises                                  | 226 432 € | h=35
+   Créances sur le tiers payant                            | 52 375 € | h=35
+   Disponibilités                                          | 46 400 € | h=35
+   Total actif                                             | 2 031 692 € | h=36
+   Capital                                                 | 270 382 € | h=35
+   Emprunts bancaires                                      | 1 577 295 € | h=35
+   Fournisseurs                                            | 184 014 € | h=35
+   Total passif                                            | 2 031 692 € | h=36
+ Balance: 9 lignes, débord=false, hauteur=844, petits=[{"t":"101","c":5.41,"fs":"15px"},{"t":"164","c":5.41,"fs":"15px"},{"t":"207","c":5.41,"fs":"15px"}]
+   retours à la ligne=4, contraste min montants=8.26, tab=tabular-nums, fs=15px
+   101 Capital                                             | 270 382,46 € | h=36
+   164 Emprunts auprès des établissements de crédit        | 1 577 295,10 € | h=58
+   207 Fonds commercial                                    | 1 590 485,03 € | h=36
+   215 Installations techniques, matériel et outillage     | 116 000,00 € | h=58
+   37 Stocks de marchandises                               | 226 432,00 € | h=36
+   401 Fournisseurs                                        | 184 014,26 € | h=36
+   4111 Assurance maladie obligatoire (tiers payant)       | 39 281,09 € | h=58
+   4112 Organismes complémentaires (tiers payant)          | 13 093,70 € | h=58
+   512 Banque                                              | 46 400,00 € | h=35
+ Journal: 9 lignes, débord=false, hauteur=844, petits=[{"t":"(101)","c":5.41,"fs":"12px"},{"t":"(164)","c":5.41,"fs":"12px"},{"t":"(207)","c":5.41,"fs":"12px"}]
+   retours à la ligne=0, contraste min montants=8.26, tab=tabular-nums, fs=12px
+   4 janv. · Bilan d'ouverture (101) | C 270 382,46 € | h=31
+   4 janv. · Bilan d'ouverture (164) | C 1 577 295,10 € | h=31
+   4 janv. · Bilan d'ouverture (207) | D 1 590 485,03 € | h=31
+   4 janv. · Bilan d'ouverture (215) | D 116 000,00 € | h=31
+   4 janv. · Bilan d'ouverture (4111) | D 39 281,09 € | h=31
+   4 janv. · Bilan d'ouverture (4112) | D 13 093,70 € | h=31
+   4 janv. · Bilan d'ouverture (512) | D 46 400,00 € | h=30
+
+### B-clair chargement=1298ms actions=[{"ms":1249,"octets":2661},{"ms":826,"octets":3243}]
+ Résultat: 12 lignes, débord=false, hauteur=844, petits=[{"t":"27,2 %","c":5.41,"fs":"12px"},{"t":"4,9 %","c":5.41,"fs":"12px"},{"t":"10,2 %","c":5.41,"fs":"12px"}]
+   retours à la ligne=1, contraste min montants=8.26, tab=tabular-nums, fs=16px
+   Chiffre d'affaires                                      | 1 753 396 € | h=36
+   Marge commerciale                                       | 266 385 € | h=35
+   Marge brute globale                                     | 476 050 €27,2 % | h=36
+   Charges externes                                        | 85 192 €4,9 % | h=35
+   Frais de personnel                                      | 179 606 €10,2 % | h=35
+   Excédent brut d'exploitation                            | 175 248 €10,0 % | h=58
+   Rémunération de l'exploitant                            | 41 862 € | h=35
+   Amortissements                                          | 17 196 € | h=35
+   Résultat d'exploitation                                 | 116 190 € | h=36
+   Résultat financier                                      | -44 842 € | h=35
+   Impôt sur les sociétés                                  | 0 € | h=35
+   Résultat net                                            | 71 348 €4,1 % | h=36
+ Bilan: 13 lignes, débord=false, hauteur=844, petits=[]
+   retours à la ligne=0, contraste min montants=8.26, tab=tabular-nums, fs=16px
+   Fonds commercial                                        | 1 756 099 € | h=35
+   Immobilisations corporelles nettes                      | 98 604 € | h=35
+   Stocks de marchandises                                  | 212 579 € | h=35
+   Créances sur le tiers payant                            | 26 231 € | h=35
+   TVA déductible et crédits de TVA                        | 1 718 € | h=35
+   Disponibilités                                          | 116 749 € | h=35
+   Total actif                                             | 2 211 980 € | h=36
+   Capital                                                 | 298 537 € | h=35
+   Résultat de l'exercice                                  | 71 348 € | h=35
+   Emprunts bancaires                                      | 1 639 079 € | h=35
+   Fournisseurs                                            | 187 367 € | h=35
+   Dettes fiscales et sociales                             | 15 649 € | h=35
+   Total passif                                            | 2 211 980 € | h=36
+ Balance: 36 lignes, débord=false, hauteur=844, petits=[{"t":"101","c":5.41,"fs":"15px"},{"t":"164","c":5.41,"fs":"15px"},{"t":"207","c":5.41,"fs":"15px"}]
+   retours à la ligne=25, contraste min montants=8.26, tab=tabular-nums, fs=15px
+   101 Capital                                             | 298 536,89 € | h=36
+   164 Emprunts auprès des établissements de crédit        | 1 639 078,95 € | h=58
+   207 Fonds commercial                                    | 1 756 099,34 € | h=36
+   215 Installations techniques, matériel et outillage     | 115 800,00 € | h=58
+   2815 Amortissements du matériel et de l'outillage       | 17 196,30 € | h=58
+   37 Stocks de marchandises                               | 212 579,37 € | h=36
+   401 Fournisseurs                                        | 187 366,87 € | h=36
+   4111 Assurance maladie obligatoire (tiers payant)       | 18 070,36 € | h=58
+   4112 Organismes complémentaires (tiers payant)          | 8 160,81 € | h=58
+   421 Personnel, rémunérations dues                       | 0,00 € | h=36
+   431 Sécurité sociale et organismes sociaux              | 12 046,57 € | h=58
+   44551 TVA à décaisser                                   | 1 301,54 € | h=36
+   44566 TVA déductible sur autres biens et services       | 1 717,99 € | h=58
+   44571 TVA collectée                                     | 2 301,19 € | h=36
+   512 Banque                                              | 116 748,71 € | h=36
+   6037 Variation des stocks de marchandises               | 13 462,23 € | h=58
+   606 Achats non stockés de matières et fournitures       | 35 921,16 € | h=58
+   6071 Achats de médicaments remboursables                | 935 541,34 € | h=58
+   6072 Achats de médicaments non remboursables            | 273 378,85 € | h=58
+   6073 Achats de parapharmacie et de dispositifs médicaux | 100 544,56 € | h=81
+   609 Rabais, remises et ristournes obtenus sur achats    | 45 581,13 € | h=58
+   613 Locations                                           | 19 880,91 € | h=36
+   616 Primes d'assurance                                  | 13 062,24 € | h=36
+   622 Rémunérations d'intermédiaires et honoraires        | 16 327,80 € | h=58
+   635 Autres impôts, taxes et versements assimilés        | 7 124,85 € | h=58
+   641 Rémunérations du personnel                          | 128 289,87 € | h=58
+   644 Rémunération du travail de l'exploitant             | 41 861,70 € | h=58
+   645 Charges de sécurité sociale et de prévoyance        | 51 315,93 € | h=58
+   646 Cotisations sociales personnelles de l'exploitant   | 28 879,47 € | h=58
+   661 Charges d'intérêts                                  | 44 841,64 € | h=36
+   681 Dotations aux amortissements                        | 17 196,30 € | h=58
+   7061 Honoraires de dispensation                         | 161 387,69 € | h=58
+   7062 Autres prestations (vaccination, tests, entretiens) | 48 277,24 € | h=58
+   7071 Ventes de médicaments remboursables                | 1 008 476,22 € | h=81
+   7072 Ventes de médicaments non remboursables            | 390 690,97 € | h=58
+   7073 Ventes de parapharmacie, dispositifs médicaux et autres | 144 563,87 € | h=80
+ Journal: 80 lignes, débord=false, hauteur=844, petits=[{"t":"(6071)","c":5.41,"fs":"12px"},{"t":"(6072)","c":5.41,"fs":"12px"},{"t":"(6073)","c":5.41,"fs":"12px"}]
+   retours à la ligne=10, contraste min montants=8.26, tab=tabular-nums, fs=12px
+   25 sept. · Achats de marchandises (6071) | D 23 834,00 € | h=49
+   25 sept. · Achats de marchandises (6072) | D 6 714,07 € | h=31
+   25 sept. · Achats de marchandises (6073) | D 2 572,72 € | h=31
+   25 sept. · Achats de marchandises (609) | C 1 176,64 € | h=31
+   9 oct. · Achats de marchandises (609) | C 1 196,78 € | h=31
+   9 oct. · Achats de marchandises (44566) | D 1 717,99 € | h=31
+   9 oct. · Achats de marchandises (401) | C 33 989,34 € | h=30
+
+### B-sombre chargement=1300ms actions=[{"ms":1236,"octets":2661},{"ms":829,"octets":3243}]
+ Résultat: 12 lignes, débord=false, hauteur=844, petits=[{"t":"27,2 %","c":5.65,"fs":"12px"},{"t":"4,9 %","c":5.65,"fs":"12px"},{"t":"10,2 %","c":5.65,"fs":"12px"}]
+   retours à la ligne=1, contraste min montants=7.05, tab=tabular-nums, fs=16px
+   Chiffre d'affaires                                      | 1 753 396 € | h=36
+   Marge commerciale                                       | 266 385 € | h=35
+   Marge brute globale                                     | 476 050 €27,2 % | h=36
+   Charges externes                                        | 85 192 €4,9 % | h=35
+   Frais de personnel                                      | 179 606 €10,2 % | h=35
+   Excédent brut d'exploitation                            | 175 248 €10,0 % | h=58
+   Rémunération de l'exploitant                            | 41 862 € | h=35
+   Amortissements                                          | 17 196 € | h=35
+   Résultat d'exploitation                                 | 116 190 € | h=36
+   Résultat financier                                      | -44 842 € | h=35
+   Impôt sur les sociétés                                  | 0 € | h=35
+   Résultat net                                            | 71 348 €4,1 % | h=36
+ Bilan: 13 lignes, débord=false, hauteur=844, petits=[]
+   retours à la ligne=0, contraste min montants=7.05, tab=tabular-nums, fs=16px
+   Fonds commercial                                        | 1 756 099 € | h=35
+   Immobilisations corporelles nettes                      | 98 604 € | h=35
+   Stocks de marchandises                                  | 212 579 € | h=35
+   Créances sur le tiers payant                            | 26 231 € | h=35
+   TVA déductible et crédits de TVA                        | 1 718 € | h=35
+   Disponibilités                                          | 116 749 € | h=35
+   Total actif                                             | 2 211 980 € | h=36
+   Capital                                                 | 298 537 € | h=35
+   Résultat de l'exercice                                  | 71 348 € | h=35
+   Emprunts bancaires                                      | 1 639 079 € | h=35
+   Fournisseurs                                            | 187 367 € | h=35
+   Dettes fiscales et sociales                             | 15 649 € | h=35
+   Total passif                                            | 2 211 980 € | h=36
+ Balance: 36 lignes, débord=false, hauteur=844, petits=[{"t":"101","c":5.65,"fs":"15px"},{"t":"164","c":5.65,"fs":"15px"},{"t":"207","c":5.65,"fs":"15px"}]
+   retours à la ligne=25, contraste min montants=7.05, tab=tabular-nums, fs=15px
+   101 Capital                                             | 298 536,89 € | h=36
+   164 Emprunts auprès des établissements de crédit        | 1 639 078,95 € | h=58
+   207 Fonds commercial                                    | 1 756 099,34 € | h=36
+   215 Installations techniques, matériel et outillage     | 115 800,00 € | h=58
+   2815 Amortissements du matériel et de l'outillage       | 17 196,30 € | h=58
+   37 Stocks de marchandises                               | 212 579,37 € | h=36
+   401 Fournisseurs                                        | 187 366,87 € | h=36
+   4111 Assurance maladie obligatoire (tiers payant)       | 18 070,36 € | h=58
+   4112 Organismes complémentaires (tiers payant)          | 8 160,81 € | h=58
+   421 Personnel, rémunérations dues                       | 0,00 € | h=36
+   431 Sécurité sociale et organismes sociaux              | 12 046,57 € | h=58
+   44551 TVA à décaisser                                   | 1 301,54 € | h=36
+   44566 TVA déductible sur autres biens et services       | 1 717,99 € | h=58
+   44571 TVA collectée                                     | 2 301,19 € | h=36
+   512 Banque                                              | 116 748,71 € | h=36
+   6037 Variation des stocks de marchandises               | 13 462,23 € | h=58
+   606 Achats non stockés de matières et fournitures       | 35 921,16 € | h=58
+   6071 Achats de médicaments remboursables                | 935 541,34 € | h=58
+   6072 Achats de médicaments non remboursables            | 273 378,85 € | h=58
+   6073 Achats de parapharmacie et de dispositifs médicaux | 100 544,56 € | h=81
+   609 Rabais, remises et ristournes obtenus sur achats    | 45 581,13 € | h=58
+   613 Locations                                           | 19 880,91 € | h=36
+   616 Primes d'assurance                                  | 13 062,24 € | h=36
+   622 Rémunérations d'intermédiaires et honoraires        | 16 327,80 € | h=58
+   635 Autres impôts, taxes et versements assimilés        | 7 124,85 € | h=58
+   641 Rémunérations du personnel                          | 128 289,87 € | h=58
+   644 Rémunération du travail de l'exploitant             | 41 861,70 € | h=58
+   645 Charges de sécurité sociale et de prévoyance        | 51 315,93 € | h=58
+   646 Cotisations sociales personnelles de l'exploitant   | 28 879,47 € | h=58
+   661 Charges d'intérêts                                  | 44 841,64 € | h=36
+   681 Dotations aux amortissements                        | 17 196,30 € | h=58
+   7061 Honoraires de dispensation                         | 161 387,69 € | h=58
+   7062 Autres prestations (vaccination, tests, entretiens) | 48 277,24 € | h=58
+   7071 Ventes de médicaments remboursables                | 1 008 476,22 € | h=81
+   7072 Ventes de médicaments non remboursables            | 390 690,97 € | h=58
+   7073 Ventes de parapharmacie, dispositifs médicaux et autres | 144 563,87 € | h=80
+ Journal: 80 lignes, débord=false, hauteur=844, petits=[{"t":"(6071)","c":5.65,"fs":"12px"},{"t":"(6072)","c":5.65,"fs":"12px"},{"t":"(6073)","c":5.65,"fs":"12px"}]
+   retours à la ligne=10, contraste min montants=7.05, tab=tabular-nums, fs=12px
+   25 sept. · Achats de marchandises (6071) | D 23 834,00 € | h=49
+   25 sept. · Achats de marchandises (6072) | D 6 714,07 € | h=31
+   25 sept. · Achats de marchandises (6073) | D 2 572,72 € | h=31
+   25 sept. · Achats de marchandises (609) | C 1 176,64 € | h=31
+   9 oct. · Achats de marchandises (609) | C 1 196,78 € | h=31
+   9 oct. · Achats de marchandises (44566) | D 1 717,99 € | h=31
+   9 oct. · Achats de marchandises (401) | C 33 989,34 € | h=30
+
+### B13-clair chargement=1299ms actions=[{"ms":1219,"octets":2661},{"ms":6548,"octets":4952},{"ms":1238,"octets":2908},{"ms":828,"octets":3238}]
+ Résultat: 12 lignes, débord=false, hauteur=844, petits=[{"t":"29,4 %","c":5.41,"fs":"12px"},{"t":"0,0 %","c":5.41,"fs":"12px"},{"t":"0,0 %","c":5.41,"fs":"12px"}]
+   retours à la ligne=1, contraste min montants=8.26, tab=tabular-nums, fs=16px
+   Chiffre d'affaires                                      | 47 981 € | h=36
+   Marge commerciale                                       | 7 780 € | h=35
+   Marge brute globale                                     | 14 086 €29,4 % | h=36
+   Charges externes                                        | 0 €0,0 % | h=35
+   Frais de personnel                                      | 0 €0,0 % | h=35
+   Excédent brut d'exploitation                            | 14 086 €29,4 % | h=58
+   Rémunération de l'exploitant                            | 0 € | h=35
+   Amortissements                                          | 0 € | h=35
+   Résultat d'exploitation                                 | 14 086 € | h=36
+   Résultat financier                                      | 0 € | h=35
+   Impôt sur les sociétés                                  | 0 € | h=35
+   Résultat net                                            | 14 086 €29,4 % | h=36
+ Bilan: 13 lignes, débord=false, hauteur=844, petits=[]
+   retours à la ligne=0, contraste min montants=8.26, tab=tabular-nums, fs=16px
+   Fonds commercial                                        | 1 756 099 € | h=35
+   Immobilisations corporelles nettes                      | 92 872 € | h=35
+   Stocks de marchandises                                  | 224 059 € | h=35
+   Créances sur le tiers payant                            | 28 283 € | h=35
+   TVA déductible et crédits de TVA                        | 1 755 € | h=35
+   Disponibilités                                          | 120 834 € | h=35
+   Total actif                                             | 2 223 902 € | h=36
+   Capital                                                 | 298 537 € | h=35
+   Résultat de l'exercice                                  | 87 606 € | h=35
+   Emprunts bancaires                                      | 1 610 346 € | h=35
+   Fournisseurs                                            | 192 972 € | h=35
+   Dettes fiscales et sociales                             | 34 440 € | h=35
+   Total passif                                            | 2 223 902 € | h=36
+ Balance: 39 lignes, débord=false, hauteur=844, petits=[{"t":"101","c":5.41,"fs":"15px"},{"t":"120","c":5.41,"fs":"15px"},{"t":"164","c":5.41,"fs":"15px"}]
+   retours à la ligne=24, contraste min montants=8.26, tab=tabular-nums, fs=15px
+   101 Capital                                             | 298 536,89 € | h=36
+   120 Résultat de l'exercice                              | 73 519,80 € | h=36
+   164 Emprunts auprès des établissements de crédit        | 1 610 346,34 € | h=58
+   207 Fonds commercial                                    | 1 756 099,34 € | h=36
+   215 Installations techniques, matériel et outillage     | 115 800,00 € | h=58
+   2815 Amortissements du matériel et de l'outillage       | 22 928,40 € | h=58
+   37 Stocks de marchandises                               | 224 058,50 € | h=36
+   401 Fournisseurs                                        | 192 972,32 € | h=36
+   4111 Assurance maladie obligatoire (tiers payant)       | 19 483,90 € | h=58
+   4112 Organismes complémentaires (tiers payant)          | 8 799,18 € | h=58
+   421 Personnel, rémunérations dues                       | 0,00 € | h=36
+   431 Sécurité sociale et organismes sociaux              | 12 046,57 € | h=58
+   444 État, impôt sur les bénéfices                       | 18 839,94 € | h=58
+   44551 TVA à décaisser                                   | 1 089,62 € | h=36
+   44566 TVA déductible sur autres biens et services       | 1 755,27 € | h=58
+   44571 TVA collectée                                     | 2 464,16 € | h=36
+   512 Banque                                              | 120 834,05 € | h=36
+   6037 Variation des stocks de marchandises               | 0,00 € | h=58
+   606 Achats non stockés de matières et fournitures       | 0,00 € | h=58
+   6071 Achats de médicaments remboursables                | 24 493,52 € | h=58
+   6072 Achats de médicaments non remboursables            | 8 532,61 € | h=58
+   6073 Achats de parapharmacie et de dispositifs médicaux | 2 063,77 € | h=58
+   609 Rabais, remises et ristournes obtenus sur achats    | 1 195,56 € | h=58
+   613 Locations                                           | 0,00 € | h=36
+   616 Primes d'assurance                                  | 0,00 € | h=36
+   622 Rémunérations d'intermédiaires et honoraires        | 0,00 € | h=58
+   635 Autres impôts, taxes et versements assimilés        | 0,00 € | h=58
+   641 Rémunérations du personnel                          | 0,00 € | h=36
+   644 Rémunération du travail de l'exploitant             | 0,00 € | h=58
+   645 Charges de sécurité sociale et de prévoyance        | 0,00 € | h=58
+   646 Cotisations sociales personnelles de l'exploitant   | 0,00 € | h=58
+   661 Charges d'intérêts                                  | 0,00 € | h=36
+   681 Dotations aux amortissements                        | 0,00 € | h=36
+   695 Impôts sur les bénéfices                            | 0,00 € | h=36
+   7061 Honoraires de dispensation                         | 4 319,40 € | h=58
+   7062 Autres prestations (vaccination, tests, entretiens) | 1 986,64 € | h=58
+   7071 Ventes de médicaments remboursables                | 26 459,87 € | h=58
+   7072 Ventes de médicaments non remboursables            | 12 251,40 € | h=58
+   7073 Ventes de parapharmacie, dispositifs médicaux et autres | 2 963,23 € | h=57
+ Journal: 80 lignes, débord=false, hauteur=844, petits=[{"t":"(44566)","c":5.41,"fs":"12px"},{"t":"(401)","c":5.41,"fs":"12px"},{"t":"(613)","c":5.41,"fs":"12px"}]
+   retours à la ligne=32, contraste min montants=8.26, tab=tabular-nums, fs=12px
+   31 déc. · Achats de marchandises (44566) | D 1 378,66 € | h=49
+   31 déc. · Achats de marchandises (401) | C 28 019,67 € | h=31
+   31 déc. · Loyer (613) | D 2 208,99 € | h=31
+   31 déc. · Loyer (512) | C 2 208,99 € | h=31
+   8 janv. · Achats de marchandises (609) | C 1 195,56 € | h=31
+   8 janv. · Achats de marchandises (44566) | D 1 755,27 € | h=31
+   8 janv. · Achats de marchandises (401) | C 35 649,61 € | h=30

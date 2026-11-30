@@ -1,0 +1,8 @@
+{"nom":"07-course-13","theme":"clair","etapes":[
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-0000000f0001"},{"action":"click","cible":"role=button[name='Réglages']"},
+{"action":"press","cible":"role=slider[name='Stock visé']","touche":"End","note":"préparer stock 90"},
+{"action":"click","cible":"role=button[name='+13 semaines']","note":"lance 13 semaines"},
+{"action":"click","cible":"role=button[name='Enregistrer les choix']","note":"enregistrer pendant le calcul"},
+{"action":"wait","ms":15000},
+{"action":"screenshot","note":"après +13"},
+{"action":"reload"},{"action":"click","cible":"role=button[name='Réglages']","note":"le stock 90 a-t-il tenu ?"}]}

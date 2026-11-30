@@ -1,0 +1,17 @@
+{ "nom": "b-clavier", "theme": "sombre", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0002" },
+ { "action": "click", "cible": "role=button[name='Comprendre : explications et glossaire']" },
+ { "action": "wait", "ms": 800 },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Enter", "note": "déplier règle 1" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Enter", "note": "voir la notion ?" },
+ { "action": "wait", "ms": 500 },
+ { "action": "press", "touche": "Tab", "note": "où est le focus après ?" }
+]}

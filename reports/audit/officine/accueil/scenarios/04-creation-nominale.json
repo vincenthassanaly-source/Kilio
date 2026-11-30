@@ -1,0 +1,13 @@
+{ "nom": "04-creation-nominale", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine" },
+ { "action": "click", "cible": "role=button[name=/ajouter une partie/i]" },
+ { "action": "fill", "cible": "role=textbox[name=/nom de la partie/i]", "valeur": "Pharmaciedesgrandsboulevardsetdelagaresaintlazareparisneuvi" },
+ { "action": "check", "cible": "role=radio[name=/centre commercial/i]" },
+ { "action": "fill", "cible": "role=textbox[name=/graine/i]", "valeur": "42" },
+ { "action": "click", "cible": "role=button[name=/reprendre cette officine/i]", "note": "créer" },
+ { "action": "wait", "ms": 3000, "note": "arrivée sur la partie" },
+ { "action": "back", "note": "retour arrière depuis la partie" },
+ { "action": "wait", "ms": 1000 },
+ { "action": "reload", "note": "rechargement de la liste" },
+ { "action": "click", "cible": "role=button[name=/ajouter une partie/i]", "note": "rouvrir : formulaire réinitialisé ?" }
+]}

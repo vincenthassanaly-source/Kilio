@@ -1,0 +1,15 @@
+{"nom":"03-min-max-clavier-a","theme":"clair","etapes":[
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-0000000f0001"},{"action":"click","cible":"role=button[name='Réglages']"},
+{"action":"press","cible":"role=slider[name='Stock visé']","touche":"Home","note":"stock min"},
+{"action":"press","cible":"role=slider[name='Prix de la vente libre']","touche":"Home","note":"prix min"},
+{"action":"press","cible":"role=slider[name='Génériques achetés en direct']","touche":"Home","note":"direct min"},
+{"action":"press","cible":"role=slider[name='Stock visé']","touche":"End","note":"stock max"},
+{"action":"press","cible":"role=slider[name='Prix de la vente libre']","touche":"End","note":"prix max"},
+{"action":"press","cible":"role=slider[name='Génériques achetés en direct']","touche":"End","note":"direct max"},
+{"action":"press","cible":"role=slider[name='Génériques achetés en direct']","touche":"ArrowLeft","note":"direct -1 pas"},
+{"action":"dblclick","cible":"role=button[name='Enregistrer les choix']","note":"double clic enregistrer"},
+{"action":"wait","ms":300,"note":"retour d'information ?"},
+{"action":"wait","ms":2000},
+{"action":"reload"},{"action":"click","cible":"role=button[name='Réglages']"},
+{"action":"expect_text","texte":"90 jours","note":"persistance"},
+{"action":"expect_text","texte":"+25 %"},{"action":"expect_text","texte":"95 %"}]}

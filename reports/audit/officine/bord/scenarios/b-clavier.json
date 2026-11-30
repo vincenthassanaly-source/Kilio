@@ -1,0 +1,11 @@
+{ "nom": "b-clavier", "theme": "sombre", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0002" },
+ { "action": "click", "cible": "role=button[name='Tableau de bord']" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Tab" },
+ { "action": "press", "touche": "Enter", "note": "activer le lien focalisé" }
+]}

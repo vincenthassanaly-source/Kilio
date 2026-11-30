@@ -1,0 +1,17 @@
+{ "nom": "a-savoir-clair", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0001" },
+ { "action": "click", "cible": "role=button[name='Comprendre : explications et glossaire']", "note": "onglet Savoir, partie A neuve" },
+ { "action": "scroll", "pixels": 500 },
+ { "action": "click", "cible": "role=button[name=/Tarif forfaitaire/]", "note": "ouvrir TFR" },
+ { "action": "scroll", "pixels": 300 },
+ { "action": "click", "cible": "role=button[name='Voir le chiffre dans le jeu']", "note": "voir le chiffre, sans rapport" },
+ { "action": "wait", "ms": 500 },
+ { "action": "fill", "cible": "role=searchbox", "valeur": "trésorerie", "note": "recherche trésorerie" },
+ { "action": "fill", "cible": "role=searchbox", "valeur": "officine", "note": "recherche officine" },
+ { "action": "fill", "cible": "role=searchbox", "valeur": "TFR" },
+ { "action": "fill", "cible": "role=searchbox", "valeur": "loyer", "note": "recherche loyer" },
+ { "action": "fill", "cible": "role=searchbox", "valeur": "ordonnance", "note": "recherche ordonnance" },
+ { "action": "fill", "cible": "role=searchbox", "valeur": "zzz", "note": "aucun résultat" },
+ { "action": "fill", "cible": "role=searchbox", "valeur": "" },
+ { "action": "reload", "note": "rechargement : retombe sur Bord ?" }
+]}

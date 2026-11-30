@@ -1,0 +1,8 @@
+{"nom":"06-introuvable","theme":"clair","etapes":[
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-00000000dead","note":"uuid inexistant"},
+{"action":"click","cible":"role=button[name='Réessayer']"},
+{"action":"goto","url":"/officine/pas-un-id","note":"id invalide"},
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-00000000dead","note":"sombre non; scroll"},
+{"action":"press","touche":"Tab"},
+{"action":"press","touche":"Tab"}
+]}

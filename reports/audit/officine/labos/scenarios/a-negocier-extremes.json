@@ -1,0 +1,18 @@
+{ "nom": "a-negocier-extremes", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0001" },
+ { "action": "click", "cible": "role=button[name=/^Laboratoires$/]" },
+ { "action": "scroll", "pixels": 250 },
+ { "action": "press", "cible": "role=slider[name=/promettez/i] >> nth=0", "touche": "Home", "note": "Générika engagement 0 %" },
+ { "action": "click", "cible": "role=button[name=/Voir sa proposition/] >> nth=0", "note": "proposition à 0 %" },
+ { "action": "wait", "ms": 800 },
+ { "action": "press", "cible": "role=slider[name=/promettez/i] >> nth=0", "touche": "End", "note": "engagement 100 % (efface la proposition)" },
+ { "action": "click", "cible": "role=button[name=/Voir sa proposition/] >> nth=0", "note": "proposition à 100 %" },
+ { "action": "wait", "ms": 800 },
+ { "action": "click", "cible": "role=button[name=/^Accepter/] >> nth=0", "note": "accepter" },
+ { "action": "wait", "ms": 1500 },
+ { "action": "scroll", "pixels": -2000 },
+ { "action": "reload", "note": "persistance" },
+ { "action": "click", "cible": "role=button[name=/^Laboratoires$/]" },
+ { "action": "expect_text", "texte": "ne renégociera" },
+ { "action": "scroll", "pixels": 250 }
+]}

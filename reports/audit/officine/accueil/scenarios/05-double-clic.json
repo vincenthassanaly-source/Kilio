@@ -1,0 +1,8 @@
+{ "nom": "05-double-clic", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine" },
+ { "action": "click", "cible": "role=button[name=/ajouter une partie/i]" },
+ { "action": "fill", "cible": "role=textbox[name=/nom de la partie/i]", "valeur": "Doublon" },
+ { "action": "dblclick", "cible": "role=button[name=/reprendre cette officine/i]", "note": "double clic sur créer" },
+ { "action": "wait", "ms": 3000 },
+ { "action": "goto", "url": "/officine", "note": "combien de parties Doublon ?" }
+]}

@@ -1,0 +1,106 @@
+{
+  "curseurs": [
+    {
+      "id": "reglage-joursStockCible",
+      "type": "range",
+      "inputmode": "",
+      "min": "15",
+      "max": "90",
+      "step": "1",
+      "value": "49",
+      "largeur": 324,
+      "hauteur": 16,
+      "crans": 75,
+      "pxParCran": 4.3,
+      "ariaValuetext": null,
+      "ariaDescribedby": null,
+      "accent": "lab(49.2667 -45.8859 -13.5659)"
+    },
+    {
+      "id": "reglage-coefficientPrixNonRemboursable",
+      "type": "range",
+      "inputmode": "",
+      "min": "0.85",
+      "max": "1.25",
+      "step": "0.01",
+      "value": "1",
+      "largeur": 324,
+      "hauteur": 16,
+      "crans": 40,
+      "pxParCran": 8.1,
+      "ariaValuetext": null,
+      "ariaDescribedby": null,
+      "accent": "lab(49.2667 -45.8859 -13.5659)"
+    },
+    {
+      "id": "reglage-partDirectGeneriques",
+      "type": "range",
+      "inputmode": "",
+      "min": "0",
+      "max": "1",
+      "step": "0.05",
+      "value": "0.5",
+      "largeur": 324,
+      "hauteur": 16,
+      "crans": 20,
+      "pxParCran": 16.2,
+      "ariaValuetext": null,
+      "ariaDescribedby": null,
+      "accent": "lab(49.2667 -45.8859 -13.5659)"
+    }
+  ],
+  "champsTexte": 0,
+  "focus": {
+    "el": "reglage-joursStockCible",
+    "outline": "auto 1px rgb(16, 16, 16)",
+    "boxShadow": "none"
+  },
+  "tapsStockPixelParPixel": [
+    "53",
+    "53",
+    "53",
+    "53",
+    "53",
+    "54",
+    "54",
+    "54",
+    "54"
+  ],
+  "tapsPrix": [
+    "1.05",
+    "1.05",
+    "1.06",
+    "1.06",
+    "1.06"
+  ],
+  "enregistrer": {
+    "haut": 755,
+    "bas": 799,
+    "hauteur": 44,
+    "navHaut": 758,
+    "viewport": 844
+  },
+  "pendant": {
+    "busy": 0,
+    "texteBouton": "Enregistrer les choix"
+  },
+  "apres": {
+    "actif": "BODY#",
+    "statuts": [
+      "Hors ligne"
+    ],
+    "boutonDisabled": true
+  },
+  "horsLimitesDom": {
+    "\"200\"": "90",
+    "\"-5\"": "15",
+    "\"abc\"": "53",
+    "\"\"": "53",
+    "\"30.5\"": "31"
+  },
+  "sombre": [
+    "lab(68.8927 -42.5424 -12.7478)",
+    "lab(68.8927 -42.5424 -12.7478)",
+    "lab(68.8927 -42.5424 -12.7478)"
+  ]
+}

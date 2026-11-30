@@ -1,0 +1,279 @@
+{
+  "light": {
+    "bars": [
+      {
+        "label": "L : 8086 euros",
+        "styleH": "100%",
+        "renduPx": 90,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(49.2667 -45.8859 -13.5659)"
+      },
+      {
+        "label": "M : 7219 euros",
+        "styleH": "89.2857%",
+        "renduPx": 90,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(49.2667 -45.8859 -13.5659)"
+      },
+      {
+        "label": "M : 7219 euros",
+        "styleH": "89.2857%",
+        "renduPx": 90,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(49.2667 -45.8859 -13.5659)"
+      },
+      {
+        "label": "J : 7075 euros",
+        "styleH": "87.5001%",
+        "renduPx": 90,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(49.2667 -45.8859 -13.5659)"
+      },
+      {
+        "label": "V : 7797 euros",
+        "styleH": "96.4286%",
+        "renduPx": 90,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(49.2667 -45.8859 -13.5659)"
+      },
+      {
+        "label": "S : 6497 euros",
+        "styleH": "80.3572%",
+        "renduPx": 90,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(49.2667 -45.8859 -13.5659)"
+      },
+      {
+        "label": "D : 0 euros",
+        "styleH": "2%",
+        "renduPx": 2,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(49.2667 -45.8859 -13.5659)"
+      }
+    ],
+    "lettres": [
+      {
+        "t": "L",
+        "fs": "12px",
+        "color": "lab(44.5077 -4.13919 2.63817)"
+      },
+      {
+        "t": "M",
+        "fs": "12px",
+        "color": "lab(44.5077 -4.13919 2.63817)"
+      },
+      {
+        "t": "M",
+        "fs": "12px",
+        "color": "lab(44.5077 -4.13919 2.63817)"
+      },
+      {
+        "t": "J",
+        "fs": "12px",
+        "color": "lab(44.5077 -4.13919 2.63817)"
+      },
+      {
+        "t": "V",
+        "fs": "12px",
+        "color": "lab(44.5077 -4.13919 2.63817)"
+      },
+      {
+        "t": "S",
+        "fs": "12px",
+        "color": "lab(44.5077 -4.13919 2.63817)"
+      },
+      {
+        "t": "D",
+        "fs": "12px",
+        "color": "lab(44.5077 -4.13919 2.63817)"
+      }
+    ],
+    "svgs": [
+      {
+        "label": "Évolution du chiffre d'affaires hebdomadaire",
+        "w": 324,
+        "h": 56,
+        "n": 40,
+        "stroke": "lab(49.2667 -45.8859 -13.5659)",
+        "title": false,
+        "tabindex": null
+      },
+      {
+        "label": "Évolution de la trésorerie",
+        "w": 324,
+        "h": 56,
+        "n": 40,
+        "stroke": "lab(49.2667 -45.8859 -13.5659)",
+        "title": false,
+        "tabindex": null
+      }
+    ],
+    "surface": "lab(99.4576 -0.190109 2.27946)",
+    "eyebrows": [
+      {
+        "t": "Chiffre d'affaires hebdomadaire",
+        "fs": "13px",
+        "color": "lab(44.5077 -4.13919 2.63817)"
+      },
+      {
+        "t": "Trésorerie",
+        "fs": "13px",
+        "color": "lab(44.5077 -4.13919 2.63817)"
+      }
+    ],
+    "carteTexte": "Évolution récente\n\nChiffre d'affaires hebdomadaire\n\nTrésorerie",
+    "html": "tUUAUW_variable Xiorba_variable h-full antialiased",
+    "overflowX": false,
+    "aria": {
+      "evolution": "- heading \"Évolution récente\" [level=2]\n- paragraph: Chiffre d'affaires hebdomadaire\n- img \"Évolution du chiffre d'affaires hebdomadaire\"\n- paragraph: Trésorerie\n- img \"Évolution de la trésorerie\"",
+      "ventes": "- heading \"Ventes de la semaine\" [level=2]\n- list \"Chiffre d'affaires par jour\":\n  - listitem:\n    - 'img \"L : 8086 euros\"'\n  - listitem:\n    - 'img \"M : 7219 euros\"'\n  - listitem:\n    - 'img \"M : 7219 euros\"'\n  - listitem:\n    - 'img \"J : 7075 euros\"'\n  - listitem:\n    - 'img \"V : 7797 euros\"'\n  - listitem:\n    - 'img \"S : 6497 euros\"'\n  - listitem:\n    - 'img \"D : 0 euros\"'\n- paragraph: 2 928 boîtes remboursables dispensées, environ 1 220 ordonnances."
+    },
+    "tapChange": false
+  },
+  "dark": {
+    "bars": [
+      {
+        "label": "L : 8086 euros",
+        "styleH": "100%",
+        "renduPx": 90,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(68.8927 -42.5424 -12.7478)"
+      },
+      {
+        "label": "M : 7219 euros",
+        "styleH": "89.2857%",
+        "renduPx": 90,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(68.8927 -42.5424 -12.7478)"
+      },
+      {
+        "label": "M : 7219 euros",
+        "styleH": "89.2857%",
+        "renduPx": 90,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(68.8927 -42.5424 -12.7478)"
+      },
+      {
+        "label": "J : 7075 euros",
+        "styleH": "87.5001%",
+        "renduPx": 90,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(68.8927 -42.5424 -12.7478)"
+      },
+      {
+        "label": "V : 7797 euros",
+        "styleH": "96.4286%",
+        "renduPx": 90,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(68.8927 -42.5424 -12.7478)"
+      },
+      {
+        "label": "S : 6497 euros",
+        "styleH": "80.3572%",
+        "renduPx": 90,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(68.8927 -42.5424 -12.7478)"
+      },
+      {
+        "label": "D : 0 euros",
+        "styleH": "2%",
+        "renduPx": 2,
+        "largeurPx": 39,
+        "li": 112,
+        "bg": "lab(68.8927 -42.5424 -12.7478)"
+      }
+    ],
+    "lettres": [
+      {
+        "t": "L",
+        "fs": "12px",
+        "color": "lab(60.7103 -4.56551 -1.41621)"
+      },
+      {
+        "t": "M",
+        "fs": "12px",
+        "color": "lab(60.7103 -4.56551 -1.41621)"
+      },
+      {
+        "t": "M",
+        "fs": "12px",
+        "color": "lab(60.7103 -4.56551 -1.41621)"
+      },
+      {
+        "t": "J",
+        "fs": "12px",
+        "color": "lab(60.7103 -4.56551 -1.41621)"
+      },
+      {
+        "t": "V",
+        "fs": "12px",
+        "color": "lab(60.7103 -4.56551 -1.41621)"
+      },
+      {
+        "t": "S",
+        "fs": "12px",
+        "color": "lab(60.7103 -4.56551 -1.41621)"
+      },
+      {
+        "t": "D",
+        "fs": "12px",
+        "color": "lab(60.7103 -4.56551 -1.41621)"
+      }
+    ],
+    "svgs": [
+      {
+        "label": "Évolution du chiffre d'affaires hebdomadaire",
+        "w": 324,
+        "h": 56,
+        "n": 40,
+        "stroke": "lab(68.8927 -42.5424 -12.7478)",
+        "title": false,
+        "tabindex": null
+      },
+      {
+        "label": "Évolution de la trésorerie",
+        "w": 324,
+        "h": 56,
+        "n": 40,
+        "stroke": "lab(68.8927 -42.5424 -12.7478)",
+        "title": false,
+        "tabindex": null
+      }
+    ],
+    "surface": "lab(9.13202 -5.86841 -1.79696)",
+    "eyebrows": [
+      {
+        "t": "Chiffre d'affaires hebdomadaire",
+        "fs": "13px",
+        "color": "lab(60.7103 -4.56551 -1.41621)"
+      },
+      {
+        "t": "Trésorerie",
+        "fs": "13px",
+        "color": "lab(60.7103 -4.56551 -1.41621)"
+      }
+    ],
+    "carteTexte": "Évolution récente\n\nChiffre d'affaires hebdomadaire\n\nTrésorerie",
+    "html": "tUUAUW_variable Xiorba_variable h-full antialiased dark",
+    "overflowX": false,
+    "aria": {
+      "evolution": "- heading \"Évolution récente\" [level=2]\n- paragraph: Chiffre d'affaires hebdomadaire\n- img \"Évolution du chiffre d'affaires hebdomadaire\"\n- paragraph: Trésorerie\n- img \"Évolution de la trésorerie\"",
+      "ventes": "- heading \"Ventes de la semaine\" [level=2]\n- list \"Chiffre d'affaires par jour\":\n  - listitem:\n    - 'img \"L : 8086 euros\"'\n  - listitem:\n    - 'img \"M : 7219 euros\"'\n  - listitem:\n    - 'img \"M : 7219 euros\"'\n  - listitem:\n    - 'img \"J : 7075 euros\"'\n  - listitem:\n    - 'img \"V : 7797 euros\"'\n  - listitem:\n    - 'img \"S : 6497 euros\"'\n  - listitem:\n    - 'img \"D : 0 euros\"'\n- paragraph: 2 928 boîtes remboursables dispensées, environ 1 220 ordonnances."
+    },
+    "tapChange": false
+  },
+  "zoom200overflow": false
+}

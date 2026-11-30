@@ -1,0 +1,9 @@
+{"nom":"01-repos-a-clair","theme":"clair","etapes":[
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-0000000f0001","note":"partie A semaine 0"},
+{"action":"click","cible":"role=button[name='Réglages']"},
+{"action":"click","cible":"role=button[name='Laboratoires']"},
+{"action":"click","cible":"role=button[name='Compta']"},
+{"action":"click","cible":"role=button[name=/Comprendre/]"},
+{"action":"click","cible":"role=button[name='Tableau de bord']"},
+{"action":"scroll","pixels":3000,"note":"bas de page avec barre du bas"}
+]}

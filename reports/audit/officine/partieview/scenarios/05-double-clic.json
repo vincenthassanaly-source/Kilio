@@ -1,0 +1,10 @@
+{"nom":"05-double-clic","theme":"clair","etapes":[
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-0000000f0001"},
+{"action":"dblclick","cible":"role=button[name='Semaine suivante']","note":"double clic"},
+{"action":"wait","ms":4000},
+{"action":"reload","note":"combien de semaines jouées ?"},
+{"action":"expect_text","texte":"semaine 1 "},
+{"action":"dblclick","cible":"role=button[name='+4 semaines']","note":"double clic +4"},
+{"action":"wait","ms":9000},
+{"action":"reload"}
+]}

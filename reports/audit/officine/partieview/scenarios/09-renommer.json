@@ -1,0 +1,8 @@
+{"nom":"09-renommer","theme":"clair","etapes":[
+{"action":"goto","url":"/officine/00000000-0000-4000-8000-0000000f0001"},
+{"action":"click","cible":"role=button[name=/renommer/i]","note":"chercher renommer dans le cadre"},
+{"action":"click","cible":"role=button[name='Réglages']"},
+{"action":"scroll","pixels":2000},
+{"action":"click","cible":"role=button[name=/renommer/i]","note":"chercher renommer dans Réglages"},
+{"action":"click","cible":"role=textbox[name=/nom/i]"}
+]}

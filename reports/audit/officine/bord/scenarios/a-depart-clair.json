@@ -1,0 +1,6 @@
+{ "nom": "a-depart-clair", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/officine/00000000-0000-4000-8000-0000000f0001", "note": "Bord partie A semaine 0" },
+ { "action": "expect_text", "texte": "Votre officine à la reprise" },
+ { "action": "scroll", "pixels": 500, "note": "bas de l'état de départ" },
+ { "action": "screenshot" }
+]}

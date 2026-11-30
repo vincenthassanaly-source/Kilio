@@ -1,0 +1,11 @@
+{ "nom": "08-retour-arriere", "theme": "clair", "etapes": [
+ { "action": "goto", "url": "/plus" },
+ { "action": "goto", "url": "/officine" },
+ { "action": "click", "cible": "role=button[name=/ajouter une partie/i]" },
+ { "action": "fill", "cible": "role=textbox[name=/nom de la partie/i]", "valeur": "Brouillon" },
+ { "action": "back", "note": "retour Android : ferme la feuille ?" },
+ { "action": "click", "cible": "role=button[name=/ajouter une partie/i]", "note": "rouvrir : saisie perdue ?" },
+ { "action": "click", "cible": "role=button[name=/fermer/i]" },
+ { "action": "back", "note": "second retour : quitte /officine" },
+ { "action": "click", "cible": "role=link[name=/pharmacie du marché/i]", "note": "ouvrir une partie depuis la liste (si revenu)" }
+]}
