@@ -10,6 +10,7 @@ import type { Pret } from "../scenarios/pret";
 import type { OfficineReprise } from "../scenarios/reprise";
 import type { ProfilEconomique } from "../scenarios/profil";
 import type { Typologie } from "../scenarios/typologies";
+import { fournisseursInitiaux, type EtatFournisseur } from "./fournisseurs";
 import { construireMarche, type Marche } from "./marche";
 import { CONDITIONS_DEFAUT } from "./prix";
 
@@ -69,6 +70,8 @@ export type EtatOfficine = {
   decaissements: Echeance[];
   pret: Pret;
   decisions: Decisions;
+  /** Laboratoires génériqueurs : relation, remise négociée, engagement. */
+  fournisseurs: Record<string, EtatFournisseur>;
 };
 
 /** Reporte une pièce sur les soldes des comptes (modifie `soldes`). */
@@ -112,5 +115,6 @@ export function creerEtatInitial(officine: OfficineReprise): EtatOfficine {
       partDirectGeneriques: CONDITIONS_DEFAUT.partDirectGeneriques,
       remiseGeneriques: CONDITIONS_DEFAUT.remiseGeneriques,
     },
+    fournisseurs: fournisseursInitiaux(CONDITIONS_DEFAUT.remiseGeneriques),
   };
 }

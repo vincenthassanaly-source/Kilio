@@ -11,8 +11,9 @@ import { LIMITES_DECISIONS, type Decisions } from "@/lib/officine/moteur/etat";
 import { queryKeys } from "@/lib/query/keys";
 import { card, metaText, primaryButton, secondaryButton, sectionTitle } from "@/lib/ui";
 
+// La remise sur les génériques se négocie dans l'onglet Labos : elle n'est pas réglable ici.
 type Reglage = {
-  cle: keyof Decisions;
+  cle: Exclude<keyof Decisions, "remiseGeneriques">;
   titre: string;
   aide: string;
   pas: number;
@@ -39,13 +40,6 @@ const REGLAGES: Reglage[] = [
     titre: "Génériques achetés en direct",
     aide: "L'achat direct au laboratoire garde la marge du grossiste, mais exige des engagements de volume.",
     pas: 0.05,
-    affichage: (v) => pourcentage(v, 0),
-  },
-  {
-    cle: "remiseGeneriques",
-    titre: "Remise sur les génériques",
-    aide: "Plafonnée par la loi à 40 % du prix fabricant hors taxes.",
-    pas: 0.01,
     affichage: (v) => pourcentage(v, 0),
   },
 ];
