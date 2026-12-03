@@ -235,7 +235,7 @@ function expliquerChiffreAffaires({ rapport, etat }: EntreePedagogie): Explicati
     regles,
     confiance: confianceMinimale(regles.map((r) => r.confiance)),
     comparaison: null,
-    contexte: `Le chiffre d'affaires dépend de la taille de l'officine : aucun verdict n'est donné. Chiffre d'affaires annuel de référence de votre officine : ${eurosEntiers(etat.chiffreAffaires)} ; moyenne CGP 2024 : ${eurosEntiers(REFERENCE_CGP.chiffreAffaires)}.`,
+    contexte: `Le chiffre d'affaires dépend de la taille de l'officine : aucun verdict n'est donné. Chiffre d'affaires annuel de référence de ton officine : ${eurosEntiers(etat.chiffreAffaires)} ; moyenne CGP 2024 : ${eurosEntiers(REFERENCE_CGP.chiffreAffaires)}.`,
     termeId: "honoraires-dispensation",
   };
 }
@@ -250,7 +250,7 @@ function expliquerMarge({ rapport, etat, historique }: EntreePedagogie): Explica
   const regles = [
     regle("La marge de l'officine sur chaque boîte remboursable suit le barème de la marge dégressive lissée, tranche par tranche.", mdl.source, mdl.confiance),
     regle(
-      `Votre remise de ${taux(remise)} sur les génériques s'ajoute à la marge, dans la limite du plafond légal de ${taux(plafond.valeur)} du prix fabricant HT.`,
+      `Ta remise de ${taux(remise)} sur les génériques s'ajoute à la marge, dans la limite du plafond légal de ${taux(plafond.valeur)} du prix fabricant HT.`,
       plafond.source,
       plafond.confiance,
     ),
@@ -380,7 +380,7 @@ function expliquerJoursDeStock({ rapport, etat }: EntreePedagogie): Explication 
       CONFIANCE_CGP,
     ),
     regle(
-      `Chaque semaine, vous rachetez ce qui a été vendu et le stock se rapproche d'un quart de l'écart avec votre cible de ${etat.decisions.joursStockCible} jours.`,
+      `Chaque semaine, tu rachètes ce qui a été vendu et le stock se rapproche d'un quart de l'écart avec ta cible de ${etat.decisions.joursStockCible} jours.`,
       SOURCE_MODELE_MOTEUR,
       "N",
     ),
@@ -469,7 +469,7 @@ function expliquerRemise({ rapport, etat }: EntreePedagogie): Explication {
       source: SOURCE_REMISES_NEGOCIEES,
       confiance: "C",
     }),
-    contexte: reglee > plafond.valeur ? `Votre réglage (${pourcentage(reglee)}) dépasse le plafond : le moteur applique ${pourcentage(remise)}.` : undefined,
+    contexte: reglee > plafond.valeur ? `Ton réglage (${pourcentage(reglee)}) dépasse le plafond : le moteur applique ${pourcentage(remise)}.` : undefined,
     termeId: "remise-generiques",
   };
 }
@@ -545,22 +545,22 @@ function phraseMouvement(rapport: RapportSemaine, precedent: PointHistorique, mo
 /** Un conseil unique, cohérent avec les alertes du moteur (découvert, stock bas ou élevé, rejet de factures). */
 export function conseil({ rapport, etat }: Pick<EntreePedagogie, "rapport" | "etat">): string {
   if (rapport.tresorerie < 0) {
-    return "Conseil : la trésorerie est négative. Baissez le stock cible dans l'onglet Réglages et gardez de la marge avant les prochaines échéances.";
+    return "Conseil : la trésorerie est négative. Baisse le stock cible dans l'onglet Réglages et garde de la marge avant les prochaines échéances.";
   }
   if (rapport.joursDeStock < SEUILS_STOCK.bas) {
-    return `Conseil : le stock est bas (${Math.round(rapport.joursDeStock)} jours) et le taux de service tombe à ${pourcentage(rapport.tauxDeService)}. Remontez le stock cible dans l'onglet Réglages, en surveillant la trésorerie.`;
+    return `Conseil : le stock est bas (${Math.round(rapport.joursDeStock)} jours) et le taux de service tombe à ${pourcentage(rapport.tauxDeService)}. Remonte le stock cible dans l'onglet Réglages, en surveillant la trésorerie.`;
   }
   if (rapport.joursDeStock > SEUILS_STOCK.eleve) {
-    return `Conseil : votre stock couvre ${Math.round(rapport.joursDeStock)} jours, bien au-dessus de la moyenne CGP de ${REFERENCE_CGP.joursDeStock} jours. Baissez le stock cible dans l'onglet Réglages pour libérer de la trésorerie.`;
+    return `Conseil : ton stock couvre ${Math.round(rapport.joursDeStock)} jours, bien au-dessus de la moyenne CGP de ${REFERENCE_CGP.joursDeStock} jours. Baisse le stock cible dans l'onglet Réglages pour libérer de la trésorerie.`;
   }
   if (rapport.alertes.some((a) => a.startsWith("Rejet de factures"))) {
-    return "Conseil : des factures rejetées retardent de cinq semaines le paiement des complémentaires. Gardez de la trésorerie d'avance pour les prochaines échéances.";
+    return "Conseil : des factures rejetées retardent de cinq semaines le paiement des complémentaires. Garde de la trésorerie d'avance pour les prochaines échéances.";
   }
   const remise = Math.min(etat.decisions.remiseGeneriques, resoudre(PLAFONDS_REMISES.generique, rapport.fin).valeur);
   if (remise < REMISES_NEGOCIEES.bas) {
-    return `Conseil : votre remise sur les génériques (${pourcentage(remise)}) est sous la fourchette observée de ${taux(REMISES_NEGOCIEES.bas)} à ${taux(REMISES_NEGOCIEES.haut)}. Voyez l'onglet Labos pour renégocier.`;
+    return `Conseil : ta remise sur les génériques (${pourcentage(remise)}) est sous la fourchette observée de ${taux(REMISES_NEGOCIEES.bas)} à ${taux(REMISES_NEGOCIEES.haut)}. Ouvre l'onglet Labos pour renégocier.`;
   }
-  return "Conseil : rien d'urgent cette semaine. Poursuivez en surveillant la trésorerie et les jours de stock.";
+  return "Conseil : rien d'urgent cette semaine. Poursuis en surveillant la trésorerie et les jours de stock.";
 }
 
 /** Débrief court (3 à 5 phrases) de la dernière semaine, écrit par modèles de texte. */

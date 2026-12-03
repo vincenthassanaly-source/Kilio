@@ -73,7 +73,7 @@ describe("Fournisseurs", () => {
     afficher(detail());
     await userEvent.click(screen.getAllByRole("button", { name: /^Voir sa proposition/ })[2]);
 
-    expect(await screen.findByText(/baisserait votre remise de 2,7 points/)).toBeInTheDocument();
+    expect(await screen.findByText(/baisserait ta remise de 2,7 points/)).toBeInTheDocument();
     const bouton = screen.getByRole("button", { name: /^Accepter quand même/ });
     expect(bouton.className).not.toMatch(/bg-kcal/); // plus le gros bouton plein
   });
@@ -86,7 +86,7 @@ describe("Fournisseurs", () => {
 
     const bouton = await screen.findByRole("button", { name: /^Accepter 25,0 %/ });
     expect(bouton.className).toMatch(/bg-kcal/);
-    expect(screen.queryByText(/baisserait votre remise/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/baisserait ta remise/)).not.toBeInTheDocument();
   });
 
   it("confirme l'accord enregistré et dit quand renégocier", async () => {
@@ -149,7 +149,7 @@ describe("Fournisseurs", () => {
     afficher(detail({ decisions: { ...etat.decisions, partDirectGeneriques: 0.3 } }), ouvrir);
     expect(screen.queryByText(/promis contre/)).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que vous promettez en direct/)[0], { target: { value: "100" } });
+    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[0], { target: { value: "100" } });
     expect(screen.getAllByText(/100 % promis contre 30 % achetés en direct/).length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("button", { name: "Ouvrir les réglages pour Générika Santé" }));
     expect(ouvrir).toHaveBeenCalled();
@@ -157,14 +157,14 @@ describe("Fournisseurs", () => {
 
   it("prévient quand le palier est en danger avant le bilan annuel", () => {
     afficher(detail(avecPromesse(0.3)));
-    expect(screen.getByText(/vous avez promis 60 % en direct et vous êtes à 30 %/)).toBeInTheDocument();
+    expect(screen.getByText(/tu as promis 60 % en direct et tu es à 30 %/)).toBeInTheDocument();
     expect(screen.getByText(/dans 51 semaines/)).toBeInTheDocument();
     expect(screen.getByText(/Année 2 · semaine 0/)).toBeInTheDocument();
     expect(screen.getByText(/remise −3,0 points, relation −15/)).toBeInTheDocument();
   });
 
   it("dit qu'un palier a été perdu au dernier bilan annuel, même si on a joué +4 d'un coup", () => {
-    const historique = [point(52, ["Palier perdu chez Pharmédis Labs : vous aviez promis 60 % en direct, vous êtes à 30 %. Sa remise baisse."])];
+    const historique = [point(52, ["Palier perdu chez Pharmédis Labs : tu avais promis 60 % en direct, tu es à 30 %. Sa remise baisse."])];
     afficher(detail(avecPromesse(0.3), historique));
     expect(screen.getByText(/Palier perdu au bilan annuel/)).toBeInTheDocument();
     // Même date que le Bord pour le même bilan (position après la semaine jouée).
@@ -172,7 +172,7 @@ describe("Fournisseurs", () => {
   });
 
   it("n'affiche plus le palier perdu une fois renégocié depuis", () => {
-    const historique = [point(52, ["Palier perdu chez Pharmédis Labs : vous aviez promis 60 % en direct, vous êtes à 30 %. Sa remise baisse."])];
+    const historique = [point(52, ["Palier perdu chez Pharmédis Labs : tu avais promis 60 % en direct, tu es à 30 %. Sa remise baisse."])];
     const renegocie = avecPromesse(0.6);
     renegocie.fournisseurs.pharmedis.derniereNegociation = 60;
     afficher(detail(renegocie, historique));
@@ -199,7 +199,7 @@ describe("Fournisseurs", () => {
     const base = proposer(etat, "generika", 1, "2027-01-04");
     negocier.mockResolvedValue({ ok: true, data: { proposition: { ...base, remiseActuelle: 0.28, remiseProposee: 0.346 }, appliquee: false } });
     afficher(detail({ decisions: { ...etat.decisions, partDirectGeneriques: 0.5 } }));
-    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que vous promettez en direct/)[0], { target: { value: "100" } });
+    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[0], { target: { value: "100" } });
     await userEvent.click(screen.getAllByRole("button", { name: /^Voir sa proposition/ })[0]);
 
     const bouton = await screen.findByRole("button", { name: /^Accepter quand même 34,6 %/ });
@@ -216,7 +216,7 @@ describe("Fournisseurs", () => {
     const base = proposer(etat, "biopharm", 0.5, "2027-01-04");
     negocier.mockResolvedValue({ ok: true, data: { proposition: { ...base, remiseActuelle: 0.28, remiseProposee: 0.301 }, appliquee: false } });
     afficher(detail({ decisions: { ...etat.decisions, partDirectGeneriques: 0.5 } }));
-    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que vous promettez en direct/)[2], { target: { value: "60" } });
+    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[2], { target: { value: "60" } });
     await userEvent.click(screen.getAllByRole("button", { name: /^Voir sa proposition/ })[2]);
 
     expect(await screen.findByRole("button", { name: "Accepter 30,1 % contre 60 % d'achat direct chez Biopharm Génériques" })).toBeInTheDocument();
@@ -241,14 +241,14 @@ describe("Fournisseurs", () => {
     afficher(detail());
     expect(screen.getByRole("button", { name: "Voir sa proposition de Générika Santé" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Voir sa proposition de Biopharm Génériques" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Part des génériques que vous promettez en direct à Pharmédis Labs")).toBeInTheDocument();
+    expect(screen.getByLabelText("Part des génériques que tu promets en direct à Pharmédis Labs")).toBeInTheDocument();
   });
 
   it("affiche le poids de chaque laboratoire et le plafond légal avec un lien « Comprendre »", async () => {
     const comprendre = vi.fn();
     afficher(detail(), undefined, comprendre);
-    expect(screen.getByText(/45 % de vos achats directs de génériques/)).toBeInTheDocument();
-    expect(screen.getByText(/22 % de vos achats directs de génériques/)).toBeInTheDocument();
+    expect(screen.getByText(/45 % de tes achats directs de génériques/)).toBeInTheDocument();
+    expect(screen.getByText(/22 % de tes achats directs de génériques/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Comprendre : Plafond de remise" }));
     expect(comprendre).toHaveBeenCalledWith("plafond-remise");
   });
@@ -256,7 +256,7 @@ describe("Fournisseurs", () => {
   it("palier en danger : avertissement en ambre (réparable) avec un lien vers Réglages", async () => {
     const ouvrir = vi.fn();
     afficher(detail(avecPromesse(0.3)), ouvrir);
-    const alerte = screen.getByText(/vous avez promis 60 % en direct/);
+    const alerte = screen.getByText(/tu as promis 60 % en direct/);
     expect(alerte.className).toMatch(/text-warning/);
     expect(alerte.className).not.toMatch(/text-alert/);
     const carte = alerte.closest("section")!;
@@ -265,7 +265,7 @@ describe("Fournisseurs", () => {
   });
 
   it("après une sanction : un seul paragraphe rouge, curseur sur la part tenable, et ce qui reste acquis", () => {
-    const historique = [point(52, ["Palier perdu chez Pharmédis Labs : vous aviez promis 60 % en direct, vous êtes à 30 %. Sa remise baisse."])];
+    const historique = [point(52, ["Palier perdu chez Pharmédis Labs : tu avais promis 60 % en direct, tu es à 30 %. Sa remise baisse."])];
     const sanctionne = avecPromesse(0.3);
     sanctionne.fournisseurs.pharmedis.remise = 0.321;
     afficher(detail(sanctionne, historique));
@@ -280,7 +280,7 @@ describe("Fournisseurs", () => {
 
   it("place les liens vers Réglages sur leur propre ligne, hors des phrases", () => {
     afficher(detail({ decisions: { ...etat.decisions, partDirectGeneriques: 0.3 } }), vi.fn());
-    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que vous promettez en direct/)[0], { target: { value: "100" } });
+    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[0], { target: { value: "100" } });
     for (const lien of [screen.getByRole("button", { name: "Modifier dans Réglages" }), ...screen.getAllByRole("button", { name: /^Ouvrir les réglages/ })]) {
       expect(lien.closest("p")).toBeNull();
     }
@@ -292,7 +292,7 @@ describe("Fournisseurs", () => {
     [80, 0.7],
   ])("à 10 points pile (%i %% promis pour %s), l'interface suit le moteur : la promesse est intenable", (promesse, part) => {
     afficher(detail({ decisions: { ...etat.decisions, partDirectGeneriques: part } }));
-    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que vous promettez en direct/)[0], { target: { value: String(promesse) } });
+    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[0], { target: { value: String(promesse) } });
     expect(screen.getByText(/promis contre .* achetés en direct/)).toBeInTheDocument();
   });
 
@@ -303,14 +303,14 @@ describe("Fournisseurs", () => {
         fournisseurs: { ...etat.fournisseurs, pharmedis: { ...etat.fournisseurs.pharmedis, derniereNegociation: 0, engagement: 0.4 } },
       }),
     );
-    expect(screen.getByText(/vous avez promis 40\s% en direct et vous êtes à 30\s%/)).toBeInTheDocument();
+    expect(screen.getByText(/tu as promis 40\s% en direct et tu es à 30\s%/)).toBeInTheDocument();
   });
 
   it("avant d'accepter, tout est en ambre : le rouge est réservé à la sanction tombée", async () => {
     const base = proposer(etat, "generika", 1, "2027-01-04");
     negocier.mockResolvedValue({ ok: true, data: { proposition: { ...base, remiseActuelle: 0.28, remiseProposee: 0.346 }, appliquee: false } });
     afficher(detail({ decisions: { ...etat.decisions, partDirectGeneriques: 0.5 } }), vi.fn());
-    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que vous promettez en direct/)[0], { target: { value: "100" } });
+    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[0], { target: { value: "100" } });
     await userEvent.click(screen.getAllByRole("button", { name: /^Voir sa proposition/ })[0]);
     await screen.findByText(/Promesse intenable/);
     const carte = screen.getByRole("heading", { name: "Générika Santé" }).closest("section")!;
@@ -323,7 +323,7 @@ describe("Fournisseurs", () => {
     const base = proposer(etat, "generika", 1, "2027-01-04");
     negocier.mockResolvedValue({ ok: true, data: { proposition: { ...base, remiseActuelle: 0.2, remiseProposee: 0.21 }, appliquee: false } });
     afficher(detail({ decisions: { ...etat.decisions, partDirectGeneriques: 0.5 } }));
-    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que vous promettez en direct/)[0], { target: { value: "100" } });
+    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[0], { target: { value: "100" } });
     await userEvent.click(screen.getAllByRole("button", { name: /^Voir sa proposition/ })[0]);
     const rappel = await screen.findByText(/Promesse intenable/);
     expect(rappel.textContent).toMatch(/remise −1,0\spoint /);
@@ -331,7 +331,7 @@ describe("Fournisseurs", () => {
   });
 
   it("palier perdu au plancher : la sanction le dit, sans inventer un écart de 3 points", () => {
-    const historique = [point(52, ["Palier perdu chez Pharmédis Labs : vous aviez promis 60 % en direct, vous êtes à 30 %. Sa remise baisse."])];
+    const historique = [point(52, ["Palier perdu chez Pharmédis Labs : tu avais promis 60 % en direct, tu es à 30 %. Sa remise baisse."])];
     const sanctionne = avecPromesse(0.3);
     sanctionne.fournisseurs.pharmedis.remise = 0.2;
     afficher(detail(sanctionne, historique));

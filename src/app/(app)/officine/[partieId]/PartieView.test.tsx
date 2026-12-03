@@ -240,7 +240,7 @@ describe("PartieView : partie introuvable", () => {
     chargerPartie.mockRejectedValue(new Error("An unexpected response was received from the server."));
     afficher();
     expect(await screen.findByRole("heading", { level: 1, name: "Partie indisponible" }, { timeout: 3000 })).toBeInTheDocument();
-    expect(screen.getByText("Impossible de charger la partie. Réessayez.")).toBeInTheDocument();
+    expect(screen.getByText("Impossible de charger la partie. Réessaie.")).toBeInTheDocument();
     expect(screen.queryByText(/unexpected response/)).not.toBeInTheDocument();
   });
 });

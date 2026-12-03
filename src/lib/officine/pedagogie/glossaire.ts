@@ -162,7 +162,7 @@ export const GLOSSAIRE: readonly TermeGlossaire[] = [
     sigle: "ROSP",
     definition:
       "Prime annuelle versée par l'Assurance maladie quand l'officine atteint des objectifs fixés par la convention, par exemple la stabilité de la délivrance d'un même générique pour un patient.",
-    pourquoi: `Jusqu'à ${eurosEntiers(ROSP_PLAFOND_PAR_INDICATEUR)} par indicateur de stabilité du générique, avec une pénalité de 20 % en cas de recours excessif au motif « urgence ». Cette prime n'est pas simulée dans cette version du jeu : elle n'entre pas dans vos chiffres.`,
+    pourquoi: `Jusqu'à ${eurosEntiers(ROSP_PLAFOND_PAR_INDICATEUR)} par indicateur de stabilité du générique, avec une pénalité de 20 % en cas de recours excessif au motif « urgence ». Cette prime n'est pas simulée dans cette version du jeu : elle n'entre pas dans tes chiffres.`,
     source: {
       libelle: "Convention pharmaceutique de 2022 (Légifrance), citée dans le dossier de recherche Officine §1.3",
       url: "https://www.legifrance.gouv.fr/",

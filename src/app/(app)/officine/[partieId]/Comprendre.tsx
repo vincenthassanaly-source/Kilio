@@ -315,7 +315,7 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
             Rien à expliquer pour l&apos;instant
           </h2>
           <p className="text-body text-ink-2">
-            Jouez votre première semaine : le débrief et l&apos;explication de chaque indicateur (règle, source, comparaison au secteur) apparaîtront ici. Le glossaire est déjà disponible plus bas.
+            Joue ta première semaine : le débrief et l&apos;explication de chaque indicateur (règle, source, comparaison au secteur) apparaîtront ici. Le glossaire est déjà disponible plus bas.
           </p>
         </section>
       )}

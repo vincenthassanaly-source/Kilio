@@ -408,7 +408,7 @@ export function Reglages({
   return (
     <div className="flex flex-col gap-4">
       <section className={`${card} flex flex-col gap-5`}>
-        <h2 className={sectionTitle}>Vos choix de gestion</h2>
+        <h2 className={sectionTitle}>Tes choix de gestion</h2>
         {REGLAGES.map((reglage) => {
           const { min, max } = LIMITES_DECISIONS[reglage.cle];
           const id = `reglage-${reglage.cle}`;
@@ -459,7 +459,7 @@ export function Reglages({
               <Graduation min={min} max={max} reperes={reperesDe(reglage)} />
               {statut === "echec" ? (
                 <div className="flex flex-col items-start">
-                  <p className="text-small text-alert">Ce réglage n&apos;est pas enregistré : il sera renvoyé à votre prochain geste ou avant de jouer.</p>
+                  <p className="text-small text-alert">Ce réglage n&apos;est pas enregistré : il sera renvoyé à ton prochain geste ou avant de jouer.</p>
                   <button type="button" className={textButton} onClick={() => void enregistrer()}>
                     Réessayer
                   </button>
@@ -473,9 +473,9 @@ export function Reglages({
                 <div id={`${id}-alerte`} role="alert" className="flex flex-col items-start text-small text-alert">
                   {intenables.map(({ labo, f }) => (
                     <p key={labo.id}>
-                      Vous avez promis {pourcentage(f.engagement, 0)} en direct chez {labo.nom} : à {pourcentage(partRelachee, 0)}, vous êtes{" "}
+                      Tu as promis {pourcentage(f.engagement, 0)} en direct chez {labo.nom} : à {pourcentage(partRelachee, 0)}, tu es{" "}
                       {points(f.engagement - partRelachee)} points en dessous, au-delà de la tolérance de {points(TOLERANCE_ENGAGEMENT)} points. Au bilan
-                      annuel, vous perdrez le palier (remise −{points(f.remise - remiseApresSanction(f.remise))} points, relation −15).
+                      annuel, tu perdras le palier (remise −{points(f.remise - remiseApresSanction(f.remise))} points, relation −15).
                     </p>
                   ))}
                   {onOuvrirLabos ? (
@@ -486,7 +486,7 @@ export function Reglages({
                 </div>
               ) : direct && sousEngagement.length > 0 ? (
                 <p className={metaText}>
-                  Sous votre engagement chez {sousEngagement.map((e) => `${e.labo.nom} (${pourcentage(e.f.engagement, 0)})`).join(", ")}, mais dans la
+                  Sous ton engagement chez {sousEngagement.map((e) => `${e.labo.nom} (${pourcentage(e.f.engagement, 0)})`).join(", ")}, mais dans la
                   tolérance de {points(TOLERANCE_ENGAGEMENT)} points.
                 </p>
               ) : null}
@@ -497,7 +497,7 @@ export function Reglages({
           );
         })}
         <p className={metaText}>
-          Vos choix s&apos;enregistrent automatiquement et s&apos;appliquent à partir de la prochaine semaine jouée. Effets estimés par le moteur du jeu,
+          Tes choix s&apos;enregistrent automatiquement et s&apos;appliquent à partir de la prochaine semaine jouée. Effets estimés par le moteur du jeu,
           toutes choses égales par ailleurs.
         </p>
       </section>

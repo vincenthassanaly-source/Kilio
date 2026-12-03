@@ -32,7 +32,7 @@ describe("TableauDeBord", () => {
   it("présente la situation de départ avant la première semaine", () => {
     const detail: PartieDetail = { partie: partie(0), etat: initial, dernierRapport: null, historique: [] };
     render(<TableauDeBord detail={detail} />);
-    expect(screen.getByRole("heading", { name: "Votre officine à la reprise" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ton officine à la reprise" })).toBeInTheDocument();
     expect(screen.getByText("EBE de référence")).toBeInTheDocument();
     expect(screen.getByText("Mensualité")).toBeInTheDocument();
     expect(screen.getByText(/Aucune semaine n'a encore été jouée/)).toBeInTheDocument();
