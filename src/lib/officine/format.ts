@@ -2,6 +2,7 @@
 // Module neutre (ni "use server" ni "use client").
 
 import type { Centimes } from "./argent";
+import type { ParametresTypologie } from "./scenarios/typologies";
 
 const EUROS = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
 const EUROS_ENTIERS = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
@@ -27,6 +28,36 @@ export function dateCourte(iso: string): string {
 /** « lundi 4 janvier 2027 » */
 export function dateLongue(iso: string): string {
   return dateUtc(iso).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+/**
+ * Ligne d'aide au choix du type d'officine (feuille « Nouvelle partie ») : CA moyen CGP de la zone et loyer relatif
+ * (hypothèse de modélisation), au lieu du libellé de zone CGP qui répétait ou contredisait le type.
+ */
+export function resumeTypologie(t: ParametresTypologie): string {
+  const millions = (t.caMoyen / 100 / 1_000_000).toFixed(1).replace(".", ",");
+  // Le loyer par zone n'est pas publié par CGP : multiplicateur de modélisation (confiance N), dit comme une estimation.
+  const ecart = Math.round((t.multiplicateurLoyer - 1) * 100);
+  const loyer = ecart === 0 ? "loyer moyen" : `loyer ${ecart > 0 ? "+" : "−"}${Math.abs(ecart)} %`;
+  return `CA moyen ${millions} M€ par an · ${loyer} (estimation)`;
+}
+
+/** Plus grande graine acceptée (entier signé 32 bits). */
+export const GRAINE_MAX = 2 ** 31 - 1;
+export const MESSAGE_GRAINE = "La graine est un nombre entier de 0 à 2 147 483 647.";
+
+/** Graine saisie sans ses espaces (« 12 345 » → 12345) ; undefined si vide (tirée au hasard) ; NaN si ce n'est pas un nombre. */
+export function valeurGraine(texte: string): number | undefined {
+  const brut = texte.replace(/\s/g, "");
+  if (brut === "") return undefined;
+  return /^\d+$/.test(brut) ? Number(brut) : NaN;
+}
+
+/** Erreur d'une graine saisie (chiffres et espaces seuls ; vide = tirée au hasard), ou null si elle est valable. */
+export function erreurGraine(texte: string): string | null {
+  const n = valeurGraine(texte);
+  if (n === undefined) return null;
+  return Number.isInteger(n) && n >= 0 && n <= GRAINE_MAX ? null : MESSAGE_GRAINE;
 }
 
 /** Position dans la partie : « Année 1 · semaine 12 » (semaine 0 = rien joué). */

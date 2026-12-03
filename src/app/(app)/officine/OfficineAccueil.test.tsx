@@ -49,7 +49,7 @@ describe("OfficineAccueil : création d'une partie", () => {
     afficher();
 
     await ouvrirEtRemplir("Ma pharmacie");
-    await userEvent.click(screen.getByRole("button", { name: "Reprendre cette officine" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter" }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/officine/nouvelle"));
     expect(ordre).toEqual(["history.back", "router.push"]);
@@ -61,7 +61,7 @@ describe("OfficineAccueil : création d'une partie", () => {
     afficher();
 
     await ouvrirEtRemplir("Sans retour");
-    await userEvent.click(screen.getByRole("button", { name: "Reprendre cette officine" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter" }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/officine/repli"), { timeout: 2000 });
   });
@@ -72,10 +72,13 @@ describe("OfficineAccueil : création d'une partie", () => {
     afficher();
 
     await ouvrirEtRemplir("Double tap");
-    const bouton = screen.getByRole("button", { name: "Reprendre cette officine" });
+    const bouton = screen.getByRole("button", { name: "Ajouter" });
     await userEvent.click(bouton);
     await userEvent.click(bouton);
     expect(creerPartie).toHaveBeenCalledTimes(1);
+    // Pendant la création, le bouton le dit (avant : même aspect que désactivé faute de nom).
+    expect(bouton).toHaveTextContent("Ajout…");
+    expect(bouton).toHaveAttribute("aria-busy", "true");
 
     terminer(ok({ id: "unique" }));
     await waitFor(() => expect(push).toHaveBeenCalledTimes(1), { timeout: 2000 });
@@ -87,7 +90,7 @@ describe("OfficineAccueil : création d'une partie", () => {
     afficher();
 
     await ouvrirEtRemplir("Échec");
-    const bouton = screen.getByRole("button", { name: "Reprendre cette officine" });
+    const bouton = screen.getByRole("button", { name: "Ajouter" });
     await userEvent.click(bouton);
 
     await waitFor(() => expect(bouton).toBeEnabled());

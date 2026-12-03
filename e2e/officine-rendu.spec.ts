@@ -12,7 +12,7 @@ test.describe("Création d'une partie", () => {
     await page.goto("/officine");
     await page.getByRole("button", { name: /Ajouter une partie/ }).click();
     await page.getByLabel("Nom de la partie").fill(nom);
-    const creer = page.getByRole("button", { name: "Reprendre cette officine" });
+    const creer = page.getByRole("button", { name: "Ajouter", exact: true });
     await creer.click();
     // Régression : useBackClose annulait la navigation (history.back) et la feuille restait ouverte sur la liste.
     await creer.click({ timeout: 500 }).catch(() => {});
@@ -23,6 +23,132 @@ test.describe("Création d'une partie", () => {
 
     await page.goto("/officine");
     await expect(page.getByRole("link", { name: new RegExp(nom) })).toHaveCount(1);
+  });
+});
+
+test.describe("Accueil : feuille « Nouvelle partie »", () => {
+  async function ouvrirFeuille(page: Page, theme: "light" | "dark", baseURL: string | undefined) {
+    await page.context().addCookies([{ name: "kilio-theme", value: theme, url: baseURL! }]);
+    await page.goto("/officine");
+    await page.getByRole("button", { name: /Ajouter une partie/ }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  }
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`thème ${theme} : les contrôles natifs suivent le thème (radio non cochée pas en disque blanc en sombre)`, async ({ page, baseURL }) => {
+      await ouvrirFeuille(page, theme, baseURL);
+      // Sans color-scheme, Chromium dessine les radios (et cases, curseurs, calendriers) en clair même sur fond sombre.
+      const schemas = await page.evaluate(() => ({
+        racine: getComputedStyle(document.documentElement).colorScheme,
+        radio: getComputedStyle(document.querySelector<HTMLInputElement>('input[type="radio"]:not(:checked)')!).colorScheme,
+      }));
+      expect(schemas.racine).toBe(theme);
+      expect(schemas.radio).toBe(theme);
+    });
+  }
+
+  test("type d'officine : une ligne de données par carte, et la carte choisie se distingue des autres", async ({ page, baseURL }) => {
+    await ouvrirFeuille(page, "dark", baseURL);
+    const groupe = page.getByRole("group", { name: "Type d'officine" });
+    // Plus de sous-titre de zonage CGP tautologique ou contradictoire.
+    await expect(groupe.getByText("Gros bourg")).toHaveCount(0);
+    await expect(groupe.getByText(/M€/)).toHaveCount(4);
+    await expect(groupe.getByText(/loyer/i)).toHaveCount(4);
+
+    await groupe.getByText("Centre commercial").click();
+    const bordures = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLInputElement>('input[name="typologie"]')].map((r) => ({
+        coche: r.checked,
+        bordure: getComputedStyle(r.closest("label")!).borderColor,
+      })),
+    );
+    const choisie = bordures.find((b) => b.coche)!;
+    const autres = bordures.filter((b) => !b.coche);
+    expect(autres).toHaveLength(3);
+    for (const a of autres) expect(a.bordure).not.toBe(choisie.bordure);
+    // DESIGN.md : jamais la couleur du module pour l'élément actif ; la carte choisie prend le vert Kcal, comme les
+    // autres cartes à cocher de l'app (Revue, huiles essentielles).
+    // Témoins : bordure Kcal des cartes cochées de l'app et bordure teinte officine. La comparaison est refaite jusqu'à la
+    // fin de la transition de couleur de la carte.
+    const teintes = () =>
+      page.evaluate(() => {
+        const temoin = (classe: string, style = "") => {
+          const el = document.createElement("span");
+          el.className = classe;
+          el.setAttribute("style", style);
+          document.body.append(el);
+          const couleur = getComputedStyle(el).borderColor;
+          el.remove();
+          return couleur;
+        };
+        return {
+          kcal: temoin("border border-kcal/50"),
+          officine: temoin("border", "border-color: var(--accent-officine)"),
+          choisie: getComputedStyle(document.querySelector('input[name="typologie"]:checked')!.closest("label")!).borderColor,
+        };
+      });
+    await expect.poll(async () => { const t = await teintes(); return t.choisie === t.kcal; }).toBe(true);
+    const t = await teintes();
+    expect(t.choisie).not.toBe(t.officine);
+  });
+
+  test("graine : repliée d'emblée, refuse au lieu de réécrire, et un message juste au-delà de 2 147 483 647", async ({ page, baseURL }) => {
+    await ouvrirFeuille(page, "light", baseURL);
+    const graine = page.getByLabel(/Graine du hasard/);
+    const message = page.getByText("La graine est un nombre entier de 0 à 2 147 483 647.");
+    const ajouter = page.getByRole("button", { name: "Ajouter", exact: true });
+    await expect(graine).toBeHidden();
+    await page.getByText("Options avancées").click();
+    await expect(graine).toBeVisible();
+
+    await page.getByLabel("Nom de la partie").fill("Graine trop grande");
+    // Collage avec espaces : ni tronqué par une longueur maximale, ni accepté.
+    await graine.fill("12 345 678 901");
+    await expect(graine).toHaveValue("12 345 678 901");
+    await expect(message).toBeVisible();
+    await expect(graine).toHaveAttribute("aria-invalid", "true");
+    await expect(ajouter).toBeDisabled();
+    await expect(page.getByText(/entier positif/)).toHaveCount(0);
+
+    // Replier les options ne doit pas cacher la raison du bouton désactivé.
+    await page.getByText("Options avancées").click();
+    await expect(graine).toBeVisible();
+    await expect(message).toBeVisible();
+
+    // « 1.5 » et « -5 » ne deviennent plus 15 et 5 en silence.
+    for (const colle of ["1.5", "-5"]) {
+      await graine.fill(colle);
+      await expect(graine).toHaveValue(colle);
+      await expect(message).toBeVisible();
+      await expect(ajouter).toBeDisabled();
+    }
+
+    await graine.fill("12 345");
+    await expect(message).toHaveCount(0);
+    await expect(ajouter).toBeEnabled();
+  });
+
+  test("libellés de la charte, pastille « + » et bouton « Ajout… » pendant la création", async ({ page, baseURL }) => {
+    await page.context().addCookies([{ name: "kilio-theme", value: "light", url: baseURL! }]);
+    await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => true }));
+    await page.goto("/officine");
+    const ajouter = page.getByRole("button", { name: /Ajouter une partie/ });
+    await expect(ajouter.locator("svg")).toHaveCount(1);
+    await expect(ajouter).toContainText("Reprends une officine");
+    await ajouter.click();
+    await expect(page.getByRole("dialog").getByText(/Reprendre cette officine|Créez|Reprenez/)).toHaveCount(0);
+
+    // Création ralentie : le bouton doit dire qu'il travaille.
+    await page.route("**/officine", async (route) => {
+      if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+    await page.getByLabel("Nom de la partie").fill(`Ajout lent ${test.info().project.name}`);
+    await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+    const enCours = page.getByRole("button", { name: "Ajout…" });
+    await expect(enCours).toBeVisible();
+    await expect(enCours).toHaveAttribute("aria-busy", "true");
+    await expect(page).toHaveURL(/\/officine\/[0-9a-f-]{36}$/, { timeout: 10000 });
   });
 });
 

@@ -39,13 +39,14 @@ async function creation(enLigne, mode) {
   const avant = await nbCreations();
   await page.getByRole("button", { name: /Ajouter une partie/ }).click();
   await page.getByLabel("Nom de la partie").fill(`Test ${tag}`);
-  const bouton = page.getByRole("button", { name: "Reprendre cette officine" });
+  // Bouton de validation de la feuille : « Ajouter », puis « Ajout… » pendant la création.
+  const bouton = page.getByRole("dialog").locator('button[type="submit"]');
   const t1 = Date.now();
   if (mode === "double") {
     await bouton.click();
     // Second tap dès que le bouton redevient actif (fenêtre setEnCours(false) → router.push).
     const reactive = await bouton.waitFor({ state: "visible", timeout: 100 }).then(() => page.waitForFunction(() => {
-      const b = [...document.querySelectorAll("button")].find((x) => x.textContent?.includes("Reprendre cette officine"));
+      const b = document.querySelector('[role="dialog"] button[type="submit"]');
       return b && !b.disabled;
     }, null, { timeout: 8000, polling: 10 })).then(() => true, () => false);
     log(`  bouton réactivé avant de quitter : ${reactive} (${Date.now() - t1} ms)`);

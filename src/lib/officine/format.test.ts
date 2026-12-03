@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dateCourte, dateLongue, euros, eurosEntiers, pourcentage, periodeDeJeu } from "./format";
+import { dateCourte, dateLongue, erreurGraine, euros, eurosEntiers, MESSAGE_GRAINE, pourcentage, periodeDeJeu, resumeTypologie, valeurGraine } from "./format";
+import { TYPOLOGIES } from "./scenarios/typologies";
 
 const normaliser = (texte: string) => texte.replace(/\s/g, " ");
 
@@ -33,5 +34,37 @@ describe("periodeDeJeu", () => {
     expect(periodeDeJeu(12)).toBe("Année 1 · semaine 12");
     expect(periodeDeJeu(52)).toBe("Année 2 · semaine 0");
     expect(periodeDeJeu(130)).toBe("Année 3 · semaine 26");
+  });
+});
+
+describe("resumeTypologie", () => {
+  it("donne le CA moyen et le loyer relatif, sans le zonage CGP", () => {
+    // Le loyer relatif est une hypothèse de modélisation (non publiée par CGP) : il est dit comme tel.
+    expect(normaliser(resumeTypologie(TYPOLOGIES.urbain))).toBe("CA moyen 2,2 M€ par an · loyer +10 % (estimation)");
+    expect(normaliser(resumeTypologie(TYPOLOGIES.rural))).toBe("CA moyen 2,3 M€ par an · loyer −15 % (estimation)");
+    expect(normaliser(resumeTypologie(TYPOLOGIES.petite_ville))).toBe("CA moyen 2,8 M€ par an · loyer moyen (estimation)");
+    expect(normaliser(resumeTypologie(TYPOLOGIES.centre_commercial))).toBe("CA moyen 3,9 M€ par an · loyer +40 % (estimation)");
+  });
+});
+
+describe("erreurGraine", () => {
+  it("accepte le vide et les entiers de 0 à 2 147 483 647", () => {
+    expect(erreurGraine("")).toBeNull();
+    expect(erreurGraine("0")).toBeNull();
+    expect(erreurGraine("2147483647")).toBeNull();
+    expect(erreurGraine("12 345")).toBeNull();
+    expect(valeurGraine("12 345")).toBe(12345);
+    expect(valeurGraine("  ")).toBeUndefined();
+  });
+  it("refuse au-delà avec un message juste (la valeur est bien positive)", () => {
+    expect(erreurGraine("2147483648")).toBe(MESSAGE_GRAINE);
+    expect(erreurGraine("99999999999")).toBe(MESSAGE_GRAINE);
+    expect(erreurGraine("12 345 678 901")).toBe(MESSAGE_GRAINE);
+    expect(normaliser(MESSAGE_GRAINE)).toBe("La graine est un nombre entier de 0 à 2 147 483 647.");
+  });
+  it("refuse un collage qui n'est pas fait que de chiffres au lieu de le réécrire en silence", () => {
+    expect(erreurGraine("1.5")).toBe(MESSAGE_GRAINE);
+    expect(erreurGraine("-5")).toBe(MESSAGE_GRAINE);
+    expect(erreurGraine("abc")).toBe(MESSAGE_GRAINE);
   });
 });
