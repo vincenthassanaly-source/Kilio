@@ -70,6 +70,11 @@ export const navArrowButton =
   `flex h-11 w-11 items-center justify-center rounded-xl border border-line text-ink transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] hover:bg-surface-alt ${focusRing}`;
 export const dangerButton =
   `${zoneTap44} rounded-xl border border-alert/30 px-2.5 py-1.5 text-label font-medium text-alert transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] disabled:opacity-60 ${focusRing}`;
+// Confirmation d'une action sans retour (« Supprimer », retour arrière qui efface des semaines) : bouton rouge plein
+// (DESIGN.md : Rouge Alerte pour le bouton « Supprimer » ; rouge plein réservé aux confirmations sans retour), même
+// gabarit que `secondaryButton` pour qu'« Annuler » ne domine plus l'action.
+export const dangerPleinButton =
+  `rounded-2xl bg-alert px-4 py-2.5 font-semibold text-on-accent transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] disabled:opacity-60 aria-disabled:opacity-60 ${focusRing}`;
 // Lien-texte discret (« Annuler » sous un formulaire) : zone de tap de 44 px.
 export const textButton = `relative inline-flex min-h-11 items-center text-label text-ink-2 underline ${focusRing}`;
 // Lien « Comprendre » de l'officine (vers une notion du glossaire) : teinte du module, zone de tap étendue par pseudo-élément.

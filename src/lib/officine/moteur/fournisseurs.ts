@@ -135,12 +135,15 @@ export function remiseApresSanction(remise: number): number {
   return Math.max(REMISE_PLANCHER, Math.round((remise - 0.03) * 1000) / 1000);
 }
 
+/** Écart toléré entre la part d'achat direct promise et la part réelle au bilan annuel (dix points). */
+export const TOLERANCE_ENGAGEMENT = 0.1;
+
 /**
  * Vrai si la part d'achat direct réelle tient la promesse au sens du bilan annuel (écart d'au plus dix points).
  * Seule source du test : l'interface l'utilise pour annoncer exactement ce que le bilan sanctionnera (arrondis flottants compris).
  */
 export function engagementTenu(partDirect: number, engagement: number): boolean {
-  return !(partDirect < engagement - 0.1);
+  return !(partDirect < engagement - TOLERANCE_ENGAGEMENT);
 }
 
 /** Début du libellé de l'alerte de palier perdu : l'onglet Labos le reconnaît dans l'historique des alertes (pas d'indicateur structuré stocké). */
