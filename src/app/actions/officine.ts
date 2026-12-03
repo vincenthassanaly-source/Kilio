@@ -7,7 +7,7 @@ import { balance, bilan, compteDeResultat, ratiosSurCa, tresorerie } from "@/lib
 import { exercices, piecesDeLExercice, piecesJusquaLaFin } from "@/lib/officine/compta/exercices";
 import { PIECES_JOURNAL, dernieresPieces } from "@/lib/officine/compta/presentation";
 import type { ComptabiliteDto, PartieDetail, PartieResume, PointHistorique } from "@/lib/officine/dto";
-import { periodeDeJeu } from "@/lib/officine/format";
+import { GRAINE_MAX, MESSAGE_GRAINE, periodeDeJeu } from "@/lib/officine/format";
 import { creerEtatInitial, validerDecisions, type Decisions, type EtatOfficine } from "@/lib/officine/moteur/etat";
 import {
   accepter as accepterProposition,
@@ -125,7 +125,7 @@ export async function creerPartie(entree: { nom: string; typologie: string; grai
     const typologie = entree.typologie as Typologie;
     // La graine est tirée ici, côté serveur, jamais dans le moteur.
     const graine = entree.graine ?? Math.floor(Math.random() * 2 ** 31);
-    if (!Number.isInteger(graine) || graine < 0 || graine >= 2 ** 31) return fail("La graine doit être un entier positif.");
+    if (!Number.isInteger(graine) || graine < 0 || graine > GRAINE_MAX) return fail(MESSAGE_GRAINE);
 
     const officine = genererOfficine({ typologie, graine, dateOuverture: DATE_DEBUT_PAR_DEFAUT });
     const etat = creerEtatInitial(officine);

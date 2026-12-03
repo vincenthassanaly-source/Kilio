@@ -12,10 +12,11 @@ import { Skeleton } from "@/components/skeletons/Skeleton";
 import { useBackClose } from "@/hooks/useBackClose";
 import { runAction } from "@/lib/actions/runAction";
 import { lireResultat } from "@/lib/films/lire";
-import { dateLongue, periodeDeJeu } from "@/lib/officine/format";
-import { TYPOLOGIES, type Typologie } from "@/lib/officine/scenarios/typologies";
+import { PlusIcon } from "@/components/icons";
+import { dateLongue, erreurGraine, periodeDeJeu, resumeTypologie, valeurGraine } from "@/lib/officine/format";
+import { TYPOLOGIES, TYPOLOGIES_ORDRE, type Typologie } from "@/lib/officine/scenarios/typologies";
 import { queryKeys } from "@/lib/query/keys";
-import { addCard, addCardSousTitre, addCardTitre, card, emptyState, input, label, metaText, primaryButton } from "@/lib/ui";
+import { addCard, addCardIcon, addCardSousTitre, addCardTitre, card, emptyState, errorText, input, label, metaText, primaryButton } from "@/lib/ui";
 
 function NouvellePartie({ onClose }: { onClose: () => void }) {
   const router = useRouter();
@@ -24,13 +25,13 @@ function NouvellePartie({ onClose }: { onClose: () => void }) {
   const [typologie, setTypologie] = useState<Typologie>("urbain");
   const [graine, setGraine] = useState("");
   const [enCours, setEnCours] = useState(false);
+  const erreur = erreurGraine(graine);
 
   async function creer(e: React.FormEvent) {
     e.preventDefault();
-    if (enCours) return;
+    if (enCours || erreur) return;
     setEnCours(true);
-    const valeurGraine = graine.trim() === "" ? undefined : Number(graine);
-    const resultat = await runAction(() => creerPartie({ nom: nom.trim(), typologie, graine: valeurGraine }));
+    const resultat = await runAction(() => creerPartie({ nom: nom.trim(), typologie, graine: valeurGraine(graine) }));
     // Le bouton reste verrouillé jusqu'à la navigation : un second tap créerait un doublon.
     if (!resultat.ok) {
       setEnCours(false);
@@ -66,27 +67,75 @@ function NouvellePartie({ onClose }: { onClose: () => void }) {
 
         <fieldset className="flex flex-col gap-2">
           <legend className={label}>Type d&apos;officine</legend>
-          {(Object.values(TYPOLOGIES)).map((t) => (
-            <label key={t.id} className={`${card} flex cursor-pointer items-center gap-3`}>
-              <input type="radio" name="typologie" value={t.id} checked={typologie === t.id} onChange={() => setTypologie(t.id)} className="accent-[var(--accent-officine)]" />
+          {TYPOLOGIES_ORDRE.map((id) => TYPOLOGIES[id]).map((t) => (
+            // La carte choisie porte une bordure et un fond propres (pas seulement le point de la radio), en vert Kcal comme
+            // les autres cartes à cocher (jamais la couleur du module pour l'actif) ; la teinte officine reste sur le point de
+            // la radio (accent-color, DESIGN.md). L'anneau de focus est posé sur la carte quand la radio a le focus clavier.
+            <label
+              key={t.id}
+              className={`${card} flex cursor-pointer items-center gap-3 transition-colors has-[:checked]:border-kcal/50 has-[:checked]:bg-kcal-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kcal has-[:focus-visible]:ring-offset-2`}
+            >
+              <input
+                type="radio"
+                name="typologie"
+                value={t.id}
+                checked={typologie === t.id}
+                onChange={() => setTypologie(t.id)}
+                aria-describedby={`officine-type-${t.id}`}
+                className="shrink-0 accent-[var(--accent-officine)] focus-visible:outline-none"
+              />
               <span className="flex flex-col">
                 <span className="text-body font-semibold text-ink">{t.libelle}</span>
-                <span className={metaText}>{t.zoneCgp}</span>
+                <span id={`officine-type-${t.id}`} className={metaText}>
+                  {resumeTypologie(t)}
+                </span>
               </span>
             </label>
           ))}
         </fieldset>
 
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="officine-graine" className={label}>
-            Graine du hasard (facultatif)
-          </label>
-          <input id="officine-graine" className={input} inputMode="numeric" value={graine} onChange={(e) => setGraine(e.target.value.replace(/\D/g, ""))} placeholder="Aléatoire" />
-          <p className={metaText}>Deux parties avec la même graine et les mêmes choix donnent exactement les mêmes résultats.</p>
-        </div>
+        {/* La graine sert aux joueurs qui veulent rejouer à l'identique : repliée pour un premier joueur. */}
+        <details className="group">
+          <summary
+            // Graine invalide : la section reste ouverte, sinon « Ajouter » serait désactivé sans explication visible.
+            onClick={(e) => {
+              if (erreur) e.preventDefault();
+            }}
+            className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-xl text-label font-semibold text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden">
+            <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">
+              ›
+            </span>
+            Options avancées
+          </summary>
+          <div className="flex flex-col gap-1.5 pt-1">
+            <label htmlFor="officine-graine" className={label}>
+              Graine du hasard (facultatif)
+            </label>
+            <input
+              id="officine-graine"
+              className={input}
+              inputMode="numeric"
+              value={graine}
+              // Pas de filtre ni de longueur maximale : un collage (« 1.5 », « -5 », « 12 345 678 901 ») est refusé avec
+              // un message, jamais réécrit ou tronqué en silence.
+              onChange={(e) => setGraine(e.target.value)}
+              placeholder="Aléatoire"
+              aria-invalid={erreur !== null}
+              aria-describedby={erreur ? "officine-graine-erreur officine-graine-aide" : "officine-graine-aide"}
+            />
+            {erreur ? (
+              <p id="officine-graine-erreur" className={errorText}>
+                {erreur}
+              </p>
+            ) : null}
+            <p id="officine-graine-aide" className={metaText}>
+              Deux parties avec la même graine et les mêmes choix donnent exactement les mêmes résultats.
+            </p>
+          </div>
+        </details>
 
-        <button type="submit" className={primaryButton} disabled={enCours || nom.trim() === ""}>
-          Reprendre cette officine
+        <button type="submit" className={primaryButton} disabled={enCours || nom.trim() === "" || erreur !== null} aria-busy={enCours}>
+          {enCours ? "Ajout…" : "Ajouter"}
         </button>
       </form>
     </Modal>
@@ -105,9 +154,12 @@ export function OfficineAccueil() {
   return (
     <div className="flex flex-col gap-3">
       <button type="button" className={addCard} onClick={() => setCreation(true)}>
-        <span className="flex flex-col items-start">
+        <span className={addCardIcon}>
+          <PlusIcon size={18} />
+        </span>
+        <span className="flex flex-col items-start gap-[1px]">
           <span className={addCardTitre}>Ajouter une partie</span>
-          <span className={addCardSousTitre}>Reprenez une officine et pilotez-la semaine après semaine</span>
+          <span className={addCardSousTitre}>Reprends une officine et pilote-la semaine après semaine</span>
         </span>
       </button>
 
@@ -119,7 +171,7 @@ export function OfficineAccueil() {
       ) : error ? (
         <ErrorInline niveau={2} message={error.message} retry={() => void refetch()} />
       ) : data.length === 0 ? (
-        <p className={emptyState}>Aucune partie pour le moment. Créez-en une pour apprendre la gestion d&apos;une pharmacie.</p>
+        <p className={emptyState}>Aucune partie pour le moment. Ajoute-en une pour apprendre la gestion d&apos;une pharmacie.</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {data.map((p) => (

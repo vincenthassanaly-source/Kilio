@@ -5,6 +5,7 @@ import { genererOfficine, pieceOuvertureReprise } from "@/lib/officine/scenarios
 import { creerEtatInitial } from "@/lib/officine/moteur/etat";
 import { simulerSemaines } from "@/lib/officine/moteur/semaine";
 import { lignesPourBase } from "@/lib/officine/persistance";
+import { GRAINE_MAX, MESSAGE_GRAINE } from "@/lib/officine/format";
 
 const etat = vi.hoisted(() => ({ client: null as unknown, revalidatePath: vi.fn() }));
 
@@ -68,6 +69,14 @@ describe("creerPartie", () => {
     expect(await creerPartie({ nom: "A", typologie: "lunaire" })).toEqual({ ok: false, error: "Choisis un type d'officine." });
     expect(await creerPartie({ nom: "A", typologie: "urbain", graine: -1 })).toMatchObject({ ok: false });
     expect(await creerPartie({ nom: "A", typologie: "urbain", graine: 1.5 })).toMatchObject({ ok: false });
+    expect(fake.appels).toHaveLength(0);
+  });
+
+  it("refuse une graine hors bornes ou décimale avec un message qui nomme la borne (pas « entier positif »)", async () => {
+    const fake = brancher(() => undefined);
+    for (const graine of [GRAINE_MAX + 1, 99999999999, 1.5, -1]) {
+      expect(await creerPartie({ nom: "A", typologie: "urbain", graine })).toEqual({ ok: false, error: MESSAGE_GRAINE });
+    }
     expect(fake.appels).toHaveLength(0);
   });
 
