@@ -20,6 +20,7 @@ import { avancerSemaine, type RapportSemaine } from "@/lib/officine/moteur/semai
 import { lignesPourBase, lireEtat, piecesDepuisLignes, type LigneEcritureBase } from "@/lib/officine/persistance";
 import { genererOfficine, pieceOuvertureReprise } from "@/lib/officine/scenarios/reprise";
 import { TYPOLOGIES_ORDRE, type Typologie } from "@/lib/officine/scenarios/typologies";
+import { fluxDeTresorerie } from "@/lib/officine/tresorerie";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAllRows } from "@/lib/supabase/pagination";
 import type { Json } from "@/lib/supabase/types";
@@ -154,7 +155,7 @@ export async function chargerPartie(partieId: string): Promise<ActionResult<Part
     const charge = await lirePartieEtEtat(supabase, partieId);
     if (typeof charge === "string") return fail(charge);
 
-    const [{ data: dernier }, { data: historique, error: erreurHistorique }] = await Promise.all([
+    const [{ data: dernier }, { data: historique, error: erreurHistorique }, { data: ecrituresSemaine, error: erreurEcritures }, { data: lignesOuverture }] = await Promise.all([
       supabase.from("officine_rapports").select("rapport").eq("partie_id", partieId).eq("semaine", charge.partie.semaine).maybeSingle(),
       // Borné à la semaine lue : une série encore en cours d'écriture ne fait pas dépasser les courbes au-delà de l'en-tête.
       supabase
@@ -164,7 +165,28 @@ export async function chargerPartie(partieId: string): Promise<ActionResult<Part
         .lte("semaine", charge.partie.semaine)
         .order("semaine", { ascending: false })
         .limit(52),
+      // Écritures de la dernière semaine : d'où vient l'écart de trésorerie (encaissements, fournisseurs, emprunt, charges).
+      charge.partie.semaine > 0
+        ? (supabase
+            .from("officine_ecritures")
+            .select("piece, date, journal, libelle, compte, debit_cts, credit_cts")
+            .eq("partie_id", partieId)
+            .eq("semaine", charge.partie.semaine)
+            .order("id") as unknown as PromiseLike<{ data: LigneEcritureBase[] | null; error: { message: string } | null }>)
+        : Promise.resolve({ data: null, error: null }),
+      // Trésorerie d'ouverture (banque dans la pièce de la semaine 0) : point de départ du résumé d'une série jouée depuis la
+      // reprise, même après un rechargement. Seulement tant qu'une série peut encore partir de la semaine 0.
+      charge.partie.semaine <= NOMBRE_MAX_SEMAINES
+        ? (supabase
+            .from("officine_ecritures")
+            .select("debit_cts, credit_cts")
+            .eq("partie_id", partieId)
+            .eq("semaine", 0)
+            .eq("compte", "512") as unknown as PromiseLike<{ data: { debit_cts: number; credit_cts: number }[] | null }>)
+        : Promise.resolve({ data: null }),
     ]);
+    // Sans ses écritures, la semaine ne peut pas être expliquée : on le dit (journal serveur et écran), sans « Rien à signaler ».
+    if (erreurEcritures) console.error("chargerPartie (écritures de la semaine):", erreurEcritures.message);
     if (erreurHistorique) return fail("Impossible de charger l'historique de la partie.");
 
     const points: PointHistorique[] = (historique ?? [])
@@ -177,6 +199,7 @@ export async function chargerPartie(partieId: string): Promise<ActionResult<Part
           margeBruteGlobale: r.margeBruteGlobale,
           tresorerie: r.tresorerie,
           alertes: r.alertes ?? [],
+          joursOuvres: r.joursOuvres,
         };
       })
       .reverse();
@@ -186,6 +209,12 @@ export async function chargerPartie(partieId: string): Promise<ActionResult<Part
       etat: charge.etat,
       dernierRapport: dernier ? (dernier.rapport as unknown as RapportSemaine) : null,
       historique: points,
+      fluxTresorerie: ecrituresSemaine && ecrituresSemaine.length > 0 ? fluxDeTresorerie(piecesDepuisLignes(ecrituresSemaine)) : null,
+      fluxTresorerieIndisponible: Boolean(erreurEcritures),
+      tresorerieOuverture:
+        lignesOuverture && lignesOuverture.length > 0
+          ? lignesOuverture.reduce((s, l) => s + Number(l.debit_cts) - Number(l.credit_cts), 0)
+          : null,
     });
   });
 }

@@ -1,7 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { dateLongue, eurosEntiers } from "@/lib/officine/format";
+import { dateLongue, eurosEntiers, milliersEuros } from "@/lib/officine/format";
 import { BarresJours, Sparkline } from "./Graphiques";
+
+/** Ordonnée du zéro dans le cadre 0-28 (même formule que la courbe). */
+const y0 = (min: number, max: number) => 27 - ((0 - min) / (max - min)) * 26;
 
 describe("Sparkline", () => {
   it("explique qu'il manque des semaines quand il y a moins de deux points", () => {
@@ -26,11 +29,29 @@ describe("Sparkline", () => {
     expect(Math.abs(y2 - y1)).toBeLessThan(1); // avant : une diagonale du bas au haut du cadre (26 unités)
   });
 
-  it("marque le zéro par une ligne pointillée quand la série passe sous zéro, et pas autrement", () => {
+  it("marque le zéro par une ligne pointillée quand la série passe sous zéro, par une ligne de base pleine sinon", () => {
     const { container, rerender } = render(<Sparkline valeurs={[-50, 100]} ariaLabel="Découvert" />);
-    expect(container.querySelector("line")).not.toBeNull();
+    expect(container.querySelector("line")?.getAttribute("stroke-dasharray")).toBe("3 3");
     rerender(<Sparkline valeurs={[50, 100]} ariaLabel="Positif" />);
-    expect(container.querySelector("line")).toBeNull();
+    const base = container.querySelector("line")!;
+    expect(base).not.toBeNull(); // avant : aucun repère, le vide sous la courbe ne se lisait pas comme « distance à zéro »
+    expect(base.getAttribute("stroke-dasharray")).toBeNull();
+    expect(Number(base.getAttribute("y1"))).toBe(27); // le bas du cadre vaut zéro
+  });
+
+  it("série qui passe sous zéro : l'échelle écrit aussi « 0 € » au niveau de la ligne pointillée", () => {
+    const { container } = render(<Sparkline valeurs={[-1000000, 3000000]} formater={eurosEntiers} ariaLabel="Découvert" />);
+    const echelle = container.querySelector<HTMLElement>('[data-testid="echelle"]')!;
+    expect([...echelle.children].map((e) => e.textContent)).toEqual([eurosEntiers(3000000), eurosEntiers(0), eurosEntiers(-1000000)]);
+    // Le zéro est à 3/4 de la hauteur (échelle −10 000 → 30 000) : son étiquette est placée au niveau de la ligne.
+    const zero = echelle.children[1] as HTMLElement;
+    expect(parseFloat(zero.style.top)).toBeCloseTo((y0(-1000000, 3000000) / 28) * 100, 0);
+  });
+
+  it("étiquette l'échelle : le haut du cadre (plus haute valeur) et sa base « 0 € »", () => {
+    const { container } = render(<Sparkline valeurs={[4000000, 5000000]} formater={eurosEntiers} ariaLabel="CA" />);
+    const echelle = container.querySelector<HTMLElement>('[data-testid="echelle"]')!;
+    expect([...echelle.children].map((e) => e.textContent)).toEqual([eurosEntiers(5000000), eurosEntiers(0)]);
   });
 
   it("écrit les valeurs sous la courbe et dans son nom accessible : début, fin, plus bas et plus haut, avec les dates", () => {
@@ -42,9 +63,11 @@ describe("Sparkline", () => {
         ariaLabel="Trésorerie"
       />,
     );
-    const attendu = /semaine du 4 janv\. : 1000 € → semaine du 18 janv\. : 900 € · plus bas 400 € · plus haut 1000 €/;
-    expect(screen.getByRole("img", { name: attendu })).toBeInTheDocument();
-    expect(screen.getByText(attendu)).toBeInTheDocument(); // aussi visible, pas seulement annoncé
+    // Plus bas et plus haut datés : on sait QUAND la trésorerie a touché son plus bas.
+    expect(screen.getByRole("img", { name: /Semaine du 4 janv\. : 1000 € → semaine du 18 janv\. : 900 €\. Plus bas 400 € \(semaine du 11 janv\.\) · plus haut 1000 € \(semaine du 4 janv\.\)/ })).toBeInTheDocument();
+    // Aussi visible, pas seulement annoncé : deux lignes courtes au lieu d'une phrase continue.
+    expect(screen.getByText("Semaine du 4 janv. : 1000 € → semaine du 18 janv. : 900 €")).toBeInTheDocument();
+    expect(screen.getByText("Plus bas 400 € (semaine du 11 janv.) · plus haut 1000 € (semaine du 4 janv.)")).toBeInTheDocument();
   });
 
   it("gère une série constante sans diviser par zéro", () => {
@@ -70,5 +93,25 @@ describe("BarresJours", () => {
     expect(screen.getByRole("img", { name: new RegExp(`^${dateLongue("2027-01-05")}`) })).not.toBe(
       screen.getByRole("img", { name: new RegExp(`^${dateLongue("2027-01-06")}`) }),
     );
+  });
+
+  it("écrit, visibles de tous, le montant du jour le plus fort et du jour le plus faible (jours ouverts)", () => {
+    const { container } = render(<BarresJours jours={jours} />);
+    const ecrits = [...container.querySelectorAll("[data-montant]")].map((e) => e.textContent);
+    // 6 000 € le samedi (plus fort), 1 000 € le lundi (plus faible) ; le dimanche fermé n'est pas « le plus faible ».
+    expect(ecrits).toEqual([milliersEuros(100000), milliersEuros(600000)]);
+    expect(milliersEuros(600000)).toMatch(/^6\sk€$/);
+    expect(milliersEuros(823456)).toMatch(/^8,2\sk€$/);
+  });
+
+  it("jours le plus fort et le plus faible voisins : les deux étiquettes s'écartent l'une de l'autre au lieu de se chevaucher", () => {
+    // Lundi férié : vendredi (plus fort) et samedi (plus faible) se suivent.
+    const ferie = jours.map((j, i) => ({ ...j, chiffreAffaires: [0, 100000, 100000, 98000, 108000, 90000, 0][i] }));
+    const { container } = render(<BarresJours jours={ferie} />);
+    const [vendredi, samedi] = [...container.querySelectorAll<HTMLElement>("[data-montant]")];
+    expect(vendredi.textContent).toBe(milliersEuros(108000));
+    expect(vendredi.className).toMatch(/\bright-0\b/); // s'étend vers la gauche
+    expect(samedi.className).toMatch(/\bleft-0\b/); // s'étend vers la droite
+    expect(vendredi.className).not.toMatch(/-translate-x-1\/2/);
   });
 });

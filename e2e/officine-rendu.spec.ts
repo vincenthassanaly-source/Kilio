@@ -2,6 +2,7 @@
 // Données : partie B des fixtures du faux Supabase (rural, semaine 40), voir gen-officine-fixtures.ts.
 import { test, expect, type Page } from "@playwright/test";
 
+const PARTIE_A = "/officine/00000000-0000-4000-8000-0000000f0001";
 const PARTIE_B = "/officine/00000000-0000-4000-8000-0000000f0002";
 
 test.describe("Création d'une partie", () => {
@@ -336,9 +337,14 @@ test.describe("Courbes et montants", () => {
     const courbe = page.getByRole("img", { name: /^Évolution de la trésorerie\./ });
     await expect(courbe).toBeVisible({ timeout: 15000 });
     // Le nom accessible porte les repères (avant : « Évolution de la trésorerie » et rien d'autre).
-    await expect(courbe).toHaveAttribute("aria-label", /semaine du .* : .*€ → semaine du .* : .*€ · plus bas .*€ · plus haut .*€/);
-    // Et les mêmes repères sont écrits sous la courbe, visibles de tous.
-    await expect(page.getByText(/plus bas .*€ · plus haut .*€/).first()).toBeVisible();
+    await expect(courbe).toHaveAttribute("aria-label", /Semaine du .* : .*€ → semaine du .* : .*€\. Plus bas .*€ \(semaine du .*\) · plus haut .*€ \(semaine du .*\)/);
+    // Et les mêmes repères sont écrits sous la courbe, visibles de tous, plus bas et plus haut datés.
+    await expect(page.getByText(/^Plus bas .*€ \(semaine du .*\) · plus haut .*€ \(semaine du .*\)$/).first()).toBeVisible();
+    // Échelle lisible : le bas du cadre est écrit « 0 € » (la base de l'échelle qui part de zéro), et une ligne de base le trace.
+    const echelle = page.getByTestId("echelle").first();
+    await expect(echelle.locator("span").last()).toHaveText(/^0\s€$/);
+    await expect(echelle.locator("span").first()).toHaveText(/\d.*€/);
+    expect(await courbe.locator("line").count()).toBe(1);
     await expect(page.getByRole("heading", { name: /^Sur les \d+ dernières semaines$/ })).toBeVisible();
   });
 
@@ -361,6 +367,91 @@ test.describe("Courbes et montants", () => {
     });
     expect(debordements.nombre).toBeGreaterThan(0);
     expect(debordements.deborde).toEqual([]);
+  });
+});
+
+test.describe("Lisibilité du Bord", () => {
+  /** Nombre de lignes occupées par chaque chiffre-clé des tuiles du Bord. */
+  const lignesDesChiffres = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('[class*="font-display"][class*="tabular-nums"]')].map((el) => ({
+        texte: el.textContent,
+        lignes: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
+      })),
+    );
+
+  for (const largeur of [320, 390]) {
+    test(`départ : les montants à 7 chiffres tiennent sur une ligne, sans « € » seul à la ligne (${largeur} px)`, async ({ page }) => {
+      await page.setViewportSize({ width: largeur, height: 844 });
+      await page.goto(PARTIE_A);
+      await expect(page.getByRole("heading", { name: "Votre officine à la reprise" })).toBeVisible({ timeout: 15000 });
+      const lignes = await lignesDesChiffres(page);
+      expect(lignes.length).toBe(6);
+      expect(lignes.filter((l) => l.lignes > 1)).toEqual([]);
+    });
+  }
+
+  test("partie jouée à 320 px : la tuile Trésorerie et les autres chiffres tiennent sur une ligne", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(PARTIE_B);
+    await expect(page.getByText("Trésorerie", { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    const lignes = await lignesDesChiffres(page);
+    expect(lignes.length).toBe(6);
+    expect(lignes.filter((l) => l.lignes > 1)).toEqual([]);
+  });
+
+  test("carte Stock : les zones de toucher des deux liens « Comprendre » ne se recouvrent pas", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(PARTIE_B);
+    const rotation = page.getByRole("button", { name: "Comprendre : Rotation et jours de stock" });
+    const service = page.getByRole("button", { name: "Comprendre : Taux de service" });
+    await expect(rotation).toBeVisible({ timeout: 15000 });
+    // Zone de toucher = la boîte du bouton étendue par son pseudo-élément `::after` (inset négatif).
+    const zone = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      const a = getComputedStyle(el, "::after");
+      return { haut: r.top + parseFloat(a.top), bas: r.bottom - parseFloat(a.bottom), gauche: r.left + parseFloat(a.left), droite: r.right - parseFloat(a.right) };
+    };
+    const z1 = await rotation.evaluate(zone);
+    const z2 = await service.evaluate(zone);
+    expect(z1.bas - z1.haut).toBeGreaterThanOrEqual(43.5);
+    const recouvrement = Math.max(0, Math.min(z1.bas, z2.bas) - Math.max(z1.haut, z2.haut)) * Math.max(0, Math.min(z1.droite, z2.droite) - Math.max(z1.gauche, z2.gauche));
+    expect(recouvrement).toBe(0);
+  });
+
+  test("ventes : le montant du jour le plus fort et du plus faible sont écrits au-dessus des barres", async ({ page }) => {
+    await page.goto(PARTIE_B);
+    const liste = page.getByRole("list", { name: "Chiffre d'affaires par jour" });
+    await expect(liste).toBeVisible({ timeout: 15000 });
+    const montants = liste.locator("[data-montant]");
+    await expect(montants).toHaveCount(2);
+    for (const m of await montants.all()) {
+      await expect(m).toBeVisible();
+      await expect(m).toHaveText(/^\d+(,\d)?\sk€$/);
+    }
+    await expect(page.getByText(/Répartition type d'une semaine/)).toBeVisible();
+  });
+
+  test("+13 depuis la reprise : le résumé part de la situation de départ, et la chute de trésorerie de fin de mois est expliquée", async ({ page }) => {
+    await page.goto(PARTIE_A);
+    await expect(page.getByRole("heading", { name: "Votre officine à la reprise" })).toBeVisible({ timeout: 15000 });
+    const depart = (await page.getByText("Trésorerie", { exact: true }).locator("xpath=following-sibling::p[1]").textContent())!.replace(/\s+/g, " ");
+    await page.getByRole("button", { name: "Réglages" }).click();
+    await page.getByRole("button", { name: /Créer une copie/ }).click();
+    await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0001)[0-9a-f-]{36}$/, { timeout: 10000 });
+
+    await page.getByRole("button", { name: "+13 semaines" }).click();
+    const resume = page.getByRole("region", { name: "Pendant ces 13 semaines" });
+    await expect(resume).toBeVisible({ timeout: 30000 });
+    // Avant : la carte ne donnait que les chiffres de la dernière semaine, sans point de départ.
+    expect((await resume.textContent())!.replace(/\s+/g, " ")).toContain(`${depart} →`);
+    await expect(resume.getByText(/situation de reprise/)).toBeVisible();
+    await expect(resume.getByText(/semaine incomplète/)).toBeVisible(); // lundi de Pâques 2027
+    // Semaine 13 (fin mars) : salaires et échéance du prêt font baisser la trésorerie, et le Bord dit pourquoi.
+    const retenir = page.getByRole("region", { name: "À retenir" });
+    await expect(retenir.getByText(/^Trésorerie : [+−].*€ cette semaine\. D'où vient l'écart :$/)).toBeVisible();
+    await expect(retenir.getByText("Mensualité d'emprunt")).toBeVisible();
+    await expect(retenir.getByText("Rien à signaler cette semaine.")).toHaveCount(0);
   });
 });
 
