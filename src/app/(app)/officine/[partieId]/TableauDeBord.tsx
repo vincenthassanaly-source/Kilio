@@ -6,7 +6,7 @@ import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
 import { card, eyebrow, metaText, sectionTitle } from "@/lib/ui";
 import { BarresJours, Sparkline } from "./Graphiques";
 
-const LIEN_COMPRENDRE =
+export const LIEN_COMPRENDRE =
   "relative self-start rounded text-label font-semibold text-[var(--accent-officine)] hover:underline after:absolute after:-inset-x-1 after:-inset-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 type Notions = { onComprendre?: (termeId: string) => void };

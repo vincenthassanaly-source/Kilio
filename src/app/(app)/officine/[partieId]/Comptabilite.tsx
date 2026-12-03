@@ -1,18 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { lireComptabilite } from "@/app/actions/officine";
 import { ErrorInline } from "@/components/ErrorInline";
 import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { lireResultat } from "@/lib/films/lire";
+import type { Centimes } from "@/lib/officine/argent";
+import { PIECES_JOURNAL, balanceParClasse, cascadeResultat, type LigneCascade } from "@/lib/officine/compta/presentation";
 import type { ComptabiliteDto } from "@/lib/officine/dto";
 import { dateCourte, euros, eurosEntiers, pourcentage } from "@/lib/officine/format";
 import { fail } from "@/lib/actions/result";
+import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
 import { isNetworkError } from "@/lib/network";
 import { queryKeys } from "@/lib/query/keys";
-import { card, metaText, sectionTitle } from "@/lib/ui";
+import { card, metaText, secondaryButton, sectionTitle } from "@/lib/ui";
+import { LIEN_COMPRENDRE } from "./TableauDeBord";
 
 type Vue = "resultat" | "bilan" | "balance" | "journal";
 
@@ -23,33 +27,97 @@ const VUES: readonly SegmentOption<Vue>[] = [
   { value: "journal", label: "Journal" },
 ];
 
-/** Une ligne d'état : le libellé à gauche, le montant et sa part du CA alignés en colonnes à droite. */
-function Ligne({ libelle, montant, fort = false, part }: { libelle: string; montant: number; fort?: boolean; part?: string }) {
+type Notions = { onComprendre?: (termeId: string) => void };
+
+// Précision : euros entiers dans les états de synthèse (Résultat, Bilan) ; centimes dans les états de contrôle
+// (Balance, Journal), où débit = crédit doit se vérifier au centime près.
+
+/** Vrai signe moins (U+2212) plutôt que le trait d'union. */
+const typo = (texte: string) => texte.replace("-", "−");
+const entiers = (c: Centimes) => typo(eurosEntiers(c));
+/** Montant d'une ligne de détail : son effet sur le solde suivant, « + » ajouté, « − » retranché. */
+const effet = (c: Centimes) => (c > 0 ? `+ ${eurosEntiers(c)}` : c < 0 ? `− ${eurosEntiers(0 - c)}` : eurosEntiers(0));
+
+/** Adresse de la page : la vue et l'exercice y sont gardés (comme l'onglet), pour survivre au rechargement. */
+function lireAdresse(): { vue: Vue; annee: number | undefined } {
+  if (typeof window === "undefined") return { vue: "resultat", annee: undefined };
+  const params = new URLSearchParams(window.location.search);
+  const vue = VUES.find((v) => v.value === params.get("vue"))?.value ?? "resultat";
+  const annee = Number(params.get("exercice"));
+  return { vue, annee: Number.isInteger(annee) && annee > 0 ? annee : undefined };
+}
+
+function ecrireAdresse(cle: "vue" | "exercice", valeur: string | undefined) {
+  const url = new URL(window.location.href);
+  if (valeur === undefined) url.searchParams.delete(cle);
+  else url.searchParams.set(cle, valeur);
+  // État `null` : voir `setOnglet` dans PartieView.
+  window.history.replaceState(null, "", url);
+}
+
+/** Sens d'un solde ou d'une ligne, placé après le montant dans toutes les vues ; lu en entier par les lecteurs d'écran. */
+function Sens({ debit }: { debit: boolean }) {
   return (
-    <div className={`flex items-baseline justify-between gap-3 py-1.5 ${fort ? "border-t border-line font-semibold text-ink" : "text-ink-2"}`}>
-      <span className="text-body">{libelle}</span>
-      <span className="flex items-baseline gap-2 text-body tabular-nums">
-        <span className="text-right">{eurosEntiers(montant)}</span>
-        <span className="w-14 text-right text-caption text-ink-3">{part ?? ""}</span>
+    <>
+      <span aria-hidden="true" className="inline-block w-3 text-caption text-ink-3">
+        {debit ? "D" : "C"}
       </span>
+      <span className="sr-only">{debit ? " au débit" : " au crédit"}</span>
+    </>
+  );
+}
+
+/** Libellé du lien quand la notion n'est pas la ligne elle-même (le résultat net mène à la CAF). */
+const LIBELLES_LIEN: Record<string, string> = { caf: "Du résultat à la CAF" };
+
+function LiensComprendre({ termeId, onComprendre }: { termeId?: string } & Notions) {
+  const terme = termeId && onComprendre ? trouverTerme(termeId) : undefined;
+  if (!terme) return null;
+  const libelle = LIBELLES_LIEN[terme.id] ?? "Comprendre";
+  return (
+    <button type="button" className={LIEN_COMPRENDRE} aria-label={`${libelle} : ${terme.terme}`} onClick={() => onComprendre?.(terme.id)}>
+      {libelle}
+    </button>
+  );
+}
+
+/** Une ligne du compte de résultat : détail en retrait (« + »/« − »), solde intermédiaire en gras, repère CGP et lien vers le Savoir. */
+function LigneResultat({ ligne, onComprendre }: { ligne: LigneCascade } & Notions) {
+  const solde = ligne.niveau === "solde" || ligne.niveau === "total";
+  const sous = ligne.niveau === "sousDetail";
+  const montant = solde ? entiers(ligne.montant) : effet(ligne.montant);
+  const part = ligne.part === undefined ? "" : pourcentage(ligne.part);
+  const aComprendre = Boolean(ligne.termeId && onComprendre && trouverTerme(ligne.termeId));
+  return (
+    <div className={`flex flex-col ${solde ? "border-t border-line pt-1.5" : ""} ${ligne.niveau === "total" ? "border-t-2" : ""}`}>
+      <div
+        className={`flex items-baseline justify-between gap-2 ${
+          solde ? "py-1 text-body font-semibold text-ink" : sous ? "py-0.5 pl-5 text-caption text-ink-3" : "py-1 pl-2.5 text-small text-ink-2"
+        }`}
+      >
+        <span className="min-w-0">{ligne.libelle}</span>
+        <span className="flex shrink-0 items-baseline gap-2 tabular-nums">
+          <span className="whitespace-nowrap text-right">{montant}</span>
+          <span className="w-12 text-right text-caption font-normal text-ink-3">
+            {part}
+            {part ? <span className="sr-only"> du chiffre d&apos;affaires</span> : null}
+          </span>
+        </span>
+      </div>
+      {ligne.reference !== undefined || ligne.note || aComprendre ? (
+        <div className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 pb-1.5 ${solde ? "" : "pl-2"}`}>
+          {ligne.reference !== undefined ? <span className={metaText}>Secteur : {pourcentage(ligne.reference)} du CA (CGP 2024)</span> : null}
+          {ligne.note ? <span className={metaText}>{ligne.note}</span> : null}
+          <LiensComprendre termeId={ligne.termeId} onComprendre={onComprendre} />
+        </div>
+      ) : null}
     </div>
   );
 }
 
-/** Période à laquelle se rapportent les chiffres : l'exercice, pas la semaine affichée dans le Bord. */
-function Periode({ compta }: { compta: ComptabiliteDto }) {
-  const { exercice } = compta;
-  return (
-    <p className={metaText}>
-      Exercice {exercice.annee} ({exercice.cloture ? "clos" : "en cours"}) · du {dateCourte(exercice.debut)} au {dateCourte(exercice.fin)} {exercice.annee}
-    </p>
-  );
-}
-
-function Resultat({ compta }: { compta: ComptabiliteDto }) {
-  const r = compta.compteDeResultat;
-  const ratios = compta.ratios;
-  if (r.chiffreAffaires === 0) {
+function Resultat({ compta, onComprendre }: { compta: ComptabiliteDto } & Notions) {
+  const { chiffreAffaires, lignes } = cascadeResultat(compta.compteDeResultat, { cloture: compta.exercice.cloture });
+  if (chiffreAffaires === 0) {
     return (
       <section className={`${card} flex flex-col gap-1`}>
         <h2 className={sectionTitle}>Compte de résultat</h2>
@@ -60,115 +128,212 @@ function Resultat({ compta }: { compta: ComptabiliteDto }) {
   return (
     <section className={`${card} flex flex-col`}>
       <h2 className={sectionTitle}>Compte de résultat</h2>
-      <p className={`${metaText} pb-1`}>Cumul de l&apos;exercice, et non de la dernière semaine affichée dans le Bord.</p>
-      <Ligne libelle="Chiffre d'affaires" montant={r.chiffreAffaires} fort />
-      <Ligne libelle="Marge commerciale" montant={r.margeCommerciale} />
-      <Ligne libelle="Marge brute globale" montant={r.margeBruteGlobale} part={pourcentage(ratios.margeBruteGlobale)} fort />
-      <Ligne libelle="Charges externes" montant={r.chargesExternes} part={pourcentage(ratios.chargesExternes)} />
-      <Ligne libelle="Impôts et taxes" montant={r.impotsTaxes} />
-      <Ligne libelle="Frais de personnel" montant={r.fraisPersonnel} part={pourcentage(ratios.fraisPersonnel)} />
-      <Ligne libelle="Cotisations de l'exploitant" montant={r.cotisationsExploitant} />
-      <Ligne libelle="Excédent brut d'exploitation" montant={r.ebe} part={pourcentage(ratios.ebe)} fort />
-      <Ligne libelle="Rémunération de l'exploitant" montant={r.remunerationExploitant} />
-      <Ligne libelle="Amortissements" montant={r.dotationsAmortissements} />
-      <Ligne libelle="Résultat d'exploitation" montant={r.resultatExploitation} fort />
-      <Ligne libelle="Résultat financier" montant={r.resultatFinancier} />
-      <Ligne libelle="Impôt sur les sociétés" montant={r.impotSurLesSocietes} />
-      <Ligne libelle="Résultat net" montant={r.resultatNet} part={pourcentage(ratios.resultatNet)} fort />
+      <div className="flex items-baseline justify-between gap-3 py-1.5 text-body font-semibold text-ink">
+        <span>Chiffre d&apos;affaires</span>
+        <span className="flex items-baseline gap-2 tabular-nums">
+          <span className="text-right">{entiers(chiffreAffaires)}</span>
+          <span className="w-12 text-right text-caption font-normal text-ink-3">100 %</span>
+        </span>
+      </div>
+      {lignes.map((l) => (
+        <LigneResultat key={l.cle} ligne={l} onComprendre={onComprendre} />
+      ))}
+      <p className={`${metaText} pt-1.5`}>Montants arrondis à l&apos;euro ligne par ligne : une somme peut différer d&apos;un euro.</p>
     </section>
   );
 }
 
-function BilanVue({ compta }: { compta: ComptabiliteDto }) {
-  const { bilan, exercice } = compta;
+/** Ligne de bilan : sans colonne de pourcentage, le montant va jusqu'au bord de la carte. */
+function LigneBilan({ libelle, montant, fort = false }: { libelle: string; montant: Centimes; fort?: boolean }) {
   return (
-    <div className="flex flex-col gap-4">
-      <p className={metaText}>
-        Bilan arrêté au {dateCourte(exercice.fin)} {exercice.annee}.
-      </p>
+    <div className={`flex items-baseline justify-between gap-3 py-1.5 text-body ${fort ? "border-t border-line font-semibold text-ink" : "text-ink-2"}`}>
+      <span className="min-w-0">{libelle}</span>
+      <span className="shrink-0 whitespace-nowrap text-right tabular-nums">{entiers(montant)}</span>
+    </div>
+  );
+}
+
+function BilanVue({ compta }: { compta: ComptabiliteDto }) {
+  const { bilan } = compta;
+  return (
+    <div className="flex flex-col gap-3">
       <section className={`${card} flex flex-col`}>
         <h2 className={sectionTitle}>Actif</h2>
         {bilan.actif.map((l) => (
-          <Ligne key={l.poste} libelle={l.libelle} montant={l.montant} />
+          <LigneBilan key={l.poste} libelle={l.libelle} montant={l.montant} />
         ))}
-        <Ligne libelle="Total actif" montant={bilan.totalActif} fort />
+        <LigneBilan libelle="Total actif" montant={bilan.totalActif} fort />
       </section>
       <section className={`${card} flex flex-col`}>
         <h2 className={sectionTitle}>Passif</h2>
         {bilan.passif.map((l) => (
-          <Ligne key={l.poste} libelle={l.libelle} montant={l.montant} />
+          <LigneBilan key={l.poste} libelle={l.libelle} montant={l.montant} />
         ))}
-        <Ligne libelle="Total passif" montant={bilan.totalPassif} fort />
+        <LigneBilan libelle="Total passif" montant={bilan.totalPassif} fort />
       </section>
       {bilan.equilibre ? <p className={metaText}>Le bilan est équilibré : total actif = total passif.</p> : null}
     </div>
   );
 }
 
-function BalanceVue({ compta }: { compta: ComptabiliteDto }) {
+function MontantSens({ montant, debit }: { montant: Centimes; debit: boolean }) {
   return (
-    <section className={`${card} flex flex-col`}>
-      <h2 className={sectionTitle}>Balance générale</h2>
-      <ul className="flex flex-col divide-y divide-line">
-        {compta.balance.map((l) => {
-          const debiteur = l.soldeDebiteur > 0;
-          return (
-            <li key={l.compte} className="flex items-baseline justify-between gap-3 py-1.5 text-body text-ink-2">
-              <span>
-                <span className="tabular-nums text-ink-3">{l.compte}</span> {l.libelle}
-              </span>
-              <span className="flex items-baseline gap-1.5 tabular-nums">
-                <span className="text-right">{euros(debiteur ? l.soldeDebiteur : l.soldeCrediteur)}</span>
-                <abbr title={debiteur ? "solde débiteur" : "solde créditeur"} className="w-3 text-caption text-ink-3 no-underline">
-                  {debiteur ? "D" : "C"}
-                </abbr>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      <p className={metaText}>Solde de chaque compte : D = débiteur (au débit), C = créditeur (au crédit).</p>
+    <span className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap tabular-nums">
+      <span className="text-right">{euros(montant)}</span>
+      <Sens debit={debit} />
+    </span>
+  );
+}
+
+const LEGENDE_SENS = "Montants au centime, suivis du sens : D = débit, C = crédit.";
+
+function BalanceVue({ compta }: { compta: ComptabiliteDto }) {
+  const b = balanceParClasse(compta.balance);
+  return (
+    <section className={`${card} flex flex-col gap-3`}>
+      <div className="flex flex-col gap-0.5">
+        <h2 className={sectionTitle}>Balance générale</h2>
+        <p className={metaText}>Solde de chaque compte, par classe du plan comptable. {LEGENDE_SENS}</p>
+      </div>
+      {b.classes.map((c) => {
+        const debiteur = c.soldeDebiteur > 0;
+        return (
+          <section key={c.classe} className="flex flex-col">
+            <h3 className="text-label font-semibold text-ink">
+              Classe {c.classe} · {c.libelle}
+            </h3>
+            <ul className="flex flex-col divide-y divide-line">
+              {c.lignes.map((l) => {
+                const solde = l.soldeDebiteur > 0 || l.soldeCrediteur > 0;
+                return (
+                  <li key={l.compte} className={`flex items-baseline justify-between gap-3 py-1.5 text-small ${solde ? "text-ink-2" : "text-ink-3"}`}>
+                    <span className="min-w-0">
+                      <span className="tabular-nums text-ink-3">{l.compte}</span> {l.libelle}
+                    </span>
+                    {solde ? (
+                      <MontantSens montant={l.soldeDebiteur > 0 ? l.soldeDebiteur : l.soldeCrediteur} debit={l.soldeDebiteur > 0} />
+                    ) : (
+                      <span className="shrink-0 pr-[18px]">soldé</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex items-baseline justify-between gap-3 border-t border-line py-1.5 text-small font-semibold text-ink">
+              <span>Total classe {c.classe}</span>
+              {c.soldeDebiteur > 0 || c.soldeCrediteur > 0 ? (
+                <MontantSens montant={debiteur ? c.soldeDebiteur : c.soldeCrediteur} debit={debiteur} />
+              ) : (
+                <span className="shrink-0 pr-[18px]">soldé</span>
+              )}
+            </div>
+          </section>
+        );
+      })}
+      <div className="flex flex-col gap-0.5 border-t-2 border-line pt-2 text-small font-semibold text-ink">
+        <div className="flex items-baseline justify-between gap-3">
+          <span>Total des soldes débiteurs</span>
+          <MontantSens montant={b.totalDebiteur} debit />
+        </div>
+        <div className="flex items-baseline justify-between gap-3">
+          <span>Total des soldes créditeurs</span>
+          <MontantSens montant={b.totalCrediteur} debit={false} />
+        </div>
+        {b.equilibree ? <p className={`${metaText} font-normal`}>Total des soldes débiteurs = total des soldes créditeurs : la balance est équilibrée.</p> : null}
+      </div>
     </section>
   );
 }
 
-function JournalVue({ compta }: { compta: ComptabiliteDto }) {
+function JournalVue({ compta, onPlus }: { compta: ComptabiliteDto; onPlus: () => void }) {
   if (compta.journal.length === 0) return <p className={metaText}>Aucune écriture pour le moment.</p>;
-  // Les écritures de la semaine jouée d'abord : on n'a pas à défiler trois écrans pour les trouver.
-  const recentes = [...compta.journal].reverse();
+  const affichees = compta.journal.length;
+  const total = compta.journalPiecesTotal;
   return (
-    <section className={`${card} flex flex-col`}>
-      <h2 className={sectionTitle}>Dernières écritures</h2>
-      <p className={`${metaText} pb-1`}>Les plus récentes en premier. D = débit, C = crédit ; le numéro entre parenthèses est le compte.</p>
-      <ul className="flex flex-col divide-y divide-line">
-        {recentes.map((l, i) => (
-          <li key={`${l.piece}-${i}`} className="flex items-baseline justify-between gap-3 py-1.5 text-caption text-ink-2">
-            <span>
-              {dateCourte(l.date)} · {l.libelle} <span className="text-ink-3">({l.compte})</span>
-            </span>
-            <span className="shrink-0 whitespace-nowrap tabular-nums">
-              <abbr title={l.debit > 0 ? "débit" : "crédit"} className="no-underline">
-                {l.debit > 0 ? "D" : "C"}
-              </abbr>{" "}
-              {euros(l.debit > 0 ? l.debit : l.credit)}
-            </span>
+    <section className={`${card} flex flex-col gap-3`}>
+      <div className="flex flex-col gap-0.5">
+        <h2 className={sectionTitle}>Écritures</h2>
+        <p className={metaText}>
+          {affichees < total ? `Les ${affichees} pièces les plus récentes sur ${total}, ` : `Les ${total} pièces, `}
+          de la plus récente à la plus ancienne. {LEGENDE_SENS}
+        </p>
+      </div>
+      <ol className="flex flex-col divide-y divide-line">
+        {compta.journal.map((p) => (
+          <li key={p.piece} className="py-2">
+            <article aria-label={`${dateCourte(p.date)} ${p.date.slice(0, 4)}, ${p.libelle}`} className="flex flex-col gap-0.5">
+              <header className="flex items-baseline justify-between gap-3 text-small font-semibold text-ink">
+                <span className="min-w-0">
+                  <span className="tabular-nums text-ink-3">
+                    {dateCourte(p.date)} {p.date.slice(0, 4)}
+                  </span>{" "}
+                  · {p.libelle}
+                </span>
+              </header>
+              <ul className="flex flex-col">
+                {p.lignes.map((l, i) => {
+                  const debit = l.debit > 0;
+                  return (
+                    <li key={`${l.compte}-${i}`} data-sens={debit ? "D" : "C"} className={`flex items-baseline justify-between gap-3 text-caption text-ink-2 ${debit ? "" : "pl-4"}`}>
+                      <span className="min-w-0">
+                        <span className="tabular-nums text-ink-3">{l.compte}</span> {l.libelleCompte}
+                      </span>
+                      <MontantSens montant={debit ? l.debit : l.credit} debit={debit} />
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="flex items-baseline justify-between gap-3 text-caption text-ink-3">
+                <span>Total débit = total crédit</span>
+                <span className="whitespace-nowrap pr-[18px] tabular-nums">{euros(p.total)}</span>
+              </p>
+            </article>
           </li>
         ))}
-      </ul>
+      </ol>
+      {affichees < total ? (
+        <button type="button" className={`${secondaryButton} min-h-11 self-center text-label`} onClick={onPlus}>
+          Afficher {Math.min(PIECES_JOURNAL, total - affichees)} pièces plus anciennes
+        </button>
+      ) : null}
     </section>
   );
+}
+
+/** Texte de la période : l'exercice pour le résultat ; une situation à date pour le bilan ; un cumul depuis l'ouverture pour balance et journal. */
+function textePeriode(compta: ComptabiliteDto, vue: Vue, avecExercice: boolean): string {
+  const { exercice, exercices } = compta;
+  const premier = exercices[0]?.annee === exercice.annee;
+  // L'exercice est l'année civile ; le premier commence à la reprise de l'officine.
+  const debut = premier ? exercice.debut : `${exercice.annee}-01-01`;
+  const fin = `${dateCourte(exercice.fin)} ${exercice.annee}`;
+  const prefixe = avecExercice ? `Exercice ${exercice.annee} (${exercice.cloture ? "clos" : "en cours"}) · ` : "";
+  if (vue === "bilan") return `${prefixe}${exercice.cloture ? "bilan arrêté au" : "situation au"} ${fin}`;
+  if (vue === "balance" || vue === "journal") return `${prefixe}cumul depuis l'ouverture, arrêté au ${fin}`;
+  if (debut === exercice.fin) return `${prefixe}ouverture le ${fin}`;
+  return `${prefixe}du ${dateCourte(debut)} au ${fin}, cumul de l'exercice`;
 }
 
 /** Comptabilité de la partie, par exercice : résultat, bilan, balance et journal. */
-export function Comptabilite({ partieId, semaine }: { partieId: string; semaine: number }) {
-  const [vue, setVue] = useState<Vue>("resultat");
-  const [annee, setAnnee] = useState<number | undefined>(undefined);
+export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: string; semaine: number } & Notions) {
+  const [initial] = useState(lireAdresse);
+  const [vue, setVueLocale] = useState<Vue>(initial.vue);
+  const [annee, setAnneeLocale] = useState<number | undefined>(initial.annee);
+  const [piecesJournal, setPiecesJournal] = useState(PIECES_JOURNAL);
+  const setVue = (v: Vue) => {
+    setVueLocale(v);
+    ecrireAdresse("vue", v === "resultat" ? undefined : v);
+  };
+  const setAnnee = (a: number) => {
+    setAnneeLocale(a);
+    ecrireAdresse("exercice", String(a));
+  };
   const { data, isPending, isPlaceholderData, error, refetch } = useQuery({
-    queryKey: [...queryKeys.officineCompta(partieId), semaine, annee ?? "courant"],
+    queryKey: [...queryKeys.officineCompta(partieId), semaine, annee ?? "courant", piecesJournal],
     // Une erreur levée (réseau, réponse inattendue) devient un message français : seuls ceux de `fail()` s'affichent.
     queryFn: () =>
       lireResultat(
-        lireComptabilite(partieId, annee).catch((e: unknown) =>
+        lireComptabilite(partieId, annee, piecesJournal).catch((e: unknown) =>
           fail(isNetworkError(e) ? "Pas de connexion : la comptabilité n'a pas pu être chargée." : "Impossible de charger la comptabilité. Réessayez."),
         ),
       ),
@@ -181,29 +346,46 @@ export function Comptabilite({ partieId, semaine }: { partieId: string; semaine:
   if (data && (exercicesConnus?.liste !== data.exercices || exercicesConnus.affiche !== data.exercice.annee)) {
     setExercicesConnus({ liste: data.exercices, affiche: data.exercice.annee });
   }
-  const optionsExercices: SegmentOption<string>[] | null =
-    exercicesConnus && exercicesConnus.liste.length > 1
-      ? exercicesConnus.liste.map((e) => ({
-          value: String(e.annee),
-          label: `${e.annee}${e.cloture ? "" : " (en cours)"}`,
-          ariaLabel: `Exercice ${e.annee}${e.cloture ? " clos" : " en cours"}`,
-        }))
-      : null;
+  const plusieurs = exercicesConnus !== null && exercicesConnus.liste.length > 1;
+
+  // Exercice demandé absent (`?exercice=1999`) : le serveur répond avec le plus récent ; l'état et l'adresse suivent les chiffres.
+  const anneeRecue = data && !isPlaceholderData ? data.exercice.annee : undefined;
+  if (anneeRecue !== undefined && annee !== undefined && anneeRecue !== annee) setAnneeLocale(anneeRecue);
+  useEffect(() => {
+    const demandee = lireAdresse().annee;
+    if (anneeRecue !== undefined && demandee !== undefined && demandee !== anneeRecue) ecrireAdresse("exercice", String(anneeRecue));
+  }, [anneeRecue]);
+  const anneeDuMenu =
+    exercicesConnus && annee !== undefined && exercicesConnus.liste.some((e) => e.annee === annee) ? annee : exercicesConnus?.affiche;
 
   return (
-    <div className="flex flex-col gap-4">
-      {optionsExercices && exercicesConnus ? (
-        <SegmentedControl
-          options={optionsExercices}
-          value={String(annee ?? exercicesConnus.affiche)}
-          onChange={(v) => setAnnee(Number(v))}
-          ariaLabel="Exercice"
-          glissant
-        />
-      ) : null}
+    <div className="flex flex-col gap-3">
       <SegmentedControl options={VUES} value={vue} onChange={setVue} ariaLabel="État comptable" glissant />
+      {/* Ligne de période : le choix de l'exercice y tient dans un menu compact, au lieu d'un contrôle de plus au-dessus des chiffres. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {plusieurs && exercicesConnus ? (
+          <select
+            aria-label="Exercice"
+            className="min-h-11 rounded-xl border border-line bg-surface px-2.5 text-small font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+            value={String(anneeDuMenu)}
+            onChange={(e) => setAnnee(Number(e.target.value))}
+          >
+            {exercicesConnus.liste.map((e) => (
+              <option key={e.annee} value={String(e.annee)}>
+                {`Exercice ${e.annee} ${e.cloture ? "(clos)" : "(en cours)"}`}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        {data && !error ? (
+          <p className={`${metaText} min-w-0 flex-1`}>{textePeriode(data, vue, !plusieurs)}</p>
+        ) : null}
+      </div>
       {isPending ? (
-        <Skeleton className="h-64 w-full rounded-card" />
+        <div aria-busy="true" className="flex flex-col gap-2">
+          <span className="sr-only">Chargement de la comptabilité…</span>
+          <Skeleton className="h-64 w-full rounded-card" />
+        </div>
       ) : error ? (
         <ErrorInline
           niveau={2}
@@ -211,16 +393,15 @@ export function Comptabilite({ partieId, semaine }: { partieId: string; semaine:
           retry={() => void refetch()}
         />
       ) : (
-        <div aria-busy={isPlaceholderData} className={`flex flex-col gap-4 transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
-          {vue === "bilan" ? null : <Periode compta={data} />}
+        <div aria-busy={isPlaceholderData} className={`flex flex-col gap-3 transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
           {vue === "resultat" ? (
-            <Resultat compta={data} />
+            <Resultat compta={data} onComprendre={onComprendre} />
           ) : vue === "bilan" ? (
             <BilanVue compta={data} />
           ) : vue === "balance" ? (
             <BalanceVue compta={data} />
           ) : (
-            <JournalVue compta={data} />
+            <JournalVue compta={data} onPlus={() => setPiecesJournal((n) => n + PIECES_JOURNAL)} />
           )}
         </div>
       )}
