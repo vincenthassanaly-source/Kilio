@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { creerEtatInitial } from "@/lib/officine/moteur/etat";
 import { simulerSemaines } from "@/lib/officine/moteur/semaine";
+import { eurosEntiers } from "@/lib/officine/format";
+import { fluxDeTresorerie } from "@/lib/officine/tresorerie";
 import { genererOfficine } from "@/lib/officine/scenarios/reprise";
 import { TableauDeBord } from "./TableauDeBord";
 
@@ -22,6 +24,9 @@ const partie = (semaine: number) => ({
 });
 
 afterEach(cleanup);
+
+/** Espaces (insécables, fines) ramenées à l'espace simple : `eurosEntiers` en met entre les milliers et avant « € ». */
+const espaces = (texte: string | null) => (texte ?? "").replace(/\s+/g, " ");
 
 describe("TableauDeBord", () => {
   it("présente la situation de départ avant la première semaine", () => {
@@ -74,8 +79,10 @@ describe("TableauDeBord", () => {
       margeBruteGlobale: r.margeBruteGlobale,
       tresorerie: r.tresorerie,
       alertes: r.alertes,
+      joursOuvres: r.joursOuvres,
     }));
-    const detail: PartieDetail = { partie: partie(13), etat: jouees.etat, dernierRapport: jouees.rapports[12], historique };
+    // Trésorerie d'ouverture lue côté serveur (pièce de la semaine 0) : le résumé a un point de départ même après un rechargement.
+    const detail: PartieDetail = { partie: partie(13), etat: jouees.etat, dernierRapport: jouees.rapports[12], historique, tresorerieOuverture: initial.soldes["512"] };
 
     it("résume la période : les alertes et réformes des semaines sautées ne disparaissent plus", () => {
       render(<TableauDeBord detail={detail} periodeJouee={{ depuis: 0 }} />);
@@ -83,6 +90,21 @@ describe("TableauDeBord", () => {
       expect(screen.getByText("À retenir sur la période")).toBeInTheDocument();
       // La réforme du 20 janvier 2027 (semaine 3) n'est plus « perdue » après +13.
       expect(screen.getAllByText(/Réforme en vigueur/).length).toBeGreaterThan(0);
+    });
+
+    it("part de la situation de reprise après « +13 » depuis la semaine 0, au lieu de répéter la carte de la semaine", () => {
+      render(<TableauDeBord detail={detail} periodeJouee={{ depuis: 0 }} />);
+      const resume = screen.getByRole("region", { name: "Pendant ces 13 semaines" });
+      expect(espaces(resume.textContent)).toContain(espaces(`${eurosEntiers(initial.soldes["512"] ?? 0)} → ${eurosEntiers(jouees.rapports[12].tresorerie)}`));
+      expect(espaces(resume.textContent)).toContain(espaces(`${eurosEntiers(Math.round(initial.profil.chiffreAffaires / 52))} →`));
+      expect(resume).toHaveTextContent(/situation de reprise/);
+    });
+
+    it("compare des moyennes par semaine et signale les semaines incomplètes (lundi de Pâques)", () => {
+      render(<TableauDeBord detail={detail} periodeJouee={{ depuis: 0 }} />);
+      const resume = screen.getByRole("region", { name: "Pendant ces 13 semaines" });
+      expect(resume).toHaveTextContent("Chiffre d'affaires moyen par semaine");
+      expect(resume).toHaveTextContent(/1 semaine incomplète : semaine du 29 mars \(5 jours d'ouverture\)/);
     });
 
     it("n'affiche pas ce résumé sans série jouée d'un coup", () => {
@@ -94,6 +116,58 @@ describe("TableauDeBord", () => {
       render(<TableauDeBord detail={detail} />);
       expect(screen.getAllByText(/vs semaine précédente/).length).toBe(2); // chiffre d'affaires et trésorerie
     });
+  });
+
+  describe("écart de trésorerie de la semaine", () => {
+    // Semaine 8 (fin février) : salaires, charges et échéance du prêt font chuter la trésorerie.
+    const jouees = simulerSemaines(initial, 8);
+    const avant = simulerSemaines(initial, 7).etat.soldes["512"] ?? 0;
+    const rapport = { ...jouees.rapports[7], alertes: [] };
+    const derniere = jouees.pieces.filter((p) => p.id.startsWith("S7-"));
+    const detail: PartieDetail = {
+      partie: partie(8),
+      etat: jouees.etat,
+      dernierRapport: rapport,
+      historique: [7, 8].map((n) => ({ semaine: n, debut: jouees.rapports[n - 1].debut, chiffreAffaires: 0, margeBruteGlobale: 0, tresorerie: n === 8 ? rapport.tresorerie : avant })),
+      fluxTresorerie: fluxDeTresorerie(derniere),
+    };
+
+    it("fin de mois (semaine 8) : n'écrit plus « Rien à signaler » à côté d'une forte baisse, il dit d'où vient l'écart, avec un lien Comprendre", async () => {
+      const onComprendre = vi.fn();
+      render(<TableauDeBord detail={detail} onComprendre={onComprendre} />);
+      expect(screen.queryByText("Rien à signaler cette semaine.")).not.toBeInTheDocument();
+      const ecart = rapport.tresorerie - avant;
+      expect(ecart).toBeLessThan(0);
+      const phrase = espaces(`Trésorerie : −${eurosEntiers(-ecart)} cette semaine. D'où vient l'écart :`);
+      expect(screen.getByText((_, el) => el?.tagName === "P" && espaces(el.textContent) === phrase)).toBeInTheDocument();
+      for (const poste of ["Encaissé (comptoir et tiers payant)", "Fournisseurs réglés", "Mensualité d'emprunt", "Personnel, loyer, charges, TVA et impôts"]) {
+        expect(screen.getByText(poste)).toBeInTheDocument();
+      }
+      await userEvent.click(screen.getByRole("button", { name: "Comprendre : Besoin en fonds de roulement" }));
+      expect(onComprendre).toHaveBeenLastCalledWith("bfr");
+    });
+
+    it("reste discret pour une semaine ordinaire (semaine 2, sans fin de mois) : l'explication est l'exception", () => {
+      const deux = simulerSemaines(initial, 2);
+      const flux = fluxDeTresorerie(deux.pieces.filter((p) => p.id.startsWith("S1-")));
+      // Écart réel de la semaine 2 : +16 562 €, soit 43 % d'une semaine de CA de référence. Il ne mérite pas d'alerte.
+      expect(Math.abs(flux.encaissements - flux.fournisseurs - flux.emprunt - flux.charges)).toBeGreaterThan((0.25 * initial.profil.chiffreAffaires) / 52);
+      render(<TableauDeBord detail={{ partie: partie(2), etat: deux.etat, dernierRapport: { ...deux.rapports[1], alertes: [] }, historique: [], fluxTresorerie: flux }} />);
+      expect(screen.getByText("Rien à signaler cette semaine.")).toBeInTheDocument();
+    });
+
+    it("ne dit pas « Rien à signaler » quand le détail de la trésorerie n'a pas pu être lu", () => {
+      render(<TableauDeBord detail={{ ...detail, fluxTresorerie: null, fluxTresorerieIndisponible: true }} />);
+      expect(screen.queryByText("Rien à signaler cette semaine.")).not.toBeInTheDocument();
+      expect(screen.getByText(/détail de la trésorerie n'a pas pu être chargé/)).toBeInTheDocument();
+    });
+  });
+
+  it("dit que la répartition des ventes par jour est un profil type, et n'imbrique pas de cartes dans les cartes", () => {
+    const jouees = simulerSemaines(initial, 2);
+    const { container } = render(<TableauDeBord detail={{ partie: partie(2), etat: jouees.etat, dernierRapport: jouees.rapports[1], historique: [] }} />);
+    expect(screen.getByText(/Répartition type d'une semaine/)).toBeInTheDocument();
+    expect(container.querySelectorAll("section .shadow-card")).toHaveLength(0);
   });
 
   it("signale un découvert en rouge et le dit dans les alertes", () => {

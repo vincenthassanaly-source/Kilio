@@ -153,6 +153,66 @@ describe("chargerPartie", () => {
     expect(resultat.data.historique[0].chiffreAffaires).toBe(rapport(0).chiffreAffaires);
   });
 
+  it("explique l'écart de trésorerie de la dernière semaine à partir de ses écritures, et garde les jours d'ouverture", async () => {
+    const debut = simulerSemaines(creerEtatInitial(officine), 7);
+    const huitieme = simulerSemaines(debut.etat, 1);
+    const fake = brancher((a) => {
+      if (a.table === "officine_parties") return { data: ligne(8) };
+      if (a.table === "officine_etats") return { data: { etat: JSON.parse(JSON.stringify(huitieme.etat)) } };
+      if (a.table === "officine_rapports" && a.terminal === "maybeSingle") return { data: { rapport: huitieme.rapports[0] } };
+      if (a.table === "officine_rapports") return { data: [{ semaine: 8, rapport: huitieme.rapports[0] }] };
+      if (a.table === "officine_ecritures") return { data: lignesPourBase(huitieme.pieces) };
+      return undefined;
+    });
+    const resultat = await chargerPartie(ID);
+    expect(resultat.ok).toBe(true);
+    if (!resultat.ok) return;
+    const flux = resultat.data.fluxTresorerie!;
+    const ecart = huitieme.rapports[0].tresorerie - (debut.etat.soldes["512"] ?? 0);
+    expect(flux.encaissements - flux.fournisseurs - flux.emprunt - flux.charges).toBe(ecart);
+    expect(flux.emprunt).toBeGreaterThan(0); // fin février : échéance du prêt
+    expect(resultat.data.historique[0].joursOuvres).toBe(6);
+    // Seules les écritures de la dernière semaine sont lues.
+    expect(fake.appels.find((a) => a.table === "officine_ecritures")?.filtres).toContainEqual(["eq", "semaine", 8]);
+  });
+
+  it("lit la trésorerie d'ouverture (pièce de la semaine 0) : le résumé d'une série depuis la reprise a son point de départ", async () => {
+    const jouees = simulerSemaines(creerEtatInitial(officine), 2);
+    const ouverture = lignesPourBase([pieceOuvertureReprise(officine)]);
+    const fake = brancher((a) => {
+      if (a.table === "officine_parties") return { data: ligne(2) };
+      if (a.table === "officine_etats") return { data: { etat: JSON.parse(JSON.stringify(jouees.etat)) } };
+      if (a.table === "officine_rapports" && a.terminal === "maybeSingle") return { data: { rapport: jouees.rapports[1] } };
+      if (a.table === "officine_rapports") return { data: [] };
+      if (a.table === "officine_ecritures" && a.filtres.some((f) => f[1] === "semaine" && f[2] === 0)) return { data: ouverture.filter((l) => l.compte === "512") };
+      if (a.table === "officine_ecritures") return { data: lignesPourBase(jouees.pieces) };
+      return undefined;
+    });
+    const resultat = await chargerPartie(ID);
+    expect(resultat.ok && resultat.data.tresorerieOuverture).toBe(creerEtatInitial(officine).soldes["512"]);
+    expect(fake.appels.find((a) => a.table === "officine_ecritures" && a.filtres.some((f) => f[2] === 0))?.filtres).toContainEqual(["eq", "compte", "512"]);
+  });
+
+  it("une écriture illisible n'est pas tue : erreur journalisée et détail signalé indisponible", async () => {
+    const jouees = simulerSemaines(creerEtatInitial(officine), 2);
+    const journal = vi.spyOn(console, "error").mockImplementation(() => {});
+    brancher((a) => {
+      if (a.table === "officine_parties") return { data: ligne(2) };
+      if (a.table === "officine_etats") return { data: { etat: JSON.parse(JSON.stringify(jouees.etat)) } };
+      if (a.table === "officine_rapports" && a.terminal === "maybeSingle") return { data: { rapport: jouees.rapports[1] } };
+      if (a.table === "officine_rapports") return { data: [] };
+      if (a.table === "officine_ecritures") return { data: null, error: { message: "boum" } };
+      return undefined;
+    });
+    const resultat = await chargerPartie(ID);
+    expect(resultat.ok).toBe(true);
+    if (!resultat.ok) return;
+    expect(resultat.data.fluxTresorerie).toBeNull();
+    expect(resultat.data.fluxTresorerieIndisponible).toBe(true);
+    expect(journal).toHaveBeenCalled();
+    journal.mockRestore();
+  });
+
   it("borne l'historique à la semaine de la partie lue : une série en cours d'écriture ne fait pas dépasser les courbes", async () => {
     const jouees = simulerSemaines(creerEtatInitial(officine), 2);
     const fake = brancher((a) => {

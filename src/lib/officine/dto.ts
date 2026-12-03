@@ -8,6 +8,7 @@ import type { PieceJournal } from "./compta/presentation";
 import type { EtatOfficine } from "./moteur/etat";
 import type { RapportSemaine } from "./moteur/semaine";
 import type { Typologie } from "./scenarios/typologies";
+import type { FluxTresorerie } from "./tresorerie";
 
 export type PartieResume = {
   id: string;
@@ -31,6 +32,8 @@ export type PointHistorique = {
   tresorerie: Centimes;
   /** Alertes et réformes de cette semaine (déjà dans le rapport) : de quoi résumer une série de semaines jouées d'un coup. */
   alertes?: string[];
+  /** Jours d'ouverture de la semaine (moins de 6 : jour férié), pour signaler les semaines incomplètes. */
+  joursOuvres?: number;
 };
 
 export type PartieDetail = {
@@ -39,6 +42,12 @@ export type PartieDetail = {
   dernierRapport: RapportSemaine | null;
   /** Les 52 dernières semaines jouées, de la plus ancienne à la plus récente. */
   historique: PointHistorique[];
+  /** D'où vient l'écart de trésorerie de la dernière semaine jouée (null avant la première semaine ou sans écritures). */
+  fluxTresorerie?: FluxTresorerie | null;
+  /** Vrai si les écritures de la semaine n'ont pas pu être lues : l'écran ne dit alors pas « Rien à signaler ». */
+  fluxTresorerieIndisponible?: boolean;
+  /** Trésorerie à la reprise (pièce d'ouverture), lue tant qu'une série peut partir de la semaine 0 ; null sinon. */
+  tresorerieOuverture?: Centimes | null;
 };
 
 export type ComptabiliteDto = {

@@ -27,7 +27,27 @@ describe("resumerPeriode", () => {
     expect(r.semaines).toBe(4);
     expect(r.chiffreAffaires).toBe(1000 * (3 + 4 + 5 + 6));
     expect(r.evolutions[0]).toEqual({ libelle: "Trésorerie", avant: 200, apres: 500 });
-    expect(r.evolutions[1]).toMatchObject({ libelle: "Chiffre d'affaires hebdomadaire", avant: 2000, apres: 6000 });
+    // Moyennes par semaine, et non deux semaines isolées : période 3 à 6 (moyenne 4 500) contre les semaines 1 et 2 (moyenne 1 500).
+    expect(r.evolutions[1]).toMatchObject({ libelle: "Chiffre d'affaires moyen par semaine", avant: 1500, apres: 4500 });
+    expect(r.reference).toEqual({ type: "semaines", nombre: 2 });
+  });
+
+  it("compare des moyennes : une dernière semaine fériée ne fait plus lire une chute de la période", () => {
+    const pleine = (semaine: number, ca: number, joursOuvres = 6): PointHistorique => ({
+      semaine,
+      debut: `2027-0${Math.min(semaine, 9)}-01`,
+      chiffreAffaires: ca,
+      margeBruteGlobale: ca / 4,
+      tresorerie: 0,
+      joursOuvres,
+    });
+    // Quatre semaines à 50 000, puis une série de 4 dont la dernière, fériée, ne fait que 31 000.
+    const h = [pleine(1, 50000), pleine(2, 50000), pleine(3, 50000), pleine(4, 50000), pleine(5, 50000), pleine(6, 50000), pleine(7, 50000), pleine(8, 31000, 4)];
+    const r = resumerPeriode(h, 4, 8)!;
+    const ca = r.evolutions[1];
+    expect(ca.avant).toBe(50000);
+    expect(ca.apres).toBe(Math.round((50000 * 3 + 31000) / 4)); // −9,5 % et non −38 %
+    expect(r.semainesIncompletes).toEqual([{ semaine: 8, debut: h[7].debut, joursOuvres: 4 }]);
   });
 
   it("garde chaque alerte une seule fois, à la première semaine où elle apparaît, dans l'ordre", () => {
@@ -39,10 +59,19 @@ describe("resumerPeriode", () => {
     ]);
   });
 
-  it("n'invente pas de point de départ quand la série part du début de la partie", () => {
+  it("n'invente pas de point de départ quand la série part du début de la partie et que la reprise est inconnue", () => {
     const r = resumerPeriode(historique, 0, 6)!;
     expect(r.semaines).toBe(6);
     expect(r.evolutions.every((e) => e.avant === null)).toBe(true);
+    expect(r.reference).toBeNull();
+  });
+
+  it("part de la situation de reprise quand la série commence à la semaine 0", () => {
+    const r = resumerPeriode(historique, 0, 6, { tresorerie: 40, chiffreAffairesHebdo: 900, margeHebdo: 230 })!;
+    expect(r.evolutions[0]).toEqual({ libelle: "Trésorerie", avant: 40, apres: 500 });
+    expect(r.evolutions[1].avant).toBe(900);
+    expect(r.evolutions[2].avant).toBe(230);
+    expect(r.reference).toEqual({ type: "reprise" });
   });
 
   it("ne résume rien pour une seule semaine : le Bord la montre déjà", () => {

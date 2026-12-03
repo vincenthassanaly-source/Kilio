@@ -13,6 +13,11 @@ export const euros = (centimes: Centimes): string => EUROS.format(centimes / 100
 /** « 1 235 € » : pour les grands montants, sans centimes. */
 export const eurosEntiers = (centimes: Centimes): string => EUROS_ENTIERS.format(centimes / 100);
 
+const MILLIERS = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+
+/** « 8,2 k€ » : étiquette courte d'un graphique (espace insécable : « k€ » ne passe jamais seul à la ligne). */
+export const milliersEuros = (centimes: Centimes): string => `${MILLIERS.format(centimes / 100000)}\u00a0k€`;
+
 /** 0,2834 → « 28,3 % » */
 export function pourcentage(part: number, decimales = 1): string {
   return `${(part * 100).toFixed(decimales).replace(".", ",")} %`;
