@@ -7,8 +7,10 @@ import { ErrorInline } from "@/components/ErrorInline";
 import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { TransitionLink } from "@/components/TransitionLink";
+import { fail } from "@/lib/actions/result";
 import { runAction } from "@/lib/actions/runAction";
 import { lireResultat } from "@/lib/films/lire";
+import type { PartieDetail } from "@/lib/officine/dto";
 import { isNetworkError } from "@/lib/network";
 import { dateLongue, periodeDeJeu } from "@/lib/officine/format";
 import { queryKeys } from "@/lib/query/keys";
@@ -16,7 +18,7 @@ import { metaText, primaryButton, screenTitle, secondaryButton } from "@/lib/ui"
 import { Comprendre } from "./Comprendre";
 import { Comptabilite } from "./Comptabilite";
 import { Fournisseurs } from "./Fournisseurs";
-import { Reglages, type AvantJeu } from "./Reglages";
+import { attendreEcritures, Reglages, type AvantJeu } from "./Reglages";
 import { TableauDeBord } from "./TableauDeBord";
 
 /** Message renvoyé par le serveur pour une partie absente ou un identifiant invalide (`chargerPartie`). */
@@ -70,7 +72,15 @@ export function PartieView({ partieId }: { partieId: string }) {
   const [enCours, setEnCours] = useState(false);
   const { data, isPending, error, refetch } = useQuery({
     queryKey: queryKeys.officinePartie(partieId),
-    queryFn: () => lireResultat(chargerPartie(partieId)),
+    queryFn: async () => {
+      // Jamais pendant une écriture de réglages : la base rendrait encore les anciennes valeurs, qui écraseraient le cache.
+      await attendreEcritures();
+      // Une erreur levée (réseau, réponse inattendue) devient un message français : seuls ceux de `fail()` s'affichent.
+      const resultat = chargerPartie(partieId).catch((e: unknown) =>
+        fail(isNetworkError(e) ? "Pas de connexion : la partie n'a pas pu être chargée." : "Impossible de charger la partie. Réessayez."),
+      );
+      return lireResultat(resultat);
+    },
     // Une partie introuvable le restera : pas de nouvelle tentative, l'écran le dit tout de suite.
     retry: (echecs, erreur) => erreur.message !== PARTIE_INTROUVABLE && echecs < 1,
   });
@@ -103,9 +113,12 @@ export function PartieView({ partieId }: { partieId: string }) {
   async function jouer(nombre: number) {
     // Boutons « aria-disabled » (et non `disabled`) : le focus reste sur le bouton touché, un second tap est ignoré ici.
     if (enCours) return;
+    const avant = data?.partie.semaine;
     setEnCours(true);
     setAnnonce(nombre === 1 ? "Calcul de la semaine…" : `Calcul de ${nombre} semaines…`);
     await viderReglages.current?.();
+    // Aussi quand l'onglet Réglages vient d'être quitté : son écriture de démontage peut être encore en route.
+    await attendreEcritures();
     const resultat = await runAction(() => avancerPartie(partieId, nombre));
     // Relecture AVANT d'annoncer et de rendre la main : on ne rejoue jamais depuis un écran périmé.
     // Même après un échec : une série interrompue a pu jouer une partie de ses semaines.
@@ -115,6 +128,15 @@ export function PartieView({ partieId }: { partieId: string }) {
       setAnnonce(nombre === 1 ? "Semaine jouée." : `${nombre} semaines jouées.`);
       // Point de départ tiré du résultat, et non de l'écran affiché (qui pouvait être en retard d'une série).
       setPeriodeJouee(nombre >= 2 ? { depuis: resultat.data.semaine - nombre } : null);
+      return;
+    }
+    // Série interrompue en route : on dit ce qui a quand même été joué (le message d'erreur part en notification).
+    const apres = queryClient.getQueryData<PartieDetail>(queryKeys.officinePartie(partieId))?.partie.semaine;
+    if (avant !== undefined && apres !== undefined && apres > avant) {
+      const jouees = apres - avant;
+      const s = jouees > 1 ? "s" : "";
+      setAnnonce(`${jouees} semaine${s} jouée${s} sur ${nombre} : la suite n'a pas pu être calculée.`);
+      setPeriodeJouee(jouees >= 2 ? { depuis: avant } : null);
     } else {
       setAnnonce("");
     }
@@ -135,13 +157,7 @@ export function PartieView({ partieId }: { partieId: string }) {
       <div className="flex flex-col gap-3">
         <ErrorInline
           titre={introuvable ? "Partie introuvable" : "Partie indisponible"}
-          message={
-            introuvable
-              ? "Elle a peut-être été supprimée, ou son lien est incomplet."
-              : isNetworkError(error)
-                ? "Pas de connexion : la partie n'a pas pu être chargée."
-                : error.message
-          }
+          message={introuvable ? "Elle a peut-être été supprimée, ou son lien est incomplet." : error.message}
           retry={introuvable ? undefined : () => void refetch()}
         />
         <TransitionLink href="/officine" className={`${secondaryButton} self-center`}>

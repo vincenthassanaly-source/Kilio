@@ -69,4 +69,11 @@ describe("Comptabilite : changer d'exercice", () => {
     await userEvent.click(screen.getByRole("button", { name: "Exercice 2028 en cours" }));
     await waitFor(() => expect(screen.getByText(/Exercice 2028 \(en cours\)/)).toBeInTheDocument());
   });
+
+  it("n'affiche jamais un message technique brut quand l'erreur ne vient pas du serveur de la partie", async () => {
+    lireComptabilite.mockRejectedValue(new Error("An unexpected response was received from the server."));
+    afficher();
+    expect(await screen.findByText("Impossible de charger la comptabilité. Réessayez.")).toBeInTheDocument();
+    expect(screen.queryByText(/unexpected response/)).not.toBeInTheDocument();
+  });
 });

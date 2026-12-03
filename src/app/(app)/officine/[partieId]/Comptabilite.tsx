@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/skeletons/Skeleton";
 import { lireResultat } from "@/lib/films/lire";
 import type { ComptabiliteDto } from "@/lib/officine/dto";
 import { dateCourte, euros, eurosEntiers, pourcentage } from "@/lib/officine/format";
+import { fail } from "@/lib/actions/result";
 import { isNetworkError } from "@/lib/network";
 import { queryKeys } from "@/lib/query/keys";
 import { card, metaText, sectionTitle } from "@/lib/ui";
@@ -164,7 +165,13 @@ export function Comptabilite({ partieId, semaine }: { partieId: string; semaine:
   const [annee, setAnnee] = useState<number | undefined>(undefined);
   const { data, isPending, isPlaceholderData, error, refetch } = useQuery({
     queryKey: [...queryKeys.officineCompta(partieId), semaine, annee ?? "courant"],
-    queryFn: () => lireResultat(lireComptabilite(partieId, annee)),
+    // Une erreur levée (réseau, réponse inattendue) devient un message français : seuls ceux de `fail()` s'affichent.
+    queryFn: () =>
+      lireResultat(
+        lireComptabilite(partieId, annee).catch((e: unknown) =>
+          fail(isNetworkError(e) ? "Pas de connexion : la comptabilité n'a pas pu être chargée." : "Impossible de charger la comptabilité. Réessayez."),
+        ),
+      ),
     // Changer d'exercice ou jouer une semaine garde l'écran précédent (et le sélecteur) le temps du chargement.
     placeholderData: keepPreviousData,
   });
@@ -200,7 +207,7 @@ export function Comptabilite({ partieId, semaine }: { partieId: string; semaine:
       ) : error ? (
         <ErrorInline
           niveau={2}
-          message={isNetworkError(error) ? "Pas de connexion : la comptabilité n'a pas pu être chargée." : error.message}
+          message={error.message}
           retry={() => void refetch()}
         />
       ) : (

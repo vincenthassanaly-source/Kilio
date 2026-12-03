@@ -51,7 +51,7 @@ const LONGUEUR_MAX_NOM = 60;
 /** Les réglages remettent à l'écran de la partie une fonction (ou `null` au démontage) qui enregistre sur-le-champ un réglage en attente : elle est appelée avant de jouer une semaine. */
 export type AvantJeu = (vider: (() => Promise<void>) | null) => void;
 
-type Statut = "" | "enregistrement" | "enregistre";
+type Statut = "" | "enregistrement" | "enregistre" | "echec";
 
 // File des écritures de réglages, partagée par toutes les montées de l'onglet : une écriture partie au démontage
 // (changement d'onglet) passe toujours avant celle d'un geste fait au retour, jamais après.
@@ -62,6 +62,13 @@ function ecrireDansLOrdre<T>(ecrire: () => Promise<T>): Promise<T> {
   const ecriture = fileEcritures.then(ecrire, ecrire).finally(() => ecrituresEnFile--);
   fileEcritures = ecriture.catch(() => undefined);
   return ecriture;
+}
+
+/** Se résout quand toutes les écritures de réglages déjà parties sont terminées. L'écran de la partie l'attend avant de
+ * jouer (même si l'onglet Réglages vient d'être quitté) et avant de relire la partie (une relecture faite pendant une
+ * écriture rendrait les anciennes valeurs). */
+export function attendreEcritures(): Promise<unknown> {
+  return fileEcritures;
 }
 
 /** Réglages de gestion (enregistrés automatiquement) et gestion de la partie (nom, retour arrière, copie, suppression). */
@@ -85,14 +92,15 @@ export function Reglages({ detail, enCours = false, avantJeu }: { detail: Partie
   const invalider = () => queryClient.invalidateQueries({ queryKey: queryKeys.officine });
 
   /** Envoie des réglages : le cache les reçoit tout de suite (un retour sur l'onglet les affiche, le geste suivant ne réécrit
-   * pas les anciens), puis l'écriture passe dans la file ; la dernière de la file relit la partie, la base fait alors foi. */
+   * pas les anciens), puis l'écriture passe dans la file. La dernière de la file lance une relecture de la partie, sans
+   * l'attendre (jouer ne la paie pas) : cette relecture attend elle-même la file vide (`attendreEcritures`). */
   function envoyer(decisions: Decisions) {
     const cle = queryKeys.officinePartie(partie.id);
     void queryClient.cancelQueries({ queryKey: cle });
     queryClient.setQueryData<PartieDetail>(cle, (d) => d && { ...d, etat: { ...d.etat, decisions } });
     return ecrireDansLOrdre(async () => {
       const resultat = await runAction(() => changerDecisions(partie.id, decisions));
-      if (ecrituresEnFile === 1) await invalider();
+      if (ecrituresEnFile === 1) void invalider();
       return resultat;
     });
   }
@@ -102,13 +110,16 @@ export function Reglages({ detail, enCours = false, avantJeu }: { detail: Partie
     if (!enAttente.current) return;
     enAttente.current = false;
     setStatut("enregistrement");
-    const resultat = await envoyer(dernieres.current);
+    const envoyees = dernieres.current;
+    const resultat = await envoyer(envoyees);
+    // Un geste fait depuis est parti (ou partira) avec toutes les valeurs : c'est son résultat qui compte.
+    if (dernieres.current !== envoyees) return;
     if (resultat.ok) {
-      // Un geste fait pendant l'écriture est encore en attente : « Enregistré. » viendra avec lui.
-      if (!enAttente.current) setStatut("enregistre");
+      if (ecrituresEnFile === 0) setStatut("enregistre");
     } else {
-      setStatut("");
+      // Renvoyé au prochain geste, au démontage ou avant de jouer ; le message le dit au lieu de rester muet.
       enAttente.current = true;
+      setStatut("echec");
     }
   }
   const enregistrerRef = useRef(enregistrer);
@@ -135,6 +146,10 @@ export function Reglages({ detail, enCours = false, avantJeu }: { detail: Partie
 
   // Démontage (changement d'onglet ou de semaine) : un réglage en attente n'est jamais perdu.
   // Page masquée ou quittée (rechargement, fermeture, autre application) : on n'attend pas la fin de la pause.
+  // Limite connue : une action serveur est un `fetch` sans `keepalive`. Lancée pendant `pagehide` (rechargement, fermeture),
+  // le navigateur peut l'annuler avant qu'elle parte, et le réglage est alors perdu. Le cas courant est couvert en amont :
+  // le réglage part dès que le curseur est relâché (doigt, souris, touche) ; seul un geste de moins d'un instant suivi
+  // d'un rechargement immédiat reste exposé. `visibilitychange` (passage à une autre application) n'a pas cette limite.
   useEffect(() => {
     const vider = () => void enregistrerRef.current();
     const siMasquee = () => {
@@ -238,7 +253,13 @@ export function Reglages({ detail, enCours = false, avantJeu }: { detail: Partie
           );
         })}
         <p role="status" className={`${metaText} min-h-5`}>
-          {statut === "enregistrement" ? "Enregistrement…" : statut === "enregistre" ? "Enregistré." : ""}
+          {statut === "enregistrement"
+            ? "Enregistrement…"
+            : statut === "enregistre"
+              ? "Enregistré."
+              : statut === "echec"
+                ? "Ce réglage n'est pas enregistré : il sera renvoyé à votre prochain geste ou avant de jouer."
+                : ""}
         </p>
         <p className={metaText}>Vos choix s&apos;enregistrent automatiquement et s&apos;appliquent à partir de la prochaine semaine jouée.</p>
       </section>

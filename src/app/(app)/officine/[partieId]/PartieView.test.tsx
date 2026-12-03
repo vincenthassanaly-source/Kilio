@@ -26,10 +26,13 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePat
 // Savoir garde un état local (recherche, notions ouvertes) : on compte ses montées.
 const montagesSavoir = vi.hoisted(() => ({ n: 0 }));
 const viderReglages = vi.hoisted(() => vi.fn(async () => {}));
+// File d'écritures des réglages, qui survit au démontage de l'onglet : on la tient ouverte ou fermée à la main.
+const fileReglages = vi.hoisted(() => ({ promesse: Promise.resolve() as Promise<unknown> }));
 vi.mock("./Reglages", async () => {
   const { useEffect } = await import("react");
   return {
-    Reglages: ({ avantJeu }: { avantJeu?: (vider: (() => Promise<void>) | null) => void }) => {
+    attendreEcritures: () => fileReglages.promesse,
+    Reglages:({ avantJeu }: { avantJeu?: (vider: (() => Promise<void>) | null) => void }) => {
       useEffect(() => {
         avantJeu?.(viderReglages);
         return () => avantJeu?.(null);
@@ -60,16 +63,26 @@ const detail: PartieDetail = {
   historique: [],
 };
 
-function afficher() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** `retry` : nombre de nouvelles tentatives par défaut du client (1 dans l'app, `providers.tsx`). */
+function afficher(retry: number | false = false) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry } } });
   render(
     <QueryClientProvider client={client}>
       <PartieView partieId="p1" />
     </QueryClientProvider>,
   );
+  return client;
+}
+
+/** Ouvre la file d'écritures des réglages ; renvoie de quoi la terminer. */
+function fileOuverte() {
+  let terminer: () => void = () => {};
+  fileReglages.promesse = new Promise<void>((resolve) => (terminer = resolve));
+  return terminer;
 }
 
 beforeEach(() => {
+  fileReglages.promesse = Promise.resolve();
   avancerPartie.mockReset();
   chargerPartie.mockReset();
   chargerPartie.mockResolvedValue(ok(detail));
@@ -207,8 +220,8 @@ describe("PartieView : adresse et onglet", () => {
 describe("PartieView : partie introuvable", () => {
   it("donne un titre et un chemin vers la liste, sans « Réessayer » ni nouvelle tentative", async () => {
     chargerPartie.mockResolvedValue(fail("Partie introuvable."));
-    afficher();
-    expect(await screen.findByRole("heading", { level: 1, name: "Partie introuvable" })).toBeInTheDocument();
+    afficher(1); // comme dans l'app : une nouvelle tentative par défaut
+    expect(await screen.findByRole("heading", { level: 1, name: "Partie introuvable" }, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Voir mes parties" })).toHaveAttribute("href", "/officine");
     expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
     expect(chargerPartie).toHaveBeenCalledTimes(1);
@@ -221,5 +234,52 @@ describe("PartieView : partie introuvable", () => {
     expect(screen.getByText(/Pas de connexion/)).toBeInTheDocument();
     expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Réessayer" })).toBeInTheDocument();
+  });
+
+  it("n'affiche jamais un message technique brut (erreur qui ne vient pas du serveur de la partie)", async () => {
+    chargerPartie.mockRejectedValue(new Error("An unexpected response was received from the server."));
+    afficher();
+    expect(await screen.findByRole("heading", { level: 1, name: "Partie indisponible" }, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText("Impossible de charger la partie. Réessayez.")).toBeInTheDocument();
+    expect(screen.queryByText(/unexpected response/)).not.toBeInTheDocument();
+  });
+});
+
+describe("PartieView : réglages encore en cours d'écriture", () => {
+  it("jouer juste après avoir quitté Réglages attend l'écriture partie au démontage", async () => {
+    avancerPartie.mockResolvedValue(ok({ semaine: 1 }));
+    afficher();
+    const bouton = await screen.findByRole("button", { name: "Semaine suivante" });
+    const terminer = fileOuverte(); // écriture partie au démontage de l'onglet, pas encore finie
+    await userEvent.click(bouton);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(avancerPartie).not.toHaveBeenCalled();
+
+    terminer();
+    await waitFor(() => expect(avancerPartie).toHaveBeenCalledWith("p1", 1));
+  });
+
+  it("ne relit pas la partie pendant une écriture : la relecture rendrait les anciennes valeurs", async () => {
+    const client = afficher();
+    await screen.findByRole("button", { name: "Semaine suivante" });
+    expect(chargerPartie).toHaveBeenCalledTimes(1);
+    const terminer = fileOuverte();
+    void client.invalidateQueries({ queryKey: ["officine"] });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(chargerPartie).toHaveBeenCalledTimes(1);
+
+    terminer();
+    await waitFor(() => expect(chargerPartie).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("PartieView : série interrompue", () => {
+  it("dit combien de semaines ont été jouées quand la série échoue en route", async () => {
+    avancerPartie.mockResolvedValue(fail("Impossible de jouer la semaine. Réessaie."));
+    afficher();
+    await screen.findByRole("button", { name: "+13 semaines" });
+    chargerPartie.mockResolvedValue(ok({ ...detail, partie: { ...detail.partie, semaine: 5 } }));
+    await userEvent.click(screen.getByRole("button", { name: "+13 semaines" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("5 semaines jouées sur 13 : la suite n'a pas pu être calculée."));
   });
 });

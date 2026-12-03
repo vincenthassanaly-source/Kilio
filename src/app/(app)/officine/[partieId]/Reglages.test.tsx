@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ok } from "@/lib/actions/result";
+import { fail, ok } from "@/lib/actions/result";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { creerEtatInitial } from "@/lib/officine/moteur/etat";
 import { genererOfficine } from "@/lib/officine/scenarios/reprise";
@@ -20,7 +20,7 @@ vi.mock("@/lib/actions/runAction", () => ({ runAction: async (action: () => Prom
 const routeur = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => routeur }));
 
-import { DELAI_ENREGISTREMENT_MS, Reglages, type AvantJeu } from "./Reglages";
+import { attendreEcritures, DELAI_ENREGISTREMENT_MS, Reglages, type AvantJeu } from "./Reglages";
 
 const etat = creerEtatInitial(genererOfficine({ typologie: "urbain", graine: 4, dateOuverture: "2027-01-04" }));
 const detail = (semaine: number): PartieDetail => ({
@@ -152,6 +152,65 @@ describe("Reglages : enregistrement automatique", () => {
     terminerPremiere(ok(etat.decisions));
     await waitFor(() => expect(actions.changerDecisions).toHaveBeenCalledTimes(2));
     expect(actions.changerDecisions).toHaveBeenLastCalledWith("p1", expect.objectContaining({ joursStockCible: 71 }));
+  });
+
+  it("se laisse attendre de l'écran de la partie : une écriture partie au démontage finit avant qu'on joue", async () => {
+    let terminer: (r: unknown) => void = () => {};
+    actions.changerDecisions.mockReturnValueOnce(new Promise((resolve) => (terminer = resolve)));
+    const { unmount } = afficher(detail(0));
+    fireEvent.change(curseurStock(), { target: { value: "80" } });
+    unmount(); // on passe sur le Bord
+    let finie = false;
+    void attendreEcritures().then(() => (finie = true));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(finie).toBe(false);
+    terminer(ok(etat.decisions));
+    await waitFor(() => expect(finie).toBe(true));
+  });
+
+  it("n'annonce « Enregistré. » qu'une fois toute la file écrite, et dit l'échec de la dernière écriture", async () => {
+    let terminerA: (r: unknown) => void = () => {};
+    actions.changerDecisions.mockReturnValueOnce(new Promise((resolve) => (terminerA = resolve)));
+    actions.changerDecisions.mockResolvedValueOnce(fail("Impossible d'enregistrer les réglages. Réessaie."));
+    afficher(detail(0));
+    fireEvent.change(curseurStock(), { target: { value: "70" } });
+    fireEvent.pointerUp(curseurStock()); // A part
+    fireEvent.change(curseurStock(), { target: { value: "72" } });
+    fireEvent.pointerUp(curseurStock()); // B attend A
+
+    terminerA(ok(etat.decisions));
+    await waitFor(() => expect(actions.changerDecisions).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/n'est pas enregistré/));
+    expect(screen.getByRole("status")).not.toHaveTextContent("Enregistré.");
+  });
+
+  it("un échec au milieu de la file est rattrapé par l'écriture suivante, qui porte les dernières valeurs", async () => {
+    let terminerA: (r: unknown) => void = () => {};
+    actions.changerDecisions.mockReturnValueOnce(new Promise((resolve) => (terminerA = resolve)));
+    afficher(detail(0));
+    fireEvent.change(curseurStock(), { target: { value: "70" } });
+    fireEvent.pointerUp(curseurStock());
+    fireEvent.change(curseurStock(), { target: { value: "72" } });
+    fireEvent.pointerUp(curseurStock());
+
+    terminerA(fail("Impossible d'enregistrer les réglages. Réessaie."));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Enregistré."));
+    expect(actions.changerDecisions).toHaveBeenLastCalledWith("p1", expect.objectContaining({ joursStockCible: 72 }));
+  });
+
+  it("rend la main sans attendre la relecture de la partie (jouer ne paie pas une relecture de plus)", async () => {
+    const client = new QueryClient();
+    vi.spyOn(client, "invalidateQueries").mockReturnValue(new Promise<void>(() => {}));
+    let vider: (() => Promise<void>) | null = null;
+    render(
+      <QueryClientProvider client={client}>
+        <Reglages detail={detail(0)} avantJeu={(f) => (vider = f)} />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(curseurStock(), { target: { value: "66" } });
+    const fini = await Promise.race([vider!().then(() => true), new Promise((r) => setTimeout(() => r(false), 200))]);
+    expect(fini).toBe(true);
+    expect(client.invalidateQueries).toHaveBeenCalled();
   });
 });
 

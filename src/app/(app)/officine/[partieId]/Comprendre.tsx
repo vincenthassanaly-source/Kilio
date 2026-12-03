@@ -365,7 +365,7 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
           <label htmlFor={idRecherche} className={label}>
             Rechercher une notion
           </label>
-          <input id={idRecherche} type="search" className={`${input} scroll-mt-[calc(env(safe-area-inset-top)+4rem)]`}value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="TFR, marge, stock…" autoComplete="off" />
+          <input id={idRecherche} type="search" className={`${input} scroll-mt-[calc(env(safe-area-inset-top)+4rem)]`} value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="TFR, marge, stock…" autoComplete="off" />
         </div>
         <p role="status" className={metaText}>
           {termes.length} notion{termes.length > 1 ? "s" : ""} sur {GLOSSAIRE.length}
