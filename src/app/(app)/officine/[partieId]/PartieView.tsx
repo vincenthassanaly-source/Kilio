@@ -238,6 +238,10 @@ export function PartieView({ partieId }: { partieId: string }) {
             setNotion(undefined);
             setOnglet("reglages");
           }}
+          onComprendre={(id) => {
+            setNotion(id);
+            setOnglet("comprendre", true);
+          }}
         />
       ) : onglet === "compta" ? (
         <Comptabilite
