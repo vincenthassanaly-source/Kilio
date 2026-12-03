@@ -73,4 +73,23 @@ Voir les tableaux de chaque `A.md` et `B.md` : jargon (BFR, D/C, Confiance), pas
 
 ## 7. État des corrections
 
-À compléter après chaque lot (voir section ajoutée par chaque PR).
+Tous les lots sont fusionnés dans `kiliomain`, chacun relu par un agent Opus indépendant, CI verte (e2e et verifier). **Aucune migration Supabase n'a été nécessaire ni appliquée.**
+
+| Lot | PR | Constats | Résultat |
+|---|---|---|---|
+| 7 | #382 | C1 à C8 | File d'écritures ordonnée des réglages, enregistrement au relâchement/démontage/`pagehide`, annonce après relecture, série interrompue signalée, adresse/onglet, « Partie introuvable », Savoir (focus, lien mort, retour), exercice Compta |
+| 8 | #384 | C13 | `color-scheme`, cartes de type d'officine avec données, graine repliée et validée |
+| 9 | #385 | C10 | Bouton « Accepter quand même », récapitulatif d'engagement, gradation d'alerte ; moteur inchangé (`engagementTenu` extrait) |
+| 10 | #383 | C9 | Cascade du résultat, journal par pièce, balance par classe, « Comprendre », exercice dans l'adresse |
+| 11 | #386 | C7, C11 | Décomposition de la trésorerie, résumé par moyennes, valeurs et base zéro des graphiques, chiffres adaptés à 320 px |
+| 12 | #387 | C12 | Statut par curseur, repères, effet chiffré (rejeu de 13 semaines), avertissement d'engagement aligné sur le moteur |
+
+### Décisions de règle de jeu en attente (propriétaire)
+
+- **Sanction rentable (C10)** : sur une promesse de 100 %, la remise moyenne est de 35,2 % puis 32,2 % après sanction, contre 32,0 % pour le maximum honnête. Proposition : ramener la remise à ce que le labo accorderait pour la part réellement tenue, moins 3 points, relation −15, avec régularisation éventuelle de l'écart de l'année.
+- **Barres de jours (C11)** : le profil est identique chaque semaine (`semaine.ts`). Variante A : variation propre à chaque semaine dans le moteur. Variante B : remplacer le graphique par une phrase et ne montrer les barres que les semaines qui s'écartent du profil (jour férié).
+- **Ventes à cheval sur le 31/12** : le moteur les date au dernier jour ouvré de janvier (`dateOp`), hors périmètre de cette passe.
+- **Arrondi du moteur** : 40/30 contre 60/50 (écart de 10 points exacts), à confirmer.
+- **Tu/vous** : harmonisation à ouvrir comme lot séparé.
+- **Limite connue** : `pagehide` ne garantit pas la fin d'une écriture (pas de `keepalive` côté action serveur).
+- **Backlog P2/P3** : voir section 6.
