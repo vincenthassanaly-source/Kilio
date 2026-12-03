@@ -42,7 +42,8 @@ export type EtatFournisseur = {
 };
 
 export const DELAI_ENTRE_NEGOCIATIONS = 13;
-const REMISE_PLANCHER = 0.2;
+/** Plancher de la remise : ni une proposition ni la sanction ne descendent en dessous. */
+export const REMISE_PLANCHER = 0.2;
 const RELATION_DEPART = 50;
 
 export function fournisseursInitiaux(remise: number): Record<string, EtatFournisseur> {
@@ -129,6 +130,27 @@ export function accepter(etat: EtatOfficine, proposition: ResultatNegociation): 
   return { ...etat, fournisseurs, decisions: { ...etat.decisions, remiseGeneriques: remiseMoyenne(fournisseurs) } };
 }
 
+/** Remise après la perte du palier au bilan annuel (−3 points, jamais sous le plancher). Partagée avec l'interface pour l'annoncer avant d'accepter. */
+export function remiseApresSanction(remise: number): number {
+  return Math.max(REMISE_PLANCHER, Math.round((remise - 0.03) * 1000) / 1000);
+}
+
+/**
+ * Vrai si la part d'achat direct réelle tient la promesse au sens du bilan annuel (écart d'au plus dix points).
+ * Seule source du test : l'interface l'utilise pour annoncer exactement ce que le bilan sanctionnera (arrondis flottants compris).
+ */
+export function engagementTenu(partDirect: number, engagement: number): boolean {
+  return !(partDirect < engagement - 0.1);
+}
+
+/** Début du libellé de l'alerte de palier perdu : l'onglet Labos le reconnaît dans l'historique des alertes (pas d'indicateur structuré stocké). */
+export const alertePalierPerdu = (nomLabo: string) => `Palier perdu chez ${nomLabo}`;
+
+/** Position de jeu (semaines jouées) juste après le prochain bilan annuel : même date que le Bord affiche pour ce bilan. */
+export function positionDuProchainBilan(semaine: number): number {
+  return Math.floor(semaine / 52) * 52 + 52;
+}
+
 /**
  * Bilan de fin d'année : un engagement non tenu (part d'achat direct réelle inférieure de plus
  * de dix points à la promesse) fait perdre le palier : relation et remise baissent. Un engagement
@@ -139,11 +161,11 @@ export function bilanAnnuel(etat: EtatOfficine): string[] {
   for (const labo of LABORATOIRES) {
     const f = etat.fournisseurs[labo.id];
     if (!f || f.engagement <= 0) continue;
-    if (etat.decisions.partDirectGeneriques < f.engagement - 0.1) {
+    if (!engagementTenu(etat.decisions.partDirectGeneriques, f.engagement)) {
       f.relation = borner(f.relation - 15, 0, 100);
-      f.remise = Math.max(REMISE_PLANCHER, Math.round((f.remise - 0.03) * 1000) / 1000);
+      f.remise = remiseApresSanction(f.remise);
       alertes.push(
-        `Palier perdu chez ${labo.nom} : vous aviez promis ${Math.round(f.engagement * 100)} % en direct, vous êtes à ${Math.round(etat.decisions.partDirectGeneriques * 100)} %. Sa remise baisse.`,
+        `${alertePalierPerdu(labo.nom)} : vous aviez promis ${Math.round(f.engagement * 100)} % en direct, vous êtes à ${Math.round(etat.decisions.partDirectGeneriques * 100)} %. Sa remise baisse.`,
       );
     } else {
       f.relation = borner(f.relation + 5, 0, 100);

@@ -240,11 +240,17 @@ test.describe("Labos", () => {
 
     const curseur = page.getByLabel("Part des génériques que vous promettez en direct").first();
     await curseur.fill("100");
-    await expect(page.getByText(/100 % promis contre .* achetés en direct/).first()).toBeVisible();
+    // Espaces insécables avant « % » : `\s` les couvre.
+    await expect(page.getByText(/100\s% promis contre .* achetés en direct/).first()).toBeVisible();
 
-    await page.getByRole("button", { name: "Voir sa proposition" }).first().click();
-    await page.getByRole("button", { name: /^Accepter/ }).click();
-    await expect(page.getByText(/Accord enregistré : remise .*engagement 100 %/)).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Voir sa proposition de Générika Santé" }).click();
+    // Promesse intenable : plus de gros bouton vert, la sanction est chiffrée juste au-dessus, et l'accord dit ce qu'il engage.
+    const accepter = page.getByRole("button", { name: /^Accepter quand même .* contre 100 % d'achat direct chez Générika Santé$/ });
+    await expect(accepter).toBeInViewport();
+    await expect(page.getByText(/^Promesse intenable .*remise −3,0\spoints/)).toBeVisible();
+    await expect(page.getByText(/^En acceptant : .*Année 2 · semaine 0/)).toBeVisible();
+    await accepter.click();
+    await expect(page.getByText(/Accord enregistré : remise .*engagement 100\s%/)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/ne renégociera qu'à partir de/).first()).toBeVisible();
   });
 });

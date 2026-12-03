@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { genererOfficine } from "../scenarios/reprise";
 import { creerEtatInitial, validerDecisions } from "./etat";
-import { accepter, bilanAnnuel, LABORATOIRES, prochaineNegociation, proposer, remiseMoyenne } from "./fournisseurs";
+import { accepter, alertePalierPerdu, bilanAnnuel, engagementTenu, LABORATOIRES, prochaineNegociation, proposer, remiseMoyenne } from "./fournisseurs";
 import { simulerSemaines } from "./semaine";
 
 const etat = creerEtatInitial(genererOfficine({ typologie: "urbain", graine: 11, dateOuverture: "2027-01-04" }));
@@ -94,6 +94,53 @@ describe("bilanAnnuel", () => {
     copie.decisions.partDirectGeneriques = 0.9;
     expect(bilanAnnuel(copie)).toEqual([]);
     expect(copie.fournisseurs.generika.relation).toBe(e.fournisseurs.generika.relation + 5);
+  });
+
+  // RÈGLE DE JEU À TRANCHER (critique n° 2, lot 9) : ce test DÉCRIT la règle actuelle sans la corriger.
+  // Avec 50 % d'achat direct, promettre 100 % aux trois laboratoires puis encaisser la sanction rapporte
+  // plus que de promettre honnêtement 60 % (le maximum tenable) : sur-promettre est rentable.
+  it("documente le cas rentable : promettre 100 % pour 50 % tenus bat la promesse honnête, même après la sanction", () => {
+    const depart = { ...etat, decisions: { ...etat.decisions, partDirectGeneriques: 0.5 } };
+    const signer = (engagement: number) => LABORATOIRES.reduce((e, l) => accepter(e, proposer(e, l.id, engagement, DATE)), depart);
+    const honnete = signer(0.6);
+    const surPromesse = signer(1);
+
+    // Pendant l'année : 35,2 % de remise moyenne contre 32,0 % pour la promesse tenable (28,0 % au départ).
+    expect(remiseMoyenne(depart.fournisseurs)).toBeCloseTo(0.28, 3);
+    expect(remiseMoyenne(honnete.fournisseurs)).toBeCloseTo(0.32, 3);
+    expect(remiseMoyenne(surPromesse.fournisseurs)).toBeCloseTo(0.3518, 3);
+
+    const apresHonnete = structuredClone(honnete);
+    const apresSanction = structuredClone(surPromesse);
+    expect(bilanAnnuel(apresHonnete)).toEqual([]);
+    expect(bilanAnnuel(apresSanction)).toHaveLength(3);
+
+    // Après le bilan : la sanction (−3 points) laisse 32,2 %, encore au-dessus des 32,0 % de la promesse tenue.
+    expect(remiseMoyenne(apresSanction.fournisseurs)).toBeCloseTo(0.3218, 3);
+    expect(remiseMoyenne(apresSanction.fournisseurs)).toBeGreaterThan(remiseMoyenne(apresHonnete.fournisseurs));
+    // Seul coût durable : la relation (38 contre 58), qui pèse sur les négociations suivantes.
+    expect(apresSanction.fournisseurs.generika.relation).toBe(38);
+    expect(apresHonnete.fournisseurs.generika.relation).toBe(58);
+  });
+
+  it("engagementTenu est le test du bilan, arrondis flottants compris (10 points pile : sanctionné)", () => {
+    for (const [part, promesse] of [[0.3, 0.4], [0.45, 0.55], [0.7, 0.8]]) {
+      expect(engagementTenu(part, promesse)).toBe(false);
+      const e = accepter(etat, proposer(etat, "generika", promesse, DATE));
+      const copie = structuredClone(e);
+      copie.decisions.partDirectGeneriques = part;
+      expect(bilanAnnuel(copie)).toHaveLength(1);
+    }
+    expect(engagementTenu(0.5, 0.6)).toBe(true);
+    expect(engagementTenu(0.2, 0.25)).toBe(true);
+  });
+
+  it("l'alerte de palier perdu commence par le préfixe que l'onglet Labos reconnaît", () => {
+    const e = accepter(etat, proposer(etat, "pharmedis", 0.9, DATE));
+    const copie = structuredClone(e);
+    copie.decisions.partDirectGeneriques = 0.2;
+    const [alerte] = bilanAnnuel(copie);
+    expect(alerte.startsWith(alertePalierPerdu("Pharmédis Labs"))).toBe(true);
   });
 
   it("se déclenche à la dernière semaine de l'année dans la boucle", () => {

@@ -3,11 +3,11 @@ import type { PartieDetail } from "@/lib/officine/dto";
 import { dateCourte, eurosEntiers, periodeDeJeu, pourcentage } from "@/lib/officine/format";
 import { resumerPeriode } from "@/lib/officine/resume";
 import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
-import { card, eyebrow, metaText, sectionTitle } from "@/lib/ui";
+import { card, eyebrow, LIEN_COMPRENDRE, metaText, sectionTitle } from "@/lib/ui";
 import { BarresJours, Sparkline } from "./Graphiques";
 
-export const LIEN_COMPRENDRE =
-  "relative self-start rounded text-label font-semibold text-[var(--accent-officine)] hover:underline after:absolute after:-inset-x-1 after:-inset-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+// Ré-export : le style vit dans `@/lib/ui` ; d'autres écrans de l'officine l'importaient d'ici.
+export { LIEN_COMPRENDRE };
 
 type Notions = { onComprendre?: (termeId: string) => void };
 
