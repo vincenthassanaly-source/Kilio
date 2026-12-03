@@ -8,6 +8,7 @@
 // Module neutre (ni "use server" ni "use client").
 
 import { eurosEntiers, euros } from "../format";
+import { DELAI_ENTRE_NEGOCIATIONS, PENALITE_SANCTION, RELATION_SANCTION, REMISE_PLANCHER, TOLERANCE_ENGAGEMENT } from "../moteur/fournisseurs";
 import { CONDITIONS_DEFAUT } from "../moteur/prix";
 import {
   BAREME_MARGE_OFFICINE,
@@ -255,6 +256,17 @@ export const GLOSSAIRE: readonly TermeGlossaire[] = [
     indicateur: "remiseGeneriques",
     source: plafondGenerique.source,
     confiance: plafondGenerique.confiance,
+  },
+  {
+    id: "engagement-volume",
+    terme: "Engagement de volume",
+    definition:
+      "Promesse faite à un laboratoire de lui acheter en direct une part donnée de tes génériques, en échange d'une meilleure remise. Le laboratoire la vérifie une fois par an.",
+    pourquoi: `Dans le jeu, l'engagement est tenu si ta part d'achat direct n'est pas plus de ${Math.round(TOLERANCE_ENGAGEMENT * 100)} points sous ta promesse. Sinon, au bilan annuel, la remise retombe à celle que le laboratoire accorde pour ta part réelle, moins ${Math.round(PENALITE_SANCTION * 100)} points (jamais sous ${taux(REMISE_PLANCHER)}), la relation perd ${RELATION_SANCTION} points et le laboratoire refuse de renégocier pendant ${DELAI_ENTRE_NEGOCIATIONS} semaines. Dans tous les cas, la remise perçue en trop les semaines où tu étais à plus de ${Math.round(TOLERANCE_ENGAGEMENT * 100)} points sous ta promesse t'est refacturée au bilan, même si tu la tiens de nouveau. Promettre plus que ce que tu tiens ne rapporte donc rien.`,
+    indicateur: "remiseGeneriques",
+    source: SOURCE_MODELE_MOTEUR,
+    confiance: "N",
+    note: "Règle de jeu (moteur/fournisseurs.ts) : les contrats réels varient d'un laboratoire à l'autre.",
   },
   {
     id: "taux-de-service",

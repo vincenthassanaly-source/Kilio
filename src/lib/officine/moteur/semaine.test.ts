@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { compteDeResultat, ratiosSurCa, tresorerie } from "../compta/etats";
+import type { Piece } from "../compta/ecritures";
+import { balance, bilan, compteDeResultat, ratiosSurCa, soldesParCompte, tresorerie } from "../compta/etats";
+import { estPieceDeCloture, piecesDeLExercice, piecesJusquaLaFin } from "../compta/exercices";
 import { verifierBilan, verifierPieces, verifierResultat } from "../compta/invariants";
 import { echeancier } from "../scenarios/pret";
 import { genererOfficine, pieceOuvertureReprise } from "../scenarios/reprise";
@@ -228,5 +230,55 @@ describe("robustesse", () => {
     expect(verifierPieces(tout)).toEqual([]);
     expect(verifierBilan(tout)).toEqual([]);
     expect(trois.etat.semaine).toBe(156);
+  });
+});
+
+describe("semaine à cheval sur le 31 décembre", () => {
+  // Lundi 31 décembre 2029 : un jour ouvré dans l'exercice 2029, quatre en 2030 (le 1er janvier est férié).
+  const officine = genererOfficine({ typologie: "urbain", graine: 3, dateOuverture: "2029-11-05" });
+  const ouverture = pieceOuvertureReprise(officine);
+  const jeu = simulerSemaines(creerEtatInitial(officine), 10);
+  const tout = [ouverture, ...jeu.pieces];
+  const aCheval = jeu.rapports.find((r) => r.debut === "2029-12-31")!;
+  const pieces = jeu.pieces.filter((p) => p.id.startsWith(`S${aCheval.semaine}-`));
+  const htVentes = (p: Piece) => p.lignes.filter((l) => /^70/.test(l.compte)).reduce((s, l) => s + l.credit, 0);
+
+  it("date chaque opération dans son exercice : rien de 2030 n'est passé avant la clôture de 2029", () => {
+    const iCloture = pieces.findIndex(estPieceDeCloture);
+    expect(iCloture).toBeGreaterThan(-1);
+    for (const p of pieces.slice(0, iCloture)) expect(p.date, p.id).toBe("2029-12-31");
+    for (const p of pieces.slice(iCloture + 1)) expect(p.date > "2029-12-31", p.id).toBe(true);
+  });
+
+  it("répartit les ventes de la semaine entre les deux exercices, au prorata des jours ouvrés", () => {
+    const ventes = pieces.filter((p) => p.journal === "VE");
+    expect(ventes.map((p) => p.date)).toEqual(["2029-12-31", "2030-01-05"]);
+    expect(htVentes(ventes[0]) + htVentes(ventes[1])).toBe(aCheval.chiffreAffaires);
+    // Le lundi 31 pèse 1,12 sur 1,12 + 1 + 0,98 + 1,08 + 0,9 (mardi 1er janvier férié).
+    expect(htVentes(ventes[0]) / aCheval.chiffreAffaires).toBeCloseTo(1.12 / 5.08, 3);
+  });
+
+  it("balance au 31/12 : comptes de gestion soldés, résultat viré = compte de résultat de l'exercice", () => {
+    const fin2029 = piecesJusquaLaFin(tout, 2029);
+    for (const l of balance(fin2029)) {
+      if (/^[67]/.test(l.compte)) expect(l.soldeDebiteur - l.soldeCrediteur, l.compte).toBe(0);
+    }
+    const virement = pieces.find(estPieceDeCloture)!.lignes.find((l) => l.compte === "120")!;
+    expect(virement.credit - virement.debit).toBe(compteDeResultat(piecesDeLExercice(tout, 2029)).resultatNet);
+  });
+
+  it("bilan de fin d'exercice équilibré, sans résultat en cours après la clôture ; état et journal concordent", () => {
+    const b = bilan(piecesJusquaLaFin(tout, 2029));
+    expect(b.equilibre).toBe(true);
+    expect(b.passif.find((l) => l.poste === "resultat_en_cours")).toBeUndefined();
+    expect(verifierPieces(tout)).toEqual([]);
+    expect(verifierBilan(tout)).toEqual([]);
+    for (const [compte, solde] of soldesParCompte(tout)) expect(jeu.etat.soldes[compte] ?? 0, compte).toBe(solde);
+  });
+
+  it("une semaine sans 31 décembre reste datée de son dernier jour ouvré, en une seule pièce de ventes", () => {
+    const avant = jeu.rapports.find((r) => r.debut === "2029-12-24")!;
+    const ventes = jeu.pieces.filter((p) => p.id.startsWith(`S${avant.semaine}-`) && p.journal === "VE");
+    expect(ventes.map((p) => p.date)).toEqual(["2029-12-29"]);
   });
 });

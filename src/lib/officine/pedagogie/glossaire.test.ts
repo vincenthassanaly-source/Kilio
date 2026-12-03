@@ -58,6 +58,18 @@ describe("glossaire", () => {
   it("marque non sourcées (N) les hypothèses du moteur", () => {
     expect(trouverTerme("taux-de-service")?.confiance).toBe("N");
     expect(trouverTerme("demarque")?.confiance).toBe("N");
+    expect(trouverTerme("engagement-volume")?.confiance).toBe("N");
+  });
+
+  it("décrit la sanction d'un engagement non tenu avec les constantes du moteur", () => {
+    const pourquoi = trouverTerme("engagement-volume")?.pourquoi ?? "";
+    expect(pourquoi).toContain("plus de 10 points sous ta promesse");
+    expect(pourquoi).toContain("pour ta part réelle, moins 3 points");
+    expect(pourquoi).toContain("perd 15 points");
+    expect(pourquoi).toContain("refacturée");
+    expect(pourquoi).toContain("les semaines où tu étais à plus de 10 points sous ta promesse");
+    expect(pourquoi).not.toContain("les semaines où tu étais sous ta promesse");
+    expect(pourquoi).toContain("refuse de renégocier pendant 13 semaines");
   });
 
   it("renvoie les termes triés, et recherche sans tenir compte des accents ni de la casse", () => {

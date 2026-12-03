@@ -6,6 +6,7 @@
 // Module neutre (ni "use server" ni "use client").
 
 import { flux } from "../alea";
+import type { Centimes } from "../argent";
 import type { DateISO } from "../calendrier";
 import { PLAFONDS_REMISES } from "../regles/donnees";
 import { valeurA } from "../regles/resoudre";
@@ -39,6 +40,23 @@ export type EtatFournisseur = {
   engagement: number;
   /** Semaine de la dernière négociation acceptée, ou null. */
   derniereNegociation: number | null;
+  /**
+   * Remise perçue en trop depuis le dernier bilan (centimes fractionnaires) : semaines où l'engagement n'était pas tenu,
+   * écart entre la remise accordée et celle de la part tenue. Refacturée au bilan. Absent des états d'avant le lot 13 :
+   * seules les semaines jouées depuis comptent.
+   */
+  tropPercu?: number;
+  /** Dernière sanction au bilan annuel (règle du lot 13), pour que l'interface dise ce qui a changé. */
+  sanction?: SanctionFournisseur;
+};
+
+type SanctionFournisseur = {
+  /** Semaine de jeu du bilan qui a sanctionné. */
+  semaine: number;
+  remiseAvant: number;
+  remiseApres: number;
+  /** Remise perçue en trop, refacturée au même bilan (centimes HT). */
+  regularisation: Centimes;
 };
 
 export const DELAI_ENTRE_NEGOCIATIONS = 13;
@@ -71,6 +89,23 @@ export type ResultatNegociation = {
 
 const borner = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 const pct = (v: number) => `${(v * 100).toFixed(1).replace(".", ",")} %`;
+const arrondirRemise = (v: number) => Math.round(v * 1000) / 1000;
+
+/**
+ * Remise que le laboratoire accorde pour un engagement, avant le hasard de la négociation et sans borne :
+ * levier du joueur (engagement pondéré par l'appétence du laboratoire + relation) rapporté à sa fermeté.
+ */
+function remiseSansAlea(labo: Laboratoire, relation: number, engagement: number): number {
+  const levier = 0.55 * engagement * labo.appetenceVolume + 0.45 * (relation / 100);
+  return REMISE_PLANCHER + 0.12 * (levier / labo.fermete);
+}
+
+/** Remise que le laboratoire accorderait, sans hasard, pour une part d'achat direct donnée (bornée au plancher et au plafond légal). */
+function remisePourLaPart(laboId: string, relation: number, part: number, date: DateISO): number {
+  const labo = LABORATOIRES.find((l) => l.id === laboId);
+  if (!labo) throw new RangeError("Laboratoire inconnu");
+  return arrondirRemise(borner(remiseSansAlea(labo, relation, part), REMISE_PLANCHER, valeurA(PLAFONDS_REMISES.generique, date)));
+}
 
 /**
  * Calcule ce que le laboratoire propose pour un engagement donné (part des
@@ -84,12 +119,10 @@ export function proposer(etat: EtatOfficine, laboId: string, engagement: number,
   if (!labo || !courant) throw new RangeError("Laboratoire inconnu");
   if (!Number.isFinite(engagement) || engagement < 0 || engagement > 1) throw new RangeError("Engagement hors limites (0 à 1)");
 
-  const levier = 0.55 * engagement * labo.appetenceVolume + 0.45 * (courant.relation / 100);
-  const score = levier / labo.fermete;
   const bruit = borner(flux(etat.graine, "negoce", laboId, etat.semaine, Math.round(engagement * 100)).normale(0, 0.008), -0.016, 0.016);
-  const brute = REMISE_PLANCHER + 0.12 * score + bruit;
+  const brute = remiseSansAlea(labo, courant.relation, engagement) + bruit;
   const plafondLegal = valeurA(PLAFONDS_REMISES.generique, date);
-  const remiseProposee = Math.round(borner(brute, REMISE_PLANCHER, plafondLegal) * 1000) / 1000;
+  const remiseProposee = arrondirRemise(borner(brute, REMISE_PLANCHER, plafondLegal));
   const plafonne = brute > plafondLegal;
 
   let texte: string;
@@ -107,9 +140,13 @@ export function proposer(etat: EtatOfficine, laboId: string, engagement: number,
 
 /** Prochaine semaine de jeu où ce laboratoire accepte de renégocier (null si c'est possible maintenant). */
 export function prochaineNegociation(etat: EtatOfficine, laboId: string): number | null {
-  const derniere = etat.fournisseurs[laboId]?.derniereNegociation ?? null;
-  if (derniere === null) return null;
-  const prochaine = derniere + DELAI_ENTRE_NEGOCIATIONS;
+  const f = etat.fournisseurs[laboId];
+  const derniere = f?.derniereNegociation ?? null;
+  // Après une sanction, même délai qu'après un accord, compté depuis le bilan : sans lui, une renégociation immédiate
+  // effacerait les 3 points de pénalité.
+  const depuisSanction = f?.sanction ? f.sanction.semaine + 1 + DELAI_ENTRE_NEGOCIATIONS : null;
+  const depuisAccord = derniere === null ? null : derniere + DELAI_ENTRE_NEGOCIATIONS;
+  const prochaine = Math.max(depuisAccord ?? -Infinity, depuisSanction ?? -Infinity);
   return etat.semaine >= prochaine ? null : prochaine;
 }
 
@@ -130,24 +167,40 @@ export function accepter(etat: EtatOfficine, proposition: ResultatNegociation): 
   return { ...etat, fournisseurs, decisions: { ...etat.decisions, remiseGeneriques: remiseMoyenne(fournisseurs) } };
 }
 
-/** Remise après la perte du palier au bilan annuel (−3 points, jamais sous le plancher). Partagée avec l'interface pour l'annoncer avant d'accepter. */
-export function remiseApresSanction(remise: number): number {
-  return Math.max(REMISE_PLANCHER, Math.round((remise - 0.03) * 1000) / 1000);
-}
-
-/** Écart toléré entre la part d'achat direct promise et la part réelle au bilan annuel (dix points). */
-export const TOLERANCE_ENGAGEMENT = 0.1;
+/** Points de remise retirés en plus après un engagement non tenu. */
+export const PENALITE_SANCTION = 0.03;
+/** Baisse de la relation après un engagement non tenu. */
+export const RELATION_SANCTION = 15;
 
 /**
- * Vrai si la part d'achat direct réelle tient la promesse au sens du bilan annuel (écart d'au plus dix points).
- * Seule source du test : l'interface l'utilise pour annoncer exactement ce que le bilan sanctionnera (arrondis flottants compris).
+ * Remise après un engagement non tenu (règle du lot 13) : celle que le laboratoire accorderait pour la part
+ * réellement tenue (sans hasard, à la relation d'avant la sanction), moins 3 points, jamais au-dessus de la remise
+ * actuelle ni sous le plancher. Partagée avec l'interface pour l'annoncer avant d'accepter.
  */
-export function engagementTenu(partDirect: number, engagement: number): boolean {
-  return !(partDirect < engagement - TOLERANCE_ENGAGEMENT);
+export function remiseApresSanction(laboId: string, relation: number, remise: number, partTenue: number, date: DateISO): number {
+  const due = Math.min(remise, remisePourLaPart(laboId, relation, partTenue, date));
+  return Math.max(REMISE_PLANCHER, arrondirRemise(due - PENALITE_SANCTION));
 }
 
-/** Début du libellé de l'alerte de palier perdu : l'onglet Labos le reconnaît dans l'historique des alertes (pas d'indicateur structuré stocké). */
+/** Écart toléré entre la part d'achat direct promise et la part réelle (dix points, bornes comprises). */
+export const TOLERANCE_ENGAGEMENT = 0.1;
+
+/** En millionièmes : 0,4 − 0,3 donne 0,10000000000000003 en flottants ; l'écart est comparé une fois arrondi. */
+const MILLIONIEMES = 1_000_000;
+
+/**
+ * Vrai si la part d'achat direct réelle tient la promesse : écart d'au plus dix points, bornes comprises
+ * (40/30, 55/45, 60/50 et 80/70 sont tous tenus ; 40/29,99 ne l'est pas). Seule source du test : le moteur
+ * et l'interface l'utilisent tous deux, sans marge flottante ailleurs.
+ */
+export function engagementTenu(partDirect: number, engagement: number): boolean {
+  return Math.round((engagement - partDirect) * MILLIONIEMES) <= Math.round(TOLERANCE_ENGAGEMENT * MILLIONIEMES);
+}
+
+/** Début du libellé de l'alerte de palier perdu : l'onglet Labos le reconnaît dans l'historique des alertes (parties antérieures au lot 13). */
 export const alertePalierPerdu = (nomLabo: string) => `Palier perdu chez ${nomLabo}`;
+/** Début du libellé de l'alerte de régularisation de fin d'année. */
+const alerteRegularisation = (nomLabo: string) => `Régularisation chez ${nomLabo}`;
 
 /** Position de jeu (semaines jouées) juste après le prochain bilan annuel : même date que le Bord affiche pour ce bilan. */
 export function positionDuProchainBilan(semaine: number): number {
@@ -155,25 +208,72 @@ export function positionDuProchainBilan(semaine: number): number {
 }
 
 /**
- * Bilan de fin d'année : un engagement non tenu (part d'achat direct réelle inférieure de plus
- * de dix points à la promesse) fait perdre le palier : relation et remise baissent. Un engagement
- * tenu renforce la relation. Modifie l'état fourni et retourne les alertes.
+ * Cumule, pour une semaine jouée, la remise perçue en trop chez chaque laboratoire dont l'engagement n'est pas
+ * tenu cette semaine : (remise accordée − remise de la part tenue) × assiette de ce laboratoire. `assiette` est le
+ * prix fabricant HT des génériques de la semaine (centimes) ; chaque laboratoire en porte sa part. Modifie l'état.
  */
-export function bilanAnnuel(etat: EtatOfficine): string[] {
-  const alertes: string[] = [];
+export function cumulerTropPercu(etat: EtatOfficine, assiette: number, date: DateISO): void {
+  const part = etat.decisions.partDirectGeneriques;
   for (const labo of LABORATOIRES) {
     const f = etat.fournisseurs[labo.id];
-    if (!f || f.engagement <= 0) continue;
-    if (!engagementTenu(etat.decisions.partDirectGeneriques, f.engagement)) {
-      f.relation = borner(f.relation - 15, 0, 100);
-      f.remise = remiseApresSanction(f.remise);
+    if (!f || f.engagement <= 0 || engagementTenu(part, f.engagement)) continue;
+    const ecart = f.remise - remisePourLaPart(labo.id, f.relation, part, date);
+    if (ecart > 0) f.tropPercu = (f.tropPercu ?? 0) + labo.part * assiette * ecart;
+  }
+}
+
+export type Regularisation = { laboId: string; nom: string; montant: Centimes };
+
+/**
+ * Bilan de fin d'année (règle du lot 13), à la date de la semaine qui le porte :
+ * - engagement non tenu (part d'achat direct inférieure de plus de dix points à la promesse) : la remise est ramenée
+ *   à celle de la part réellement tenue moins 3 points (plancher 20 %), la relation baisse de 15, le nouvel accord
+ *   porte sur la part tenue et le laboratoire refuse de renégocier pendant 13 semaines (`prochaineNegociation`) ;
+ * - engagement tenu : la relation monte de 5 ;
+ * - dans les deux cas, la remise perçue en trop pendant l'année (semaines où l'engagement n'était pas tenu) est
+ *   refacturée par le laboratoire : le moteur en passe l'écriture.
+ * Modifie l'état fourni ; retourne les alertes et les régularisations à comptabiliser.
+ */
+export function bilanAnnuel(etat: EtatOfficine, date: DateISO): { alertes: string[]; regularisations: Regularisation[] } {
+  const alertes: string[] = [];
+  const regularisations: Regularisation[] = [];
+  const part = etat.decisions.partDirectGeneriques;
+  for (const labo of LABORATOIRES) {
+    const f = etat.fournisseurs[labo.id];
+    if (!f) continue;
+    const montant = Math.round(f.tropPercu ?? 0);
+    if (f.tropPercu !== undefined) f.tropPercu = 0;
+    if (f.engagement > 0) {
+      if (!engagementTenu(part, f.engagement)) {
+        const remiseAvant = f.remise;
+        const remiseApres = remiseApresSanction(labo.id, f.relation, f.remise, part, date);
+        const remisePart = remisePourLaPart(labo.id, f.relation, part, date);
+        // La raison dite est celle qui a fixé le chiffre : plancher, remise actuelle (plus basse que celle de la part) ou part tenue.
+        const raison =
+          remiseApres <= REMISE_PLANCHER + 0.0005
+            ? `le plancher de ${pct(REMISE_PLANCHER)}`
+            : remisePart >= remiseAvant
+              ? "ta remise actuelle, moins 3 points"
+              : `la remise de ta part tenue (${pct(remisePart)}), moins 3 points`;
+        alertes.push(
+          `${alertePalierPerdu(labo.nom)} : tu avais promis ${Math.round(f.engagement * 100)} % en direct, tu es à ${Math.round(part * 100)} %. ` +
+            `Sa remise passe de ${pct(remiseAvant)} à ${pct(remiseApres)} : ${raison}. Pas de renégociation avec lui pendant ${DELAI_ENTRE_NEGOCIATIONS} semaines.`,
+        );
+        f.relation = borner(f.relation - RELATION_SANCTION, 0, 100);
+        f.remise = remiseApres;
+        f.engagement = part;
+        f.sanction = { semaine: etat.semaine, remiseAvant, remiseApres, regularisation: montant };
+      } else {
+        f.relation = borner(f.relation + 5, 0, 100);
+      }
+    }
+    if (montant > 0) {
+      regularisations.push({ laboId: labo.id, nom: labo.nom, montant });
       alertes.push(
-        `${alertePalierPerdu(labo.nom)} : tu avais promis ${Math.round(f.engagement * 100)} % en direct, tu es à ${Math.round(etat.decisions.partDirectGeneriques * 100)} %. Sa remise baisse.`,
+        `${alerteRegularisation(labo.nom)} : il te refacture ${(montant / 100).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} € HT de remise perçue en trop, les semaines où ta part d'achat direct était à plus de ${Math.round(TOLERANCE_ENGAGEMENT * 100)} points sous ta promesse.`,
       );
-    } else {
-      f.relation = borner(f.relation + 5, 0, 100);
     }
   }
   etat.decisions.remiseGeneriques = remiseMoyenne(etat.fournisseurs);
-  return alertes;
+  return { alertes, regularisations };
 }

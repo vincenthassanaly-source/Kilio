@@ -84,12 +84,14 @@ Tous les lots sont fusionnés dans `kiliomain`, chacun relu par un agent Opus in
 | 11 | #386 | C7, C11 | Décomposition de la trésorerie, résumé par moyennes, valeurs et base zéro des graphiques, chiffres adaptés à 320 px |
 | 12 | #387 | C12 | Statut par curseur, repères, effet chiffré (rejeu de 13 semaines), avertissement d'engagement aligné sur le moteur |
 
-### Décisions de règle de jeu en attente (propriétaire)
+### Décisions de règle de jeu tranchées par le propriétaire (lot 13, moteur)
 
-- **Sanction rentable (C10)** : sur une promesse de 100 %, la remise moyenne est de 35,2 % puis 32,2 % après sanction, contre 32,0 % pour le maximum honnête. Proposition : ramener la remise à ce que le labo accorderait pour la part réellement tenue, moins 3 points, relation −15, avec régularisation éventuelle de l'écart de l'année.
-- **Barres de jours (C11)** : le profil est identique chaque semaine (`semaine.ts`). Variante A : variation propre à chaque semaine dans le moteur. Variante B : remplacer le graphique par une phrase et ne montrer les barres que les semaines qui s'écartent du profil (jour férié).
-- **Ventes à cheval sur le 31/12** : le moteur les date au dernier jour ouvré de janvier (`dateOp`), hors périmètre de cette passe.
-- **Arrondi du moteur** : 40/30 contre 60/50 (écart de 10 points exacts), à confirmer.
+Elles s'appliquent aux semaines jouées après le déploiement ; l'historique déjà écrit n'est pas réécrit, sans migration (champs facultatifs dans l'état JSON).
+
+- **Sanction (C10)** : après un engagement non tenu, la remise retombe à celle que le labo accorde (sans hasard) pour la part réellement tenue, moins 3 points (plancher 20 %), relation −15, le nouvel accord porte sur la part tenue et le labo refuse de renégocier pendant 13 semaines après le bilan (sinon une renégociation immédiate effaçait la pénalité). Régularisation : chaque semaine où l'engagement n'est pas tenu, l'écart entre la remise accordée et celle de la part tenue s'accumule (`tropPercu`) ; le labo le refacture au bilan (débit 609, TVA déductible, dette 401), même si la part est relevée la dernière semaine. Promesse 100 % pour 50 % tenus : remise moyenne 32,2 % → 27,7 % après le bilan (32,0 % pour le maximum honnête) ; remises nettes sur un an 61 444 € contre 63 669 €, sur deux ans 118 064 € contre 127 579 €.
+- **Tolérance** : tenu si l'écart est d'au plus 10 points, bornes comprises (40/30, 55/45, 60/50, 80/70), comparaison arrondie au millionième dans `engagementTenu`.
+- **Ventes à cheval sur le 31/12** : ventes, achats et stock de la semaine sont répartis entre les deux exercices au prorata des jours ouvrés ; la part de l'ancien exercice est datée de son dernier jour ouvré et passée avant la clôture, l'autre après.
+- **Barres de jours (C11)** : variante B, une phrase les semaines ordinaires, les barres seulement quand un jour du lundi au samedi est fermé.
 - **Tu/vous** : harmonisation à ouvrir comme lot séparé.
 - **Limite connue** : `pagehide` ne garantit pas la fin d'une écriture (pas de `keepalive` côté action serveur).
 - **Backlog P2/P3** : voir section 6.

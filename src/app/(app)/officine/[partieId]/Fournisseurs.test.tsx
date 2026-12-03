@@ -160,7 +160,9 @@ describe("Fournisseurs", () => {
     expect(screen.getByText(/tu as promis 60 % en direct et tu es à 30 %/)).toBeInTheDocument();
     expect(screen.getByText(/dans 51 semaines/)).toBeInTheDocument();
     expect(screen.getByText(/Année 2 · semaine 0/)).toBeInTheDocument();
-    expect(screen.getByText(/remise −3,0 points, relation −15/)).toBeInTheDocument();
+    // Nouvelle règle : remise de la part tenue (30 % : 28,6 %, plafonnée à la remise actuelle de 28,0 %) moins 3 points.
+    expect(screen.getByText(/remise ramenée à 25,0\s%, soit −3,0\spoints, relation −15/)).toBeInTheDocument();
+    expect(screen.getByText(/pas de renégociation pendant 13 semaines\). Chaque semaine jouée ainsi, la remise perçue en trop/)).toBeInTheDocument();
   });
 
   it("dit qu'un palier a été perdu au dernier bilan annuel, même si on a joué +4 d'un coup", () => {
@@ -206,8 +208,10 @@ describe("Fournisseurs", () => {
     expect(bouton.className).not.toMatch(/bg-kcal/);
     const rappel = screen.getByText(/Promesse intenable/);
     expect(rappel.closest("[role=status]")).not.toBeNull();
-    expect(rappel.textContent).toMatch(/remise −3,0\spoints/);
-    expect(rappel.textContent).toMatch(/31,6\s%/);
+    // Remise de la part tenue (50 %, relation 53 après l'accord) : 29,7 %, moins 3 points = 26,7 % (et non plus 34,6 − 3 = 31,6 %).
+    expect(rappel.textContent).toMatch(/remise −7,9\spoints/);
+    expect(rappel.textContent).toMatch(/26,7\s% au lieu de 34,6\s%/);
+    expect(rappel.textContent).toMatch(/refacturée/);
     // Le rappel précède immédiatement le bouton.
     expect(bouton.previousElementSibling?.contains(rappel)).toBe(true);
   });
@@ -264,17 +268,23 @@ describe("Fournisseurs", () => {
     expect(ouvrir).toHaveBeenCalled();
   });
 
-  it("après une sanction : un seul paragraphe rouge, curseur sur la part tenable, et ce qui reste acquis", () => {
-    const historique = [point(52, ["Palier perdu chez Pharmédis Labs : tu avais promis 60 % en direct, tu es à 30 %. Sa remise baisse."])];
+  it("après une sanction : un seul paragraphe rouge, chiffres exacts du bilan, régularisation et ce qui reste acquis", () => {
     const sanctionne = avecPromesse(0.3);
-    sanctionne.fournisseurs.pharmedis.remise = 0.321;
-    afficher(detail(sanctionne, historique));
+    sanctionne.fournisseurs.pharmedis = {
+      ...sanctionne.fournisseurs.pharmedis,
+      remise: 0.25,
+      engagement: 0.3,
+      sanction: { semaine: 51, remiseAvant: 0.351, remiseApres: 0.25, regularisation: 123400 },
+    };
+    afficher(detail(sanctionne));
     const carte = screen.getByRole("heading", { name: "Pharmédis Labs" }).closest("section")!;
     expect(carte.querySelectorAll(".text-alert")).toHaveLength(1);
     expect(within(carte).queryByText(/promis contre/)).not.toBeInTheDocument();
     const message = within(carte).getByText(/Palier perdu au bilan annuel/);
-    expect(message.textContent).toMatch(/32,1\s%/);
-    expect(message.textContent).toMatch(/de 35,1\s% à 32,1\s%/);
+    expect(message.textContent).toMatch(/Année 2 · semaine 0/);
+    expect(message.textContent).toMatch(/de 35,1\s% à 25,0\s% \(−10,1\spoints\)/);
+    expect(message.textContent).not.toMatch(/moins 3 points/); // La vraie remise obtenue, sans promettre −3.
+    expect(message.textContent).toMatch(/1\s234\s€ HT/);
     expect(message.textContent).not.toMatch(/de départ/);
   });
 
@@ -289,20 +299,33 @@ describe("Fournisseurs", () => {
   it.each([
     [40, 0.3],
     [55, 0.45],
+    [60, 0.5],
     [80, 0.7],
-  ])("à 10 points pile (%i %% promis pour %s), l'interface suit le moteur : la promesse est intenable", (promesse, part) => {
+  ])("à 10 points pile (%i %% promis pour %s), l'interface suit le moteur : la promesse est tenable", (promesse, part) => {
+    afficher(detail({ decisions: { ...etat.decisions, partDirectGeneriques: part } }));
+    fireEvent.change(screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[0], { target: { value: String(promesse) } });
+    expect(screen.queryByText(/promis contre .* achetés en direct/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [40, 0.2999],
+    [60, 0.4999],
+  ])("juste au-delà de 10 points (%i %% promis pour %s), la promesse est intenable", (promesse, part) => {
     afficher(detail({ decisions: { ...etat.decisions, partDirectGeneriques: part } }));
     fireEvent.change(screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[0], { target: { value: String(promesse) } });
     expect(screen.getByText(/promis contre .* achetés en direct/)).toBeInTheDocument();
   });
 
-  it("à 10 points pile, un engagement déjà signé est signalé en danger, comme le moteur le sanctionnera", () => {
-    afficher(
+  it("un engagement déjà signé à 10 points pile n'est pas en danger ; un centième de point de plus, si", () => {
+    const signe = (part: number) =>
       detail({
-        decisions: { ...etat.decisions, partDirectGeneriques: 0.3 },
+        decisions: { ...etat.decisions, partDirectGeneriques: part },
         fournisseurs: { ...etat.fournisseurs, pharmedis: { ...etat.fournisseurs.pharmedis, derniereNegociation: 0, engagement: 0.4 } },
-      }),
-    );
+      });
+    afficher(signe(0.3));
+    expect(screen.queryByText(/tu as promis 40\s% en direct/)).not.toBeInTheDocument();
+    cleanup();
+    afficher(signe(0.2999));
     expect(screen.getByText(/tu as promis 40\s% en direct et tu es à 30\s%/)).toBeInTheDocument();
   });
 
@@ -331,12 +354,82 @@ describe("Fournisseurs", () => {
   });
 
   it("palier perdu au plancher : la sanction le dit, sans inventer un écart de 3 points", () => {
-    const historique = [point(52, ["Palier perdu chez Pharmédis Labs : tu avais promis 60 % en direct, tu es à 30 %. Sa remise baisse."])];
     const sanctionne = avecPromesse(0.3);
-    sanctionne.fournisseurs.pharmedis.remise = 0.2;
-    afficher(detail(sanctionne, historique));
+    sanctionne.fournisseurs.pharmedis = {
+      ...sanctionne.fournisseurs.pharmedis,
+      remise: 0.2,
+      engagement: 0.3,
+      sanction: { semaine: 51, remiseAvant: 0.21, remiseApres: 0.2, regularisation: 0 },
+    };
+    afficher(detail(sanctionne));
     const message = screen.getByText(/Palier perdu au bilan annuel/);
     expect(message.textContent).toMatch(/plancher de 20\s%/);
     expect(message.textContent).not.toMatch(/3\spoints/);
+  });
+
+  // Relecture du lot 13.
+  it("trop-perçu en attente affiché même quand l'engagement est de nouveau tenu (part relevée à 95 % pour 100 % promis)", () => {
+    afficher(
+      detail({
+        semaine: 41,
+        decisions: { ...etat.decisions, partDirectGeneriques: 0.95 },
+        fournisseurs: { ...etat.fournisseurs, generika: { ...etat.fournisseurs.generika, derniereNegociation: 0, engagement: 1, tropPercu: 258600 } },
+      }),
+    );
+    const carte = screen.getByRole("heading", { name: "Générika Santé" }).closest("section")!;
+    expect(within(carte).queryByText(/tu as promis/)).not.toBeInTheDocument();
+    const note = within(carte).getByText(/Remise perçue en trop depuis le dernier bilan/);
+    expect(note.textContent).toMatch(/2\s586\s€ HT/);
+    expect(note.textContent).toMatch(/plus de 10\spoints sous ta promesse/);
+    expect(note.textContent).toMatch(/Année 2 · semaine 0/);
+    expect(note.className).toMatch(/text-warning/);
+    // Aucun trop-perçu chez les autres laboratoires : rien d'affiché.
+    expect(screen.getAllByText(/Remise perçue en trop depuis le dernier bilan/)).toHaveLength(1);
+  });
+
+  it("la sanction bloque la renégociation 13 semaines après le bilan, et la carte le dit", () => {
+    const sanctionne = avecPromesse(0.3);
+    sanctionne.fournisseurs.pharmedis = {
+      ...sanctionne.fournisseurs.pharmedis,
+      remise: 0.25,
+      engagement: 0.3,
+      sanction: { semaine: 51, remiseAvant: 0.351, remiseApres: 0.25, regularisation: 0 },
+    };
+    afficher(detail({ ...sanctionne, semaine: 52 }));
+    const carte = screen.getByRole("heading", { name: "Pharmédis Labs" }).closest("section")!;
+    expect(within(carte).getByText(/ne renégociera qu'à partir de « Année 2 · semaine 13 »/)).toBeInTheDocument();
+  });
+
+  it("n'affiche plus la sanction un an après le bilan (la relation a pu remonter depuis)", () => {
+    const ancien = avecPromesse(0.3);
+    ancien.fournisseurs.pharmedis = {
+      ...ancien.fournisseurs.pharmedis,
+      remise: 0.25,
+      relation: 43,
+      engagement: 0.3,
+      sanction: { semaine: 51, remiseAvant: 0.351, remiseApres: 0.25, regularisation: 0 },
+    };
+    afficher(detail({ ...ancien, semaine: 120 }));
+    expect(screen.queryByText(/Palier perdu au bilan annuel/)).not.toBeInTheDocument();
+    cleanup();
+    afficher(detail({ ...ancien, semaine: 103 }));
+    expect(screen.getByText(/Palier perdu au bilan annuel/)).toBeInTheDocument();
+  });
+
+  it("les deux liens « Comprendre » du haut de l'onglet ont un texte visible distinct", async () => {
+    const comprendre = vi.fn();
+    afficher(detail(), undefined, comprendre);
+    const plafond = screen.getByRole("button", { name: /^Comprendre : Plafond de remise/ });
+    const engagement = screen.getByRole("button", { name: /^Comprendre : Engagement de volume/ });
+    expect(plafond.textContent).not.toBe(engagement.textContent);
+    await userEvent.click(engagement);
+    expect(comprendre).toHaveBeenCalledWith("engagement-volume");
+  });
+
+  it("explique la règle complète en haut de l'onglet : semaines comptées et blocage de 13 semaines", () => {
+    afficher(detail());
+    const regle = screen.getByText(/Remise moyenne obtenue/);
+    expect(regle.textContent).toMatch(/plus de 10\spoints sous ta promesse/);
+    expect(regle.textContent).toMatch(/13\ssemaines/);
   });
 });
