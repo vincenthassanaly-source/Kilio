@@ -229,7 +229,16 @@ export function PartieView({ partieId }: { partieId: string }) {
           }}
         />
       ) : onglet === "reglages" ? (
-        <Reglages key={`${partie.id}-${partie.semaine}`} detail={data} enCours={enCours} avantJeu={avantJeu} />
+        <Reglages
+          key={`${partie.id}-${partie.semaine}`}
+          detail={data}
+          enCours={enCours}
+          avantJeu={avantJeu}
+          onOuvrirLabos={() => {
+            setNotion(undefined);
+            setOnglet("fournisseurs");
+          }}
+        />
       ) : onglet === "fournisseurs" ? (
         <Fournisseurs
           key={`${partie.id}-${partie.semaine}`}

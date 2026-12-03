@@ -8,7 +8,7 @@ import { exercices, piecesDeLExercice, piecesJusquaLaFin } from "@/lib/officine/
 import { PIECES_JOURNAL, dernieresPieces } from "@/lib/officine/compta/presentation";
 import type { ComptabiliteDto, PartieDetail, PartieResume, PointHistorique } from "@/lib/officine/dto";
 import { GRAINE_MAX, MESSAGE_GRAINE, periodeDeJeu } from "@/lib/officine/format";
-import { creerEtatInitial, validerDecisions, type Decisions, type EtatOfficine } from "@/lib/officine/moteur/etat";
+import { creerEtatInitial, LIMITES_DECISIONS, validerDecisions, type Decisions, type EtatOfficine } from "@/lib/officine/moteur/etat";
 import {
   accepter as accepterProposition,
   LABORATOIRES,
@@ -257,7 +257,40 @@ export async function avancerPartie(partieId: string, nombre = 1): Promise<Actio
 }
 
 // La remise sur les génériques ne se règle pas à la main : elle découle des négociations (`negocier`).
-const CLES_DECISIONS: readonly (keyof Decisions)[] = ["joursStockCible", "coefficientPrixNonRemboursable", "partDirectGeneriques"];
+// Libellés et bornes lisibles des réglages modifiables : un refus nomme le réglage tel que l'écran l'affiche, jamais le champ interne.
+// Bornes écrites à partir de `LIMITES_DECISIONS` (moteur) : elles ne peuvent pas diverger des curseurs.
+const ecartPourcent = (coefficient: number) => {
+  const n = Math.round((coefficient - 1) * 100);
+  return `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)} %`;
+};
+const L = LIMITES_DECISIONS;
+const REGLAGES_MODIFIABLES = {
+  joursStockCible: { libelle: "Stock visé", bornes: `${L.joursStockCible.min} à ${L.joursStockCible.max} jours`, entier: true },
+  coefficientPrixNonRemboursable: {
+    libelle: "Prix de la vente libre",
+    bornes: `${ecartPourcent(L.coefficientPrixNonRemboursable.min)} à ${ecartPourcent(L.coefficientPrixNonRemboursable.max)}`,
+    entier: false,
+  },
+  partDirectGeneriques: {
+    libelle: "Génériques achetés en direct",
+    bornes: `${L.partDirectGeneriques.min * 100} à ${L.partDirectGeneriques.max * 100} %`,
+    entier: false,
+  },
+} satisfies Partial<Record<keyof Decisions, { libelle: string; bornes: string; entier: boolean }>>;
+const CLES_DECISIONS = Object.keys(REGLAGES_MODIFIABLES) as (keyof typeof REGLAGES_MODIFIABLES)[];
+
+/** Message de refus d'un réglage, ou null s'il est acceptable (les bornes viennent du moteur, `LIMITES_DECISIONS`). */
+function refusReglage(modifications: Partial<Decisions>): string | null {
+  for (const cle of CLES_DECISIONS) {
+    const valeur = modifications[cle];
+    if (valeur === undefined) continue;
+    const { libelle, bornes, entier } = REGLAGES_MODIFIABLES[cle];
+    const { min, max } = LIMITES_DECISIONS[cle];
+    if (typeof valeur !== "number" || !Number.isFinite(valeur) || valeur < min || valeur > max) return `${libelle} : valeur hors limites (${bornes}).`;
+    if (entier && !Number.isInteger(valeur)) return `${libelle} : choisissez un nombre entier de jours.`;
+  }
+  return null;
+}
 
 /** Modifie les réglages du joueur (stock cible, prix de la vente libre, part d'achat direct). */
 export async function changerDecisions(partieId: string, modifications: Partial<Decisions>): Promise<ActionResult<Decisions>> {
@@ -265,6 +298,8 @@ export async function changerDecisions(partieId: string, modifications: Partial<
   return proteger("changerDecisions", "Impossible d'enregistrer les réglages. Réessaie.", async () => {
     const retenues: Partial<Decisions> = {};
     for (const cle of CLES_DECISIONS) if (modifications[cle] !== undefined) retenues[cle] = modifications[cle];
+    const refus = refusReglage(retenues);
+    if (refus) return fail(refus);
 
     const supabase = createAdminClient();
     const charge = await lirePartieEtEtat(supabase, partieId);
@@ -274,7 +309,9 @@ export async function changerDecisions(partieId: string, modifications: Partial<
     try {
       decisions = validerDecisions(charge.etat.decisions, retenues);
     } catch (erreur) {
-      return fail(erreur instanceof RangeError ? erreur.message : "Réglage invalide.");
+      // Réglage déjà enregistré devenu invalide : le message du moteur nomme un champ interne, on ne l'expose pas.
+      console.error("changerDecisions:", erreur instanceof Error ? erreur.message : erreur);
+      return fail("Réglage invalide : rechargez la partie puis réessayez.");
     }
     const { error } = await supabase
       .from("officine_etats")

@@ -296,6 +296,17 @@ describe("changerDecisions", () => {
     const maj = autre.appels.find((a) => a.action === "update")!;
     expect((maj.payload as { etat: { decisions: Record<string, number> } }).etat.decisions).not.toHaveProperty("pirate");
   });
+
+  it("refuse un stock visé non entier, avec un message qui nomme le réglage et non le champ interne", async () => {
+    const fake = brancher(partieAZero());
+    const nonEntier = await changerDecisions(ID, { joursStockCible: 50.5 });
+    expect(nonEntier).toEqual({ ok: false, error: expect.stringContaining("Stock visé") });
+    expect(fake.appels.some((a) => a.action === "update")).toBe(false);
+
+    const horsLimites = await changerDecisions(ID, { joursStockCible: 5 });
+    expect(horsLimites).toEqual({ ok: false, error: expect.stringContaining("Stock visé") });
+    expect(JSON.stringify(horsLimites)).not.toContain("joursStockCible");
+  });
 });
 
 describe("changerDecisions et remise négociée", () => {

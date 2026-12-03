@@ -166,11 +166,16 @@ test.describe("Réglages et gestion d'une partie", () => {
     // Réglage : plus de bouton « Enregistrer », la valeur s'enregistre seule et survit au rechargement.
     await page.getByRole("button", { name: "Réglages" }).click();
     await expect(page.getByRole("button", { name: /Enregistrer/ })).toHaveCount(0);
-    await page.getByLabel("Stock visé").fill("60");
-    await expect(page.getByRole("status").filter({ hasText: "Enregistré." })).toBeVisible({ timeout: 10000 });
+    await page.getByRole("slider", { name: "Stock visé" }).fill("60");
+    // Statut à côté du curseur réglé (et non sous le troisième, hors de vue), repères sous la piste, effet chiffré.
+    const groupeStock = page.getByRole("group", { name: "Stock visé" });
+    await expect(groupeStock.getByRole("status")).toContainText("Enregistré", { timeout: 10000 });
+    await expect(groupeStock.getByText("✓")).toBeInViewport();
+    await expect(groupeStock.getByText("moyenne CGP 44 j")).toBeVisible();
+    await expect(groupeStock.getByText(/Sur 13 semaines, par rapport à la moyenne CGP : ≈\s.* de stock en plus/)).toBeVisible();
     await page.reload();
     await page.getByRole("button", { name: "Réglages" }).click();
-    await expect(page.getByLabel("Stock visé")).toHaveValue("60");
+    await expect(page.getByRole("slider", { name: "Stock visé" })).toHaveValue("60");
 
     // Renommage : le titre de la partie change.
     await page.getByLabel("Nom de la partie").fill(nom);
@@ -178,11 +183,13 @@ test.describe("Réglages et gestion d'une partie", () => {
     await expect(page.getByRole("heading", { name: nom, level: 1 })).toBeVisible();
 
     // Retour arrière : semaine cible choisie, confirmation qui dit ce qui sera effacé, puis l'en-tête recule.
-    await expect(page.getByLabel("Revenir à la semaine")).toHaveValue("36");
+    await expect(page.getByLabel("Revenir à", { exact: true })).toHaveValue("36");
     await page.getByRole("button", { name: /Revenir en arrière/ }).click();
     await expect(page.getByRole("alert").filter({ hasText: "efface définitivement" })).toContainText("efface définitivement 4 semaines jouées");
-    await page.getByRole("button", { name: "Revenir à la semaine 36" }).click();
+    await page.getByRole("button", { name: "Revenir à Année 1 · semaine 36" }).click();
     await expect(page.getByText(/Année 1 · semaine 36/).first()).toBeVisible({ timeout: 10000 });
+    // Le focus ne retombe pas sur la page : il va sur la phrase qui confirme le retour.
+    await expect(page.getByText("Partie ramenée à « Année 1 · semaine 36 ».")).toBeFocused({ timeout: 10000 });
   });
 });
 
@@ -213,12 +220,12 @@ test.describe("Onglet de la partie", () => {
 
   test("les curseurs de Réglages ont une zone de toucher d'au moins 44 px et un texte lu avec son unité", async ({ page }) => {
     await page.goto(`${PARTIE_B}?onglet=reglages`);
-    const stock = page.getByLabel("Stock visé");
+    const stock = page.getByRole("slider", { name: "Stock visé" });
     await expect(stock).toBeVisible({ timeout: 15000 });
     const boite = await stock.boundingBox();
     expect(boite?.height ?? 0).toBeGreaterThanOrEqual(44);
     await expect(stock).toHaveAttribute("aria-valuetext", /\d+ jours/);
-    await expect(page.getByLabel("Prix de la vente libre")).toHaveAttribute("aria-valuetext", /% vs prix de référence/);
+    await expect(page.getByRole("slider", { name: "Prix de la vente libre" })).toHaveAttribute("aria-valuetext", /prix de référence/);
   });
 
   test("les noms accessibles des onglets commencent par le mot affiché", async ({ page }) => {
@@ -534,19 +541,19 @@ test.describe("Fiabilité de l'état de la partie", () => {
   test("un réglage suivi d'un changement d'onglet immédiat n'est ni oublié ni réécrit par le réglage suivant", async ({ page }) => {
     await copierB(page);
     await page.getByRole("button", { name: "Réglages", exact: true }).click();
-    await page.getByLabel("Stock visé").fill("90");
+    await page.getByRole("slider", { name: "Stock visé" }).fill("90");
     // Moins de 500 ms plus tard : on change d'onglet, puis on revient.
     await page.getByRole("button", { name: /^Labos/ }).click();
     await page.getByRole("button", { name: "Réglages", exact: true }).click();
-    await expect(page.getByLabel("Stock visé")).toHaveValue("90");
+    await expect(page.getByRole("slider", { name: "Stock visé" })).toHaveValue("90");
 
     // Le réglage suivant ne réécrit pas l'ancien stock en base.
-    await page.getByLabel("Génériques achetés en direct").fill("0.35");
-    await expect(page.getByRole("status").filter({ hasText: "Enregistré." })).toBeVisible({ timeout: 10000 });
+    await page.getByRole("slider", { name: "Génériques achetés en direct" }).fill("0.35");
+    await expect(page.getByRole("group", { name: "Génériques achetés en direct" }).getByRole("status")).toContainText("Enregistré", { timeout: 10000 });
     await page.reload();
     await page.getByRole("button", { name: "Réglages", exact: true }).click();
-    await expect(page.getByLabel("Stock visé")).toHaveValue("90");
-    await expect(page.getByLabel("Génériques achetés en direct")).toHaveValue("0.35");
+    await expect(page.getByRole("slider", { name: "Stock visé" })).toHaveValue("90");
+    await expect(page.getByRole("slider", { name: "Génériques achetés en direct" })).toHaveValue("0.35");
   });
 
   test("« Semaine jouée » n'est annoncé qu'une fois la nouvelle semaine affichée, et l'onglet reste dans l'adresse", async ({ page }) => {

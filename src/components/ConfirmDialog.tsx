@@ -3,10 +3,7 @@
 import type { ReactNode } from "react";
 import { AnimatePresence } from "framer-motion";
 import { Modal } from "@/components/Modal";
-import { dangerButton, primaryButton, secondaryButton } from "@/lib/ui";
-
-const dangerPleinButton =
-  "rounded-2xl bg-alert px-4 py-2.5 font-semibold text-on-accent transition active:scale-[0.97] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+import { dangerButton, dangerPleinButton, primaryButton, secondaryButton } from "@/lib/ui";
 
 /**
  * Confirmation explicite, avec les conséquences, pour les actions qui ne sont
