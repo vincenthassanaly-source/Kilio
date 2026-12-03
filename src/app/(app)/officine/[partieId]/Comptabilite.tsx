@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { lireComptabilite } from "@/app/actions/officine";
 import { ErrorInline } from "@/components/ErrorInline";
 import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
@@ -9,6 +9,8 @@ import { Skeleton } from "@/components/skeletons/Skeleton";
 import { lireResultat } from "@/lib/films/lire";
 import type { ComptabiliteDto } from "@/lib/officine/dto";
 import { dateCourte, euros, eurosEntiers, pourcentage } from "@/lib/officine/format";
+import { fail } from "@/lib/actions/result";
+import { isNetworkError } from "@/lib/network";
 import { queryKeys } from "@/lib/query/keys";
 import { card, metaText, sectionTitle } from "@/lib/ui";
 
@@ -161,14 +163,27 @@ function JournalVue({ compta }: { compta: ComptabiliteDto }) {
 export function Comptabilite({ partieId, semaine }: { partieId: string; semaine: number }) {
   const [vue, setVue] = useState<Vue>("resultat");
   const [annee, setAnnee] = useState<number | undefined>(undefined);
-  const { data, isPending, error, refetch } = useQuery({
+  const { data, isPending, isPlaceholderData, error, refetch } = useQuery({
     queryKey: [...queryKeys.officineCompta(partieId), semaine, annee ?? "courant"],
-    queryFn: () => lireResultat(lireComptabilite(partieId, annee)),
+    // Une erreur levée (réseau, réponse inattendue) devient un message français : seuls ceux de `fail()` s'affichent.
+    queryFn: () =>
+      lireResultat(
+        lireComptabilite(partieId, annee).catch((e: unknown) =>
+          fail(isNetworkError(e) ? "Pas de connexion : la comptabilité n'a pas pu être chargée." : "Impossible de charger la comptabilité. Réessayez."),
+        ),
+      ),
+    // Changer d'exercice ou jouer une semaine garde l'écran précédent (et le sélecteur) le temps du chargement.
+    placeholderData: keepPreviousData,
   });
 
+  // Derniers exercices connus : le sélecteur reste là même si un chargement échoue, pour revenir à un autre exercice.
+  const [exercicesConnus, setExercicesConnus] = useState<{ liste: ComptabiliteDto["exercices"]; affiche: number } | null>(null);
+  if (data && (exercicesConnus?.liste !== data.exercices || exercicesConnus.affiche !== data.exercice.annee)) {
+    setExercicesConnus({ liste: data.exercices, affiche: data.exercice.annee });
+  }
   const optionsExercices: SegmentOption<string>[] | null =
-    data && data.exercices.length > 1
-      ? data.exercices.map((e) => ({
+    exercicesConnus && exercicesConnus.liste.length > 1
+      ? exercicesConnus.liste.map((e) => ({
           value: String(e.annee),
           label: `${e.annee}${e.cloture ? "" : " (en cours)"}`,
           ariaLabel: `Exercice ${e.annee}${e.cloture ? " clos" : " en cours"}`,
@@ -177,16 +192,26 @@ export function Comptabilite({ partieId, semaine }: { partieId: string; semaine:
 
   return (
     <div className="flex flex-col gap-4">
-      {optionsExercices && data ? (
-        <SegmentedControl options={optionsExercices} value={String(data.exercice.annee)} onChange={(v) => setAnnee(Number(v))} ariaLabel="Exercice" glissant />
+      {optionsExercices && exercicesConnus ? (
+        <SegmentedControl
+          options={optionsExercices}
+          value={String(annee ?? exercicesConnus.affiche)}
+          onChange={(v) => setAnnee(Number(v))}
+          ariaLabel="Exercice"
+          glissant
+        />
       ) : null}
       <SegmentedControl options={VUES} value={vue} onChange={setVue} ariaLabel="État comptable" glissant />
       {isPending ? (
         <Skeleton className="h-64 w-full rounded-card" />
       ) : error ? (
-        <ErrorInline niveau={2} message={error.message} retry={() => void refetch()} />
+        <ErrorInline
+          niveau={2}
+          message={error.message}
+          retry={() => void refetch()}
+        />
       ) : (
-        <>
+        <div aria-busy={isPlaceholderData} className={`flex flex-col gap-4 transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
           {vue === "bilan" ? null : <Periode compta={data} />}
           {vue === "resultat" ? (
             <Resultat compta={data} />
@@ -197,7 +222,7 @@ export function Comptabilite({ partieId, semaine }: { partieId: string; semaine:
           ) : (
             <JournalVue compta={data} />
           )}
-        </>
+        </div>
       )}
     </div>
   );

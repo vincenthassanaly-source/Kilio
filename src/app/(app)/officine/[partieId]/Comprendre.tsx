@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { lireComptabilite } from "@/app/actions/officine";
 import { lireResultat } from "@/lib/films/lire";
@@ -27,6 +27,14 @@ const LIBELLES_VERDICT: Record<Verdict, string> = {
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 const BOUTON_DEPLIANT = `relative flex min-h-11 w-full items-center justify-between gap-3 text-left text-label font-semibold text-ink rounded-xl ${FOCUS}`;
 const LIEN_NOTION = `relative self-start rounded text-label font-semibold text-[var(--accent-officine)] hover:underline after:absolute after:-inset-x-2 after:-inset-y-3 ${FOCUS}`;
+/** Marge laissée au-dessus d'une cible de saut (notion, carte d'indicateur), sous la zone d'encoche. */
+const MARGE_SAUT = "scroll-mt-[calc(env(safe-area-inset-top)+1rem)]";
+
+/** Après un saut, le focus suit la cible : le bouton de la notion, ou l'élément lui-même (champ, ou carte en `tabIndex=-1`). */
+function focaliser(cible: HTMLElement) {
+  const focusable = cible.tagName === "LI" ? cible.querySelector("button") : cible;
+  focusable?.focus({ preventScroll: true });
+}
 
 function Chevron({ ouvert }: { ouvert: boolean }) {
   return (
@@ -89,7 +97,12 @@ function CarteIndicateur({ explication, ouvrirNotion }: { explication: Explicati
   const { comparaison } = explication;
   const notion = trouverTerme(explication.termeId);
   return (
-    <article id={`indicateur-${explication.cle}`} aria-labelledby={idTitre} className="flex flex-col gap-2 rounded-row border border-line bg-surface p-3.5 shadow-card">
+    <article
+      id={`indicateur-${explication.cle}`}
+      tabIndex={-1}
+      aria-labelledby={idTitre}
+      className={`${MARGE_SAUT} ${FOCUS} flex flex-col gap-2 rounded-row border border-line bg-surface p-3.5 shadow-card`}
+    >
       <div className="flex items-start justify-between gap-2">
         <h3 id={idTitre} className={eyebrow}>
           {explication.libelle}
@@ -146,15 +159,18 @@ function ItemGlossaire({
   ouvert,
   basculer,
   voirChiffre,
+  chiffreAbsent,
 }: {
   terme: (typeof GLOSSAIRE)[number];
   ouvert: boolean;
   basculer: () => void;
   voirChiffre: (cle: string) => void;
+  /** Pourquoi le chiffre lié n'est pas (encore) affiché dans le jeu : remplace le lien « Voir le chiffre dans le jeu », qui ne mènerait nulle part. */
+  chiffreAbsent?: string;
 }) {
   const idDetail = useId();
   return (
-    <li id={`terme-${terme.id}`} className="border-t border-line first:border-t-0">
+    <li id={`terme-${terme.id}`} className={`${MARGE_SAUT} border-t border-line first:border-t-0`}>
       <button type="button" className={BOUTON_DEPLIANT} aria-expanded={ouvert} aria-controls={idDetail} onClick={basculer}>
         <span>
           {terme.terme}
@@ -179,7 +195,9 @@ function ItemGlossaire({
             <LigneSource source={terme.source} />
           </p>
           {terme.note ? <p className={metaText}>{terme.note}</p> : null}
-          {terme.indicateur ? (
+          {terme.indicateur && chiffreAbsent ? (
+            <p className={metaText}>{chiffreAbsent}</p>
+          ) : terme.indicateur ? (
             <button type="button" className={LIEN_NOTION} onClick={() => voirChiffre(terme.indicateur ?? "")}>
               Voir le chiffre dans le jeu
             </button>
@@ -220,9 +238,31 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
     [rapport, etat, historique, compta.data],
   );
 
-  // Fait défiler jusqu'à l'élément visé (notion du glossaire ou carte d'indicateur) une fois affiché.
+  // Fait défiler jusqu'à l'élément visé (notion, carte d'indicateur, recherche) une fois affiché, et y place le focus.
+  const racine = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (cible) document.getElementById(cible.id)?.scrollIntoView?.({ block: "start" });
+    const element = cible ? document.getElementById(cible.id) : null;
+    if (!element) return;
+    const placer = () => element.scrollIntoView?.({ block: "start" });
+    placer();
+    focaliser(element);
+    // Les chiffres comptables (EBE) arrivent parfois après le saut et agrandissent la page au-dessus de la cible :
+    // on la garde en place quelques secondes, tant que la personne ne fait pas défiler et ne touche pas l'écran.
+    const zone = racine.current;
+    if (!zone || typeof ResizeObserver === "undefined") return;
+    const observateur = new ResizeObserver(placer);
+    observateur.observe(zone);
+    const gestes = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const arreter = () => {
+      observateur.disconnect();
+      for (const geste of gestes) window.removeEventListener(geste, arreter);
+    };
+    for (const geste of gestes) window.addEventListener(geste, arreter, { passive: true });
+    const minuteur = setTimeout(arreter, 3000);
+    return () => {
+      clearTimeout(minuteur);
+      arreter();
+    };
   }, [cible]);
 
   const termes = rechercherTermes(recherche);
@@ -244,9 +284,18 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
   }
 
   const ebeAbsent = rapport !== null && !explications.some((e) => e.cle === "ebe");
+  const raisonEbeAbsent = compta.isError
+    ? "L'EBE n'a pas pu être calculé."
+    : compta.isPending
+      ? "Calcul de l'EBE en cours."
+      : `L'EBE apparaît après ${JOURS_MIN_EBE / 7} semaines d'exercice, quand son cumul devient comparable aux moyennes annuelles du secteur.`;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={racine} className="flex flex-col gap-4">
+      {/* Le glossaire vient après le débrief et les indicateurs : ce raccourci mène droit à sa recherche. */}
+      <button type="button" className={`${textButton} self-start`} onClick={() => aller(idRecherche)}>
+        Chercher une notion
+      </button>
       {rapport && debrief ? (
         <section className={`${card} flex flex-col gap-3`} aria-labelledby="comprendre-debrief">
           <h2 id="comprendre-debrief" className={sectionTitle}>
@@ -261,7 +310,7 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
           </div>
         </section>
       ) : (
-        <section className={`${card} flex flex-col gap-2`} aria-labelledby="comprendre-debut">
+        <section id="comprendre-debut-carte" tabIndex={-1} className={`${card} ${MARGE_SAUT} ${FOCUS} flex flex-col gap-2`} aria-labelledby="comprendre-debut">
           <h2 id="comprendre-debut" className={sectionTitle}>
             Rien à expliquer pour l&apos;instant
           </h2>
@@ -302,9 +351,7 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
                 </button>
               </p>
             ) : (
-              <p className={metaText}>
-                {compta.isPending ? "Calcul de l'EBE en cours." : `L'EBE apparaît après ${JOURS_MIN_EBE / 7} semaines d'exercice, quand son cumul devient comparable aux moyennes annuelles du secteur.`}
-              </p>
+              <p className={metaText}>{raisonEbeAbsent}</p>
             )
           ) : null}
         </section>
@@ -318,7 +365,7 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
           <label htmlFor={idRecherche} className={label}>
             Rechercher une notion
           </label>
-          <input id={idRecherche} type="search" className={input} value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="TFR, marge, stock…" autoComplete="off" />
+          <input id={idRecherche} type="search" className={`${input} scroll-mt-[calc(env(safe-area-inset-top)+4rem)]`} value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="TFR, marge, stock…" autoComplete="off" />
         </div>
         <p role="status" className={metaText}>
           {termes.length} notion{termes.length > 1 ? "s" : ""} sur {GLOSSAIRE.length}
@@ -333,7 +380,8 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
                 terme={terme}
                 ouvert={ouverts.has(terme.id)}
                 basculer={() => basculer(terme.id)}
-                voirChiffre={(cle) => aller(rapport ? `indicateur-${cle}` : "comprendre-debut")}
+                voirChiffre={(cle) => aller(rapport ? `indicateur-${cle}` : "comprendre-debut-carte")}
+                chiffreAbsent={terme.indicateur === "ebe" && ebeAbsent ? raisonEbeAbsent : undefined}
               />
             ))}
           </ul>

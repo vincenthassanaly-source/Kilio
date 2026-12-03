@@ -98,6 +98,49 @@ describe("Fournisseurs", () => {
     expect(await screen.findByText(/Accord enregistré : remise .*engagement 50 %.*dans 13 semaines/)).toBeInTheDocument();
   });
 
+  it("ne confirme l'accord qu'une fois la carte relue, et la garde occupée d'ici là", async () => {
+    const proposition = proposer(etat, "biopharm", 0.5, "2027-01-04");
+    negocier.mockResolvedValue({ ok: true, data: { proposition, appliquee: false } });
+    const client = new QueryClient();
+    let relue: () => void = () => {};
+    vi.spyOn(client, "invalidateQueries").mockReturnValue(new Promise<void>((resolve) => (relue = resolve)));
+    render(
+      <QueryClientProvider client={client}>
+        <Fournisseurs detail={detail()} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getAllByRole("button", { name: "Voir sa proposition" })[2]);
+    await screen.findByText(proposition.texte);
+
+    negocier.mockResolvedValue({ ok: true, data: { proposition, appliquee: true } });
+    await userEvent.click(screen.getByRole("button", { name: /^Accepter/ }));
+    await waitFor(() => expect(client.invalidateQueries).toHaveBeenCalled());
+    expect(screen.queryByText(/Accord enregistré/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Voir sa proposition" })[2]).toBeDisabled();
+
+    relue();
+    expect(await screen.findByText(/Accord enregistré/)).toBeInTheDocument();
+  });
+
+  it("n'offre plus d'accepter une proposition restée affichée quand le laboratoire devient bloqué", async () => {
+    const proposition = proposer(etat, "biopharm", 0.5, "2027-01-04");
+    negocier.mockResolvedValue({ ok: true, data: { proposition, appliquee: false } });
+    const client = new QueryClient();
+    const vue = (d: PartieDetail) => (
+      <QueryClientProvider client={client}>
+        <Fournisseurs detail={d} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(vue(detail()));
+    await userEvent.click(screen.getAllByRole("button", { name: "Voir sa proposition" })[2]);
+    await screen.findByRole("button", { name: /^Accepter/ });
+
+    // Accord conclu ailleurs (autre onglet du navigateur) : relue, la carte dit quand renégocier, sans « Accepter » obsolète.
+    rerender(vue(detail({ fournisseurs: { ...etat.fournisseurs, biopharm: { ...etat.fournisseurs.biopharm, derniereNegociation: 0 } } })));
+    expect(screen.getByText(/ne renégociera qu'à partir de/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Accepter/ })).not.toBeInTheDocument();
+  });
+
   it("avertit avant d'accepter une promesse que la part d'achat direct actuelle ne permet pas de tenir", async () => {
     const ouvrir = vi.fn();
     afficher(detail({ decisions: { ...etat.decisions, partDirectGeneriques: 0.3 } }), ouvrir);

@@ -197,4 +197,30 @@ describe("glossaire", () => {
     await userEvent.click(screen.getByRole("button", { name: "Voir le chiffre dans le jeu" }));
     expect(scroll).toHaveBeenCalled();
   });
+
+  it("déplace le focus avec le saut : sur la notion ouverte, puis sur la carte du chiffre", async () => {
+    afficher(detail(4));
+    const marge = screen.getByRole("article", { name: "Marge brute globale" });
+    await userEvent.click(within(marge).getByRole("button", { name: "Règle et source" }));
+    await userEvent.click(within(marge).getByRole("button", { name: "Voir la notion : Marge brute globale" }));
+    expect(screen.getByRole("button", { name: /^Marge brute globale MBG$/, expanded: true })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole("button", { name: "Voir le chiffre dans le jeu" }));
+    expect(marge).toHaveFocus();
+  });
+
+  it("avant 8 semaines, la notion d'EBE dit quand le chiffre apparaîtra au lieu d'un lien qui ne mène nulle part", async () => {
+    afficher(detail(3));
+    await waitFor(() => expect(screen.getAllByText(/L'EBE apparaît après 8 semaines/)).toHaveLength(1));
+    await userEvent.click(screen.getByRole("button", { name: /^Excédent brut d'exploitation/ }));
+    const notion = screen.getByRole("button", { name: /^Excédent brut d'exploitation/, expanded: true }).closest("li")!;
+    expect(within(notion).getByText(/L'EBE apparaît après 8 semaines/)).toBeInTheDocument();
+    expect(within(notion).queryByRole("button", { name: "Voir le chiffre dans le jeu" })).not.toBeInTheDocument();
+  });
+
+  it("mène de la tête de l'onglet à la recherche du glossaire", async () => {
+    afficher(detail(4));
+    await userEvent.click(screen.getByRole("button", { name: "Chercher une notion" }));
+    expect(screen.getByRole("searchbox", { name: "Rechercher une notion" })).toHaveFocus();
+  });
 });

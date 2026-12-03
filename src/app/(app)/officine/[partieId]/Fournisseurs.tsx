@@ -55,18 +55,19 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
     const acceptee = proposition;
     setOccupe(true);
     const r = await runAction(() => negocier(partie.id, labo.id, engagement / 100, true));
-    setOccupe(false);
     if (r.ok && acceptee) {
+      // La carte relit d'abord la nouvelle remise et le délai avant de renégocier : jamais de confirmation au-dessus de chiffres périmés.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
       setProposition(null);
       setConfirmation(
         `Accord enregistré : remise ${pourcentage(acceptee.remiseProposee)}, engagement ${engagement} %. Vous pourrez renégocier avec ce laboratoire dans ${DELAI_ENTRE_NEGOCIATIONS} semaines.`,
       );
-      await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
     }
+    setOccupe(false);
   }
 
   return (
-    <section className={`${card} flex flex-col gap-3`}>
+    <section aria-busy={occupe} className={`${card} flex flex-col gap-3`}>
       <div className="flex flex-col gap-0.5">
         <h3 className="text-body font-semibold text-ink">{labo.nom}</h3>
         <p className={metaText}>{labo.profil}</p>
@@ -152,7 +153,8 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
 
       {/* Région live permanente : la proposition et la confirmation s'y glissent, un lecteur d'écran les annonce. */}
       <div role="status" className="flex flex-col gap-2 empty:hidden">
-        {proposition ? (
+        {/* Labo bloqué jusqu'à sa prochaine négociation : une proposition encore en mémoire n'est plus acceptable. */}
+        {proposition && attente === null ? (
           <>
             <p className="text-body text-ink">{proposition.texte}</p>
             {offrePerdante ? (
