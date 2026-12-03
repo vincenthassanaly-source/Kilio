@@ -285,8 +285,49 @@ describe("lireComptabilite", () => {
     expect(resultat.data.compteDeResultat.chiffreAffaires).toBeGreaterThan(0);
     expect(resultat.data.tresorerie).toBe(jouees.etat.soldes["512"]);
     expect(resultat.data.balance.length).toBeGreaterThan(10);
-    expect(resultat.data.journal).toHaveLength(80);
-    expect(resultat.data.journal[79].piece).toBe(lignes[lignes.length - 1].piece);
+    // Journal par pièces entières, la plus récente d'abord, avec le nombre total pour dire qu'il est tronqué.
+    const nbPieces = new Set(lignes.map((l) => l.piece)).size;
+    expect(resultat.data.journalPiecesTotal).toBe(nbPieces);
+    expect(resultat.data.journal).toHaveLength(20);
+    expect(resultat.data.journal[0].piece).toBe(lignes[lignes.length - 1].piece);
+    for (const p of resultat.data.journal) {
+      expect(p.lignes).toHaveLength(lignes.filter((l) => l.piece === p.piece).length);
+      expect(p.lignes.reduce((s, l) => s + l.debit - l.credit, 0)).toBe(0);
+    }
+    const plus = await lireComptabilite(ID, undefined, 40);
+    expect(plus.ok && plus.data.journal).toHaveLength(40);
+  });
+
+  it("borne le nombre de pièces demandé : 0 et négatif donnent 1, NaN la valeur par défaut, 1e9 le plafond", async () => {
+    const jouees = simulerSemaines(creerEtatInitial(officine), 2);
+    const lignes = lignesPourBase([pieceOuvertureReprise(officine), ...jouees.pieces]);
+    brancher((a) => (a.table === "officine_ecritures" ? { data: lignes } : undefined));
+    const nb = async (n: number) => {
+      const r = await lireComptabilite(ID, undefined, n);
+      if (!r.ok) throw new Error(r.error);
+      return r.data.journal.length;
+    };
+    const total = new Set(lignes.map((l) => l.piece)).size;
+    expect(await nb(0)).toBe(1);
+    expect(await nb(-1)).toBe(1);
+    expect(await nb(Number.NaN)).toBe(Math.min(20, total));
+    expect(await nb(2.5)).toBe(Math.min(20, total));
+    expect(await nb(1e9)).toBe(total);
+  });
+
+  it("donne la même trésorerie que le Bord (compte 512), au centime, et une balance équilibrée", async () => {
+    const jouees = simulerSemaines(creerEtatInitial(officine), 9);
+    const lignes = lignesPourBase([pieceOuvertureReprise(officine), ...jouees.pieces]);
+    brancher((a) => (a.table === "officine_ecritures" ? { data: lignes } : undefined));
+    const resultat = await lireComptabilite(ID);
+    if (!resultat.ok) throw new Error(resultat.error);
+    expect(resultat.data.tresorerie).toBe(jouees.rapports[jouees.rapports.length - 1].tresorerie);
+    const banque = resultat.data.balance.find((l) => l.compte === "512")!;
+    expect(banque.soldeDebiteur - banque.soldeCrediteur).toBe(resultat.data.tresorerie);
+    const d = resultat.data.balance.reduce((s, l) => s + l.soldeDebiteur, 0);
+    const c = resultat.data.balance.reduce((s, l) => s + l.soldeCrediteur, 0);
+    expect(d).toBe(c);
+    expect(resultat.data.bilan.totalActif).toBe(resultat.data.bilan.totalPassif);
   });
 });
 

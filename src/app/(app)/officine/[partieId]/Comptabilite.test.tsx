@@ -2,19 +2,23 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { compteDeResultat, ratiosSurCa } from "@/lib/officine/compta/etats";
+import { balance, bilan, compteDeResultat, ratiosSurCa, tresorerie } from "@/lib/officine/compta/etats";
+import { dernieresPieces } from "@/lib/officine/compta/presentation";
 import type { ComptabiliteDto } from "@/lib/officine/dto";
 import { creerEtatInitial } from "@/lib/officine/moteur/etat";
 import { simulerSemaines } from "@/lib/officine/moteur/semaine";
-import { genererOfficine } from "@/lib/officine/scenarios/reprise";
+import { genererOfficine, pieceOuvertureReprise } from "@/lib/officine/scenarios/reprise";
 
 const lireComptabilite = vi.hoisted(() => vi.fn());
 vi.mock("@/app/actions/officine", () => ({ lireComptabilite }));
 
 import { Comptabilite } from "./Comptabilite";
 
-const jouees = simulerSemaines(creerEtatInitial(genererOfficine({ typologie: "urbain", graine: 4, dateOuverture: "2027-01-04" })), 4);
+const officine = genererOfficine({ typologie: "urbain", graine: 4, dateOuverture: "2027-01-04" });
+const jouees = simulerSemaines(creerEtatInitial(officine), 4);
+const toutes = [pieceOuvertureReprise(officine), ...jouees.pieces];
 const resultat = compteDeResultat(jouees.pieces);
+const journal = dernieresPieces(toutes, 20);
 const exercice = (annee: number, cloture: boolean) => ({ annee, cloture, debut: `${annee}-01-01`, fin: `${annee}-12-31` });
 const compta = (annee: number): ComptabiliteDto =>
   ({
@@ -22,22 +26,26 @@ const compta = (annee: number): ComptabiliteDto =>
     exercice: exercice(annee, annee === 2027),
     compteDeResultat: resultat,
     ratios: ratiosSurCa(resultat),
-    bilan: { actif: [], passif: [], totalActif: 0, totalPassif: 0, equilibre: true },
-    balance: [],
-    journal: [],
-    tresorerie: 0,
+    bilan: bilan(toutes),
+    balance: balance(toutes),
+    journal: journal.pieces,
+    journalPiecesTotal: journal.total,
+    tresorerie: tresorerie(toutes),
   }) as unknown as ComptabiliteDto;
 
-function afficher() {
+function afficher(onComprendre?: (id: string) => void) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  return render(
     <QueryClientProvider client={client}>
-      <Comptabilite partieId="p1" semaine={60} />
+      <Comptabilite partieId="p1" semaine={60} onComprendre={onComprendre} />
     </QueryClientProvider>,
   );
 }
 
+const choisirExercice = (annee: string) => userEvent.selectOptions(screen.getByRole("combobox", { name: "Exercice" }), annee);
+
 beforeEach(() => {
+  window.history.replaceState(null, "", "/officine/p1?onglet=compta");
   lireComptabilite.mockReset();
   lireComptabilite.mockImplementation(async (_id: string, annee?: number) => ({ ok: true, data: compta(annee ?? 2028) }));
 });
@@ -46,28 +54,110 @@ afterEach(cleanup);
 describe("Comptabilite : changer d'exercice", () => {
   it("garde le sélecteur et l'exercice affiché pendant le chargement du suivant", async () => {
     afficher();
-    await screen.findByText(/Exercice 2028 \(en cours\)/);
+    await screen.findByText(/au 31 déc\. 2028, cumul/);
     let charger: (r: unknown) => void = () => {};
     lireComptabilite.mockReturnValueOnce(new Promise((resolve) => (charger = resolve)));
-    await userEvent.click(screen.getByRole("button", { name: "Exercice 2027 clos" }));
+    await choisirExercice("2027");
 
-    expect(screen.getByRole("button", { name: "Exercice 2027 clos" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/Exercice 2028 \(en cours\)/)).toBeInTheDocument(); // pas d'écran vide
+    expect(screen.getByRole("combobox", { name: "Exercice" })).toHaveValue("2027");
+    expect(screen.getByText(/au 31 déc\. 2028, cumul/)).toBeInTheDocument(); // pas d'écran vide
 
     charger({ ok: true, data: compta(2027) });
-    expect(await screen.findByText(/Exercice 2027 \(clos\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/au 31 déc\. 2027, cumul/)).toBeInTheDocument();
   });
 
   it("dit l'échec en français et garde le sélecteur pour revenir à un autre exercice", async () => {
     afficher();
-    await screen.findByText(/Exercice 2028 \(en cours\)/);
+    await screen.findByText(/au 31 déc\. 2028, cumul/);
     lireComptabilite.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await userEvent.click(screen.getByRole("button", { name: "Exercice 2027 clos" }));
+    await choisirExercice("2027");
 
     expect(await screen.findByText(/Pas de connexion : la comptabilité n'a pas pu être chargée/)).toBeInTheDocument();
     expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Exercice 2028 en cours" }));
-    await waitFor(() => expect(screen.getByText(/Exercice 2028 \(en cours\)/)).toBeInTheDocument());
+    await choisirExercice("2028");
+    await waitFor(() => expect(screen.getByText(/au 31 déc\. 2028, cumul/)).toBeInTheDocument());
+  });
+});
+
+describe("Comptabilite : compte de résultat en cascade", () => {
+  it("affiche ventes, coût d'achat, honoraires et valeur ajoutée, qui expliquent le passage à la marge brute globale", async () => {
+    afficher();
+    await screen.findByRole("heading", { name: "Compte de résultat" });
+    for (const libelle of ["Ventes de marchandises", "Coût d'achat des marchandises vendues", "Marge commerciale", "Honoraires de dispensation", "Marge brute globale", "Valeur ajoutée"]) {
+      expect(screen.getByText(libelle, { exact: true })).toBeInTheDocument();
+    }
+    expect(screen.getByText("Excédent brut d'exploitation", { exact: true })).toBeInTheDocument();
+  });
+
+  it("relie EBE, MBG, IS et résultat net au Savoir, avec le repère sectoriel", async () => {
+    const onComprendre = vi.fn();
+    afficher(onComprendre);
+    await screen.findByRole("heading", { name: "Compte de résultat" });
+    await userEvent.click(screen.getByRole("button", { name: "Comprendre : Excédent brut d'exploitation" }));
+    expect(onComprendre).toHaveBeenCalledWith("ebe");
+    expect(screen.getByRole("button", { name: "Comprendre : Marge brute globale" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Comprendre : Impôt sur les sociétés" })).toBeInTheDocument();
+    // Le lien du résultat net mène à la CAF : son libellé le dit, au lieu d'un « Comprendre » trompeur.
+    expect(screen.getByRole("button", { name: /^Du résultat à la CAF/ })).toBeInTheDocument();
+    expect(screen.getAllByText(/^du chiffre d'affaires$/).length).toBeGreaterThan(0); // part lue en entier (texte masqué)
+    expect(screen.getByText(/Secteur : 10,1 % du CA/)).toBeInTheDocument();
+  });
+});
+
+describe("Comptabilite : balance par classe", () => {
+  it("regroupe les comptes par classe avec sous-totaux, et écrit total débit = total crédit", async () => {
+    afficher();
+    await screen.findByRole("heading", { name: "Compte de résultat" });
+    await userEvent.click(screen.getByRole("button", { name: "Balance" }));
+    expect(screen.getByRole("heading", { name: /Classe 1 · Capitaux/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Classe 7 · Produits/ })).toBeInTheDocument();
+    expect(screen.getByText(/Total des soldes débiteurs = total des soldes créditeurs/)).toBeInTheDocument();
+  });
+});
+
+describe("Comptabilite : journal par pièce", () => {
+  it("une carte par pièce, la plus récente d'abord, débits puis crédits, et dit qu'il en manque", async () => {
+    afficher();
+    await screen.findByRole("heading", { name: "Compte de résultat" });
+    await userEvent.click(screen.getByRole("button", { name: "Journal" }));
+    const cartes = screen.getAllByRole("article");
+    expect(cartes).toHaveLength(20);
+    const premiere = journal.pieces[0];
+    expect(cartes[0]).toHaveTextContent(premiere.libelle);
+    const sens = Array.from(cartes[0].querySelectorAll("[data-sens]")).map((e) => e.getAttribute("data-sens"));
+    expect(sens.join("")).toMatch(/^D+C+$/);
+    expect(screen.getByText(new RegExp(`20 pièces les plus récentes sur ${journal.total}`))).toBeInTheDocument();
+    lireComptabilite.mockImplementation(async (_id: string, annee?: number, n?: number) => {
+      const plus = dernieresPieces(toutes, n ?? 20);
+      return { ok: true, data: { ...compta(annee ?? 2028), journal: plus.pieces, journalPiecesTotal: plus.total } };
+    });
+    const plus = screen.getByRole("button", { name: /Afficher \d+ pièces plus anciennes/ });
+    expect(plus.className).not.toContain("accent-officine"); // teinte réservée aux liens « Comprendre »
+    await userEvent.click(plus);
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(Math.min(40, journal.total)));
+  });
+});
+
+describe("Comptabilite : vue et exercice dans l'adresse", () => {
+  it("un exercice absent de la partie (?exercice=1999) : le menu montre l'exercice des chiffres et l'adresse est corrigée", async () => {
+    window.history.replaceState(null, "", "/officine/p1?onglet=compta&exercice=1999");
+    lireComptabilite.mockImplementation(async () => ({ ok: true, data: compta(2028) }));
+    afficher();
+    await screen.findByText(/au 31 déc\. 2028, cumul/);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Exercice" })).toHaveValue("2028"));
+    expect(window.location.search).not.toContain("1999");
+  });
+
+  it("reprend la vue et l'exercice de l'adresse au rechargement, et les y écrit", async () => {
+    window.history.replaceState(null, "", "/officine/p1?onglet=compta&vue=bilan&exercice=2027");
+    afficher();
+    expect(await screen.findByRole("heading", { name: "Actif" })).toBeInTheDocument();
+    expect(lireComptabilite).toHaveBeenCalledWith("p1", 2027, 20);
+    await userEvent.click(screen.getByRole("button", { name: "Journal" }));
+    expect(window.location.search).toContain("vue=journal");
+    expect(window.location.search).toContain("onglet=compta");
+    await choisirExercice("2028");
+    expect(window.location.search).toContain("exercice=2028");
   });
 
   it("n'affiche jamais un message technique brut quand l'erreur ne vient pas du serveur de la partie", async () => {
@@ -75,5 +165,27 @@ describe("Comptabilite : changer d'exercice", () => {
     afficher();
     expect(await screen.findByText("Impossible de charger la comptabilité. Réessayez.")).toBeInTheDocument();
     expect(screen.queryByText(/unexpected response/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Comptabilite : balance d'un exercice clos", () => {
+  it("une classe soldée (6 ou 7 après la clôture) est dite « soldé », pas « 0,00 € C »", async () => {
+    const zero = { debit: 100, credit: 100, soldeDebiteur: 0, soldeCrediteur: 0 };
+    lireComptabilite.mockImplementation(async () => ({
+      ok: true,
+      data: {
+        ...compta(2027),
+        balance: [
+          { compte: "101", libelle: "Capital", debit: 0, credit: 100, soldeDebiteur: 0, soldeCrediteur: 100 },
+          { compte: "512", libelle: "Banque", debit: 100, credit: 0, soldeDebiteur: 100, soldeCrediteur: 0 },
+          { compte: "606", libelle: "Achats", ...zero },
+        ],
+      },
+    }));
+    window.history.replaceState(null, "", "/officine/p1?onglet=compta&vue=balance");
+    afficher();
+    const total = (await screen.findByText("Total classe 6")).parentElement!;
+    expect(total).toHaveTextContent("soldé");
+    expect(total).not.toHaveTextContent("0,00");
   });
 });

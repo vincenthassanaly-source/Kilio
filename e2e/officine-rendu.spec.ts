@@ -154,18 +154,47 @@ test.describe("Compta par exercice", () => {
 
     await page.getByRole("button", { name: "+13 semaines" }).click();
     await expect(page.getByRole("status").filter({ hasText: "13 semaines jouées." })).toBeVisible({ timeout: 30000 });
-    await expect(page.getByRole("button", { name: /Exercice 2028 en cours/ })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/Exercice 2028 \(en cours\)/)).toBeVisible();
+    const exercice = page.getByRole("combobox", { name: "Exercice" });
+    await expect(exercice).toHaveValue("2028", { timeout: 15000 });
+    // L'exercice 2028 commence le 1er janvier (et non « du 8 janv. au 8 janv. »).
+    await expect(page.getByText(/^du 1 janv\. au \d+ janv\. 2028, cumul de l'exercice$/)).toBeVisible();
 
     // L'exercice clos reste lisible : sa clôture ne solde plus son compte de résultat à zéro.
-    await page.getByRole("button", { name: /Exercice 2027 clos/ }).click();
-    await expect(page.getByText(/Exercice 2027 \(clos\)/)).toBeVisible({ timeout: 15000 });
+    await exercice.selectOption("2027");
+    await expect(page.getByText(/au 31 déc\. 2027, cumul de l'exercice/)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Aucune vente pour le moment/)).toHaveCount(0);
     await expect(page.getByText("Excédent brut d'exploitation", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Bilan" }).click();
-    await expect(page.getByText(/Bilan arrêté au/)).toBeVisible();
+    await expect(page.getByText(/bilan arrêté au 31 déc\. 2027/)).toBeVisible();
     await expect(page.getByText("Résultat des exercices clos")).toBeVisible();
+  });
+});
+
+test.describe("Compta lisible", () => {
+  test("mobile : le compte de résultat commence dans le premier écran, au-dessus de la barre du bas", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "mesure propre à l'écran de 390 × 844");
+    await page.goto(`${PARTIE_B}?onglet=compta`);
+    const ca = page.getByText("Chiffre d'affaires", { exact: true });
+    await expect(ca).toBeVisible({ timeout: 15000 });
+    // Barre de navigation du bas : le contenu qui passe dessous n'est pas lisible.
+    const barre = await page.locator("nav").last().boundingBox();
+    const limite = (barre?.y ?? 844) - 140;
+    // Le CA et les premières lignes de la cascade lisibles sans défiler (avant : CA vers 600 px, juste au-dessus de la barre).
+    expect((await ca.boundingBox())?.y ?? 9999).toBeLessThan(540);
+    expect((await page.getByText("Coût d'achat des marchandises vendues", { exact: true }).boundingBox())?.y ?? 9999).toBeLessThan(limite);
+  });
+
+  test("le journal se lit par pièce équilibrée et dit qu'il est tronqué ; la vue survit au rechargement", async ({ page }) => {
+    await page.goto(`${PARTIE_B}?onglet=compta`);
+    await page.getByRole("button", { name: "Journal" }).click();
+    const pieces = page.getByRole("article");
+    await expect(pieces.first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/pièces les plus récentes sur \d+/)).toBeVisible();
+    const sens = await pieces.first().locator("[data-sens]").evaluateAll((els) => els.map((e) => e.getAttribute("data-sens")).join(""));
+    expect(sens).toMatch(/^D+C+$/);
+    await page.reload();
+    await expect(page.getByRole("article").first()).toBeVisible({ timeout: 15000 });
   });
 });
 

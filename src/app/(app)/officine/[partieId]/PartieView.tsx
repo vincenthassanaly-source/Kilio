@@ -14,7 +14,7 @@ import type { PartieDetail } from "@/lib/officine/dto";
 import { isNetworkError } from "@/lib/network";
 import { dateLongue, periodeDeJeu } from "@/lib/officine/format";
 import { queryKeys } from "@/lib/query/keys";
-import { metaText, primaryButton, screenTitle, secondaryButton } from "@/lib/ui";
+import { metaText, screenTitle, secondaryButton } from "@/lib/ui";
 import { Comprendre } from "./Comprendre";
 import { Comptabilite } from "./Comptabilite";
 import { Fournisseurs } from "./Fournisseurs";
@@ -35,6 +35,13 @@ const ONGLETS: readonly SegmentOption<Onglet>[] = [
   { value: "comprendre", label: "Savoir", ariaLabel: "Savoir : explications et glossaire" },
 ];
 
+// Boutons de jeu compacts (13 px, marge réduite, deux lignes au plus), hauteur tactile de 44 px gardée.
+// Classes écrites en entier (pas de remplacement dans `primaryButton`, que changer casserait sans bruit).
+const BOUTON_JEU_BASE =
+  "min-h-11 rounded-2xl px-2 py-1.5 text-small leading-tight font-semibold text-balance transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+const BOUTON_JEU_PRINCIPAL = `${BOUTON_JEU_BASE} bg-kcal text-on-kcal`;
+const BOUTON_JEU = `${BOUTON_JEU_BASE} border border-line bg-surface text-ink`;
+
 /** Onglet demandé par l'adresse (`?onglet=compta`) : un rechargement ne ramène plus au Bord. */
 function ongletDeLAdresse(): Onglet {
   if (typeof window === "undefined") return "tableau";
@@ -53,6 +60,11 @@ export function PartieView({ partieId }: { partieId: string }) {
     const url = new URL(window.location.href);
     if (suivant === "tableau") url.searchParams.delete("onglet");
     else url.searchParams.set("onglet", suivant);
+    // Vue et exercice de la Compta : propres à cet onglet, ils ne suivent pas vers les autres.
+    if (suivant !== "compta") {
+      url.searchParams.delete("vue");
+      url.searchParams.delete("exercice");
+    }
     // État `null` et non `history.state` : Next ignore un état qui porte ses marqueurs internes, il ne connaîtrait pas
     // l'onglet et remettrait l'ancienne adresse à la revalidation suivante (après avoir joué ou renommé).
     if (etape) window.history.pushState(null, "", url);
@@ -177,14 +189,15 @@ export function PartieView({ partieId }: { partieId: string }) {
         </p>
       </header>
 
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={`${primaryButton} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(1)}>
+      {/* Une seule rangée de trois boutons (au lieu de deux) : les chiffres de l'onglet commencent plus haut dans l'écran. */}
+      <div className="grid max-w-md grid-cols-3 gap-2">
+        <button type="button" className={`${BOUTON_JEU_PRINCIPAL} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(1)}>
           Semaine suivante
         </button>
-        <button type="button" className={`${secondaryButton} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(4)}>
+        <button type="button" className={`${BOUTON_JEU} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(4)}>
           +4 semaines
         </button>
-        <button type="button" className={`${secondaryButton} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(13)}>
+        <button type="button" className={`${BOUTON_JEU} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(13)}>
           +13 semaines
         </button>
       </div>
@@ -227,7 +240,14 @@ export function PartieView({ partieId }: { partieId: string }) {
           }}
         />
       ) : onglet === "compta" ? (
-        <Comptabilite partieId={partie.id} semaine={partie.semaine} />
+        <Comptabilite
+          partieId={partie.id}
+          semaine={partie.semaine}
+          onComprendre={(id) => {
+            setNotion(id);
+            setOnglet("comprendre", true);
+          }}
+        />
       ) : (
         // Clé sans la semaine : jouer depuis Savoir garde la recherche et les notions ouvertes.
         <Comprendre key={`${partie.id}-${notion ?? ""}`} detail={data} termeInitial={notion} />

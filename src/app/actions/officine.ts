@@ -5,6 +5,7 @@ import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { lundiDeSemaineDeJeu } from "@/lib/officine/calendrier";
 import { balance, bilan, compteDeResultat, ratiosSurCa, tresorerie } from "@/lib/officine/compta/etats";
 import { exercices, piecesDeLExercice, piecesJusquaLaFin } from "@/lib/officine/compta/exercices";
+import { PIECES_JOURNAL, dernieresPieces } from "@/lib/officine/compta/presentation";
 import type { ComptabiliteDto, PartieDetail, PartieResume, PointHistorique } from "@/lib/officine/dto";
 import { periodeDeJeu } from "@/lib/officine/format";
 import { creerEtatInitial, validerDecisions, type Decisions, type EtatOfficine } from "@/lib/officine/moteur/etat";
@@ -33,7 +34,7 @@ import { estUuid } from "@/lib/uuid";
 const DATE_DEBUT_PAR_DEFAUT = "2027-01-04";
 const NOMBRE_MAX_SEMAINES = 13;
 const LONGUEUR_MAX_NOM = 60;
-const LIGNES_JOURNAL = 80;
+const PIECES_JOURNAL_MAX = 2000;
 const CHAMPS_PARTIE = "id, nom, typologie, semaine, date_debut, parent_id, updated_at";
 
 type Supabase = ReturnType<typeof createAdminClient>;
@@ -308,10 +309,12 @@ export async function negocier(
 /**
  * États comptables de la partie, calculés à partir du journal, pour un exercice (année civile ; par défaut le
  * plus récent). Le compte de résultat est celui de l'exercice (sans la pièce de clôture qui le solderait) ;
- * le bilan, la balance, le journal et la trésorerie sont arrêtés à la fin de cet exercice.
+ * le bilan, la balance, le journal et la trésorerie sont arrêtés à la fin de cet exercice. Le journal se limite
+ * aux `piecesJournal` dernières pièces, toujours entières.
  */
-export async function lireComptabilite(partieId: string, annee?: number): Promise<ActionResult<ComptabiliteDto>> {
+export async function lireComptabilite(partieId: string, annee?: number, piecesJournal = PIECES_JOURNAL): Promise<ActionResult<ComptabiliteDto>> {
   if (!estUuid(partieId)) return fail("Partie introuvable.");
+  const nombrePieces = Number.isInteger(piecesJournal) ? Math.min(Math.max(piecesJournal, 1), PIECES_JOURNAL_MAX) : PIECES_JOURNAL;
   return proteger("lireComptabilite", "Impossible de charger la comptabilité. Réessaie.", async () => {
     const supabase = createAdminClient();
     const lignes = await fetchAllRows<LigneEcritureBase>((from, to) =>
@@ -328,7 +331,7 @@ export async function lireComptabilite(partieId: string, annee?: number): Promis
     if (!exercice) return fail("Aucune écriture pour le moment.");
     const resultat = compteDeResultat(piecesDeLExercice(pieces, exercice.annee));
     const jusquaLaFin = piecesJusquaLaFin(pieces, exercice.annee);
-    const lignesJusquaLaFin = lignes.filter((l) => Number(l.date.slice(0, 4)) <= exercice.annee);
+    const journal = dernieresPieces(jusquaLaFin, nombrePieces);
     return ok({
       exercices: liste,
       exercice,
@@ -336,14 +339,8 @@ export async function lireComptabilite(partieId: string, annee?: number): Promis
       ratios: ratiosSurCa(resultat),
       bilan: bilan(jusquaLaFin),
       balance: balance(jusquaLaFin),
-      journal: lignesJusquaLaFin.slice(-LIGNES_JOURNAL).map((l) => ({
-        date: l.date,
-        piece: l.piece,
-        libelle: l.libelle,
-        compte: l.compte,
-        debit: Number(l.debit_cts),
-        credit: Number(l.credit_cts),
-      })),
+      journal: journal.pieces,
+      journalPiecesTotal: journal.total,
       tresorerie: tresorerie(jusquaLaFin),
     });
   });

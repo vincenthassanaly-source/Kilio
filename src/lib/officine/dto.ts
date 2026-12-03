@@ -4,6 +4,7 @@
 import type { Centimes } from "./argent";
 import type { Bilan, CompteDeResultat, LigneBalance, RatiosSurCa } from "./compta/etats";
 import type { Exercice } from "./compta/exercices";
+import type { PieceJournal } from "./compta/presentation";
 import type { EtatOfficine } from "./moteur/etat";
 import type { RapportSemaine } from "./moteur/semaine";
 import type { Typologie } from "./scenarios/typologies";
@@ -40,15 +41,6 @@ export type PartieDetail = {
   historique: PointHistorique[];
 };
 
-type LigneJournal = {
-  date: string;
-  piece: string;
-  libelle: string;
-  compte: string;
-  debit: Centimes;
-  credit: Centimes;
-};
-
 export type ComptabiliteDto = {
   /** Exercices (années civiles) de la partie, du plus ancien au plus récent. */
   exercices: Exercice[];
@@ -58,7 +50,9 @@ export type ComptabiliteDto = {
   ratios: RatiosSurCa;
   bilan: Bilan;
   balance: LigneBalance[];
-  /** Dernières lignes du journal, de la plus ancienne à la plus récente. */
-  journal: LigneJournal[];
+  /** Dernières pièces du journal, entières, de la plus récente à la plus ancienne. */
+  journal: PieceJournal[];
+  /** Nombre total de pièces jusqu'à la fin de l'exercice : le journal affiché en est la fin. */
+  journalPiecesTotal: number;
   tresorerie: Centimes;
 };
