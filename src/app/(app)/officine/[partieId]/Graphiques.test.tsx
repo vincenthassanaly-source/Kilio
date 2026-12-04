@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { dateLongue, eurosEntiers, milliersEuros } from "@/lib/officine/format";
-import { BarresJours, Sparkline } from "./Graphiques";
+import { BarresJours, Sparkline, VentesParJour } from "./Graphiques";
 
 /** Ordonnée du zéro dans le cadre 0-28 (même formule que la courbe). */
 const y0 = (min: number, max: number) => 27 - ((0 - min) / (max - min)) * 26;
@@ -73,6 +73,35 @@ describe("Sparkline", () => {
   it("gère une série constante sans diviser par zéro", () => {
     render(<Sparkline valeurs={[5, 5, 5]} ariaLabel="Plat" />);
     expect(screen.getByRole("img", { name: /^Plat\./ }).querySelector("polyline")!.getAttribute("points")).not.toContain("NaN");
+  });
+});
+
+describe("VentesParJour", () => {
+  const semaine = (debut: string, ca: number[]) =>
+    Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(`${debut}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + i);
+      return { date: d.toISOString().slice(0, 10), chiffreAffaires: ca[i] };
+    });
+
+  it("semaine ordinaire : une phrase explique le profil habituel, sans barres identiques à chaque semaine", () => {
+    const { container, unmount } = render(<VentesParJour jours={semaine("2027-10-04", [112000, 100000, 100000, 98000, 108000, 90000, 0])} />);
+    const ici = within(container);
+    expect(ici.queryByRole("list")).not.toBeInTheDocument();
+    expect(ici.getByText(/Semaine ordinaire/)).toBeInTheDocument();
+    expect(ici.getByText(/lundi et vendredi les plus forts, samedi le plus faible, dimanche fermé/)).toBeInTheDocument();
+    unmount();
+  });
+
+  it("semaine avec un jour férié : les barres apparaissent, avec leurs valeurs, et la phrase nomme le jour fermé", () => {
+    const { container, unmount } = render(<VentesParJour jours={semaine("2027-03-29", [0, 120000, 120000, 117000, 129000, 107000, 0])} />);
+    const ici = within(container);
+    expect(ici.getByRole("list", { name: "Chiffre d'affaires par jour" })).toBeInTheDocument();
+    expect(ici.getAllByRole("img")).toHaveLength(7);
+    expect(ici.getByText(/Lundi de Pâques/)).toBeInTheDocument();
+    expect(ici.getByText(/5 jours/)).toBeInTheDocument();
+    expect(container.querySelectorAll("[data-montant]")).toHaveLength(2);
+    unmount();
   });
 });
 

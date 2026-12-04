@@ -5,7 +5,7 @@ import { resumerPeriode } from "@/lib/officine/resume";
 import { variationTresorerie, type FluxTresorerie } from "@/lib/officine/tresorerie";
 import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
 import { card, eyebrow, LIEN_COMPRENDRE, metaText, sectionTitle } from "@/lib/ui";
-import { BarresJours, Sparkline } from "./Graphiques";
+import { Sparkline, VentesParJour } from "./Graphiques";
 
 // Ré-export : le style vit dans `@/lib/ui` ; d'autres écrans de l'officine l'importaient d'ici.
 export { LIEN_COMPRENDRE };
@@ -295,13 +295,8 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
         titre="Ventes de la semaine"
         enfants={
           <>
-            <BarresJours jours={rapport.parJour} />
-            {/* Le moteur répartit le CA de la semaine selon un profil fixe par jour (`POIDS_JOURS`) : on le dit, plutôt que de
-                laisser croire qu'une forme identique chaque semaine raconte quelque chose de nouveau. */}
-            <p className={metaText}>
-              Répartition type d&apos;une semaine : le chiffre d&apos;affaires suit le même profil chaque semaine (lundi et vendredi les plus
-              forts, dimanche fermé) ; seul un jour férié le change.
-            </p>
+            {/* Profil fixe par jour dans le moteur : une phrase les semaines ordinaires, des barres seulement quand la semaine s'en écarte. */}
+            <VentesParJour jours={rapport.parJour} />
             <p className={metaText}>
               {Math.round(rapport.boites).toLocaleString("fr-FR")} boîtes remboursables dispensées, environ {Math.round(rapport.ordonnances).toLocaleString("fr-FR")} ordonnances.
             </p>

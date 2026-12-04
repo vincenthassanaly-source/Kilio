@@ -1,4 +1,5 @@
 import { dateCourte, dateLongue, eurosEntiers, milliersEuros } from "@/lib/officine/format";
+import { joursFeries } from "@/lib/officine/calendrier";
 import { metaText } from "@/lib/ui";
 
 const INITIALES_JOURS = ["L", "M", "M", "J", "V", "S", "D"];
@@ -74,6 +75,38 @@ export function Sparkline({
         <p>{ligneDebutFin}</p>
         <p>{ligneExtremes}</p>
       </div>
+    </>
+  );
+}
+
+/**
+ * Ventes de la semaine par jour. Le moteur répartit le chiffre d'affaires selon un profil fixe (`POIDS_JOURS`) :
+ * des barres identiques chaque semaine ne racontent rien. Semaine ordinaire : une phrase dit le profil. Semaine qui
+ * s'en écarte (un jour du lundi au samedi fermé, jour férié le plus souvent) : la phrase nomme le jour, et les barres
+ * (valeurs écrites, base zéro) montrent l'effet.
+ */
+export function VentesParJour({ jours }: { jours: readonly { date: string; chiffreAffaires: number }[] }) {
+  const fermes = jours.slice(0, 6).filter((j) => j.chiffreAffaires === 0);
+  if (fermes.length === 0) {
+    return (
+      <p className="text-body text-ink-2">
+        Semaine ordinaire : le chiffre d&apos;affaires suit le profil habituel, lundi et vendredi les plus forts, samedi le plus faible, dimanche fermé.
+        Le détail par jour s&apos;affiche les semaines qui s&apos;en écartent, quand un jour férié ferme l&apos;officine.
+      </p>
+    );
+  }
+  const ouverts = jours.filter((j) => j.chiffreAffaires > 0).length;
+  const nommer = (date: string) => {
+    const ferie = joursFeries(Number(date.slice(0, 4))).get(date);
+    return ferie ? `${dateLongue(date)} (${ferie})` : dateLongue(date);
+  };
+  return (
+    <>
+      <p className="text-body text-ink-2">
+        Semaine particulière : officine fermée {fermes.map((j) => nommer(j.date)).join(" et ")}, {ouverts} jour{ouverts > 1 ? "s" : ""} d&apos;ouverture
+        au lieu de 6. Le chiffre d&apos;affaires de ce{fermes.length > 1 ? "s" : ""} jour{fermes.length > 1 ? "s" : ""} est perdu.
+      </p>
+      <BarresJours jours={jours} />
     </>
   );
 }

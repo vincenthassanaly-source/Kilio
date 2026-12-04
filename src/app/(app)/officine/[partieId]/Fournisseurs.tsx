@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { negocier } from "@/app/actions/officine";
 import { runAction } from "@/lib/actions/runAction";
 import type { PartieDetail } from "@/lib/officine/dto";
-import { periodeDeJeu, pourcentage } from "@/lib/officine/format";
+import { eurosEntiers, periodeDeJeu, pourcentage } from "@/lib/officine/format";
 import {
   alertePalierPerdu,
   DELAI_ENTRE_NEGOCIATIONS,
@@ -16,6 +16,7 @@ import {
   REMISE_PLANCHER,
   remiseApresSanction,
   remiseMoyenne,
+  TOLERANCE_ENGAGEMENT,
   type Laboratoire,
   type ResultatNegociation,
 } from "@/lib/officine/moteur/fournisseurs";
@@ -73,8 +74,18 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
   const semainesAvantBilan = bilan - 1 - etat.semaine;
   // Sanction déjà tombée : l'alerte du bilan annuel est dans le rapport de la semaine, qu'on ne voit pas en jouant « +4 » d'un coup.
   // Le moteur ne stocke pas d'indicateur structuré : on reconnaît le début du libellé, partagé avec `bilanAnnuel` et protégé par un test du moteur.
+  // Depuis le lot 13, la sanction est mémorisée dans l'état (chiffres exacts) ; les parties plus anciennes n'ont que l'alerte.
+  const sanction = f.sanction;
   const bilanManque = [...detail.historique].reverse().find((p) => (p.alertes ?? []).some((a) => a.startsWith(alertePalierPerdu(labo.nom))));
-  const palierPerdu = bilanManque !== undefined && (f.derniereNegociation === null || f.derniereNegociation < bilanManque.semaine);
+  const semaineSanction = sanction ? sanction.semaine + 1 : bilanManque?.semaine;
+  // Affichée un an au plus (la relation a pu remonter depuis), et jusqu'au prochain accord.
+  const palierPerdu =
+    semaineSanction !== undefined &&
+    etat.semaine < semaineSanction + 52 &&
+    (f.derniereNegociation === null || f.derniereNegociation < semaineSanction);
+  // Sanction annoncée avec la règle du moteur : remise de la part réellement tenue, moins 3 points.
+  const remiseSanctionnee = (remise: number, relation: number) => remiseApresSanction(labo.id, relation, remise, partDirect, partie.dateJeu);
+  const tropPercu = Math.round(f.tropPercu ?? 0);
   const offrePerdante = proposition !== null && proposition.remiseProposee < proposition.remiseActuelle - 0.0005;
 
   // La proposition arrive sous la barre de navigation flottante : on l'amène à l'écran (marge basse du bouton = hauteur de la barre).
@@ -130,17 +141,20 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
         </div>
       </dl>
 
-      {palierPerdu && bilanManque ? (
+      {palierPerdu && semaineSanction !== undefined ? (
         // Sanction tombée : rouge. Le message dit ce qui a été repris et ce qui reste acquis, sans prétendre que tout est perdu.
-        // Pas de comparaison à une remise « de départ » ou « d'avant l'accord » : l'état de la partie ne la conserve pas.
         // Tant qu'aucun accord n'a suivi le bilan, la remise actuelle est celle d'après la sanction (seuls un accord et le bilan la changent).
         <p className="text-body text-alert">
-          Palier perdu au bilan annuel (&laquo;&nbsp;{periodeDeJeu(bilanManque.semaine)}&nbsp;&raquo;) :{" "}
-          {f.remise > REMISE_PLANCHER + 0.0005
-            ? `la remise est passée de ${pc(f.remise + 0.03)} à ${pc(f.remise)} (−${points(0.03)})`
-            : `la remise est ramenée au plancher de ${pc(REMISE_PLANCHER, 0)}`}{" "}
-          et la relation a baissé de 15. Ce qui reste acquis : {pc(f.remise)} de remise jusqu&apos;à ton prochain accord, mais une relation abîmée rendra
-          ce laboratoire moins conciliant à la prochaine négociation.{" "}
+          Palier perdu au bilan annuel (&laquo;&nbsp;{periodeDeJeu(semaineSanction)}&nbsp;&raquo;) :{" "}
+          {sanction
+            ? `la remise est passée de ${pc(sanction.remiseAvant)} à ${pc(sanction.remiseApres)} (−${points(sanction.remiseAvant - sanction.remiseApres)}${
+                sanction.remiseApres <= REMISE_PLANCHER + 0.0005 ? `, le plancher de ${pc(REMISE_PLANCHER, 0)}` : ""
+              }), `
+            : "la remise a baissé, "}
+          et la relation a perdu 15 points.
+          {sanction && sanction.regularisation > 0 ? ` Le laboratoire t'a refacturé ${eurosEntiers(sanction.regularisation)} HT de remise perçue en trop pendant l'année.` : ""}{" "}
+          Ce qui reste acquis : {pc(f.remise)} de remise jusqu&apos;à ton prochain accord, mais une relation abîmée rendra ce laboratoire moins conciliant à
+          la prochaine négociation.{" "}
           {palierEnDanger
             ? `Ton engagement de ${pc(f.engagement, 0)} court toujours : renégocie ou relève ta part d'achat direct, sinon la même sanction tombera au prochain bilan.`
             : null}
@@ -153,10 +167,21 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
             {semainesAvantBilan === 0
               ? `Le bilan annuel (${dateBilan}) a lieu dès la prochaine semaine jouée`
               : `Le bilan annuel a lieu dans ${semainesAvantBilan} semaine${semainesAvantBilan > 1 ? "s" : ""} (${dateBilan})`}
-            {" : "}avec cet écart, tu perdras le palier (remise −{points(f.remise - remiseApresSanction(f.remise))}, relation −15).
+            {" : "}avec cet écart, tu perdras le palier (remise ramenée à {pc(remiseSanctionnee(f.remise, f.relation))}, soit −
+            {points(f.remise - remiseSanctionnee(f.remise, f.relation))}, relation −15, pas de renégociation pendant {DELAI_ENTRE_NEGOCIATIONS}{" "}
+            semaines). Chaque semaine jouée ainsi, la remise perçue en trop s&apos;ajoute à ce qu&apos;il te refacturera au bilan.
           </p>
           {onOuvrirReglages ? <LienReglages onClick={onOuvrirReglages} libelle="Relever la part d'achat direct dans Réglages" labo={labo.nom} /> : null}
         </div>
+      ) : null}
+
+      {tropPercu > 0 ? (
+        // Dette déjà acquise, même si l'engagement est de nouveau tenu : ambre (pas encore facturée), montant et origine.
+        <p className={avertissement}>
+          Remise perçue en trop depuis le dernier bilan : {eurosEntiers(tropPercu)} HT, cumulée les semaines où ta part d&apos;achat direct était à plus
+          de {Math.round(TOLERANCE_ENGAGEMENT * 100)}&nbsp;points sous ta promesse. Le laboratoire te la refacturera au bilan annuel ({dateBilan}), même si
+          tu tiens ta promesse d&apos;ici là.
+        </p>
       ) : null}
 
       {attente !== null ? (
@@ -227,9 +252,12 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
             </p>
             {promesseIntenable ? (
               <p className={avertissement}>
+                {/* Relation après l'accord (+3) : c'est elle que le bilan prendra pour fixer la remise de la part tenue. */}
                 Promesse intenable avec {pc(partDirect, 0)} achetés en direct : au bilan ({dateBilan}), remise −
-                {points(proposition.remiseProposee - remiseApresSanction(proposition.remiseProposee))} (
-                {pc(remiseApresSanction(proposition.remiseProposee))} au lieu de {pc(proposition.remiseProposee)}) et relation −15.
+                {points(proposition.remiseProposee - remiseSanctionnee(proposition.remiseProposee, f.relation + 3))} (
+                {pc(remiseSanctionnee(proposition.remiseProposee, f.relation + 3))} au lieu de {pc(proposition.remiseProposee)}), relation −15 et{" "}
+                {DELAI_ENTRE_NEGOCIATIONS} semaines sans renégociation. Et la remise perçue en trop d&apos;ici là te sera refacturée : sur-promettre ne
+                rapporte rien.
               </p>
             ) : null}
           </>
@@ -268,26 +296,33 @@ export function Fournisseurs({
 }) {
   const { etat, partie } = detail;
   const plafond = valeurA(PLAFONDS_REMISES.generique, partie.dateJeu);
-  const notionPlafond = trouverTerme("plafond-remise");
+  // Plafond légal, puis la règle d'engagement et sa sanction.
+  const notions = ["plafond-remise", "engagement-volume"].map((id) => trouverTerme(id)).filter((n) => n !== undefined);
   return (
     <div className="flex flex-col gap-4">
       <section className={`${card} flex flex-col gap-2`}>
         <h2 className={sectionTitle}>Achats directs de génériques</h2>
         <p className="text-body text-ink-2">
           Remise moyenne obtenue : <strong className="text-ink">{pc(remiseMoyenne(etat.fournisseurs))}</strong> du prix fabricant (plafond légal&nbsp;:{" "}
-          {pc(plafond, 0)}). En échange d&apos;un engagement de volume, un laboratoire accorde une meilleure remise. Si tu ne le tiens pas à la fin de
-          l&apos;année, tu perds le palier.
+          {pc(plafond, 0)}). En échange d&apos;un engagement de volume, un laboratoire accorde une meilleure remise. Si tu ne le tiens pas (plus de{" "}
+          {Math.round(TOLERANCE_ENGAGEMENT * 100)}&nbsp;points d&apos;écart) au bilan annuel, tu perds le palier : sa remise retombe à celle de ta part
+          réelle moins 3&nbsp;points (jamais sous {pc(REMISE_PLANCHER, 0)}) et il refuse de renégocier pendant {DELAI_ENTRE_NEGOCIATIONS}&nbsp;semaines. La
+          remise perçue en trop les semaines où tu étais à plus de {Math.round(TOLERANCE_ENGAGEMENT * 100)}&nbsp;points sous ta promesse t&apos;est
+          refacturée.
         </p>
-        {onComprendre && notionPlafond ? (
-          <button
-            type="button"
-            className={LIEN_COMPRENDRE}
-            aria-label={`Comprendre : ${notionPlafond.terme}`}
-            onClick={() => onComprendre(notionPlafond.id)}
-          >
-            Comprendre
-          </button>
-        ) : null}
+        {onComprendre
+          ? notions.map((notion) => (
+              <button
+                key={notion.id}
+                type="button"
+                className={LIEN_COMPRENDRE}
+                onClick={() => onComprendre(notion.id)}
+              >
+                {/* Deux liens côte à côte : le texte visible nomme la notion (et sert de nom accessible). */}
+                Comprendre : {notion.terme}
+              </button>
+            ))
+          : null}
         <p className={metaText}>
           La relation (0 à 100) mesure la confiance du laboratoire : +3 à chaque accord, +5 quand tu tiens ton engagement au bilan annuel, −15 quand tu le
           manques. Plus elle est haute, plus il cède.

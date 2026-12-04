@@ -1,6 +1,6 @@
 // Officine : rendus que jsdom ne peut pas vérifier (hauteurs calculées, couleurs résolues).
 // Données : partie B des fixtures du faux Supabase (rural, semaine 40), voir gen-officine-fixtures.ts.
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 const PARTIE_A = "/officine/00000000-0000-4000-8000-0000000f0001";
 const PARTIE_B = "/officine/00000000-0000-4000-8000-0000000f0002";
@@ -255,7 +255,8 @@ test.describe("Labos", () => {
     // Promesse intenable : plus de gros bouton vert, la sanction est chiffrée juste au-dessus, et l'accord dit ce qu'il engage.
     const accepter = page.getByRole("button", { name: /^Accepter quand même .* contre 100 % d'achat direct chez Générika Santé$/ });
     await expect(accepter).toBeInViewport();
-    await expect(page.getByText(/^Promesse intenable .*remise −3,0\spoints/)).toBeVisible();
+    // Sanction du lot 13 : remise de la part réellement tenue moins 3 points (bien plus que 3 points d'écart), et trop-perçu refacturé.
+    await expect(page.getByText(/^Promesse intenable .*remise −\d+,\d\spoints .*refacturée/)).toBeVisible();
     await expect(page.getByText(/^En acceptant : .*Année 2 · semaine 0/)).toBeVisible();
     await accepter.click();
     await expect(page.getByText(/Accord enregistré : remise .*engagement 100\s%/)).toBeVisible({ timeout: 15000 });
@@ -426,17 +427,10 @@ test.describe("Lisibilité du Bord", () => {
     expect(recouvrement).toBe(0);
   });
 
-  test("ventes : le montant du jour le plus fort et du plus faible sont écrits au-dessus des barres", async ({ page }) => {
+  test("ventes, semaine ordinaire : une phrase dit le profil habituel, sans barres identiques à chaque semaine", async ({ page }) => {
     await page.goto(PARTIE_B);
-    const liste = page.getByRole("list", { name: "Chiffre d'affaires par jour" });
-    await expect(liste).toBeVisible({ timeout: 15000 });
-    const montants = liste.locator("[data-montant]");
-    await expect(montants).toHaveCount(2);
-    for (const m of await montants.all()) {
-      await expect(m).toBeVisible();
-      await expect(m).toHaveText(/^\d+(,\d)?\sk€$/);
-    }
-    await expect(page.getByText(/Répartition type d'une semaine/)).toBeVisible();
+    await expect(page.getByText(/^Semaine ordinaire : le chiffre d'affaires suit le profil habituel/)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("list", { name: "Chiffre d'affaires par jour" })).toHaveCount(0);
   });
 
   test("+13 depuis la reprise : le résumé part de la situation de départ, et la chute de trésorerie de fin de mois est expliquée", async ({ page }) => {
@@ -459,34 +453,44 @@ test.describe("Lisibilité du Bord", () => {
     await expect(retenir.getByText(/^Trésorerie : [+−].*€ cette semaine\. D'où vient l'écart :$/)).toBeVisible();
     await expect(retenir.getByText("Mensualité d'emprunt")).toBeVisible();
     await expect(retenir.getByText("Rien à signaler cette semaine.")).toHaveCount(0);
+
+    // Semaine du lundi de Pâques : elle s'écarte du profil habituel, les barres par jour apparaissent.
+    await expect(page.getByText(/^Semaine particulière : officine fermée .*Lundi de Pâques/)).toBeVisible();
+    const liste = page.getByRole("list", { name: "Chiffre d'affaires par jour" });
+    await expect(liste).toBeVisible();
+    // Montants du jour le plus fort et du plus faible écrits au-dessus des barres.
+    const montants = liste.locator("[data-montant]");
+    await expect(montants).toHaveCount(2);
+    for (const m of await montants.all()) {
+      await expect(m).toBeVisible();
+      await expect(m).toHaveText(/^\d+(,\d)?\sk€$/);
+    }
+    await verifierHauteursDesBarres(liste);
   });
 });
 
+/** Les barres des ventes ont des hauteurs proportionnelles aux montants (semaine avec un jour férié : lundi fermé). */
+async function verifierHauteursDesBarres(liste: Locator) {
+  const barres = liste.getByRole("img");
+  await expect(barres).toHaveCount(7);
+  const mesures: { nom: string; hauteur: number }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const barre = barres.nth(i);
+    const boite = await barre.boundingBox();
+    mesures.push({ nom: (await barre.getAttribute("aria-label")) ?? "", hauteur: boite?.height ?? 0 });
+  }
+
+  const ouvertes = mesures.filter((m) => !m.nom.endsWith("fermé"));
+  expect(ouvertes.length).toBe(5);
+  // Régression : toutes les barres étaient écrasées à la même hauteur (90 px) par la colonne flex.
+  expect(new Set(ouvertes.map((m) => Math.round(m.hauteur))).size).toBeGreaterThanOrEqual(3);
+  // La plus haute remplit la zone (hauteur de 7 rem moins la lettre du jour), les autres restent plus basses.
+  const hauteurs = ouvertes.map((m) => m.hauteur);
+  expect(Math.max(...hauteurs)).toBeGreaterThan(Math.min(...hauteurs) + 2);
+  expect(Math.max(...hauteurs)).toBeGreaterThan(70);
+}
+
 test.describe("Bord de la partie B", () => {
-  test("les barres des ventes ont des hauteurs proportionnelles aux montants", async ({ page }) => {
-    await page.goto(PARTIE_B);
-    const liste = page.getByRole("list", { name: "Chiffre d'affaires par jour" });
-    await expect(liste).toBeVisible();
-
-    const barres = liste.getByRole("img");
-    await expect(barres).toHaveCount(7);
-    const mesures: { nom: string; hauteur: number }[] = [];
-    for (let i = 0; i < 7; i++) {
-      const barre = barres.nth(i);
-      const boite = await barre.boundingBox();
-      mesures.push({ nom: (await barre.getAttribute("aria-label")) ?? "", hauteur: boite?.height ?? 0 });
-    }
-
-    const ouvertes = mesures.filter((m) => !m.nom.endsWith("fermé"));
-    expect(ouvertes.length).toBeGreaterThanOrEqual(5);
-    // Régression : toutes les barres étaient écrasées à la même hauteur (90 px) par la colonne flex.
-    expect(new Set(ouvertes.map((m) => Math.round(m.hauteur))).size).toBeGreaterThanOrEqual(3);
-    // La plus haute remplit la zone (hauteur de 7 rem moins la lettre du jour), les autres restent plus basses.
-    const hauteurs = ouvertes.map((m) => m.hauteur);
-    expect(Math.max(...hauteurs)).toBeGreaterThan(Math.min(...hauteurs) + 2);
-    expect(Math.max(...hauteurs)).toBeGreaterThan(70);
-  });
-
   test("les liens « Comprendre » ont un contraste de texte d'au moins 4,5:1 (AA)", async ({ page }) => {
     await page.goto(PARTIE_B);
     const lien = page.getByRole("button", { name: /Comprendre|Rotation|Taux de service/ }).first();
@@ -581,7 +585,7 @@ test.describe("Fiabilité de l'état de la partie", () => {
     await expect(page.getByRole("heading", { name: "Glossaire" })).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${PARTIE_B}$`));
-    await expect(page.getByRole("list", { name: "Chiffre d'affaires par jour" })).toBeVisible();
+    await expect(page.getByText(/^Semaine ordinaire : /)).toBeVisible();
   });
 
   test("la notion ouverte par « Comprendre » reste en haut de l'écran quand les chiffres comptables arrivent", async ({ page }) => {

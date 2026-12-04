@@ -99,6 +99,16 @@ export function ecritureAchats(entree: Base & { lignes: readonly LigneAchat[] })
 }
 
 /**
+ * Régularisation de remise refacturée par un laboratoire (engagement de volume non tenu) : la remise obtenue
+ * est reprise (débit du compte 609), avec sa TVA déductible, et due au fournisseur.
+ */
+export function ecritureRegularisationRemise(entree: Base & { libelle: string; montantHt: Centimes; categorieTva: CategorieTva }): Piece {
+  if (entree.montantHt <= 0) throw new RangeError("La régularisation doit être positive");
+  const tva = calculerTva(entree.montantHt, entree.categorieTva, entree.date);
+  return construire(entree, "AC", entree.libelle, [debiter("609", entree.montantHt), debiter("44566", tva), crediter("401", entree.montantHt + tva)]);
+}
+
+/**
  * Charge ou immobilisation payée à un fournisseur ou directement en banque.
  * `categorieTva` nulle : opération sans TVA. Une immobilisation (compte de classe 2) porte la TVA sur immobilisations.
  */

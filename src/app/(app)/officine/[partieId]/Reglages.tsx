@@ -475,7 +475,11 @@ export function Reglages({
                     <p key={labo.id}>
                       Tu as promis {pourcentage(f.engagement, 0)} en direct chez {labo.nom} : à {pourcentage(partRelachee, 0)}, tu es{" "}
                       {points(f.engagement - partRelachee)} points en dessous, au-delà de la tolérance de {points(TOLERANCE_ENGAGEMENT)} points. Au bilan
-                      annuel, tu perdras le palier (remise −{points(f.remise - remiseApresSanction(f.remise))} points, relation −15).
+                      annuel, tu perdras le palier : remise ramenée à{" "}
+                      {pourcentage(remiseApresSanction(labo.id, f.relation, f.remise, partRelachee, partie.dateJeu))} (−
+                      {points(f.remise - remiseApresSanction(labo.id, f.relation, f.remise, partRelachee, partie.dateJeu))} points), relation −15, pas de
+                      renégociation pendant 13 semaines. Chaque semaine jouée ainsi, la remise perçue en trop s&apos;ajoute à ce que le laboratoire te
+                      refacturera.
                     </p>
                   ))}
                   {onOuvrirLabos ? (

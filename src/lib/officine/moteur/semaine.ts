@@ -24,6 +24,7 @@ import {
   ecritureLiquidationTva,
   ecriturePaie,
   ecritureReglement,
+  ecritureRegularisationRemise,
   ecritureRemunerationExploitant,
   ecritureVariationStock,
   ecritureVentes,
@@ -38,7 +39,7 @@ import { reformesDeLaSemaine } from "../regles/reformes";
 import { echeancier } from "../scenarios/pret";
 import { appliquerPiece, type Echeance, type EtatOfficine } from "./etat";
 import { BOITES_PAR_ORDONNANCE } from "./marche";
-import { bilanAnnuel } from "./fournisseurs";
+import { bilanAnnuel, cumulerTropPercu } from "./fournisseurs";
 import { conditionsEffectives, coutBoite, prixVenteHt, remiseBoite, CONDITIONS_DEFAUT, type Conditions, type SegmentRemboursable } from "./prix";
 import { indiceSaisonnier } from "./saison";
 
@@ -98,8 +99,21 @@ export function avancerSemaine(etatEntree: EtatOfficine): ResultatSemaine {
   const jours = joursDeLaSemaine(lundi);
   const ouvres = jours.filter(estJourOuvre);
   const dateOp = ouvres.length > 0 ? ouvres[ouvres.length - 1] : lundi;
+  // Semaine à cheval sur deux exercices (31 décembre en semaine) : chaque opération est datée dans son exercice,
+  // au prorata des jours ouvrés de part et d'autre. La part de l'exercice qui se termine est passée avant la
+  // clôture (datée de son dernier jour ouvré), celle du nouvel exercice après (datée du dernier jour ouvré de la semaine).
+  const finExercice = jours.find(estFinDExercice);
+  const ouvresAvant = finExercice ? ouvres.filter((j) => j <= finExercice) : ouvres;
+  const aCheval = ouvresAvant.length > 0 && ouvresAvant.length < ouvres.length;
+  const dateAvant = aCheval ? ouvresAvant[ouvresAvant.length - 1] : dateOp;
+  const poidsDuJour = (j: DateISO) => POIDS_JOURS[jours.indexOf(j)];
+  const prorata = [ouvresAvant.reduce((s, j) => s + poidsDuJour(j), 0), ouvres.filter((j) => !ouvresAvant.includes(j)).reduce((s, j) => s + poidsDuJour(j), 0)];
+  /** Montant découpé entre l'exercice qui se termine et le suivant (tout dans le premier hors semaine à cheval). */
+  const decouper = (montant: Centimes): [Centimes, Centimes] => (aCheval ? (repartir(montant, prorata) as [Centimes, Centimes]) : [montant, 0]);
 
   const pieces: Piece[] = [];
+  /** Pièces du nouvel exercice, passées après la clôture de l'ancien. */
+  const apresCloture: Piece[] = [];
   const alertes: string[] = [];
   const solde = (compte: string) => etat.soldes[compte] ?? 0;
   const ajouter = (piece: Piece | null) => {
@@ -115,7 +129,7 @@ export function avancerSemaine(etatEntree: EtatOfficine): ResultatSemaine {
     const parCompte = new Map<string, Centimes>();
     for (const e of liste.filter((x) => x.semaine <= semaine)) parCompte.set(e.compte, (parCompte.get(e.compte) ?? 0) + e.montant);
     for (const [compte, montant] of parCompte) {
-      if (montant > 0) ajouter(ecritureReglement({ id: id("REG"), date: dateOp, compte, montant, sens }));
+      if (montant > 0) ajouter(ecritureReglement({ id: id("REG"), date: dateAvant, compte, montant, sens }));
     }
     return liste.filter((x) => x.semaine > semaine);
   };
@@ -149,6 +163,8 @@ export function avancerSemaine(etatEntree: EtatOfficine): ResultatSemaine {
     boites += nb;
     coutRemboursables += nb * coutBoite(segment, m.pfht, dateOp, conditions);
     remisesRemboursables += nb * remiseBoite(segment, m.pfht, dateOp, conditions);
+    // Engagements de volume non tenus cette semaine : la remise perçue en trop s'accumule jusqu'au bilan annuel.
+    if (segment === "generiques") cumulerTropPercu(etat, nb * m.pfht, dateOp);
   }
 
   const coefficient = decisions.coefficientPrixNonRemboursable;
@@ -175,11 +191,25 @@ export function avancerSemaine(etatEntree: EtatOfficine): ResultatSemaine {
     { compte: "7061", ht: ventes.honoraires, categorieTva: "honoraires" },
     { compte: "7062", ht: ventes.prestations, categorieTva: null },
   ];
-  const ttc = (ht: Centimes, categorie: "remboursable" | "honoraires") => ht + appliquerTaux(ht, tauxTva(categorie, dateOp));
-  const ttcRembourse = ttc(ventesRemboursables, "remboursable") + ttc(ventes.honoraires, "honoraires");
-  const tiersPayantAmo = arrondir(ttcRembourse * PART_AMO);
-  const tiersPayantAmc = arrondir(ttcRembourse * PART_AMC);
-  ajouter(ecritureVentes({ id: id("VE"), date: dateOp, lignes: lignesVente, tiersPayantAmo, tiersPayantAmc }));
+  let tiersPayantAmo = 0;
+  let tiersPayantAmc = 0;
+  const ventesDatees = (lignes: LigneVente[], date: DateISO): Piece => {
+    const ht = (compte: string) => lignes.find((l) => l.compte === compte)?.ht ?? 0;
+    const ttc = (montant: Centimes, categorie: "remboursable" | "honoraires") => montant + appliquerTaux(montant, tauxTva(categorie, date));
+    const ttcRembourse = ttc(ht("7071"), "remboursable") + ttc(ht("7061"), "honoraires");
+    const amo = arrondir(ttcRembourse * PART_AMO);
+    const amc = arrondir(ttcRembourse * PART_AMC);
+    tiersPayantAmo += amo;
+    tiersPayantAmc += amc;
+    return ecritureVentes({ id: id("VE"), date, lignes, tiersPayantAmo: amo, tiersPayantAmc: amc });
+  };
+  if (aCheval) {
+    const coupees = lignesVente.map((l) => ({ l, parts: decouper(l.ht) }));
+    ajouter(ventesDatees(coupees.map(({ l, parts }) => ({ ...l, ht: parts[0] })), dateAvant));
+    apresCloture.push(ventesDatees(coupees.map(({ l, parts }) => ({ ...l, ht: parts[1] })), dateOp));
+  } else {
+    ajouter(ventesDatees(lignesVente, dateOp));
+  }
 
   const rejet = alea.bernoulli(PROBABILITE_REJET);
   etat.encaissements.push({ semaine: semaine + 1, compte: "4111", montant: tiersPayantAmo });
@@ -197,22 +227,48 @@ export function avancerSemaine(etatEntree: EtatOfficine): ResultatSemaine {
       remiseHt: arrondir(remise * f),
       categorieTva,
     });
-    const piece = ecritureAchats({
-      id: id("AC"),
-      date: dateOp,
-      lignes: [
-        ligne("6071", coutRemboursables, remisesRemboursables, "remboursable"),
-        ligne("6072", coutOtc, 0, "non_remboursable_amm"),
-        ligne("6073", coutPara, 0, "parapharmacie"),
-      ],
-    });
-    ajouter(piece);
-    const dette = piece.lignes.find((l) => l.compte === "401")?.credit ?? 0;
+    const lignes = [
+      ligne("6071", coutRemboursables, remisesRemboursables, "remboursable"),
+      ligne("6072", coutOtc, 0, "non_remboursable_amm"),
+      ligne("6073", coutPara, 0, "parapharmacie"),
+    ];
+    const dettes: Piece[] = [];
+    if (aCheval) {
+      const coupees = lignes.map((l) => ({ l, brut: decouper(l.htBrut), remise: decouper(l.remiseHt) }));
+      const avant = ecritureAchats({ id: id("AC"), date: dateAvant, lignes: coupees.map(({ l, brut, remise }) => ({ ...l, htBrut: brut[0], remiseHt: remise[0] })) });
+      const apres = ecritureAchats({ id: id("AC"), date: dateOp, lignes: coupees.map(({ l, brut, remise }) => ({ ...l, htBrut: brut[1], remiseHt: remise[1] })) });
+      ajouter(avant);
+      apresCloture.push(apres);
+      dettes.push(avant, apres);
+    } else {
+      const piece = ecritureAchats({ id: id("AC"), date: dateOp, lignes });
+      ajouter(piece);
+      dettes.push(piece);
+    }
+    const dette = dettes.reduce((s, p) => s + (p.lignes.find((l) => l.compte === "401")?.credit ?? 0), 0);
     const [precoce, tardif] = repartir(dette, [40, 60]);
     etat.decaissements.push({ semaine: semaine + 5, compte: "401", montant: precoce }, { semaine: semaine + 6, compte: "401", montant: tardif });
   }
-  etat.stockCout += achats - coutMarchandises;
+  // Stock : la part de la semaine qui revient au nouvel exercice n'entre qu'après l'inventaire du 31 décembre.
+  const [achatsAvant, achatsApres] = decouper(achats);
+  const [coutAvant, coutApres] = decouper(coutMarchandises);
+  etat.stockCout += achatsAvant - coutAvant;
   etat.coutsRecents = [...etat.coutsRecents.slice(1), coutMarchandises];
+
+  // 4 bis. Bilan annuel des engagements de volume (dernière semaine de chaque année de jeu), avant les clôtures :
+  // la remise perçue en trop est refacturée dans l'exercice où elle a été obtenue.
+  const bilan = semaine % 52 === 51 ? bilanAnnuel(etat, dateAvant) : { alertes: [], regularisations: [] };
+  for (const r of bilan.regularisations) {
+    const piece = ecritureRegularisationRemise({
+      id: id("RGL"),
+      date: dateAvant,
+      libelle: `Régularisation de remise : ${r.nom}`,
+      montantHt: r.montant,
+      categorieTva: "remboursable",
+    });
+    ajouter(piece);
+    etat.decaissements.push({ semaine: semaine + 5, compte: "401", montant: piece.lignes.find((l) => l.compte === "401")?.credit ?? 0 });
+  }
 
   // 5. Clôture mensuelle (et annuelle) si la semaine contient une fin de mois.
   for (const dateFin of finsDeMoisDansLaSemaine(lundi)) {
@@ -272,10 +328,14 @@ export function avancerSemaine(etatEntree: EtatOfficine): ResultatSemaine {
     }
   }
 
+  // Part de la semaine qui revient au nouvel exercice (semaine à cheval sur le 31 décembre).
+  for (const piece of apresCloture) ajouter(piece);
+  etat.stockCout += achatsApres - coutApres;
+
   // 6. Rapport.
   const reformes = reformesDeLaSemaine(lundi).map(({ id: idReforme, titre, resume }) => ({ id: idReforme, titre, resume }));
   for (const r of reformes) alertes.push(`Réforme en vigueur : ${r.titre}.`);
-  if (semaine % 52 === 51) alertes.push(...bilanAnnuel(etat));
+  alertes.push(...bilan.alertes);
   if (solde("512") < 0) alertes.push("Découvert bancaire : la trésorerie est négative.");
   if (joursDeStock < 30) alertes.push("Stock bas : le taux de service baisse, des ventes sont perdues.");
   if (joursDeStock > 70) alertes.push("Stock élevé : de la trésorerie est immobilisée.");

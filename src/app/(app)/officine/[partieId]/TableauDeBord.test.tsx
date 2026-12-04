@@ -57,7 +57,9 @@ describe("TableauDeBord", () => {
     for (const libelle of ["Chiffre d'affaires", "Marge brute globale", "Trésorerie", "Stock", "À encaisser (tiers payant)", "À payer (fournisseurs)"]) {
       expect(screen.getAllByText(libelle).length).toBeGreaterThan(0);
     }
-    expect(screen.getByRole("list", { name: "Chiffre d'affaires par jour" })).toBeInTheDocument();
+    // Semaine sans jour férié : profil habituel dit en une phrase, pas de barres identiques d'une semaine à l'autre.
+    expect(screen.queryByRole("list", { name: "Chiffre d'affaires par jour" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Semaine ordinaire/)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /^Évolution de la trésorerie\./ })).toBeInTheDocument();
   });
 
@@ -166,8 +168,17 @@ describe("TableauDeBord", () => {
   it("dit que la répartition des ventes par jour est un profil type, et n'imbrique pas de cartes dans les cartes", () => {
     const jouees = simulerSemaines(initial, 2);
     const { container } = render(<TableauDeBord detail={{ partie: partie(2), etat: jouees.etat, dernierRapport: jouees.rapports[1], historique: [] }} />);
-    expect(screen.getByText(/Répartition type d'une semaine/)).toBeInTheDocument();
+    expect(screen.getByText(/profil habituel/)).toBeInTheDocument();
     expect(container.querySelectorAll("section .shadow-card")).toHaveLength(0);
+  });
+
+  it("montre les barres par jour la semaine du lundi de Pâques, qui s'écarte du profil", () => {
+    const jouees = simulerSemaines(initial, 13);
+    const paques = jouees.rapports[12];
+    expect(paques.debut).toBe("2027-03-29");
+    render(<TableauDeBord detail={{ partie: partie(13), etat: jouees.etat, dernierRapport: paques, historique: [] }} />);
+    expect(screen.getByRole("list", { name: "Chiffre d'affaires par jour" })).toBeInTheDocument();
+    expect(screen.getByText(/Lundi de Pâques/)).toBeInTheDocument();
   });
 
   it("signale un découvert en rouge et le dit dans les alertes", () => {
