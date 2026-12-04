@@ -92,9 +92,9 @@ export function VentesParJour({ jours }: { jours: readonly { date: string; chiff
   const fermes = jours.slice(0, 6).filter((j) => j.chiffreAffaires === 0);
   if (fermes.length === 0) {
     return (
-      <p className="text-body text-ink-2">
-        Semaine ordinaire : le chiffre d&apos;affaires suit le profil habituel, lundi et vendredi les plus forts, samedi le plus faible, dimanche fermé.
-        Le détail par jour s&apos;affiche les semaines qui s&apos;en écartent, quand un jour férié ferme l&apos;officine.
+      <p className={metaText}>
+        Semaine ordinaire : le chiffre d&apos;affaires suit le profil habituel (lundi et vendredi les plus forts, samedi le plus faible, dimanche fermé).
+        Un jour férié ferme l&apos;officine : le détail par jour apparaît alors.
       </p>
     );
   }

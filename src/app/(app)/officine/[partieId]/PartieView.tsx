@@ -195,21 +195,24 @@ export function PartieView({ partieId }: { partieId: string }) {
         </p>
       </header>
 
-      {/* Une seule rangée de trois boutons (au lieu de deux) : les chiffres de l'onglet commencent plus haut dans l'écran. */}
-      <div className="grid max-w-md grid-cols-[1.4fr_1fr_1fr] gap-2">
-        <button type="button" className={`${BOUTON_JEU_PRINCIPAL} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(1)}>
-          Semaine suivante
-        </button>
-        <button type="button" className={`${BOUTON_JEU} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(4)}>
-          +4 semaines
-        </button>
-        <button type="button" className={`${BOUTON_JEU} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(13)}>
-          +13 semaines
-        </button>
+      {/* Une seule rangée de trois boutons (au lieu de deux) : les chiffres de l'onglet commencent plus haut dans l'écran.
+          Le message d'état se range sous les boutons (écart serré) et non entre deux écarts de section : moins de vide avant les onglets. */}
+      <div className="flex flex-col gap-1.5">
+        <div className="grid max-w-md grid-cols-[1.4fr_1fr_1fr] gap-2">
+          <button type="button" className={`${BOUTON_JEU_PRINCIPAL} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(1)}>
+            Semaine suivante
+          </button>
+          <button type="button" className={`${BOUTON_JEU} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(4)}>
+            +4 semaines
+          </button>
+          <button type="button" className={`${BOUTON_JEU} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(13)}>
+            +13 semaines
+          </button>
+        </div>
+        <p role="status" className={`${metaText} min-h-5`}>
+          {annonce}
+        </p>
       </div>
-      <p role="status" className={`${metaText} min-h-5`}>
-        {annonce}
-      </p>
 
       <SegmentedControl
         options={ONGLETS}
