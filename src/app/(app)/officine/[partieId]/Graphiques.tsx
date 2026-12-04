@@ -1,4 +1,4 @@
-import { dateCourte, dateLongue, eurosEntiers, milliersEuros } from "@/lib/officine/format";
+import { dateCourte, dateLongue, eurosEntiers, insecables, milliersEuros } from "@/lib/officine/format";
 import { joursFeries } from "@/lib/officine/calendrier";
 import { metaText } from "@/lib/ui";
 
@@ -75,8 +75,8 @@ export function Sparkline({
         </p>
       </div>
       <div className={`${metaText} tabular-nums`} aria-hidden="true">
-        <p>{ligneDebutFin}</p>
-        <p>{ligneExtremes}</p>
+        <p>{insecables(ligneDebutFin)}</p>
+        <p>{insecables(ligneExtremes)}</p>
       </div>
     </>
   );

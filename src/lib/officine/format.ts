@@ -23,6 +23,18 @@ export function pourcentage(part: number, decimales = 1): string {
   return `${(part * 100).toFixed(decimales).replace(".", ",")} %`;
 }
 
+/**
+ * Typographie française d'un texte affiché : espace insécable avant « % », « € », « : », « ; » et « » », après « « », et
+ * dans les milliers (« 27,6 % », « 43 894 € »), pour qu'un signe ne parte jamais seul en début de ligne. À n'appliquer qu'au texte
+ * VISIBLE : les noms accessibles et les valeurs comparées restent en espaces ordinaires.
+ */
+export function insecables(texte: string): string {
+  return texte
+    .replace(/ (?=[%€:;»])/g, "\u00a0")
+    .replace(/« /g, "«\u00a0")
+    .replace(/(\d) (?=\d{3}\b)/g, "$1\u00a0");
+}
+
 const dateUtc = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 /** « 4 janv. » */

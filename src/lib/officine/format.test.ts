@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateCourte, dateLongue, erreurGraine, euros, eurosEntiers, MESSAGE_GRAINE, pourcentage, periodeDeJeu, resumeTypologie, valeurGraine } from "./format";
+import { dateCourte, dateLongue, erreurGraine, euros, insecables, eurosEntiers, MESSAGE_GRAINE, pourcentage, periodeDeJeu, resumeTypologie, valeurGraine } from "./format";
 import { TYPOLOGIES } from "./scenarios/typologies";
 
 const normaliser = (texte: string) => texte.replace(/\s/g, " ");
@@ -66,5 +66,14 @@ describe("erreurGraine", () => {
     expect(erreurGraine("1.5")).toBe(MESSAGE_GRAINE);
     expect(erreurGraine("-5")).toBe(MESSAGE_GRAINE);
     expect(erreurGraine("abc")).toBe(MESSAGE_GRAINE);
+  });
+});
+
+describe("insecables", () => {
+  it("colle %, €, deux-points et guillemets à ce qui les précède", () => {
+    expect(insecables("Proche : 27,6 % sur 43 894 € (« a »)")).toBe("Proche\u00a0: 27,6\u00a0% sur 43\u00a0894\u00a0€ («\u00a0a\u00a0»)");
+  });
+  it("laisse les autres espaces tranquilles", () => {
+    expect(insecables("sur les 40 dernières semaines")).toBe("sur les 40 dernières semaines");
   });
 });
