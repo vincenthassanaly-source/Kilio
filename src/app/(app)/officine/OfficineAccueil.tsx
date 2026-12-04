@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/skeletons/Skeleton";
 import { useBackClose } from "@/hooks/useBackClose";
 import { runAction } from "@/lib/actions/runAction";
 import { lireResultat } from "@/lib/films/lire";
-import { PlusIcon } from "@/components/icons";
+import { ChevronIcon, PlusIcon } from "@/components/icons";
 import { avancementPartie, dateLongue, erreurGraine, resumeTypologie, valeurGraine } from "@/lib/officine/format";
 import { fail } from "@/lib/actions/result";
 import { isNetworkError } from "@/lib/network";
@@ -21,8 +21,10 @@ import { queryKeys } from "@/lib/query/keys";
 import { addCard, addCardIcon, addCardSousTitre, addCardTitre, card, emptyState, errorText, input, label, metaText, primaryButton } from "@/lib/ui";
 import { CompteurNom, compteurVisible, LONGUEUR_MAX_NOM } from "./CompteurNom";
 
-// Carte-lien d'une partie (une seule entité) : retour au toucher et anneau de focus du système, comme `cardTight`.
-const CARTE_PARTIE = `${card} flex flex-col gap-0.5 transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover:bg-surface-alt active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`;
+// Ligne d'une partie dans le registre : un seul panneau posé, des filets entre les lignes (pas une carte par partie).
+// Retour au toucher en teinte (le panneau groupe plusieurs lignes : pas d'échelle) ; l'anneau de focus se replie à l'intérieur de la ligne.
+const LIGNE_PARTIE =
+  "flex min-h-16 items-center justify-between gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-surface-alt active:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kcal";
 
 function NouvellePartie({ onClose }: { onClose: () => void }) {
   const router = useRouter();
@@ -174,7 +176,7 @@ export function OfficineAccueil() {
   });
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       <button type="button" className={addCard} onClick={() => setCreation(true)}>
         <span className={addCardIcon}>
           <PlusIcon size={18} />
@@ -195,15 +197,18 @@ export function OfficineAccueil() {
       ) : data.length === 0 ? (
         <p className={emptyState}>Aucune partie pour le moment. Ajoute-en une pour apprendre la gestion d&apos;une pharmacie.</p>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-card">
           {data.map((p) => (
             <li key={p.id}>
-              <Link href={`/officine/${p.id}`} className={CARTE_PARTIE}>
-                <span className="text-body font-semibold text-ink">{p.nom}</span>
-                <span className={metaText}>
-                  {TYPOLOGIES[p.typologie].libelle} · {avancementPartie(p.semaine)}
+              <Link href={`/officine/${p.id}`} className={LIGNE_PARTIE}>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-body font-semibold text-ink">{p.nom}</span>
+                  <span className={metaText}>
+                    {TYPOLOGIES[p.typologie].libelle} · {avancementPartie(p.semaine)}
+                  </span>
+                  <span className={metaText}>Prochaine semaine : {dateLongue(p.dateJeu)}</span>
                 </span>
-                <span className={metaText}>Prochaine semaine : {dateLongue(p.dateJeu)}</span>
+                <ChevronIcon sens="droite" size={18} className="shrink-0 text-ink-3" />
               </Link>
             </li>
           ))}

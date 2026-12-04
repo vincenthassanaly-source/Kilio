@@ -24,7 +24,8 @@ import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
 import { PLAFONDS_REMISES } from "@/lib/officine/regles/donnees";
 import { valeurA } from "@/lib/officine/regles/resoudre";
 import { queryKeys } from "@/lib/query/keys";
-import { card, LIEN_COMPRENDRE, metaText, primaryButton, secondaryButton, sectionTitle, textButton } from "@/lib/ui";
+import { card, LIEN_COMPRENDRE, metaText, primaryButton, secondaryButton, textButton } from "@/lib/ui";
+import { RYTHME_ONGLET, Section, TITRE_SECTION } from "../editorial";
 
 /** « 28,0 % » avec une espace insécable : le « % » ne part jamais seul en bout de ligne. */
 const pc = (part: number, decimales = 1) => pourcentage(part, decimales).replace(" %", " %");
@@ -122,11 +123,11 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
   return (
     <section aria-busy={occupe} className={`${card} flex flex-col gap-3`}>
       <div className="flex flex-col gap-0.5">
-        <h3 className="text-body font-semibold text-ink">{labo.nom}</h3>
+        <h3 className={TITRE_SECTION}>{labo.nom}</h3>
         <p className={metaText}>{labo.profil}</p>
         <p className={metaText}>{pc(labo.part, 0)} de tes achats directs de génériques : sa remise pèse d&apos;autant dans la remise moyenne.</p>
       </div>
-      <dl className="grid grid-cols-3 gap-2 text-center">
+      <dl className="grid grid-cols-3 divide-x divide-line border-y border-line py-2.5 text-center">
         <div>
           <dt className={metaText}>Remise</dt>
           <dd className="font-display text-heading-sm font-semibold tabular-nums text-ink">{pc(f.remise)}</dd>
@@ -299,9 +300,8 @@ export function Fournisseurs({
   // Plafond légal, puis la règle d'engagement et sa sanction.
   const notions = ["plafond-remise", "engagement-volume"].map((id) => trouverTerme(id)).filter((n) => n !== undefined);
   return (
-    <div className="flex flex-col gap-4">
-      <section className={`${card} flex flex-col gap-2`}>
-        <h2 className={sectionTitle}>Achats directs de génériques</h2>
+    <div className={RYTHME_ONGLET}>
+      <Section titre="Achats directs de génériques" filet={false} className="gap-2">
         <p className="text-body text-ink-2">
           Remise moyenne obtenue : <strong className="text-ink">{pc(remiseMoyenne(etat.fournisseurs))}</strong> du prix fabricant (plafond légal&nbsp;:{" "}
           {pc(plafond, 0)}). En échange d&apos;un engagement de volume, un laboratoire accorde une meilleure remise. Si tu ne le tiens pas (plus de{" "}
@@ -332,7 +332,7 @@ export function Fournisseurs({
           {onOuvrirReglages ? null : " (réglable dans Réglages)"}
         </p>
         {onOuvrirReglages ? <LienReglages onClick={onOuvrirReglages} libelle="Modifier dans Réglages" /> : null}
-      </section>
+      </Section>
       {LABORATOIRES.map((labo) => (
         <CarteLabo key={labo.id} labo={labo} detail={detail} onOuvrirReglages={onOuvrirReglages} />
       ))}

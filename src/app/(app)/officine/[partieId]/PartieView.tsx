@@ -196,7 +196,7 @@ export function PartieView({ partieId }: { partieId: string }) {
       </header>
 
       {/* Une seule rangée de trois boutons (au lieu de deux) : les chiffres de l'onglet commencent plus haut dans l'écran. */}
-      <div className="grid max-w-md grid-cols-3 gap-2">
+      <div className="grid max-w-md grid-cols-[1.4fr_1fr_1fr] gap-2">
         <button type="button" className={`${BOUTON_JEU_PRINCIPAL} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(1)}>
           Semaine suivante
         </button>
@@ -224,7 +224,7 @@ export function PartieView({ partieId }: { partieId: string }) {
       />
 
       {/* Pendant le calcul, le contenu affiché est celui de l'ancienne semaine : on l'atténue et on le déclare occupé. */}
-      <div aria-busy={enCours} className={`flex flex-col gap-4 transition-opacity ${enCours ? "opacity-60" : ""}`}>
+      <div aria-busy={enCours} className={`flex flex-col gap-5 transition-opacity ${enCours ? "opacity-60" : ""}`}>
       {onglet === "tableau" ? (
         <TableauDeBord
           detail={data}

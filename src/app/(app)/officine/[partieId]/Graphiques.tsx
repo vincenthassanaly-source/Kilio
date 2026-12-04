@@ -30,6 +30,8 @@ export function Sparkline({
   const ecart = max - min || 1;
   const y = (v: number) => 27 - ((v - min) / ecart) * 26;
   const points = valeurs.map((v, i) => `${((i / (valeurs.length - 1)) * 100).toFixed(2)},${y(v).toFixed(2)}`).join(" ");
+  // Surface sous la courbe, jusqu'à la ligne du zéro : elle donne du poids au tracé sans ajouter d'information (voir les valeurs écrites dessous).
+  const aire = `0,${y(0).toFixed(2)} ${points} 100,${y(0).toFixed(2)}`;
 
   const debut = valeurs[0];
   const fin = valeurs[valeurs.length - 1];
@@ -49,7 +51,7 @@ export function Sparkline({
           aria-label={`${ariaLabel}. ${ligneDebutFin}. ${ligneExtremes}`}
           viewBox="0 0 100 28"
           preserveAspectRatio="none"
-          className="h-20 min-w-0 flex-1 text-[var(--accent-officine)]"
+          className="h-24 min-w-0 flex-1 text-[var(--accent-officine)]"
         >
           {min < 0 ? (
             <line x1="0" x2="100" y1={y(0)} y2={y(0)} stroke="currentColor" strokeOpacity="0.45" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
@@ -57,6 +59,7 @@ export function Sparkline({
             // Ligne de base : le bas du cadre vaut zéro (contour de contrôle, ≥ 3:1 sur la surface).
             <line x1="0" x2="100" y1={y(0)} y2={y(0)} stroke="var(--control-border)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
           )}
+          <polygon points={aire} fill="currentColor" fillOpacity="0.1" stroke="none" />
           <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
         </svg>
         {/* Échelle : le haut et le bas du cadre (le zéro, ou le plus bas quand il est négatif). */}

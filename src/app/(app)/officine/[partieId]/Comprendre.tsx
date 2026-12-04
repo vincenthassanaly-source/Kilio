@@ -15,7 +15,11 @@ import {
 } from "@/lib/officine/pedagogie/indicateurs";
 import type { Confiance, Source } from "@/lib/officine/regles/types";
 import { requeteCompta } from "./requeteCompta";
-import { card, emptyState, eyebrow, input, label, metaText, pillTag, sectionTitle, textButton } from "@/lib/ui";
+import { emptyState, input, label, metaText, pillTag, textButton } from "@/lib/ui";
+import { Panneau, RYTHME_ONGLET, Section, TITRE_SECTION } from "../editorial";
+
+/** Sous-titre d'un détail (Formule, Règles appliquées…) : plus lisible qu'un libellé grisé, sans devenir un titre. */
+const SOUS_TITRE = "text-small font-semibold text-ink-2";
 
 const LIBELLES_VERDICT: Record<Verdict, string> = {
   au_dessus: "Au-dessus",
@@ -102,11 +106,11 @@ function CarteIndicateur({ explication, ouvrirNotion }: { explication: Explicati
       id={`indicateur-${explication.cle}`}
       tabIndex={-1}
       aria-labelledby={idTitre}
-      // Zone délimitée par un filet, sans fond ni ombre : pas de carte dans la carte « Indicateurs clés » (comme au Bord).
-      className={`${MARGE_SAUT} ${FOCUS} flex flex-col gap-2 rounded-row border border-line p-3.5`}
+      // Ligne du registre : un filet entre deux indicateurs, ni fond ni boîte (comme au Bord).
+      className={`${MARGE_SAUT} ${FOCUS} flex flex-col gap-2 border-t border-line py-4 first:border-t-0 first:pt-1`}
     >
       <div className="flex items-start justify-between gap-2">
-        <h3 id={idTitre} className={eyebrow}>
+        <h3 id={idTitre} className="text-label font-semibold text-ink-2">
           {explication.libelle}
         </h3>
         <BadgeConfiance confiance={explication.confiance} />
@@ -129,16 +133,16 @@ function CarteIndicateur({ explication, ouvrirNotion }: { explication: Explicati
       {ouvert ? (
         <div id={idDetail} className="flex flex-col gap-3 border-t border-line pt-3">
           <div className="flex flex-col gap-1">
-            <p className={eyebrow}>Formule</p>
+            <p className={SOUS_TITRE}>Formule</p>
             <p className="text-body text-ink">{explication.formule}</p>
           </div>
           <div className="flex flex-col gap-1">
-            <p className={eyebrow}>Règles appliquées</p>
+            <p className={SOUS_TITRE}>Règles appliquées</p>
             <ListeRegles regles={explication.regles} />
           </div>
           {comparaison ? (
             <div className="flex flex-col gap-1">
-              <p className={eyebrow}>Référence du secteur</p>
+              <p className={SOUS_TITRE}>Référence du secteur</p>
               <p className="flex flex-wrap items-center gap-2">
                 <BadgeConfiance confiance={comparaison.confiance} />
                 <LigneSource source={comparaison.source} />
@@ -192,7 +196,7 @@ function ItemGlossaire({
         <div id={idDetail} className="flex flex-col gap-3 pt-1 pb-3">
           <p className="text-body text-ink">{terme.definition}</p>
           <div className="flex flex-col gap-1">
-            <p className={eyebrow}>Pourquoi c&apos;est important</p>
+            <p className={SOUS_TITRE}>Pourquoi c&apos;est important</p>
             <p className="text-body text-ink-2">{terme.pourquoi}</p>
           </div>
           <p className="flex flex-wrap items-center gap-2">
@@ -294,16 +298,13 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
       : `L'EBE apparaît après ${JOURS_MIN_EBE / 7} semaines d'exercice, quand son cumul devient comparable aux moyennes annuelles du secteur.`;
 
   return (
-    <div ref={racine} className="flex flex-col gap-4">
+    <div ref={racine} className={RYTHME_ONGLET}>
       {/* Le glossaire vient après le débrief et les indicateurs : ce raccourci mène droit à sa recherche. */}
       <button type="button" className={`${textButton} self-start`} onClick={() => aller(idRecherche)}>
         Chercher une notion
       </button>
       {rapport && debrief ? (
-        <section className={`${card} flex flex-col gap-3`} aria-labelledby="comprendre-debrief">
-          <h2 id="comprendre-debrief" className={sectionTitle}>
-            {debrief.titre}
-          </h2>
+        <Panneau titre={debrief.titre} className="gap-3">
           <div className="flex flex-col gap-2">
             {debrief.phrases.map((phrase) => (
               <p key={phrase} className="text-body text-ink">
@@ -311,10 +312,10 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
               </p>
             ))}
           </div>
-        </section>
+        </Panneau>
       ) : (
-        <section id="comprendre-debut-carte" tabIndex={-1} className={`${card} ${MARGE_SAUT} ${FOCUS} flex flex-col gap-2`} aria-labelledby="comprendre-debut">
-          <h2 id="comprendre-debut" className={sectionTitle}>
+        <section id="comprendre-debut-carte" tabIndex={-1} className={`${MARGE_SAUT} ${FOCUS} flex flex-col gap-2`} aria-labelledby="comprendre-debut">
+          <h2 id="comprendre-debut" className={TITRE_SECTION}>
             Rien à expliquer pour l&apos;instant
           </h2>
           <p className="text-body text-ink-2">
@@ -324,12 +325,12 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
       )}
 
       {/* Même dépliant que les autres (chevron à droite, 44 px de haut) ; la zone touchable est tout le `summary`. */}
-      <details className="group rounded-card border border-line bg-surface shadow-card">
-        <summary className={`${BOUTON_DEPLIANT} cursor-pointer list-none px-4 py-2 [&::-webkit-details-marker]:hidden`}>
+      <details className="group border-y border-line">
+        <summary className={`${BOUTON_DEPLIANT} cursor-pointer list-none py-2 [&::-webkit-details-marker]:hidden`}>
           <span>D&apos;où viennent les chiffres et les règles ?</span>
           <Chevron />
         </summary>
-        <ul className="flex flex-col gap-1 px-4 pb-4 text-small">
+        <ul className="flex flex-col gap-1 pb-4 text-small">
           {Object.entries(LIBELLES_CONFIANCE).map(([niveau, texte]) => (
             <li key={niveau} className="text-ink-2">
               <strong className="text-ink">{NIVEAUX_CONFIANCE[niveau as keyof typeof NIVEAUX_CONFIANCE]}</strong> ({niveau}) : {texte}
@@ -339,12 +340,9 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
       </details>
 
       {rapport ? (
-        <section className={`${card} flex flex-col gap-3`} aria-labelledby="comprendre-indicateurs">
-          <h2 id="comprendre-indicateurs" className={sectionTitle}>
-            Indicateurs clés
-          </h2>
+        <Section titre="Indicateurs clés" filet={false}>
           <p className={metaText}>Chaque chiffre vient d&apos;une règle datée et sourcée. La fiabilité affichée est celle de la règle la moins sûre.</p>
-          <div className="grid grid-cols-1 gap-3 min-[26rem]:grid-cols-2">
+          <div className="flex flex-col">
             {explications.map((explication) => (
               <CarteIndicateur key={explication.cle} explication={explication} ouvrirNotion={ouvrirNotion} />
             ))}
@@ -361,13 +359,10 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
               <p className={metaText}>{raisonEbeAbsent}</p>
             )
           ) : null}
-        </section>
+        </Section>
       ) : null}
 
-      <section className={`${card} flex flex-col gap-3`} aria-labelledby="comprendre-glossaire">
-        <h2 id="comprendre-glossaire" className={sectionTitle}>
-          Glossaire
-        </h2>
+      <Section titre="Glossaire">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={idRecherche} className={label}>
             Rechercher une notion
@@ -421,7 +416,7 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
             ))}
           </ul>
         )}
-      </section>
+      </Section>
     </div>
   );
 }
