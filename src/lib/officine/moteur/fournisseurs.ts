@@ -96,9 +96,9 @@ export function proposer(etat: EtatOfficine, laboId: string, engagement: number,
   if (plafonne) {
     texte = `${labo.nom} irait plus loin, mais la loi plafonne la remise sur les génériques à ${pct(plafondLegal)}.`;
   } else if (remiseProposee > courant.remise + 0.0005) {
-    texte = `${labo.nom} propose ${pct(remiseProposee)} contre ${pct(courant.remise)} aujourd'hui, en échange de votre engagement.`;
+    texte = `${labo.nom} propose ${pct(remiseProposee)} contre ${pct(courant.remise)} aujourd'hui, en échange de ton engagement.`;
   } else if (remiseProposee < courant.remise - 0.0005) {
-    texte = `${labo.nom} ne ferait que ${pct(remiseProposee)}, moins que vos conditions actuelles (${pct(courant.remise)}). Mieux vaut ne pas accepter.`;
+    texte = `${labo.nom} ne ferait que ${pct(remiseProposee)}, moins que tes conditions actuelles (${pct(courant.remise)}). Mieux vaut ne pas accepter.`;
   } else {
     texte = `${labo.nom} maintient ${pct(courant.remise)} : cet engagement ne change rien pour lui.`;
   }
@@ -168,7 +168,7 @@ export function bilanAnnuel(etat: EtatOfficine): string[] {
       f.relation = borner(f.relation - 15, 0, 100);
       f.remise = remiseApresSanction(f.remise);
       alertes.push(
-        `${alertePalierPerdu(labo.nom)} : vous aviez promis ${Math.round(f.engagement * 100)} % en direct, vous êtes à ${Math.round(etat.decisions.partDirectGeneriques * 100)} %. Sa remise baisse.`,
+        `${alertePalierPerdu(labo.nom)} : tu avais promis ${Math.round(f.engagement * 100)} % en direct, tu es à ${Math.round(etat.decisions.partDirectGeneriques * 100)} %. Sa remise baisse.`,
       );
     } else {
       f.relation = borner(f.relation + 5, 0, 100);

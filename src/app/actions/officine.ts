@@ -287,7 +287,7 @@ function refusReglage(modifications: Partial<Decisions>): string | null {
     const { libelle, bornes, entier } = REGLAGES_MODIFIABLES[cle];
     const { min, max } = LIMITES_DECISIONS[cle];
     if (typeof valeur !== "number" || !Number.isFinite(valeur) || valeur < min || valeur > max) return `${libelle} : valeur hors limites (${bornes}).`;
-    if (entier && !Number.isInteger(valeur)) return `${libelle} : choisissez un nombre entier de jours.`;
+    if (entier && !Number.isInteger(valeur)) return `${libelle} : choisis un nombre entier de jours.`;
   }
   return null;
 }
@@ -311,7 +311,7 @@ export async function changerDecisions(partieId: string, modifications: Partial<
     } catch (erreur) {
       // Réglage déjà enregistré devenu invalide : le message du moteur nomme un champ interne, on ne l'expose pas.
       console.error("changerDecisions:", erreur instanceof Error ? erreur.message : erreur);
-      return fail("Réglage invalide : rechargez la partie puis réessayez.");
+      return fail("Réglage invalide : recharge la partie puis réessaie.");
     }
     const { error } = await supabase
       .from("officine_etats")

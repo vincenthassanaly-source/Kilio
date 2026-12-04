@@ -79,12 +79,12 @@ function Depart({ detail }: { detail: PartieDetail }) {
   return (
     <div className="flex flex-col gap-4">
       <Bloc
-        titre="Votre officine à la reprise"
+        titre="Ton officine à la reprise"
         enfants={
           <>
             <p className="text-body text-ink-2">
-              Aucune semaine n&apos;a encore été jouée. Voici la situation le jour de la signature : réglez vos choix dans l&apos;onglet Réglages,
-              puis jouez votre première semaine.
+              Aucune semaine n&apos;a encore été jouée. Voici la situation le jour de la signature : règle tes choix dans l&apos;onglet Réglages,
+              puis joue ta première semaine.
             </p>
             <div className="grid grid-cols-2 gap-3">
               <Indicateur libelle="Chiffre d'affaires annuel" valeur={eurosEntiers(etat.chiffreAffaires)} aide="Hors taxes" />
@@ -267,7 +267,7 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
           rapport.alertes.length === 0 && !ecartAExpliquer ? (
             <p className={metaText}>
               {detail.fluxTresorerieIndisponible
-                ? "Le détail de la trésorerie n'a pas pu être chargé : rechargez la page pour savoir d'où vient son écart."
+                ? "Le détail de la trésorerie n'a pas pu être chargé : recharge la page pour savoir d'où vient son écart."
                 : "Rien à signaler cette semaine."}
             </p>
           ) : (

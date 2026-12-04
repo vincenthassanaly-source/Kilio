@@ -163,7 +163,7 @@ describe("Comptabilite : vue et exercice dans l'adresse", () => {
   it("n'affiche jamais un message technique brut quand l'erreur ne vient pas du serveur de la partie", async () => {
     lireComptabilite.mockRejectedValue(new Error("An unexpected response was received from the server."));
     afficher();
-    expect(await screen.findByText("Impossible de charger la comptabilité. Réessayez.")).toBeInTheDocument();
+    expect(await screen.findByText("Impossible de charger la comptabilité. Réessaie.")).toBeInTheDocument();
     expect(screen.queryByText(/unexpected response/)).not.toBeInTheDocument();
   });
 });

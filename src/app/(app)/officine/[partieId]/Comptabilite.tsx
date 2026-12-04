@@ -121,7 +121,7 @@ function Resultat({ compta, onComprendre }: { compta: ComptabiliteDto } & Notion
     return (
       <section className={`${card} flex flex-col gap-1`}>
         <h2 className={sectionTitle}>Compte de résultat</h2>
-        <p className="text-body text-ink-2">Aucune vente pour le moment : jouez une première semaine pour voir le compte de résultat se remplir.</p>
+        <p className="text-body text-ink-2">Aucune vente pour le moment : joue une première semaine pour voir le compte de résultat se remplir.</p>
       </section>
     );
   }
@@ -334,7 +334,7 @@ export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: st
     queryFn: () =>
       lireResultat(
         lireComptabilite(partieId, annee, piecesJournal).catch((e: unknown) =>
-          fail(isNetworkError(e) ? "Pas de connexion : la comptabilité n'a pas pu être chargée." : "Impossible de charger la comptabilité. Réessayez."),
+          fail(isNetworkError(e) ? "Pas de connexion : la comptabilité n'a pas pu être chargée." : "Impossible de charger la comptabilité. Réessaie."),
         ),
       ),
     // Changer d'exercice ou jouer une semaine garde l'écran précédent (et le sélecteur) le temps du chargement.

@@ -253,7 +253,7 @@ describe("debriefHebdomadaire", () => {
     expect(d.phrases[1]).toContain("Le plus gros mouvement est la trésorerie");
     expect(d.phrases[1]).toContain("Les encaissements (tiers payant, comptoir) ont dépassé les paiements de la semaine.");
     expect(d.phrases[2]).toBe("La marge brute globale est proche de la moyenne CGP 2024 (28,3 %), à 28,8 % sur les 6 dernières semaines.");
-    expect(d.phrases[3]).toBe("Conseil : rien d'urgent cette semaine. Poursuivez en surveillant la trésorerie et les jours de stock.");
+    expect(d.phrases[3]).toBe("Conseil : rien d'urgent cette semaine. Poursuis en surveillant la trésorerie et les jours de stock.");
   });
 
   it("choisit le plus fort mouvement relatif parmi chiffre d'affaires, marge et trésorerie", () => {
@@ -322,7 +322,7 @@ describe("conseil cohérent avec les alertes", () => {
   it("conseille de remonter un stock bas et de baisser un stock élevé", () => {
     expect(avec({ joursDeStock: 25, tauxDeService: 0.9 })).toContain("le stock est bas (25 jours)");
     expect(avec({ joursDeStock: 25, tauxDeService: 0.9 })).toContain("90,0 %");
-    expect(avec({ joursDeStock: 80 })).toContain("votre stock couvre 80 jours");
+    expect(avec({ joursDeStock: 80 })).toContain("ton stock couvre 80 jours");
   });
 
   it("n'agit pas sur les seuils eux-mêmes (30 et 70 jours)", () => {

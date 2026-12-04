@@ -89,7 +89,7 @@ export function PartieView({ partieId }: { partieId: string }) {
       await attendreEcritures();
       // Une erreur levée (réseau, réponse inattendue) devient un message français : seuls ceux de `fail()` s'affichent.
       const resultat = chargerPartie(partieId).catch((e: unknown) =>
-        fail(isNetworkError(e) ? "Pas de connexion : la partie n'a pas pu être chargée." : "Impossible de charger la partie. Réessayez."),
+        fail(isNetworkError(e) ? "Pas de connexion : la partie n'a pas pu être chargée." : "Impossible de charger la partie. Réessaie."),
       );
       return lireResultat(resultat);
     },

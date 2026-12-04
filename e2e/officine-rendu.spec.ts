@@ -246,7 +246,7 @@ test.describe("Labos", () => {
     await page.getByRole("button", { name: /^Labos/ }).click();
     await expect(page.getByText(/La relation \(0 à 100\) mesure la confiance/)).toBeVisible({ timeout: 15000 });
 
-    const curseur = page.getByLabel("Part des génériques que vous promettez en direct").first();
+    const curseur = page.getByLabel("Part des génériques que tu promets en direct").first();
     await curseur.fill("100");
     // Espaces insécables avant « % » : `\s` les couvre.
     await expect(page.getByText(/100\s% promis contre .* achetés en direct/).first()).toBeVisible();
@@ -391,7 +391,7 @@ test.describe("Lisibilité du Bord", () => {
     test(`départ : les montants à 7 chiffres tiennent sur une ligne, sans « € » seul à la ligne (${largeur} px)`, async ({ page }) => {
       await page.setViewportSize({ width: largeur, height: 844 });
       await page.goto(PARTIE_A);
-      await expect(page.getByRole("heading", { name: "Votre officine à la reprise" })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole("heading", { name: "Ton officine à la reprise" })).toBeVisible({ timeout: 15000 });
       const lignes = await lignesDesChiffres(page);
       expect(lignes.length).toBe(6);
       expect(lignes.filter((l) => l.lignes > 1)).toEqual([]);
@@ -441,7 +441,7 @@ test.describe("Lisibilité du Bord", () => {
 
   test("+13 depuis la reprise : le résumé part de la situation de départ, et la chute de trésorerie de fin de mois est expliquée", async ({ page }) => {
     await page.goto(PARTIE_A);
-    await expect(page.getByRole("heading", { name: "Votre officine à la reprise" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("heading", { name: "Ton officine à la reprise" })).toBeVisible({ timeout: 15000 });
     const depart = (await page.getByText("Trésorerie", { exact: true }).locator("xpath=following-sibling::p[1]").textContent())!.replace(/\s+/g, " ");
     await page.getByRole("button", { name: "Réglages" }).click();
     await page.getByRole("button", { name: /Créer une copie/ }).click();

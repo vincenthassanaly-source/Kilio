@@ -99,7 +99,7 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
       await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
       setProposition(null);
       setConfirmation(
-        `Accord enregistré : remise ${pc(acceptee.remiseProposee)}, engagement ${engagement} %. Vous pourrez renégocier avec ce laboratoire dans ${DELAI_ENTRE_NEGOCIATIONS} semaines.`,
+        `Accord enregistré : remise ${pc(acceptee.remiseProposee)}, engagement ${engagement} %. Tu pourras renégocier avec ce laboratoire dans ${DELAI_ENTRE_NEGOCIATIONS} semaines.`,
       );
     }
     setOccupe(false);
@@ -113,7 +113,7 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
       <div className="flex flex-col gap-0.5">
         <h3 className="text-body font-semibold text-ink">{labo.nom}</h3>
         <p className={metaText}>{labo.profil}</p>
-        <p className={metaText}>{pc(labo.part, 0)} de vos achats directs de génériques : sa remise pèse d&apos;autant dans la remise moyenne.</p>
+        <p className={metaText}>{pc(labo.part, 0)} de tes achats directs de génériques : sa remise pèse d&apos;autant dans la remise moyenne.</p>
       </div>
       <dl className="grid grid-cols-3 gap-2 text-center">
         <div>
@@ -139,21 +139,21 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
           {f.remise > REMISE_PLANCHER + 0.0005
             ? `la remise est passée de ${pc(f.remise + 0.03)} à ${pc(f.remise)} (−${points(0.03)})`
             : `la remise est ramenée au plancher de ${pc(REMISE_PLANCHER, 0)}`}{" "}
-          et la relation a baissé de 15. Ce qui reste acquis : {pc(f.remise)} de remise jusqu&apos;à votre prochain accord, mais une relation abîmée rendra
+          et la relation a baissé de 15. Ce qui reste acquis : {pc(f.remise)} de remise jusqu&apos;à ton prochain accord, mais une relation abîmée rendra
           ce laboratoire moins conciliant à la prochaine négociation.{" "}
           {palierEnDanger
-            ? `Votre engagement de ${pc(f.engagement, 0)} court toujours : renégociez ou relevez votre part d'achat direct, sinon la même sanction tombera au prochain bilan.`
+            ? `Ton engagement de ${pc(f.engagement, 0)} court toujours : renégocie ou relève ta part d'achat direct, sinon la même sanction tombera au prochain bilan.`
             : null}
         </p>
       ) : palierEnDanger ? (
         // Risque encore réparable : ambre (Graduated Alert Rule), avec le moyen de le réparer.
         <div className="flex flex-col">
           <p className="text-body text-warning">
-            Attention : vous avez promis {pc(f.engagement, 0)} en direct et vous êtes à {pc(partDirect, 0)}.{" "}
+            Attention : tu as promis {pc(f.engagement, 0)} en direct et tu es à {pc(partDirect, 0)}.{" "}
             {semainesAvantBilan === 0
               ? `Le bilan annuel (${dateBilan}) a lieu dès la prochaine semaine jouée`
               : `Le bilan annuel a lieu dans ${semainesAvantBilan} semaine${semainesAvantBilan > 1 ? "s" : ""} (${dateBilan})`}
-            {" : "}avec cet écart, vous perdrez le palier (remise −{points(f.remise - remiseApresSanction(f.remise))}, relation −15).
+            {" : "}avec cet écart, tu perdras le palier (remise −{points(f.remise - remiseApresSanction(f.remise))}, relation −15).
           </p>
           {onOuvrirReglages ? <LienReglages onClick={onOuvrirReglages} libelle="Relever la part d'achat direct dans Réglages" labo={labo.nom} /> : null}
         </div>
@@ -166,7 +166,7 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
           <div className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-3">
               <label htmlFor={id} className="text-label font-medium text-ink">
-                Part des génériques que vous promettez en direct<span className="sr-only"> à {labo.nom}</span>
+                Part des génériques que tu promets en direct<span className="sr-only"> à {labo.nom}</span>
               </label>
               <span className="whitespace-nowrap text-label font-semibold tabular-nums text-ink">{engagement}&nbsp;%</span>
             </div>
@@ -185,12 +185,12 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
               // h-11 : zone de toucher de 44 px (le curseur natif ne fait que 16 px) ; anneau de focus du design système.
               className="h-11 w-full accent-[var(--accent-officine)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
             />
-            <p className={metaText}>C&apos;est la part globale de vos achats de génériques passée en direct, la même pour les trois laboratoires.</p>
+            <p className={metaText}>C&apos;est la part globale de tes achats de génériques passée en direct, la même pour les trois laboratoires.</p>
             {promesseIntenable ? (
               <>
                 <p className={avertissement}>
                   {engagement}&nbsp;% promis contre {pc(partDirect, 0)} achetés en direct : avec cet écart, le palier sera perdu au bilan annuel.
-                  Relevez d&apos;abord la part d&apos;achat direct.
+                  Relève d&apos;abord la part d&apos;achat direct.
                 </p>
                 {onOuvrirReglages ? <LienReglages onClick={onOuvrirReglages} libelle="Ouvrir les réglages" labo={labo.nom} /> : null}
               </>
@@ -216,12 +216,12 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
             <p className="text-body text-ink">{insecable(proposition.texte)}</p>
             {offrePerdante ? (
               <p className={avertissement}>
-                Accepter baisserait votre remise de {((proposition.remiseActuelle - proposition.remiseProposee) * 100).toFixed(1).replace(".", ",")}&nbsp;points
+                Accepter baisserait ta remise de {((proposition.remiseActuelle - proposition.remiseProposee) * 100).toFixed(1).replace(".", ",")}&nbsp;points
                 (de {pc(proposition.remiseActuelle)} à {pc(proposition.remiseProposee)}).
               </p>
             ) : null}
             <p className={metaText}>
-              En acceptant : remise de {pc(proposition.remiseProposee)} contre {engagement}&nbsp;% de vos achats de génériques en direct, vérifiés au bilan
+              En acceptant : remise de {pc(proposition.remiseProposee)} contre {engagement}&nbsp;% de tes achats de génériques en direct, vérifiés au bilan
               annuel ({dateBilan}) ; pas de renégociation avec ce laboratoire pendant {DELAI_ENTRE_NEGOCIATIONS} semaines (avant &laquo;&nbsp;
               {periodeDeJeu(etat.semaine + DELAI_ENTRE_NEGOCIATIONS)}&nbsp;&raquo;).
             </p>
@@ -275,8 +275,8 @@ export function Fournisseurs({
         <h2 className={sectionTitle}>Achats directs de génériques</h2>
         <p className="text-body text-ink-2">
           Remise moyenne obtenue : <strong className="text-ink">{pc(remiseMoyenne(etat.fournisseurs))}</strong> du prix fabricant (plafond légal&nbsp;:{" "}
-          {pc(plafond, 0)}). En échange d&apos;un engagement de volume, un laboratoire accorde une meilleure remise. Si vous ne le tenez pas à la fin de
-          l&apos;année, vous perdez le palier.
+          {pc(plafond, 0)}). En échange d&apos;un engagement de volume, un laboratoire accorde une meilleure remise. Si tu ne le tiens pas à la fin de
+          l&apos;année, tu perds le palier.
         </p>
         {onComprendre && notionPlafond ? (
           <button
@@ -289,8 +289,8 @@ export function Fournisseurs({
           </button>
         ) : null}
         <p className={metaText}>
-          La relation (0 à 100) mesure la confiance du laboratoire : +3 à chaque accord, +5 quand vous tenez votre engagement au bilan annuel, −15 quand vous le
-          manquez. Plus elle est haute, plus il cède.
+          La relation (0 à 100) mesure la confiance du laboratoire : +3 à chaque accord, +5 quand tu tiens ton engagement au bilan annuel, −15 quand tu le
+          manques. Plus elle est haute, plus il cède.
         </p>
         <p className={metaText}>
           Part des génériques achetée en direct en ce moment : {pc(etat.decisions.partDirectGeneriques, 0)}.
