@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { PartieDetail } from "@/lib/officine/dto";
+import { insecables } from "@/lib/officine/format";
 import { GLOSSAIRE, LIBELLES_CONFIANCE, NIVEAUX_CONFIANCE, rechercherNotions, trouverTerme } from "@/lib/officine/pedagogie/glossaire";
 import {
   debriefHebdomadaire,
@@ -116,15 +117,15 @@ function CarteIndicateur({ explication, ouvrirNotion }: { explication: Explicati
         <BadgeConfiance confiance={explication.confiance} />
       </div>
       <p className="font-display text-heading font-semibold tabular-nums text-ink [overflow-wrap:anywhere]">{explication.valeurTexte}</p>
-      {explication.complement ? <p className={metaText}>{explication.complement}</p> : null}
+      {explication.complement ? <p className={metaText}>{insecables(explication.complement)}</p> : null}
 
       {comparaison ? (
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-body text-ink">
           <span className={pillTag}>{LIBELLES_VERDICT[comparaison.verdict]}</span>
-          <span>{comparaison.texte}</span>
+          <span>{insecables(comparaison.texte)}</span>
         </p>
       ) : null}
-      {explication.contexte ? <p className={metaText}>{explication.contexte}</p> : null}
+      {explication.contexte ? <p className={metaText}>{insecables(explication.contexte)}</p> : null}
 
       <button type="button" className={BOUTON_DEPLIANT} aria-expanded={ouvert} aria-controls={idDetail} onClick={() => setOuvert((o) => !o)}>
         <span>Règle et source</span>
@@ -308,7 +309,7 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
           <div className="flex flex-col gap-2">
             {debrief.phrases.map((phrase) => (
               <p key={phrase} className="text-body text-ink">
-                {phrase}
+                {insecables(phrase)}
               </p>
             ))}
           </div>
