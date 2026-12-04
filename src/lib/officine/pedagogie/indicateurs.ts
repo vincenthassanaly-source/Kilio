@@ -118,7 +118,7 @@ export const JOURS_MIN_EBE = 56;
 
 const FENETRE_MARGE = 52;
 
-const LIBELLES_INDICATEURS: Record<CleIndicateur, string> = {
+export const LIBELLES_INDICATEURS: Record<CleIndicateur, string> = {
   chiffreAffaires: "Chiffre d'affaires",
   margeBruteGlobale: "Marge brute globale",
   ebe: "EBE",
@@ -308,7 +308,8 @@ function expliquerEbe({ rapport, compta }: EntreePedagogie): Explication | null 
     libelle: LIBELLES_INDICATEURS.ebe,
     valeur: ebe,
     valeurTexte: eurosEntiers(ebe),
-    complement: `${pourcentage(part)} du chiffre d'affaires, cumul de l'exercice en cours`,
+    // Même précision que la comparaison au secteur (deux décimales) : « 10,0 % » puis « 9,99 % » semblaient se contredire.
+    complement: `${pourcentage(part, 2)} du chiffre d'affaires, cumul de l'exercice en cours`,
     formule:
       "Marge brute globale moins charges externes (loyer compris), impôts et taxes, frais de personnel et cotisations du titulaire.",
     regles,

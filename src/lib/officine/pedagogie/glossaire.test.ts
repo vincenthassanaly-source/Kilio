@@ -91,6 +91,22 @@ describe("glossaire", () => {
     expect(rechercherTermes("DEMARQUE").map((t) => t.id)).toEqual(["demarque"]);
   });
 
+  it("cherche mot par mot et tolère le singulier ou le pluriel (« fond de roulement »)", () => {
+    const ids = rechercherTermes("fond de roulement").map((t) => t.id);
+    expect(ids).toContain("fonds-de-roulement");
+    expect(ids).toContain("bfr");
+    expect(rechercherTermes("remises generique").map((t) => t.id)).toContain("remise-generiques");
+    expect(rechercherTermes("roulement fonds").map((t) => t.id)).toContain("fonds-de-roulement");
+  });
+
+  it("classe par pertinence : le nom de la notion avant sa définition", () => {
+    expect(rechercherTermes("marge")[0].id).toBe("mbg");
+    expect(rechercherTermes("stock")[0].id).toBe("rotation-jours-de-stock");
+    expect(rechercherTermes("BFR")[0].id).toBe("bfr");
+    // Sigle exact, puis début du nom : « fonds de roulement » avant « besoin en fonds de roulement ».
+    expect(rechercherTermes("fonds de roulement").map((t) => t.id).slice(0, 2)).toEqual(["fonds-de-roulement", "bfr"]);
+  });
+
   it("formate les taux sans décimale inutile", () => {
     expect(taux(0.4)).toBe("40 %");
     expect(taux(0.055)).toBe("5,5 %");

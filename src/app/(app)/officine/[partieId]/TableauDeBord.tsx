@@ -54,7 +54,8 @@ function Indicateur({
         <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-6">
           {liens.map((terme) => (
             <button key={terme.id} type="button" className={LIEN_COMPRENDRE} aria-label={`Comprendre : ${terme.terme}`} onClick={() => onComprendre?.(terme.id)}>
-              {liens.length > 1 ? (terme.sigle ?? terme.terme) : "Comprendre"}
+              {/* Plusieurs notions : le nom en clair de chacune, jamais un sigle seul (« BFR ») à décoder. */}
+              {liens.length > 1 ? terme.terme : "Comprendre"}
             </button>
           ))}
         </div>
@@ -74,7 +75,7 @@ function Bloc({ titre, enfants }: { titre: string; enfants: ReactNode }) {
 }
 
 /** Situation de départ, avant la première semaine jouée. */
-function Depart({ detail }: { detail: PartieDetail }) {
+function Depart({ detail, onComprendre }: { detail: PartieDetail } & Notions) {
   const { etat } = detail;
   return (
     <div className="flex flex-col gap-4">
@@ -88,11 +89,24 @@ function Depart({ detail }: { detail: PartieDetail }) {
             </p>
             <div className="grid grid-cols-2 gap-3">
               <Indicateur libelle="Chiffre d'affaires annuel" valeur={eurosEntiers(etat.chiffreAffaires)} aide="Hors taxes" />
-              <Indicateur libelle="EBE de référence" valeur={eurosEntiers(etat.profil.ebe)} aide={`${pourcentage(etat.profil.ebe / etat.chiffreAffaires)} du CA`} />
+              <Indicateur
+                libelle="EBE de référence"
+                valeur={eurosEntiers(etat.profil.ebe)}
+                aide={`${pourcentage(etat.profil.ebe / etat.chiffreAffaires)} du CA`}
+                notions={["ebe"]}
+                onComprendre={onComprendre}
+              />
               <Indicateur libelle="Emprunt" valeur={eurosEntiers(etat.pret.capital)} aide={`${pourcentage(etat.pret.tauxAnnuel)} sur ${etat.pret.dureeMois / 12} ans`} />
               <Indicateur libelle="Mensualité" valeur={eurosEntiers(etat.pret.mensualite)} aide="Prélevée chaque fin de mois" />
-              <Indicateur libelle="Trésorerie" valeur={eurosEntiers(etat.soldes["512"] ?? 0)} />
-              <Indicateur libelle="Stock" valeur={eurosEntiers(etat.stockCout)} aide={`Visé : ${etat.decisions.joursStockCible} jours`} />
+              <Indicateur libelle="Trésorerie" valeur={eurosEntiers(etat.soldes["512"] ?? 0)} notions={["fonds-de-roulement"]} onComprendre={onComprendre} />
+              {/* Au départ, le stock est une valeur en euros ; ensuite le Bord le dit en jours : deux libellés distincts. */}
+              <Indicateur
+                libelle="Stock (valeur)"
+                valeur={eurosEntiers(etat.stockCout)}
+                aide={`Visé : ${etat.decisions.joursStockCible} jours de ventes`}
+                notions={["rotation-jours-de-stock"]}
+                onComprendre={onComprendre}
+              />
             </div>
           </>
         }
@@ -160,7 +174,7 @@ function ResumePeriode({ detail, periode }: { detail: PartieDetail; periode: Per
               <ul className="flex flex-col gap-2">
                 {resume.alertes.map((a) => (
                   <li key={a.texte} className="text-body text-ink">
-                    <span className="text-ink-3">{periodeDeJeu(a.semaine)} · </span>
+                    <span className="text-ink-3">{dureeAlerte(a)} · </span>
                     {a.texte}
                   </li>
                 ))}
@@ -174,6 +188,17 @@ function ResumePeriode({ detail, periode }: { detail: PartieDetail; periode: Per
 }
 
 type PeriodeJouee = { depuis: number };
+
+/** « Année 1 · semaine 14 », ou « Année 1 · semaines 14 à 21 (8 semaines) » pour une alerte qui revient. */
+function dureeAlerte(a: { semaine: number; derniere: number; nombre: number }): string {
+  if (a.nombre <= 1) return periodeDeJeu(a.semaine);
+  const annee = (s: number) => Math.floor(s / 52);
+  const plage =
+    annee(a.semaine) === annee(a.derniere)
+      ? `Année ${annee(a.semaine) + 1} · semaines ${a.semaine % 52} à ${a.derniere % 52}`
+      : `${periodeDeJeu(a.semaine)} à ${periodeDeJeu(a.derniere)}`;
+  return `${plage} (${a.nombre} semaines)`;
+}
 
 /**
  * Écart de trésorerie à expliquer : au moins la moitié d'une semaine de CA de référence. Simulé sur 4 typologies × 5 graines
@@ -218,11 +243,24 @@ function EcartTresorerie({ flux, onComprendre }: { flux: FluxTresorerie } & Noti
 /** Tableau de bord d'une partie : la dernière semaine jouée, ses alertes et l'évolution récente. */
 export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: PartieDetail; periodeJouee?: PeriodeJouee } & Notions) {
   const rapport = detail.dernierRapport;
-  if (!rapport) return <Depart detail={detail} />;
+  if (!rapport) return <Depart detail={detail} onComprendre={onComprendre} />;
 
   const partMarge = rapport.chiffreAffaires > 0 ? rapport.margeBruteGlobale / rapport.chiffreAffaires : 0;
   // Semaine précédente : de quoi dire si la trésorerie ou le chiffre d'affaires ont bougé (« Rien à signaler » ne suffit pas).
   const precedente = detail.historique.find((p) => p.semaine === detail.partie.semaine - 1);
+  // Première semaine : pas de semaine précédente, mais la trésorerie de la reprise est connue.
+  const ouverture = detail.partie.semaine === 1 && detail.tresorerieOuverture != null ? detail.tresorerieOuverture : null;
+  const aideTresorerie = precedente
+    ? `${ecart(precedente.tresorerie, rapport.tresorerie)} vs semaine précédente`
+    : ouverture !== null
+      ? `${ecart(ouverture, rapport.tresorerie)} depuis la reprise`
+      : undefined;
+  // Une réforme a son propre bloc plus bas : « À retenir » ne la répète pas.
+  const titresReformes = new Set(rapport.reformes.map((r) => r.titre));
+  const alertes = rapport.alertes.filter((a) => {
+    const reforme = /^Réforme en vigueur : (.*)\.$/.exec(a);
+    return !(reforme && titresReformes.has(reforme[1]));
+  });
   const flux = detail.fluxTresorerie;
   const ecartAExpliquer =
     flux && Math.abs(variationTresorerie(flux)) >= (SEUIL_ECART_TRESORERIE * detail.etat.profil.chiffreAffaires) / 52 ? flux : null;
@@ -246,17 +284,19 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
               libelle="Trésorerie"
               valeur={eurosEntiers(rapport.tresorerie)}
               alerte={rapport.tresorerie < 0}
-              aide={precedente ? `${ecart(precedente.tresorerie, rapport.tresorerie)} vs semaine précédente` : undefined}
+              aide={aideTresorerie}
+              notions={["fonds-de-roulement"]}
+              onComprendre={onComprendre}
             />
             <Indicateur
-              libelle="Stock"
+              libelle="Couverture du stock"
               valeur={`${Math.round(rapport.joursDeStock)} jours`}
-              aide={`Taux de service ${pourcentage(rapport.tauxDeService)}`}
+              aide={`Visé : ${detail.etat.decisions.joursStockCible} jours · taux de service ${pourcentage(rapport.tauxDeService)}`}
               notions={["rotation-jours-de-stock", "taux-de-service"]}
               onComprendre={onComprendre}
             />
             <Indicateur libelle="À encaisser (tiers payant)" valeur={eurosEntiers(rapport.creancesTiersPayant)} notions={["tiers-payant"]} onComprendre={onComprendre} />
-            <Indicateur libelle="À payer (fournisseurs)" valeur={eurosEntiers(rapport.dettesFournisseurs)} />
+            <Indicateur libelle="À payer (fournisseurs)" valeur={eurosEntiers(rapport.dettesFournisseurs)} notions={["bfr"]} onComprendre={onComprendre} />
           </div>
         }
       />
@@ -264,7 +304,7 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
       <Bloc
         titre="À retenir"
         enfants={
-          rapport.alertes.length === 0 && !ecartAExpliquer ? (
+          alertes.length === 0 && !ecartAExpliquer ? (
             <p className={metaText}>
               {detail.fluxTresorerieIndisponible
                 ? "Le détail de la trésorerie n'a pas pu être chargé : recharge la page pour savoir d'où vient son écart."
@@ -273,7 +313,7 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
           ) : (
             <ul className="flex flex-col gap-3">
               {ecartAExpliquer ? <EcartTresorerie flux={ecartAExpliquer} onComprendre={onComprendre} /> : null}
-              {rapport.alertes.map((alerte) => (
+              {alertes.map((alerte) => (
                 <li key={alerte} className="text-body text-ink">
                   {alerte}
                 </li>

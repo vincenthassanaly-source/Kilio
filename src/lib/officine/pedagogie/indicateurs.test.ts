@@ -146,7 +146,7 @@ describe("expliquerIndicateurs : l'EBE vient de la comptabilité", () => {
     const tard: RapportSemaine = { ...rapport, fin: "2027-03-14" };
     const e = parCle(expliquerIndicateurs({ rapport: tard, etat: apres, historique, compta: compteDeResultatTest(10_000_000, 1_013_000) }), "ebe");
     expect(e.valeur).toBe(1_013_000);
-    expect(e.complement).toBe("10,1 % du chiffre d'affaires, cumul de l'exercice en cours");
+    expect(e.complement).toBe("10,13 % du chiffre d'affaires, cumul de l'exercice en cours");
     expect(e.comparaison?.verdict).toBe("proche");
     expect(e.confiance).toBe("C");
     expect(e.regles).toHaveLength(3);

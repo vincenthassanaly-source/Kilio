@@ -6,13 +6,14 @@ import { compteDeResultat, ratiosSurCa } from "@/lib/officine/compta/etats";
 import type { ComptabiliteDto, PartieDetail } from "@/lib/officine/dto";
 import { creerEtatInitial } from "@/lib/officine/moteur/etat";
 import { simulerSemaines } from "@/lib/officine/moteur/semaine";
-import { GLOSSAIRE, LIBELLES_CONFIANCE } from "@/lib/officine/pedagogie/glossaire";
+import { GLOSSAIRE, LIBELLES_CONFIANCE, NIVEAUX_CONFIANCE } from "@/lib/officine/pedagogie/glossaire";
 import { genererOfficine } from "@/lib/officine/scenarios/reprise";
 
 const lireComptabilite = vi.hoisted(() => vi.fn());
 vi.mock("@/app/actions/officine", () => ({ lireComptabilite }));
 
 import { Comprendre } from "./Comprendre";
+import { Comptabilite } from "./Comptabilite";
 
 const initial = creerEtatInitial(genererOfficine({ typologie: "urbain", graine: 4, dateOuverture: "2027-01-04" }));
 const jouees = simulerSemaines(initial, 12);
@@ -43,13 +44,18 @@ const depart: PartieDetail = { partie: partie(0), etat: initial, dernierRapport:
 const resultat = compteDeResultat(jouees.pieces);
 const compta = { compteDeResultat: resultat, ratios: ratiosSurCa(resultat) } as unknown as ComptabiliteDto;
 
-function afficher(d: PartieDetail, termeInitial?: string) {
+function afficherAvecClient(d: PartieDetail, termeInitial?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const rendu = render(
     <QueryClientProvider client={client}>
       <Comprendre detail={d} termeInitial={termeInitial} />
     </QueryClientProvider>,
   );
+  return { ...rendu, client };
+}
+
+function afficher(d: PartieDetail, termeInitial?: string) {
+  return afficherAvecClient(d, termeInitial);
 }
 
 beforeEach(() => {
@@ -70,18 +76,51 @@ describe("Comprendre", () => {
 
   it("écrit le sens des niveaux de confiance A, B, C et N, lisible sans survol, dès le départ de la partie", () => {
     afficher(depart);
-    expect(screen.getByText("Que veut dire « Confiance A, B, C ou N » ?")).toBeInTheDocument();
+    expect(screen.getByText("D'où viennent les chiffres et les règles ?")).toBeInTheDocument();
     for (const [niveau, texte] of Object.entries(LIBELLES_CONFIANCE)) {
       // Le niveau est dans un <strong> : on cherche la ligne par son texte propre (après « : »), puis on vérifie la ligne entière.
       const ligne = screen.getByText((contenu, element) => element?.tagName === "LI" && contenu.includes(texte));
-      expect(ligne).toHaveTextContent(`${niveau} : ${texte}`);
+      expect(ligne).toHaveTextContent(`${NIVEAUX_CONFIANCE[niveau as keyof typeof NIVEAUX_CONFIANCE]} (${niveau}) : ${texte}`);
     }
   });
 
-  it("donne le sens du niveau dans le texte du badge (lu par un lecteur d'écran, pas seulement en infobulle)", () => {
+  it("la légende se déplie par un `summary` de 44 px avec le chevron maison (pas le triangle natif)", () => {
+    afficher(depart);
+    const resume = screen.getByText("D'où viennent les chiffres et les règles ?").closest("summary") as HTMLElement;
+    expect(resume.className).toMatch(/min-h-11/);
+    expect(resume.className).toMatch(/list-none/);
+    expect(resume.querySelector("svg")).not.toBeNull();
+  });
+
+  it("dit le niveau de confiance en mots clairs, et son sens dans le texte du badge (lu par un lecteur d'écran)", () => {
     afficher(detail(4));
-    const badge = screen.getAllByText(/^Confiance [ABCN]/)[0];
-    expect(badge.textContent).toMatch(/Confiance [ABCN] : .{10,}/);
+    expect(screen.queryByText(/^Confiance [ABCN]/)).not.toBeInTheDocument();
+    const badge = screen.getAllByText(/^(Source officielle|Source fiable|À recouper|Hypothèse du jeu)/, { selector: "span" })[0];
+    expect(badge.textContent).toMatch(/^(Source officielle|Source fiable|À recouper|Hypothèse du jeu) : .{10,}/);
+  });
+
+  it("n'imbrique pas de carte dans la carte « Indicateurs clés » (filet seul, ni fond ni ombre)", () => {
+    afficher(detail(4));
+    const marge = screen.getByRole("article", { name: "Marge brute globale" });
+    expect(marge.className).not.toMatch(/shadow-card/);
+    expect(marge.className).not.toMatch(/bg-surface/);
+  });
+
+  it("partage la requête comptable de l'onglet Compta (même clé) : le grand livre n'est pas relu une seconde fois", async () => {
+    const d = detail(4);
+    // Lecture en attente : les deux onglets montés sur le même client demandent la comptabilité en même temps.
+    lireComptabilite.mockReturnValue(new Promise(() => {}));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <Comptabilite partieId={d.partie.id} semaine={d.partie.semaine} />
+        <Comprendre detail={d} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(lireComptabilite).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(lireComptabilite).toHaveBeenCalledTimes(1);
+    expect(client.getQueryCache().findAll({ queryKey: ["officine", "compta"] })).toHaveLength(1);
   });
 
   it("présente le débrief de la dernière semaine en 3 à 5 phrases", () => {
@@ -103,7 +142,7 @@ describe("Comprendre", () => {
     const marge = screen.getByRole("article", { name: "Marge brute globale" });
     expect(within(marge).getByText(/de la moyenne CGP 2024 \(28,3 %\)/)).toBeInTheDocument();
     expect(within(marge).getByText(/^(Au-dessus|Proche|En dessous)$/)).toBeInTheDocument();
-    expect(within(marge).getByText(/Confiance B/)).toBeInTheDocument();
+    expect(within(marge).getByText(/Source fiable/)).toBeInTheDocument();
     const service = screen.getByRole("article", { name: "Taux de service" });
     expect(within(service).getByText(/aucun verdict n'est possible/)).toBeInTheDocument();
   });
@@ -120,7 +159,7 @@ describe("Comprendre", () => {
     expect(within(marge).getByText("Formule")).toBeInTheDocument();
     expect(within(marge).getByText(/barème de la marge dégressive lissée/)).toBeInTheDocument();
     expect(within(marge).getByRole("link", { name: /Arrêté du 12 novembre 2018/ })).toHaveAttribute("href", expect.stringContaining("legifrance.gouv.fr"));
-    expect(within(marge).getAllByText(/Confiance [ABCN]/).length).toBeGreaterThanOrEqual(4);
+    expect(within(marge).getAllByText(/^(Source officielle|Source fiable|À recouper|Hypothèse du jeu)/).length).toBeGreaterThanOrEqual(4);
     expect(within(marge).getByText("Référence du secteur")).toBeInTheDocument();
 
     await userEvent.click(bouton);
@@ -130,7 +169,7 @@ describe("Comprendre", () => {
   it("ajoute l'EBE quand la comptabilité est chargée et que l'exercice est assez avancé", async () => {
     afficher(detail(12));
     expect(await screen.findByRole("heading", { level: 3, name: "EBE" })).toBeInTheDocument();
-    expect(lireComptabilite).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111");
+    expect(lireComptabilite).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111", undefined, expect.any(Number));
   });
 
   it("explique pourquoi l'EBE manque au début de l'exercice", async () => {
@@ -162,7 +201,7 @@ describe("glossaire", () => {
     await userEvent.click(screen.getByRole("button", { name: /Marge dégressive lissée/ }));
     expect(screen.getByText(/Barème qui fixe la marge de l'officine/)).toBeInTheDocument();
     expect(screen.getByText("Pourquoi c'est important")).toBeInTheDocument();
-    expect(screen.getByText("Confiance A")).toBeInTheDocument();
+    expect(screen.getAllByText("Source officielle", { selector: "span" })[0]).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Arrêté du 12 novembre 2018/ })).toBeInTheDocument();
   });
 
@@ -176,6 +215,38 @@ describe("glossaire", () => {
     await userEvent.clear(screen.getByRole("searchbox", { name: "Rechercher une notion" }));
     await userEvent.type(screen.getByRole("searchbox", { name: "Rechercher une notion" }), "zzzz");
     expect(screen.getByText("Aucune notion ne correspond à cette recherche.")).toBeInTheDocument();
+  });
+
+  it("trouve « fond de roulement » au singulier, dit quand les résultats ne sont que voisins, et propose de tout réafficher", async () => {
+    afficher(depart);
+    const champ = screen.getByRole("searchbox", { name: "Rechercher une notion" });
+    await userEvent.type(champ, "fond de roulement");
+    expect(screen.getByRole("button", { name: /^Fonds de roulement/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Aucune notion ne porte ce nom/)).not.toBeInTheDocument();
+
+    await userEvent.clear(champ);
+    await userEvent.type(champ, "trésorerie");
+    // Dite dans la région annoncée, avec le nombre de résultats.
+    expect(screen.getByRole("status")).toHaveTextContent("Aucune notion ne porte ce nom. Celles qui en parlent :")
+
+    await userEvent.clear(champ);
+    await userEvent.type(champ, "zzzz");
+    await userEvent.click(screen.getByRole("button", { name: "Tout afficher" }));
+    expect(champ).toHaveValue("");
+    // Le bouton disparaît : le focus revient au champ au lieu de tomber sur la page.
+    expect(champ).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent(`${GLOSSAIRE.length} notions sur ${GLOSSAIRE.length}`);
+  });
+
+  it("annonce honnêtement un chiffre voisin (fonds de roulement → Trésorerie) et, avant la première semaine, dit quand le chiffre apparaîtra", async () => {
+    afficher(detail(4));
+    await userEvent.click(screen.getByRole("button", { name: /^Fonds de roulement/ }));
+    expect(screen.getByRole("button", { name: "Voir l'indicateur lié : Trésorerie" })).toBeInTheDocument();
+    cleanup();
+    afficher(depart);
+    await userEvent.click(screen.getByRole("button", { name: /^Marge brute globale/ }));
+    expect(screen.queryByRole("button", { name: "Voir le chiffre dans le jeu" })).not.toBeInTheDocument();
+    expect(screen.getByText("Le chiffre apparaîtra après ta première semaine jouée.")).toBeInTheDocument();
   });
 
   it("ouvre d'emblée la notion demandée depuis le tableau de bord", () => {

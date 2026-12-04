@@ -30,8 +30,8 @@ export type ResumePeriode = {
   reference: { type: "semaines"; nombre: number } | { type: "reprise" } | null;
   /** Semaines de la série avec moins de six jours d'ouverture (jours fériés) : leur CA est mécaniquement plus bas. */
   semainesIncompletes: { semaine: number; debut: string; joursOuvres: number }[];
-  /** Alertes distinctes, à la première semaine où elles apparaissent. */
-  alertes: { semaine: number; texte: string }[];
+  /** Alertes distinctes, à la première semaine où elles apparaissent, avec la dernière et le nombre de semaines concernées. */
+  alertes: { semaine: number; derniere: number; nombre: number; texte: string }[];
 };
 
 const moyenne = (valeurs: readonly number[]) => Math.round(valeurs.reduce((s, v) => s + v, 0) / valeurs.length);
@@ -66,13 +66,20 @@ export function resumerPeriode(
     avant = { tresorerie: depart.tresorerie, ca: depart.chiffreAffairesHebdo, marge: depart.margeHebdo };
   }
 
-  const vues = new Set<string>();
+  // Une alerte qui revient (découvert pendant 8 semaines) n'est listée qu'une fois, mais sa durée est dite.
+  const vues = new Map<string, ResumePeriode["alertes"][number]>();
   const alertes: ResumePeriode["alertes"] = [];
   for (const point of jouees) {
-    for (const texte of point.alertes ?? []) {
-      if (vues.has(texte)) continue;
-      vues.add(texte);
-      alertes.push({ semaine: point.semaine, texte });
+    for (const texte of new Set(point.alertes ?? [])) {
+      const deja = vues.get(texte);
+      if (deja) {
+        deja.derniere = point.semaine;
+        deja.nombre += 1;
+        continue;
+      }
+      const alerte = { semaine: point.semaine, derniere: point.semaine, nombre: 1, texte };
+      vues.set(texte, alerte);
+      alertes.push(alerte);
     }
   }
 

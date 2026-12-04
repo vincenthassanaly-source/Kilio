@@ -2,20 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { lireComptabilite } from "@/app/actions/officine";
 import { ErrorInline } from "@/components/ErrorInline";
 import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
 import { Skeleton } from "@/components/skeletons/Skeleton";
-import { lireResultat } from "@/lib/films/lire";
 import type { Centimes } from "@/lib/officine/argent";
 import { PIECES_JOURNAL, balanceParClasse, cascadeResultat, type LigneCascade } from "@/lib/officine/compta/presentation";
 import type { ComptabiliteDto } from "@/lib/officine/dto";
 import { dateCourte, euros, eurosEntiers, pourcentage } from "@/lib/officine/format";
-import { fail } from "@/lib/actions/result";
 import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
-import { isNetworkError } from "@/lib/network";
-import { queryKeys } from "@/lib/query/keys";
 import { card, metaText, secondaryButton, sectionTitle } from "@/lib/ui";
+import { requeteCompta } from "./requeteCompta";
 import { LIEN_COMPRENDRE } from "./TableauDeBord";
 
 type Vue = "resultat" | "bilan" | "balance" | "journal";
@@ -55,17 +51,17 @@ function ecrireAdresse(cle: "vue" | "exercice", valeur: string | undefined) {
   window.history.replaceState(null, "", url);
 }
 
-/** Sens d'un solde ou d'une ligne, placé après le montant dans toutes les vues ; lu en entier par les lecteurs d'écran. */
+/**
+ * Sens d'un solde ou d'une ligne, en toutes lettres après le montant dans toutes les vues (les lettres D et C obligeaient
+ * à lire une légende). Largeur fixe : les montants restent alignés, que le sens soit « débit » ou « crédit ».
+ */
 function Sens({ debit }: { debit: boolean }) {
-  return (
-    <>
-      <span aria-hidden="true" className="inline-block w-3 text-caption text-ink-3">
-        {debit ? "D" : "C"}
-      </span>
-      <span className="sr-only">{debit ? " au débit" : " au crédit"}</span>
-    </>
-  );
+  return <span className={`${LARGEUR_SENS} text-caption text-ink-3`}>{debit ? "débit" : "crédit"}</span>;
 }
+
+const LARGEUR_SENS = "inline-block w-9";
+/** Retrait d'un montant sans sens (« soldé », total d'une pièce) : largeur du sens plus l'écart, pour rester aligné. */
+const RETRAIT_SANS_SENS = "pr-[2.625rem]";
 
 /** Libellé du lien quand la notion n'est pas la ligne elle-même (le résultat net mène à la CAF). */
 const LIBELLES_LIEN: Record<string, string> = { caf: "Du résultat à la CAF" };
@@ -185,7 +181,8 @@ function MontantSens({ montant, debit }: { montant: Centimes; debit: boolean }) 
   );
 }
 
-const LEGENDE_SENS = "Montants au centime, suivis du sens : D = débit, C = crédit.";
+const LEGENDE_SENS =
+  "Montants au centime. Chaque écriture porte la même somme au débit d'un compte et au crédit d'un autre : un achat de médicaments va au débit des achats (6071) et au crédit du fournisseur (401) tant qu'il n'est pas payé.";
 
 function BalanceVue({ compta }: { compta: ComptabiliteDto }) {
   const b = balanceParClasse(compta.balance);
@@ -213,7 +210,7 @@ function BalanceVue({ compta }: { compta: ComptabiliteDto }) {
                     {solde ? (
                       <MontantSens montant={l.soldeDebiteur > 0 ? l.soldeDebiteur : l.soldeCrediteur} debit={l.soldeDebiteur > 0} />
                     ) : (
-                      <span className="shrink-0 pr-[18px]">soldé</span>
+                      <span className={`shrink-0 ${RETRAIT_SANS_SENS}`}>soldé</span>
                     )}
                   </li>
                 );
@@ -224,7 +221,7 @@ function BalanceVue({ compta }: { compta: ComptabiliteDto }) {
               {c.soldeDebiteur > 0 || c.soldeCrediteur > 0 ? (
                 <MontantSens montant={debiteur ? c.soldeDebiteur : c.soldeCrediteur} debit={debiteur} />
               ) : (
-                <span className="shrink-0 pr-[18px]">soldé</span>
+                <span className={`shrink-0 ${RETRAIT_SANS_SENS}`}>soldé</span>
               )}
             </div>
           </section>
@@ -285,7 +282,7 @@ function JournalVue({ compta, onPlus }: { compta: ComptabiliteDto; onPlus: () =>
               </ul>
               <p className="flex items-baseline justify-between gap-3 text-caption text-ink-3">
                 <span>Total débit = total crédit</span>
-                <span className="whitespace-nowrap pr-[18px] tabular-nums">{euros(p.total)}</span>
+                <span className={`whitespace-nowrap ${RETRAIT_SANS_SENS} tabular-nums`}>{euros(p.total)}</span>
               </p>
             </article>
           </li>
@@ -329,14 +326,7 @@ export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: st
     ecrireAdresse("exercice", String(a));
   };
   const { data, isPending, isPlaceholderData, error, refetch } = useQuery({
-    queryKey: [...queryKeys.officineCompta(partieId), semaine, annee ?? "courant", piecesJournal],
-    // Une erreur levée (réseau, réponse inattendue) devient un message français : seuls ceux de `fail()` s'affichent.
-    queryFn: () =>
-      lireResultat(
-        lireComptabilite(partieId, annee, piecesJournal).catch((e: unknown) =>
-          fail(isNetworkError(e) ? "Pas de connexion : la comptabilité n'a pas pu être chargée." : "Impossible de charger la comptabilité. Réessaie."),
-        ),
-      ),
+    ...requeteCompta(partieId, semaine, annee, piecesJournal),
     // Changer d'exercice ou jouer une semaine garde l'écran précédent (et le sélecteur) le temps du chargement.
     placeholderData: keepPreviousData,
   });
@@ -382,9 +372,16 @@ export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: st
         ) : null}
       </div>
       {isPending ? (
-        <div aria-busy="true" className="flex flex-col gap-2">
+        // Squelette à la forme d'un état : un titre puis des lignes libellé / montant, et non un bloc uni.
+        <div aria-busy="true" className={`${card} flex flex-col gap-2.5`}>
           <span className="sr-only">Chargement de la comptabilité…</span>
-          <Skeleton className="h-64 w-full rounded-card" />
+          <Skeleton className="h-5 w-2/5 rounded-md" />
+          {Array.from({ length: 8 }, (_, i) => (
+            <div key={i} aria-hidden="true" className="flex items-center justify-between gap-6">
+              <Skeleton className={`h-4 rounded-md ${i % 3 === 0 ? "w-1/2" : i % 3 === 1 ? "w-2/3" : "w-2/5"}`} />
+              <Skeleton className="h-4 w-20 rounded-md" />
+            </div>
+          ))}
         </div>
       ) : error ? (
         <ErrorInline

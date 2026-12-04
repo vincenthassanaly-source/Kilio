@@ -71,6 +71,17 @@ export const LIBELLES_CONFIANCE: Record<Confiance, string> = {
   N: "Non sourcé : connaissance générale ou hypothèse de modélisation.",
 };
 
+/**
+ * Niveau de confiance dit en mots clairs (pastille des règles, des sources et des notions) : la lettre A/B/C/N seule
+ * obligeait à aller lire une légende éloignée. La phrase complète reste dans `LIBELLES_CONFIANCE`.
+ */
+export const NIVEAUX_CONFIANCE: Record<Confiance, string> = {
+  A: "Source officielle",
+  B: "Source fiable",
+  C: "À recouper",
+  N: "Hypothèse du jeu",
+};
+
 /** Rémunération sur objectifs de santé publique : plafond par indicateur de stabilité du générique (recherche §1.3). */
 const ROSP_PLAFOND_PAR_INDICATEUR = 40000;
 /** Remises génériques réellement négociées : fourchette observée (recherche §1.5, confiance C, non recoupée). */
@@ -80,7 +91,7 @@ const SOURCE_GENERALE: Source = {
   libelle: "Connaissance générale du métier et de la comptabilité, non sourcée dans le dossier de recherche (hypothèse de modélisation)",
 };
 export const SOURCE_MODELE_MOTEUR: Source = {
-  libelle: "Modèle du moteur de simulation (moteur/semaine.ts), hypothèse non sourcée",
+  libelle: "Modèle de la simulation du jeu, hypothèse non sourcée",
 };
 export const SOURCE_REMISES_NEGOCIEES: Source = {
   libelle: "Dossier de recherche Officine §1.5 : remises génériques négociées de 25 à 30 % en moyenne (non recoupé)",
@@ -354,16 +365,48 @@ export function glossaireTrie(): TermeGlossaire[] {
   return [...GLOSSAIRE].sort((a, b) => a.terme.localeCompare(b.terme, "fr"));
 }
 
+/** Petits mots ignorés par la recherche (« fond de roulement » cherche « fond » et « roulement »). */
+const MOTS_VIDES = new Set(["de", "du", "des", "d", "la", "le", "les", "l", "en", "et", "a", "au", "aux", "un", "une", "sur"]);
+
+/** Forme de base d'un mot pour la recherche : pluriel en « s » ou « x » retiré (« fonds » et « fond » se rejoignent). */
+const racine = (mot: string) => (mot.length > 3 && /[sx]$/.test(mot) ? mot.slice(0, -1) : mot);
+
+/** Mots d'un texte, normalisés et ramenés à leur racine. */
+const mots = (texte: string) => normaliser(texte).split(/[^a-z0-9]+/).filter(Boolean).map(racine);
+
+/** Chaque mot de la requête commence un mot du texte (saisie en cours comprise : « marg » trouve « marge »). */
+const couvre = (requete: readonly string[], texte: readonly string[]) => requete.every((q) => texte.some((m) => m.startsWith(q)));
+
 /**
- * Termes dont le nom, le sigle ou la définition contiennent la requête (accents et casse ignorés). Requête vide : tout.
+ * Termes dont le nom, le sigle ou la définition contiennent chaque mot de la requête (accents, casse, petits mots et
+ * pluriels ignorés). Requête vide : tout, par ordre alphabétique. Sinon, par pertinence : sigle exact, nom qui commence
+ * par la requête, nom qui la contient, puis définition seule ; ordre alphabétique à égalité.
  * Quand aucun terme ne répond ainsi (« trésorerie » est un chiffre central du jeu mais pas un terme du glossaire),
  * on cherche dans le « pourquoi » et la note : les notions qui en parlent s'affichent au lieu d'un vide.
  */
 export function rechercherTermes(requete: string): TermeGlossaire[] {
-  const q = normaliser(requete);
+  return rechercherNotions(requete).termes;
+}
+
+/** Comme `rechercherTermes`, en disant si les termes viennent du repli (notions qui parlent de la requête sans la nommer). */
+export function rechercherNotions(requete: string): { termes: TermeGlossaire[]; parContexte: boolean } {
   const tous = glossaireTrie();
-  if (q === "") return tous;
-  const directs = tous.filter((t) => normaliser(`${t.terme} ${t.sigle ?? ""} ${t.definition}`).includes(q));
-  if (directs.length > 0) return directs;
-  return tous.filter((t) => normaliser(`${t.pourquoi} ${t.note ?? ""}`).includes(q));
+  const brute = mots(requete);
+  if (brute.length === 0) return { termes: tous, parContexte: false };
+  const significatifs = brute.filter((m) => !MOTS_VIDES.has(m));
+  const q = significatifs.length > 0 ? significatifs : brute;
+  const rang = (t: TermeGlossaire): number | null => {
+    const nom = mots(t.terme);
+    if (t.sigle && mots(t.sigle).join(" ") === brute.join(" ")) return 0;
+    if (couvre(q, [...nom, ...mots(t.sigle ?? "")])) return nom[0]?.startsWith(q[0]) ? 1 : 2;
+    if (couvre(q, mots(`${t.terme} ${t.sigle ?? ""} ${t.definition}`))) return 3;
+    return null;
+  };
+  const directs = tous.flatMap((t) => {
+    const r = rang(t);
+    return r === null ? [] : [{ t, r }];
+  });
+  // Tri stable : à rang égal, l'ordre alphabétique de `tous` est gardé.
+  if (directs.length > 0) return { termes: directs.sort((a, b) => a.r - b.r).map(({ t }) => t), parContexte: false };
+  return { termes: tous.filter((t) => couvre(q, mots(`${t.pourquoi} ${t.note ?? ""}`))), parContexte: true };
 }

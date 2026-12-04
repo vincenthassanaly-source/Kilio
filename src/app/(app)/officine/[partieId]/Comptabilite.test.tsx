@@ -113,6 +113,16 @@ describe("Comptabilite : balance par classe", () => {
     expect(screen.getByRole("heading", { name: /Classe 7 · Produits/ })).toBeInTheDocument();
     expect(screen.getByText(/Total des soldes débiteurs = total des soldes créditeurs/)).toBeInTheDocument();
   });
+
+  it("écrit le sens en toutes lettres (débit, crédit) plutôt qu'en lettres D et C à décoder", async () => {
+    afficher();
+    await screen.findByRole("heading", { name: "Compte de résultat" });
+    await userEvent.click(screen.getByRole("button", { name: "Balance" }));
+    expect(screen.queryByText(/D = débit/)).not.toBeInTheDocument();
+    expect(screen.queryAllByText(/^[DC]$/)).toHaveLength(0);
+    expect(screen.getAllByText("débit").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("crédit").length).toBeGreaterThan(0);
+  });
 });
 
 describe("Comptabilite : journal par pièce", () => {

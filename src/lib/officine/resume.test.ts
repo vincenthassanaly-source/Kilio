@@ -50,12 +50,12 @@ describe("resumerPeriode", () => {
     expect(r.semainesIncompletes).toEqual([{ semaine: 8, debut: h[7].debut, joursOuvres: 4 }]);
   });
 
-  it("garde chaque alerte une seule fois, à la première semaine où elle apparaît, dans l'ordre", () => {
+  it("garde chaque alerte une seule fois, à la première semaine où elle apparaît, dans l'ordre, avec sa durée", () => {
     const r = resumerPeriode(historique, 2, 6)!;
     expect(r.alertes).toEqual([
-      { semaine: 3, texte: "Réforme en vigueur : baisse du plancher grossiste." },
-      { semaine: 4, texte: "Stock bas : le taux de service baisse, des ventes sont perdues." },
-      { semaine: 6, texte: "Découvert bancaire : la trésorerie est négative." },
+      { semaine: 3, derniere: 6, nombre: 3, texte: "Réforme en vigueur : baisse du plancher grossiste." },
+      { semaine: 4, derniere: 4, nombre: 1, texte: "Stock bas : le taux de service baisse, des ventes sont perdues." },
+      { semaine: 6, derniere: 6, nombre: 1, texte: "Découvert bancaire : la trésorerie est négative." },
     ]);
   });
 
