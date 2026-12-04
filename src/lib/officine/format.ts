@@ -24,15 +24,16 @@ export function pourcentage(part: number, decimales = 1): string {
 }
 
 /**
- * Typographie française d'un texte affiché : espace insécable avant « % », « € », « : », « ; » et « » », après « « », et
- * dans les milliers (« 27,6 % », « 43 894 € »), pour qu'un signe ne parte jamais seul en début de ligne. À n'appliquer qu'au texte
+ * Typographie française d'un texte affiché : espace insécable avant « % », « € », « : », « ; » et « » », après « « », dans les milliers et entre le jour et le mois d'une date courte (« 27,6 % », « 43 894 € »), pour qu'un signe ne parte jamais seul en début de ligne. À n'appliquer qu'au texte
  * VISIBLE : les noms accessibles et les valeurs comparées restent en espaces ordinaires.
  */
 export function insecables(texte: string): string {
   return texte
     .replace(/ (?=[%€:;»])/g, "\u00a0")
     .replace(/« /g, "«\u00a0")
-    .replace(/(\d) (?=\d{3}\b)/g, "$1\u00a0");
+    .replace(/(\d) (?=\d{3}\b)/g, "$1\u00a0")
+    // Jour et mois d'une date courte : « 4 oct. » ne se coupe pas entre le 4 et « oct. ».
+    .replace(/(\d) (?=(?:janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)\b)/g, "$1\u00a0");
 }
 
 const dateUtc = (iso: string) => new Date(`${iso}T00:00:00Z`);

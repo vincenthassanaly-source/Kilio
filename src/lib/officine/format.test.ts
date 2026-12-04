@@ -73,6 +73,9 @@ describe("insecables", () => {
   it("colle %, €, deux-points et guillemets à ce qui les précède", () => {
     expect(insecables("Proche : 27,6 % sur 43 894 € (« a »)")).toBe("Proche\u00a0: 27,6\u00a0% sur 43\u00a0894\u00a0€ («\u00a0a\u00a0»)");
   });
+  it("garde le jour et le mois d'une date courte ensemble", () => {
+    expect(insecables("semaine du 4 oct. : 43 894 €")).toBe("semaine du 4\u00a0oct.\u00a0: 43\u00a0894\u00a0€");
+  });
   it("laisse les autres espaces tranquilles", () => {
     expect(insecables("sur les 40 dernières semaines")).toBe("sur les 40 dernières semaines");
   });
