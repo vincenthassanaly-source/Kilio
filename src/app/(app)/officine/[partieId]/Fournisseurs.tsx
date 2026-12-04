@@ -211,7 +211,9 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
               // h-11 : zone de toucher de 44 px (le curseur natif ne fait que 16 px) ; anneau de focus du design système.
               className="h-11 w-full accent-[var(--accent-officine)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
             />
-            <p className={metaText}>C&apos;est la part globale de tes achats de génériques passée en direct, la même pour les trois laboratoires.</p>
+            <p className={metaText}>
+              Une promesse propre à ce laboratoire, vérifiée au bilan annuel contre ta part réellement achetée en direct ({pc(partDirect, 0)}, la même pour les trois).
+            </p>
             {promesseIntenable ? (
               <>
                 <p className={avertissement}>
@@ -302,14 +304,24 @@ export function Fournisseurs({
   return (
     <div className={RYTHME_ONGLET}>
       <Section titre="Achats directs de génériques" filet={false} className="gap-2">
-        <p className="text-body text-ink-2">
-          Remise moyenne obtenue : <strong className="text-ink">{pc(remiseMoyenne(etat.fournisseurs))}</strong> du prix fabricant (plafond légal&nbsp;:{" "}
-          {pc(plafond, 0)}). En échange d&apos;un engagement de volume, un laboratoire accorde une meilleure remise. Si tu ne le tiens pas (plus de{" "}
-          {Math.round(TOLERANCE_ENGAGEMENT * 100)}&nbsp;points d&apos;écart) au bilan annuel, tu perds le palier : sa remise retombe à celle de ta part
-          réelle moins 3&nbsp;points (jamais sous {pc(REMISE_PLANCHER, 0)}) et il refuse de renégocier pendant {DELAI_ENTRE_NEGOCIATIONS}&nbsp;semaines. La
-          remise perçue en trop les semaines où tu étais à plus de {Math.round(TOLERANCE_ENGAGEMENT * 100)}&nbsp;points sous ta promesse t&apos;est
-          refacturée.
-        </p>
+        {/* Règle complète en haut de l'onglet, mais découpée : une phrase, puis ce qui se passe si la promesse n'est pas tenue, un cas par ligne. */}
+        <div className="flex flex-col gap-1.5 text-body text-ink-2">
+          <p>
+            Remise moyenne obtenue : <strong className="text-ink">{pc(remiseMoyenne(etat.fournisseurs))}</strong> du prix fabricant (plafond légal&nbsp;:{" "}
+            {pc(plafond, 0)}). En échange d&apos;un engagement de volume, un laboratoire accorde une meilleure remise.
+          </p>
+          <p>Si tu ne le tiens pas au bilan annuel (plus de {Math.round(TOLERANCE_ENGAGEMENT * 100)}&nbsp;points d&apos;écart) :</p>
+          <ul className="flex list-disc flex-col gap-1 pl-5 marker:text-ink-3">
+            <li>
+              tu perds le palier : sa remise retombe à celle de ta part réelle moins 3&nbsp;points (jamais sous {pc(REMISE_PLANCHER, 0)})
+            </li>
+            <li>il refuse de renégocier pendant {DELAI_ENTRE_NEGOCIATIONS}&nbsp;semaines</li>
+            <li>
+              la remise perçue en trop les semaines où tu étais à plus de {Math.round(TOLERANCE_ENGAGEMENT * 100)}&nbsp;points sous ta promesse t&apos;est
+              refacturée.
+            </li>
+          </ul>
+        </div>
         {onComprendre
           ? notions.map((notion) => (
               <button
