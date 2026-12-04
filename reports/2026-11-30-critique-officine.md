@@ -83,6 +83,9 @@ Tous les lots sont fusionnés dans `kiliomain`, chacun relu par un agent Opus in
 | 10 | #383 | C9 | Cascade du résultat, journal par pièce, balance par classe, « Comprendre », exercice dans l'adresse |
 | 11 | #386 | C7, C11 | Décomposition de la trésorerie, résumé par moyennes, valeurs et base zéro des graphiques, chiffres adaptés à 320 px |
 | 12 | #387 | C12 | Statut par curseur, repères, effet chiffré (rejeu de 13 semaines), avertissement d'engagement aligné sur le moteur |
+| 14 | #389 | tu/vous | Tutoiement partout dans le module (84 substitutions), test de garde `tutoiement.test.ts` |
+| 13 | #390 | C10, C11 | Moteur : sanction, tolérance de 10 points, ventes du 31/12, phrase des jours (décisions ci-dessous) |
+| 15 | #391 | backlog P2/P3 | Recherche Savoir, « Confiance » en mots clairs, `nested-cards` supprimé, débit/crédit, grand livre lu une fois, liens Comprendre du Bord, retour tactile des cartes, titre du document côté serveur, `pile-isolee.sh` (code de sortie) |
 
 ### Décisions de règle de jeu tranchées par le propriétaire (lot 13, moteur)
 
@@ -92,6 +95,7 @@ Elles s'appliquent aux semaines jouées après le déploiement ; l'historique d�
 - **Tolérance** : tenu si l'écart est d'au plus 10 points, bornes comprises (40/30, 55/45, 60/50, 80/70), comparaison arrondie au millionième dans `engagementTenu`.
 - **Ventes à cheval sur le 31/12** : ventes, achats et stock de la semaine sont répartis entre les deux exercices au prorata des jours ouvrés ; la part de l'ancien exercice est datée de son dernier jour ouvré et passée avant la clôture, l'autre après.
 - **Barres de jours (C11)** : variante B, une phrase les semaines ordinaires, les barres seulement quand un jour du lundi au samedi est fermé.
-- **Tu/vous** : harmonisation à ouvrir comme lot séparé.
+- **Tu/vous** : fait au lot 14 (#389). Les alertes déjà enregistrées dans l'historique des parties existantes restent au vouvoiement (données, non réécrites).
 - **Limite connue** : `pagehide` ne garantit pas la fin d'une écriture (pas de `keepalive` côté action serveur).
-- **Backlog P2/P3** : voir section 6.
+- **Backlog P2/P3** : traité au lot 15 (#391). Reporté faute de rapport coût/bénéfice : espace insécable avant « % » (16 tests en dépendent), grand livre par compte, N-1, structure du Bilan, menu « … », interactions sur les courbes, zone de 44 px des liens de source.
+- **Test intermittent** : « réglage enregistré tout seul, renommage… » (e2e desktop) a échoué une fois sur la branche du lot 13, puis 4 fois sur 4 vert une fois rejoué seul ; à surveiller.
