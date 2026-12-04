@@ -428,7 +428,8 @@ describe("Fournisseurs", () => {
 
   it("explique la règle complète en haut de l'onglet : semaines comptées et blocage de 13 semaines", () => {
     afficher(detail());
-    const regle = screen.getByText(/Remise moyenne obtenue/);
+    const regle = screen.getByRole("region", { name: "Achats directs de génériques" });
+    expect(regle.textContent).toMatch(/Remise moyenne obtenue/);
     expect(regle.textContent).toMatch(/plus de 10\spoints sous ta promesse/);
     expect(regle.textContent).toMatch(/13\ssemaines/);
   });
