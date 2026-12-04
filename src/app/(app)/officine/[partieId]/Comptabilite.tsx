@@ -10,7 +10,8 @@ import { PIECES_JOURNAL, balanceParClasse, cascadeResultat, type LigneCascade } 
 import type { ComptabiliteDto } from "@/lib/officine/dto";
 import { dateCourte, euros, eurosEntiers, pourcentage } from "@/lib/officine/format";
 import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
-import { card, metaText, secondaryButton, sectionTitle } from "@/lib/ui";
+import { card, metaText, secondaryButton } from "@/lib/ui";
+import { Panneau, TITRE_SECTION } from "../editorial";
 import { requeteCompta } from "./requeteCompta";
 import { LIEN_COMPRENDRE } from "./TableauDeBord";
 
@@ -88,7 +89,7 @@ function LigneResultat({ ligne, onComprendre }: { ligne: LigneCascade } & Notion
     <div className={`flex flex-col ${solde ? "border-t border-line pt-1.5" : ""} ${ligne.niveau === "total" ? "border-t-2" : ""}`}>
       <div
         className={`flex items-baseline justify-between gap-2 ${
-          solde ? "py-1 text-body font-semibold text-ink" : sous ? "py-0.5 pl-5 text-caption text-ink-3" : "py-1 pl-2.5 text-small text-ink-2"
+          solde ? "py-1 text-label font-semibold text-ink" : sous ? "py-0.5 pl-5 text-caption text-ink-3" : "py-1 pl-2.5 text-small text-ink-2"
         }`}
       >
         <span className="min-w-0">{ligne.libelle}</span>
@@ -115,19 +116,17 @@ function Resultat({ compta, onComprendre }: { compta: ComptabiliteDto } & Notion
   const { chiffreAffaires, lignes } = cascadeResultat(compta.compteDeResultat, { cloture: compta.exercice.cloture });
   if (chiffreAffaires === 0) {
     return (
-      <section className={`${card} flex flex-col gap-1`}>
-        <h2 className={sectionTitle}>Compte de résultat</h2>
+      <Panneau titre="Compte de résultat">
         <p className="text-body text-ink-2">Aucune vente pour le moment : joue une première semaine pour voir le compte de résultat se remplir.</p>
-      </section>
+      </Panneau>
     );
   }
   return (
-    <section className={`${card} flex flex-col`}>
-      <h2 className={sectionTitle}>Compte de résultat</h2>
-      <div className="flex items-baseline justify-between gap-3 py-1.5 text-body font-semibold text-ink">
+    <Panneau titre="Compte de résultat" className="gap-0!">
+      <div className="mt-0.5 flex items-baseline justify-between gap-3 border-t border-line pb-1.5 pt-1 text-body font-semibold text-ink">
         <span>Chiffre d&apos;affaires</span>
         <span className="flex items-baseline gap-2 tabular-nums">
-          <span className="text-right">{entiers(chiffreAffaires)}</span>
+          <span className="font-display text-heading-sm text-right">{entiers(chiffreAffaires)}</span>
           <span className="w-12 text-right text-caption font-normal text-ink-3">100 %</span>
         </span>
       </div>
@@ -135,16 +134,16 @@ function Resultat({ compta, onComprendre }: { compta: ComptabiliteDto } & Notion
         <LigneResultat key={l.cle} ligne={l} onComprendre={onComprendre} />
       ))}
       <p className={`${metaText} pt-1.5`}>Montants arrondis à l&apos;euro ligne par ligne : une somme peut différer d&apos;un euro.</p>
-    </section>
+    </Panneau>
   );
 }
 
 /** Ligne de bilan : sans colonne de pourcentage, le montant va jusqu'au bord de la carte. */
 function LigneBilan({ libelle, montant, fort = false }: { libelle: string; montant: Centimes; fort?: boolean }) {
   return (
-    <div className={`flex items-baseline justify-between gap-3 py-1.5 text-body ${fort ? "border-t border-line font-semibold text-ink" : "text-ink-2"}`}>
+    <div className={`flex items-baseline justify-between gap-3 py-2 ${fort ? "mt-1 border-t-2 border-line text-body font-semibold text-ink" : "border-b border-line/70 text-label text-ink-2 last:border-b-0"}`}>
       <span className="min-w-0">{libelle}</span>
-      <span className="shrink-0 whitespace-nowrap text-right tabular-nums">{entiers(montant)}</span>
+      <span className={`shrink-0 whitespace-nowrap text-right tabular-nums ${fort ? "font-display text-heading-sm" : ""}`}>{entiers(montant)}</span>
     </div>
   );
 }
@@ -153,20 +152,18 @@ function BilanVue({ compta }: { compta: ComptabiliteDto }) {
   const { bilan } = compta;
   return (
     <div className="flex flex-col gap-3">
-      <section className={`${card} flex flex-col`}>
-        <h2 className={sectionTitle}>Actif</h2>
+      <Panneau titre="Actif">
         {bilan.actif.map((l) => (
           <LigneBilan key={l.poste} libelle={l.libelle} montant={l.montant} />
         ))}
         <LigneBilan libelle="Total actif" montant={bilan.totalActif} fort />
-      </section>
-      <section className={`${card} flex flex-col`}>
-        <h2 className={sectionTitle}>Passif</h2>
+      </Panneau>
+      <Panneau titre="Passif">
         {bilan.passif.map((l) => (
           <LigneBilan key={l.poste} libelle={l.libelle} montant={l.montant} />
         ))}
         <LigneBilan libelle="Total passif" montant={bilan.totalPassif} fort />
-      </section>
+      </Panneau>
       {bilan.equilibre ? <p className={metaText}>Le bilan est équilibré : total actif = total passif.</p> : null}
     </div>
   );
@@ -189,7 +186,7 @@ function BalanceVue({ compta }: { compta: ComptabiliteDto }) {
   return (
     <section className={`${card} flex flex-col gap-3`}>
       <div className="flex flex-col gap-0.5">
-        <h2 className={sectionTitle}>Balance générale</h2>
+        <h2 className={TITRE_SECTION}>Balance générale</h2>
         <p className={metaText}>Solde de chaque compte, par classe du plan comptable. {LEGENDE_SENS}</p>
       </div>
       {b.classes.map((c) => {
@@ -249,7 +246,7 @@ function JournalVue({ compta, onPlus }: { compta: ComptabiliteDto; onPlus: () =>
   return (
     <section className={`${card} flex flex-col gap-3`}>
       <div className="flex flex-col gap-0.5">
-        <h2 className={sectionTitle}>Écritures</h2>
+        <h2 className={TITRE_SECTION}>Écritures</h2>
         <p className={metaText}>
           {affichees < total ? `Les ${affichees} pièces les plus récentes sur ${total}, ` : `Les ${total} pièces, `}
           de la plus récente à la plus ancienne. {LEGENDE_SENS}
@@ -349,7 +346,7 @@ export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: st
     exercicesConnus && annee !== undefined && exercicesConnus.liste.some((e) => e.annee === annee) ? annee : exercicesConnus?.affiche;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2.5">
       <SegmentedControl options={VUES} value={vue} onChange={setVue} ariaLabel="État comptable" glissant />
       {/* Ligne de période : le choix de l'exercice y tient dans un menu compact, au lieu d'un contrôle de plus au-dessus des chiffres. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

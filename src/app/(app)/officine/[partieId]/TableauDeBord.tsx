@@ -1,10 +1,11 @@
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { dateCourte, eurosEntiers, periodeDeJeu, pourcentage } from "@/lib/officine/format";
 import { resumerPeriode } from "@/lib/officine/resume";
 import { variationTresorerie, type FluxTresorerie } from "@/lib/officine/tresorerie";
 import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
-import { card, eyebrow, LIEN_COMPRENDRE, metaText, sectionTitle } from "@/lib/ui";
+import { LIEN_COMPRENDRE, metaText } from "@/lib/ui";
+import { LIGNE, Lignes, Panneau, RYTHME_ONGLET, Section } from "../editorial";
 import { Sparkline, VentesParJour } from "./Graphiques";
 
 // Ré-export : le style vit dans `@/lib/ui` ; d'autres écrans de l'officine l'importaient d'ici.
@@ -13,22 +14,17 @@ export { LIEN_COMPRENDRE };
 type Notions = { onComprendre?: (termeId: string) => void };
 
 /**
- * Taille du chiffre-clé selon sa longueur ET la largeur de la tuile (requêtes de conteneur) : 22 px quand il tient,
- * sinon 17, 15 puis 13 px. À 320 px, une demi-tuile n'offre qu'environ 91 px : « 2 320 000 € » à 17 px (≈ 97 px) y
- * renvoyait le « € » seul à la ligne. Seuils : environ 0,52 em par caractère en Sora tabulaire.
+ * Une ligne du carnet de chiffres : le libellé à gauche, le montant en Sora à droite sur la même ligne de base, puis
+ * l'écart et les liens « Comprendre » dessous. Une ligne pleine largeur remplace la tuile de demi-largeur : « 2 320 000 € »
+ * n'a plus à se rétrécir par requête de conteneur, et chaque montant s'aligne sur la même colonne de droite.
+ * `grand` : les trois chiffres de tête (22 px) ; les autres restent à 17 px.
  */
-function tailleChiffre(valeur: string): string {
-  const n = valeur.length;
-  if (n <= 8) return "text-heading-sm @min-[5.75rem]:text-heading";
-  if (n <= 10) return "text-body @min-[5.5rem]:text-heading-sm @min-[7.25rem]:text-heading";
-  return "text-small @min-[6rem]:text-body @min-[6.75rem]:text-heading-sm @min-[8.75rem]:text-heading";
-}
-
 function Indicateur({
   libelle,
   valeur,
   aide,
   alerte = false,
+  grand = false,
   notions = [],
   onComprendre,
 }: {
@@ -36,22 +32,27 @@ function Indicateur({
   valeur: string;
   aide?: string;
   alerte?: boolean;
+  grand?: boolean;
   /** Identifiants des notions du glossaire expliquant ce chiffre (onglet « Savoir »). */
   notions?: string[];
 } & Notions) {
   const liens = onComprendre ? notions.flatMap((id) => trouverTerme(id) ?? []) : [];
-  // Zone délimitée par un filet, sans fond propre ni ombre : pas de carte (élément détaché) dans la carte. Pas de fond
-  // `surface-alt` : le lien « Comprendre » (teinte officine) y tomberait sous 4,5:1. `@container` : voir `tailleChiffre`.
   return (
-    <div className="@container flex flex-col gap-0.5 rounded-row border border-line p-3.5">
-      <p className={eyebrow}>{libelle}</p>
-      {/* `overflow-wrap:anywhere` reste le filet de sécurité d'un montant hors normes (8 chiffres et plus). */}
-      <p className={`font-display ${tailleChiffre(valeur)} font-semibold tabular-nums [overflow-wrap:anywhere] ${alerte ? "text-alert" : "text-ink"}`}>{valeur}</p>
+    <li className={LIGNE}>
+      <div className="flex items-baseline justify-between gap-4">
+        <p className="min-w-0 text-label font-medium text-ink-2">{libelle}</p>
+        {/* Le montant ne se coupe jamais (pas de « € » seul à la ligne) : c'est le libellé, à gauche, qui passe à la ligne. */}
+        <p
+          className={`font-display ${grand ? "text-heading" : "text-heading-sm"} shrink-0 whitespace-nowrap text-right font-semibold tabular-nums ${alerte ? "text-alert" : "text-ink"}`}
+        >
+          {valeur}
+        </p>
+      </div>
       {aide ? <p className={metaText}>{aide}</p> : null}
       {liens.length > 0 ? (
         // `gap-y-6` : la zone de toucher de chaque lien déborde de 12 px en haut et en bas (44 px) ; à 8 px d'écart, deux liens
         // passés à la ligne se recouvraient et le tap allait au lien du dessous.
-        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-6">
+        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-6">
           {liens.map((terme) => (
             <button key={terme.id} type="button" className={LIEN_COMPRENDRE} aria-label={`Comprendre : ${terme.terme}`} onClick={() => onComprendre?.(terme.id)}>
               {/* Plusieurs notions : le nom en clair de chacune, jamais un sigle seul (« BFR ») à décoder. */}
@@ -60,17 +61,16 @@ function Indicateur({
           ))}
         </div>
       ) : null}
-    </div>
+    </li>
   );
 }
 
-function Bloc({ titre, enfants }: { titre: string; enfants: ReactNode }) {
-  const id = useId();
+/** Section à plat d'un onglet (voir `editorial.tsx`) ; `enfants` garde l'ancienne signature du Bloc. */
+function Bloc({ titre, enfants, premier = false }: { titre: string; enfants: ReactNode; premier?: boolean }) {
   return (
-    <section aria-labelledby={id} className={`${card} flex flex-col gap-3`}>
-      <h2 id={id} className={sectionTitle}>{titre}</h2>
+    <Section titre={titre} filet={!premier}>
       {enfants}
-    </section>
+    </Section>
   );
 }
 
@@ -78,18 +78,16 @@ function Bloc({ titre, enfants }: { titre: string; enfants: ReactNode }) {
 function Depart({ detail, onComprendre }: { detail: PartieDetail } & Notions) {
   const { etat } = detail;
   return (
-    <div className="flex flex-col gap-4">
-      <Bloc
-        titre="Ton officine à la reprise"
-        enfants={
-          <>
-            <p className="text-body text-ink-2">
-              Aucune semaine n&apos;a encore été jouée. Voici la situation le jour de la signature : règle tes choix dans l&apos;onglet Réglages,
-              puis joue ta première semaine.
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <Indicateur libelle="Chiffre d'affaires annuel" valeur={eurosEntiers(etat.chiffreAffaires)} aide="Hors taxes" />
+    <div className={RYTHME_ONGLET}>
+      <Panneau titre="Ton officine à la reprise">
+        <p className="pb-2 text-body text-ink-2">
+          Aucune semaine n&apos;a encore été jouée. Voici la situation le jour de la signature : règle tes choix dans l&apos;onglet Réglages,
+          puis joue ta première semaine.
+        </p>
+        <Lignes className="border-t border-line">
+              <Indicateur grand libelle="Chiffre d'affaires annuel" valeur={eurosEntiers(etat.chiffreAffaires)} aide="Hors taxes" />
               <Indicateur
+                grand
                 libelle="EBE de référence"
                 valeur={eurosEntiers(etat.profil.ebe)}
                 aide={`${pourcentage(etat.profil.ebe / etat.chiffreAffaires)} du CA`}
@@ -98,7 +96,7 @@ function Depart({ detail, onComprendre }: { detail: PartieDetail } & Notions) {
               />
               <Indicateur libelle="Emprunt" valeur={eurosEntiers(etat.pret.capital)} aide={`${pourcentage(etat.pret.tauxAnnuel)} sur ${etat.pret.dureeMois / 12} ans`} />
               <Indicateur libelle="Mensualité" valeur={eurosEntiers(etat.pret.mensualite)} aide="Prélevée chaque fin de mois" />
-              <Indicateur libelle="Trésorerie" valeur={eurosEntiers(etat.soldes["512"] ?? 0)} notions={["fonds-de-roulement"]} onComprendre={onComprendre} />
+              <Indicateur grand libelle="Trésorerie" valeur={eurosEntiers(etat.soldes["512"] ?? 0)} notions={["fonds-de-roulement"]} onComprendre={onComprendre} />
               {/* Au départ, le stock est une valeur en euros ; ensuite le Bord le dit en jours : deux libellés distincts. */}
               <Indicateur
                 libelle="Stock (valeur)"
@@ -107,10 +105,8 @@ function Depart({ detail, onComprendre }: { detail: PartieDetail } & Notions) {
                 notions={["rotation-jours-de-stock"]}
                 onComprendre={onComprendre}
               />
-            </div>
-          </>
-        }
-      />
+        </Lignes>
+      </Panneau>
     </div>
   );
 }
@@ -134,6 +130,7 @@ function ResumePeriode({ detail, periode }: { detail: PartieDetail; periode: Per
   const incompletes = resume.semainesIncompletes;
   return (
     <Bloc
+      premier
       titre={`Pendant ces ${resume.semaines} semaines`}
       enfants={
         <>
@@ -151,9 +148,9 @@ function ResumePeriode({ detail, periode }: { detail: PartieDetail; periode: Per
               .
             </p>
           ) : null}
-          <dl className="flex flex-col gap-1.5">
+          <dl className="flex flex-col divide-y divide-line border-y border-line">
             {resume.evolutions.map((e) => (
-              <div key={e.libelle} className="flex flex-col">
+              <div key={e.libelle} className="flex flex-col py-2.5">
                 <dt className={metaText}>{e.libelle}</dt>
                 <dd className="text-body tabular-nums text-ink">
                   {e.avant === null ? eurosEntiers(e.apres) : `${eurosEntiers(e.avant)} → ${eurosEntiers(e.apres)} (${ecart(e.avant, e.apres)})`}
@@ -170,7 +167,7 @@ function ResumePeriode({ detail, periode }: { detail: PartieDetail; periode: Per
           ) : null}
           {resume.alertes.length > 0 ? (
             <>
-              <p className={eyebrow}>À retenir sur la période</p>
+              <p className="pt-1 text-label font-semibold text-ink">À retenir sur la période</p>
               <ul className="flex flex-col gap-2">
                 {resume.alertes.map((a) => (
                   <li key={a.texte} className="text-body text-ink">
@@ -265,15 +262,14 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
   const ecartAExpliquer =
     flux && Math.abs(variationTresorerie(flux)) >= (SEUIL_ECART_TRESORERIE * detail.etat.profil.chiffreAffaires) / 52 ? flux : null;
   return (
-    <div className="flex flex-col gap-4">
+    <div className={RYTHME_ONGLET}>
       {periodeJouee ? <ResumePeriode detail={detail} periode={periodeJouee} /> : null}
-      <Bloc
-        titre={`Semaine du ${dateCourte(rapport.debut)} au ${dateCourte(rapport.fin)}`}
-        enfants={
-          <div className="grid grid-cols-2 gap-3">
-            <Indicateur libelle="Chiffre d'affaires" valeur={eurosEntiers(rapport.chiffreAffaires)} aide={`${rapport.joursOuvres} jours d'ouverture${precedente ? ` · ${ecart(precedente.chiffreAffaires, rapport.chiffreAffaires)} vs semaine précédente` : ""}`}
+      <Panneau titre={`Semaine du ${dateCourte(rapport.debut)} au ${dateCourte(rapport.fin)}`}>
+        <Lignes className="mt-1 border-t border-line">
+            <Indicateur grand libelle="Chiffre d'affaires" valeur={eurosEntiers(rapport.chiffreAffaires)} aide={`${rapport.joursOuvres} jours d'ouverture${precedente ? ` · ${ecart(precedente.chiffreAffaires, rapport.chiffreAffaires)} vs semaine précédente` : ""}`}
             />
             <Indicateur
+              grand
               libelle="Marge brute globale"
               valeur={eurosEntiers(rapport.margeBruteGlobale)}
               aide={`${pourcentage(partMarge)} du CA`}
@@ -281,6 +277,7 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
               onComprendre={onComprendre}
             />
             <Indicateur
+              grand
               libelle="Trésorerie"
               valeur={eurosEntiers(rapport.tresorerie)}
               alerte={rapport.tresorerie < 0}
@@ -297,9 +294,8 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
             />
             <Indicateur libelle="À encaisser (tiers payant)" valeur={eurosEntiers(rapport.creancesTiersPayant)} notions={["tiers-payant"]} onComprendre={onComprendre} />
             <Indicateur libelle="À payer (fournisseurs)" valeur={eurosEntiers(rapport.dettesFournisseurs)} notions={["bfr"]} onComprendre={onComprendre} />
-          </div>
-        }
-      />
+        </Lignes>
+      </Panneau>
 
       <Bloc
         titre="À retenir"
@@ -348,8 +344,8 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
         titre={detail.historique.length >= 2 ? `Sur les ${detail.historique.length} dernières semaines` : "Évolution"}
         enfants={
           <>
-            <div className="flex flex-col gap-1">
-              <p className={eyebrow}>Chiffre d&apos;affaires hebdomadaire</p>
+            <div className="flex flex-col gap-1.5">
+              <p className="text-label font-semibold text-ink">Chiffre d&apos;affaires hebdomadaire</p>
               <Sparkline
                 valeurs={detail.historique.map((p) => p.chiffreAffaires)}
                 dates={detail.historique.map((p) => p.debut)}
@@ -357,8 +353,8 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
                 ariaLabel="Évolution du chiffre d'affaires hebdomadaire"
               />
             </div>
-            <div className="flex flex-col gap-1">
-              <p className={eyebrow}>Trésorerie</p>
+            <div className="flex flex-col gap-1.5 pt-2">
+              <p className="text-label font-semibold text-ink">Trésorerie</p>
               <Sparkline
                 valeurs={detail.historique.map((p) => p.tresorerie)}
                 dates={detail.historique.map((p) => p.debut)}

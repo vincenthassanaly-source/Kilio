@@ -15,7 +15,8 @@ import { HYPOTHESES_MOTEUR } from "@/lib/officine/pedagogie/glossaire";
 import { REFERENCE_CGP } from "@/lib/officine/scenarios/cgp";
 import { queryKeys } from "@/lib/query/keys";
 import { CompteurNom, compteurVisible, LONGUEUR_MAX_NOM } from "../CompteurNom";
-import { card, dangerPleinButton, input, label, metaText, secondaryButton, sectionTitle, textButton } from "@/lib/ui";
+import { dangerPleinButton, input, label, metaText, secondaryButton, textButton } from "@/lib/ui";
+import { Panneau, RYTHME_ONGLET, Section } from "../editorial";
 
 // La remise sur les génériques se négocie dans l'onglet Labos : elle n'est pas réglable ici.
 type Cle = Exclude<keyof Decisions, "remiseGeneriques">;
@@ -406,9 +407,8 @@ export function Reglages({
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <section className={`${card} flex flex-col gap-5`}>
-        <h2 className={sectionTitle}>Tes choix de gestion</h2>
+    <div className={RYTHME_ONGLET}>
+      <Panneau titre="Tes choix de gestion" className="gap-5">
         {REGLAGES.map((reglage) => {
           const { min, max } = LIMITES_DECISIONS[reglage.cle];
           const id = `reglage-${reglage.cle}`;
@@ -504,10 +504,9 @@ export function Reglages({
           Tes choix s&apos;enregistrent automatiquement et s&apos;appliquent à partir de la prochaine semaine jouée. Effets estimés par le moteur du jeu,
           toutes choses égales par ailleurs.
         </p>
-      </section>
+      </Panneau>
 
-      <section className={`${card} flex flex-col gap-3`}>
-        <h2 className={sectionTitle}>Cette partie</h2>
+      <Section titre="Cette partie">
         {annonceRetour ? (
           <p ref={annonceRef} role="status" tabIndex={-1} className="text-body text-ink focus-visible:outline-none">
             {annonceRetour}
@@ -619,7 +618,7 @@ export function Reglages({
             Supprimer la partie
           </button>
         )}
-      </section>
+      </Section>
     </div>
   );
 }
