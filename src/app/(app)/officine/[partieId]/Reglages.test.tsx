@@ -376,6 +376,16 @@ describe("Reglages : pendant le calcul d'une semaine", () => {
 });
 
 describe("Reglages : supprimer la partie", () => {
+  it("distingue le déclencheur de suppression de « Créer une copie » : texte neutre qui passe au rouge au survol ou au focus", () => {
+    afficher(detail(0));
+    const supprimer = screen.getByRole("button", { name: "Supprimer la partie" });
+    const copier = screen.getByRole("button", { name: /Créer une copie/ });
+    expect(supprimer.className).not.toBe(copier.className);
+    expect(supprimer.className).toMatch(/text-ink-2/);
+    expect(supprimer.className).toMatch(/hover:text-alert/);
+    expect(supprimer.className).toMatch(/focus-visible:text-alert/);
+  });
+
   it("place le focus sur « Annuler » à l'ouverture de la confirmation, puis le rend au bouton d'origine", async () => {
     afficher(detail(0));
     await userEvent.click(screen.getByRole("button", { name: "Supprimer la partie" }));

@@ -209,13 +209,30 @@ test.describe("Onglet de la partie", () => {
     await expect(page).not.toHaveURL(/onglet=/);
   });
 
-  test("Savoir : la recherche « trésorerie » trouve des notions, et le sens de « Confiance » est écrit", async ({ page }) => {
+  test("Savoir : la recherche « trésorerie » trouve des notions, et le sens des niveaux de confiance est écrit", async ({ page }) => {
     await page.goto(`${PARTIE_B}?onglet=comprendre`);
-    await expect(page.getByText("Que veut dire « Confiance A, B, C ou N » ?")).toBeVisible({ timeout: 15000 });
+    const legende = page.getByText("D'où viennent les chiffres et les règles ?");
+    await expect(legende).toBeVisible({ timeout: 15000 });
+    // Le dépliant de la légende a une zone de toucher de 44 px (le `summary` natif n'en faisait que 20).
+    const hauteur = await legende.evaluate((el) => (el.closest("summary") as HTMLElement).getBoundingClientRect().height);
+    expect(hauteur).toBeGreaterThanOrEqual(44);
     await page.getByLabel("Rechercher une notion").fill("trésorerie");
-    // Avant : 0 résultat. Maintenant : les notions qui parlent de trésorerie (BFR, CAF, fonds de roulement…).
+    // Avant : 0 résultat. Maintenant : les notions qui parlent de trésorerie (BFR, CAF, fonds de roulement…), annoncées comme telles.
     await expect(page.getByText(/Besoin en fonds de roulement|BFR/).first()).toBeVisible();
-    await expect(page.getByText(/Aucune notion/)).toHaveCount(0);
+    await expect(page.getByText("Aucune notion ne porte ce nom. Celles qui en parlent :")).toBeVisible();
+    await expect(page.getByText("Aucune notion ne correspond à cette recherche.")).toHaveCount(0);
+    // Singulier : « fond de roulement » trouve « Fonds de roulement », en tête.
+    await page.getByLabel("Rechercher une notion").fill("fond de roulement");
+    await expect(page.getByRole("button", { name: /^Fonds de roulement/ })).toBeVisible();
+  });
+
+  test("Savoir : les cartes d'indicateurs ne sont pas des cartes dans la carte (ni ombre ni fond propre)", async ({ page }) => {
+    await page.goto(`${PARTIE_B}?onglet=comprendre`);
+    const carte = page.locator("#indicateur-chiffreAffaires");
+    await expect(carte).toBeVisible({ timeout: 15000 });
+    const style = await carte.evaluate((el) => ({ ombre: getComputedStyle(el).boxShadow, fond: getComputedStyle(el).backgroundColor }));
+    expect(style.ombre).toBe("none");
+    expect(style.fond).toBe("rgba(0, 0, 0, 0)");
   });
 
   test("les curseurs de Réglages ont une zone de toucher d'au moins 44 px et un texte lu avec son unité", async ({ page }) => {
@@ -576,6 +593,16 @@ test.describe("Fiabilité de l'état de la partie", () => {
     await expect(page).toHaveURL(/[?&]onglet=compta/);
     await page.reload();
     await expect(page.getByRole("heading", { name: "Compte de résultat" })).toBeVisible({ timeout: 15000 });
+  });
+
+  test("le titre du document nomme la partie, et le garde après une semaine jouée (revalidation serveur)", async ({ page }) => {
+    await copierB(page);
+    const nom = (await page.getByRole("heading", { level: 1 }).textContent())!.trim();
+    await expect(page).toHaveTitle(`${nom} · Officine`, { timeout: 15000 });
+    await page.getByRole("button", { name: "Semaine suivante" }).click();
+    await page.getByRole("status").filter({ hasText: "Semaine jouée." }).waitFor({ timeout: 30000 });
+    await page.waitForTimeout(1500);
+    await expect(page).toHaveTitle(`${nom} · Officine`);
   });
 
   test("le retour après « Comprendre » ramène au Bord, sans quitter la partie", async ({ page }) => {

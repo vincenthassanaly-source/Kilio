@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { avancerPartie, chargerPartie } from "@/app/actions/officine";
+import { BackLink } from "@/components/BackLink";
 import { ErrorInline } from "@/components/ErrorInline";
 import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
 import { Skeleton } from "@/components/skeletons/Skeleton";
@@ -12,7 +13,7 @@ import { runAction } from "@/lib/actions/runAction";
 import { lireResultat } from "@/lib/films/lire";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { isNetworkError } from "@/lib/network";
-import { dateLongue, periodeDeJeu } from "@/lib/officine/format";
+import { avancementPartie, dateLongue } from "@/lib/officine/format";
 import { queryKeys } from "@/lib/query/keys";
 import { metaText, screenTitle, secondaryButton } from "@/lib/ui";
 import { Comprendre } from "./Comprendre";
@@ -156,10 +157,13 @@ export function PartieView({ partieId }: { partieId: string }) {
 
   if (isPending) {
     return (
-      <div className="flex flex-col gap-3" aria-hidden="true">
-        <Skeleton className="h-16 w-full rounded-card" />
-        <Skeleton className="h-11 w-full rounded-2xl" />
-        <Skeleton className="h-48 w-full rounded-card" />
+      <div className="flex flex-col gap-3">
+        <BackLink href="/officine">Officine</BackLink>
+        <div className="flex flex-col gap-3" aria-hidden="true">
+          <Skeleton className="h-16 w-full rounded-card" />
+          <Skeleton className="h-11 w-full rounded-2xl" />
+          <Skeleton className="h-48 w-full rounded-card" />
+        </div>
       </div>
     );
   }
@@ -183,9 +187,11 @@ export function PartieView({ partieId }: { partieId: string }) {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
+        {/* Retour vers la liste, comme sur les autres écrans de détail (aucun bouton retour en PWA plein écran). */}
+        <BackLink href="/officine">Officine</BackLink>
         <h1 className={screenTitle}>{partie.nom}</h1>
         <p className={metaText}>
-          {periodeDeJeu(partie.semaine)} · prochaine semaine : {dateLongue(partie.dateJeu)}
+          {avancementPartie(partie.semaine)} · prochaine semaine : {dateLongue(partie.dateJeu)}
         </p>
       </header>
 

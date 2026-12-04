@@ -218,6 +218,13 @@ describe("PartieView : adresse et onglet", () => {
 });
 
 describe("PartieView : partie introuvable", () => {
+  it("offre un lien de retour vers la liste des parties", async () => {
+    afficher();
+    expect(await screen.findByRole("heading", { level: 1, name: "Ma partie" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Officine/ })).toHaveAttribute("href", "/officine");
+    expect(screen.getByText(/^Pas encore commencée · /)).toBeInTheDocument();
+  });
+
   it("donne un titre et un chemin vers la liste, sans « Réessayer » ni nouvelle tentative", async () => {
     chargerPartie.mockResolvedValue(fail("Partie introuvable."));
     afficher(1); // comme dans l'app : une nouvelle tentative par défaut

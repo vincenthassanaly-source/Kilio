@@ -69,3 +69,8 @@ export function erreurGraine(texte: string): string | null {
 export function periodeDeJeu(semainesJouees: number): string {
   return `Année ${Math.floor(semainesJouees / 52) + 1} · semaine ${semainesJouees % 52}`;
 }
+
+/** Où en est une partie, pour sa carte et son en-tête : « Pas encore commencée » plutôt que « semaine 0 » (terme du moteur). */
+export function avancementPartie(semainesJouees: number): string {
+  return semainesJouees === 0 ? "Pas encore commencée" : periodeDeJeu(semainesJouees);
+}

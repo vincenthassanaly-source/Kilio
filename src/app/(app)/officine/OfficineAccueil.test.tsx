@@ -97,3 +97,45 @@ describe("OfficineAccueil : création d'une partie", () => {
     expect(push).not.toHaveBeenCalled();
   });
 });
+
+describe("OfficineAccueil : liste des parties", () => {
+  const resume = (semaine: number) => ({
+    id: `p${semaine}`,
+    nom: `Partie ${semaine}`,
+    typologie: "urbain" as const,
+    semaine,
+    dateDebut: "2027-01-04",
+    dateJeu: "2027-01-04",
+    parentId: null,
+    majLe: "2027-01-05T10:00:00Z",
+  });
+
+  it("dit « Pas encore commencée » pour une partie neuve (et non « semaine 0 »)", async () => {
+    listerParties.mockResolvedValue(ok([resume(0), resume(3)]));
+    afficher();
+    expect(await screen.findByText(/Pas encore commencée/)).toBeInTheDocument();
+    expect(screen.queryByText(/semaine 0/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Année 1 · semaine 3/)).toBeInTheDocument();
+  });
+
+  it("donne aux cartes de partie un retour au toucher et l'anneau de focus du système", async () => {
+    listerParties.mockResolvedValue(ok([resume(2)]));
+    afficher();
+    const lien = await screen.findByRole("link", { name: /Partie 2/ });
+    expect(lien.className).toMatch(/active:/);
+    expect(lien.className).toMatch(/focus-visible:ring-kcal/);
+  });
+
+  it("traduit une erreur de transport (réponse inattendue) en message français", async () => {
+    listerParties.mockRejectedValue(new Error("An unexpected response was received from the server."));
+    afficher();
+    expect(await screen.findByText(/Impossible de charger les parties/)).toBeInTheDocument();
+    expect(screen.queryByText(/unexpected response/)).not.toBeInTheDocument();
+  });
+
+  it("montre un compteur de caractères près de la limite du nom", async () => {
+    afficher();
+    await ouvrirEtRemplir("x".repeat(52));
+    expect(screen.getByText("52/60")).toBeInTheDocument();
+  });
+});

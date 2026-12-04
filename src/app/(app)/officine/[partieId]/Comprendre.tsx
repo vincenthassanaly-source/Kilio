@@ -2,20 +2,19 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { lireComptabilite } from "@/app/actions/officine";
-import { lireResultat } from "@/lib/films/lire";
 import type { PartieDetail } from "@/lib/officine/dto";
-import { GLOSSAIRE, LIBELLES_CONFIANCE, rechercherTermes, trouverTerme } from "@/lib/officine/pedagogie/glossaire";
+import { GLOSSAIRE, LIBELLES_CONFIANCE, NIVEAUX_CONFIANCE, rechercherNotions, trouverTerme } from "@/lib/officine/pedagogie/glossaire";
 import {
   debriefHebdomadaire,
   expliquerIndicateurs,
   JOURS_MIN_EBE,
+  LIBELLES_INDICATEURS,
   type Explication,
   type RegleCitee,
   type Verdict,
 } from "@/lib/officine/pedagogie/indicateurs";
 import type { Confiance, Source } from "@/lib/officine/regles/types";
-import { queryKeys } from "@/lib/query/keys";
+import { requeteCompta } from "./requeteCompta";
 import { card, emptyState, eyebrow, input, label, metaText, pillTag, sectionTitle, textButton } from "@/lib/ui";
 
 const LIBELLES_VERDICT: Record<Verdict, string> = {
@@ -26,7 +25,7 @@ const LIBELLES_VERDICT: Record<Verdict, string> = {
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 const BOUTON_DEPLIANT = `relative flex min-h-11 w-full items-center justify-between gap-3 text-left text-label font-semibold text-ink rounded-xl ${FOCUS}`;
-const LIEN_NOTION = `relative self-start rounded text-label font-semibold text-[var(--accent-officine)] hover:underline after:absolute after:-inset-x-2 after:-inset-y-3 ${FOCUS}`;
+const LIEN_NOTION = `relative self-start rounded text-left text-label font-semibold text-[var(--accent-officine)] hover:underline after:absolute after:-inset-x-2 after:-inset-y-3 ${FOCUS}`;
 /** Marge laissée au-dessus d'une cible de saut (notion, carte d'indicateur), sous la zone d'encoche. */
 const MARGE_SAUT = "scroll-mt-[calc(env(safe-area-inset-top)+1rem)]";
 
@@ -36,12 +35,14 @@ function focaliser(cible: HTMLElement) {
   focusable?.focus({ preventScroll: true });
 }
 
-function Chevron({ ouvert }: { ouvert: boolean }) {
+/** Chevron des dépliants ; sans `ouvert`, il suit l'état d'un `<details>` parent (classe `group`). */
+function Chevron({ ouvert }: { ouvert?: boolean }) {
+  const rotation = ouvert === undefined ? "group-open:rotate-180" : ouvert ? "rotate-180" : "";
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 20 20"
-      className={`h-4 w-4 shrink-0 text-ink-3 transition-transform duration-150 ease-[var(--ease-out)] ${ouvert ? "rotate-180" : ""}`}
+      className={`h-4 w-4 shrink-0 text-ink-3 transition-transform duration-150 ease-[var(--ease-out)] ${rotation}`}
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -56,7 +57,7 @@ function Chevron({ ouvert }: { ouvert: boolean }) {
 function BadgeConfiance({ confiance }: { confiance: Confiance }) {
   return (
     <span className={pillTag} title={LIBELLES_CONFIANCE[confiance]}>
-      Confiance {confiance}
+      {NIVEAUX_CONFIANCE[confiance]}
       {/* Le sens du niveau, lu aussi au toucher et par un lecteur d'écran (l'infobulle `title` n'est ni l'un ni l'autre). */}
       <span className="sr-only"> : {LIBELLES_CONFIANCE[confiance]}</span>
     </span>
@@ -101,7 +102,8 @@ function CarteIndicateur({ explication, ouvrirNotion }: { explication: Explicati
       id={`indicateur-${explication.cle}`}
       tabIndex={-1}
       aria-labelledby={idTitre}
-      className={`${MARGE_SAUT} ${FOCUS} flex flex-col gap-2 rounded-row border border-line bg-surface p-3.5 shadow-card`}
+      // Zone délimitée par un filet, sans fond ni ombre : pas de carte dans la carte « Indicateurs clés » (comme au Bord).
+      className={`${MARGE_SAUT} ${FOCUS} flex flex-col gap-2 rounded-row border border-line p-3.5`}
     >
       <div className="flex items-start justify-between gap-2">
         <h3 id={idTitre} className={eyebrow}>
@@ -159,12 +161,15 @@ function ItemGlossaire({
   ouvert,
   basculer,
   voirChiffre,
+  indicateurLie,
   chiffreAbsent,
 }: {
   terme: (typeof GLOSSAIRE)[number];
   ouvert: boolean;
   basculer: () => void;
   voirChiffre: (cle: string) => void;
+  /** Libellé de l'indicateur lié quand il n'est pas le chiffre de la notion elle-même (BFR → Trésorerie). */
+  indicateurLie?: string;
   /** Pourquoi le chiffre lié n'est pas (encore) affiché dans le jeu : remplace le lien « Voir le chiffre dans le jeu », qui ne mènerait nulle part. */
   chiffreAbsent?: string;
 }) {
@@ -184,7 +189,7 @@ function ItemGlossaire({
         <Chevron ouvert={ouvert} />
       </button>
       {ouvert ? (
-        <div id={idDetail} className="flex flex-col gap-3 pb-3">
+        <div id={idDetail} className="flex flex-col gap-3 pt-1 pb-3">
           <p className="text-body text-ink">{terme.definition}</p>
           <div className="flex flex-col gap-1">
             <p className={eyebrow}>Pourquoi c&apos;est important</p>
@@ -199,7 +204,7 @@ function ItemGlossaire({
             <p className={metaText}>{chiffreAbsent}</p>
           ) : terme.indicateur ? (
             <button type="button" className={LIEN_NOTION} onClick={() => voirChiffre(terme.indicateur ?? "")}>
-              Voir le chiffre dans le jeu
+              {indicateurLie ? `Voir l'indicateur lié : ${indicateurLie}` : "Voir le chiffre dans le jeu"}
             </button>
           ) : null}
         </div>
@@ -222,12 +227,8 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
   );
   const idRecherche = useId();
 
-  // L'EBE vient de la comptabilité ; on réutilise la requête de l'onglet Compta (même clé, donc même cache).
-  const compta = useQuery({
-    queryKey: [...queryKeys.officineCompta(partie.id), partie.semaine],
-    queryFn: () => lireResultat(lireComptabilite(partie.id)),
-    enabled: rapport !== null,
-  });
+  // L'EBE vient de la comptabilité ; on réutilise la requête de l'onglet Compta (exercice en cours : même clé, même cache).
+  const compta = useQuery({ ...requeteCompta(partie.id, partie.semaine), enabled: rapport !== null });
 
   const explications = useMemo(
     () => (rapport ? expliquerIndicateurs({ rapport, etat, historique, compta: compta.data }) : []),
@@ -265,7 +266,9 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
     };
   }, [cible]);
 
-  const termes = rechercherTermes(recherche);
+  const { termes, parContexte } = rechercherNotions(recherche);
+  // Notion propre de chaque indicateur affiché : les autres notions qui y renvoient le disent (« indicateur lié »).
+  const notionDe = new Map(explications.map((e) => [e.cle, e.termeId]));
 
   function ouvrirNotion(id: string) {
     setRecherche("");
@@ -320,12 +323,16 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
         </section>
       )}
 
-      <details className={`${card} text-small`}>
-        <summary className={`cursor-pointer rounded font-medium text-ink ${FOCUS}`}>Que veut dire « Confiance A, B, C ou N » ?</summary>
-        <ul className="mt-2 flex flex-col gap-1">
+      {/* Même dépliant que les autres (chevron à droite, 44 px de haut) ; la zone touchable est tout le `summary`. */}
+      <details className="group rounded-card border border-line bg-surface shadow-card">
+        <summary className={`${BOUTON_DEPLIANT} cursor-pointer list-none px-4 py-2 [&::-webkit-details-marker]:hidden`}>
+          <span>D&apos;où viennent les chiffres et les règles ?</span>
+          <Chevron />
+        </summary>
+        <ul className="flex flex-col gap-1 px-4 pb-4 text-small">
           {Object.entries(LIBELLES_CONFIANCE).map(([niveau, texte]) => (
             <li key={niveau} className="text-ink-2">
-              <strong className="text-ink">{niveau}</strong> : {texte}
+              <strong className="text-ink">{NIVEAUX_CONFIANCE[niveau as keyof typeof NIVEAUX_CONFIANCE]}</strong> ({niveau}) : {texte}
             </li>
           ))}
         </ul>
@@ -336,7 +343,7 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
           <h2 id="comprendre-indicateurs" className={sectionTitle}>
             Indicateurs clés
           </h2>
-          <p className={metaText}>Chaque chiffre vient d&apos;une règle datée et sourcée. La confiance affichée est celle de la règle la moins sûre.</p>
+          <p className={metaText}>Chaque chiffre vient d&apos;une règle datée et sourcée. La fiabilité affichée est celle de la règle la moins sûre.</p>
           <div className="grid grid-cols-1 gap-3 min-[26rem]:grid-cols-2">
             {explications.map((explication) => (
               <CarteIndicateur key={explication.cle} explication={explication} ouvrirNotion={ouvrirNotion} />
@@ -367,11 +374,28 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
           </label>
           <input id={idRecherche} type="search" className={`${input} scroll-mt-[calc(env(safe-area-inset-top)+4rem)]`} value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="TFR, marge, stock…" autoComplete="off" />
         </div>
-        <p role="status" className={metaText}>
-          {termes.length} notion{termes.length > 1 ? "s" : ""} sur {GLOSSAIRE.length}
-        </p>
+        {/* Le repli (notions voisines) est dit dans la région annoncée, avec le compte. */}
+        <div role="status" className={`${metaText} flex flex-col gap-0.5`}>
+          <p>
+            {termes.length} notion{termes.length > 1 ? "s" : ""} sur {GLOSSAIRE.length}
+          </p>
+          {parContexte && termes.length > 0 ? <p>Aucune notion ne porte ce nom. Celles qui en parlent :</p> : null}
+        </div>
         {termes.length === 0 ? (
-          <p className={emptyState}>Aucune notion ne correspond à cette recherche.</p>
+          <div className="flex flex-col items-center gap-1">
+            <p className={`${emptyState} self-stretch`}>Aucune notion ne correspond à cette recherche.</p>
+            <button
+              type="button"
+              className={textButton}
+              onClick={() => {
+                setRecherche("");
+                // Le bouton disparaît avec le message : le focus revient au champ plutôt que de tomber sur la page.
+                document.getElementById(idRecherche)?.focus();
+              }}
+            >
+              Tout afficher
+            </button>
+          </div>
         ) : (
           <ul className="flex flex-col">
             {termes.map((terme) => (
@@ -380,8 +404,19 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
                 terme={terme}
                 ouvert={ouverts.has(terme.id)}
                 basculer={() => basculer(terme.id)}
-                voirChiffre={(cle) => aller(rapport ? `indicateur-${cle}` : "comprendre-debut-carte")}
-                chiffreAbsent={terme.indicateur === "ebe" && ebeAbsent ? raisonEbeAbsent : undefined}
+                voirChiffre={(cle) => aller(`indicateur-${cle}`)}
+                indicateurLie={
+                  terme.indicateur && notionDe.has(terme.indicateur) && notionDe.get(terme.indicateur) !== terme.id
+                    ? LIBELLES_INDICATEURS[terme.indicateur]
+                    : undefined
+                }
+                chiffreAbsent={
+                  !rapport
+                    ? "Le chiffre apparaîtra après ta première semaine jouée."
+                    : terme.indicateur === "ebe" && ebeAbsent
+                      ? raisonEbeAbsent
+                      : undefined
+                }
               />
             ))}
           </ul>

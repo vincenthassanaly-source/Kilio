@@ -13,10 +13,16 @@ import { useBackClose } from "@/hooks/useBackClose";
 import { runAction } from "@/lib/actions/runAction";
 import { lireResultat } from "@/lib/films/lire";
 import { PlusIcon } from "@/components/icons";
-import { dateLongue, erreurGraine, periodeDeJeu, resumeTypologie, valeurGraine } from "@/lib/officine/format";
+import { avancementPartie, dateLongue, erreurGraine, resumeTypologie, valeurGraine } from "@/lib/officine/format";
+import { fail } from "@/lib/actions/result";
+import { isNetworkError } from "@/lib/network";
 import { TYPOLOGIES, TYPOLOGIES_ORDRE, type Typologie } from "@/lib/officine/scenarios/typologies";
 import { queryKeys } from "@/lib/query/keys";
 import { addCard, addCardIcon, addCardSousTitre, addCardTitre, card, emptyState, errorText, input, label, metaText, primaryButton } from "@/lib/ui";
+import { CompteurNom, compteurVisible, LONGUEUR_MAX_NOM } from "./CompteurNom";
+
+// Carte-lien d'une partie (une seule entité) : retour au toucher et anneau de focus du système, comme `cardTight`.
+const CARTE_PARTIE = `${card} flex flex-col gap-0.5 transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover:bg-surface-alt active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`;
 
 function NouvellePartie({ onClose }: { onClose: () => void }) {
   const router = useRouter();
@@ -62,7 +68,17 @@ function NouvellePartie({ onClose }: { onClose: () => void }) {
           <label htmlFor="officine-nom" className={label}>
             Nom de la partie
           </label>
-          <input id="officine-nom" className={input} value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Ma première officine" maxLength={60} required />
+          <input
+            id="officine-nom"
+            className={input}
+            value={nom}
+            onChange={(e) => setNom(e.target.value)}
+            placeholder="Ma première officine"
+            maxLength={LONGUEUR_MAX_NOM}
+            aria-describedby={compteurVisible(nom.length) ? "officine-nom-compteur" : undefined}
+            required
+          />
+          <CompteurNom id="officine-nom-compteur" longueur={nom.length} />
         </div>
 
         <fieldset className="flex flex-col gap-2">
@@ -148,7 +164,13 @@ export function OfficineAccueil() {
   useBackClose(creation, () => setCreation(false));
   const { data, isPending, error, refetch } = useQuery({
     queryKey: queryKeys.officineParties,
-    queryFn: () => lireResultat(listerParties()),
+    // Une erreur levée (réseau, réponse inattendue) devient un message français : seuls ceux de `fail()` s'affichent.
+    queryFn: () =>
+      lireResultat(
+        listerParties().catch((e: unknown) =>
+          fail(isNetworkError(e) ? "Pas de connexion : les parties n'ont pas pu être chargées." : "Impossible de charger les parties. Réessaie."),
+        ),
+      ),
   });
 
   return (
@@ -165,8 +187,8 @@ export function OfficineAccueil() {
 
       {isPending ? (
         <div className="flex flex-col gap-3" aria-hidden="true">
-          <Skeleton className="h-[84px] w-full rounded-row" />
-          <Skeleton className="h-[84px] w-full rounded-row" />
+          <Skeleton className="h-[100px] w-full rounded-card" />
+          <Skeleton className="h-[100px] w-full rounded-card" />
         </div>
       ) : error ? (
         <ErrorInline niveau={2} message={error.message} retry={() => void refetch()} />
@@ -176,10 +198,10 @@ export function OfficineAccueil() {
         <ul className="flex flex-col gap-3">
           {data.map((p) => (
             <li key={p.id}>
-              <Link href={`/officine/${p.id}`} className={`${card} flex flex-col gap-0.5`}>
+              <Link href={`/officine/${p.id}`} className={CARTE_PARTIE}>
                 <span className="text-body font-semibold text-ink">{p.nom}</span>
                 <span className={metaText}>
-                  {TYPOLOGIES[p.typologie].libelle} · {periodeDeJeu(p.semaine)}
+                  {TYPOLOGIES[p.typologie].libelle} · {avancementPartie(p.semaine)}
                 </span>
                 <span className={metaText}>Prochaine semaine : {dateLongue(p.dateJeu)}</span>
               </Link>

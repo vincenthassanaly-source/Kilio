@@ -14,6 +14,7 @@ import { engagementTenu, LABORATOIRES, remiseApresSanction, TOLERANCE_ENGAGEMENT
 import { HYPOTHESES_MOTEUR } from "@/lib/officine/pedagogie/glossaire";
 import { REFERENCE_CGP } from "@/lib/officine/scenarios/cgp";
 import { queryKeys } from "@/lib/query/keys";
+import { CompteurNom, compteurVisible, LONGUEUR_MAX_NOM } from "../CompteurNom";
 import { card, dangerPleinButton, input, label, metaText, secondaryButton, sectionTitle, textButton } from "@/lib/ui";
 
 // La remise sur les génériques se négocie dans l'onglet Labos : elle n'est pas réglable ici.
@@ -144,7 +145,6 @@ function Graduation({ min, max, reperes }: { min: number; max: number; reperes: 
 
 /** Pause après le dernier geste sur un curseur avant d'enregistrer. */
 export const DELAI_ENREGISTREMENT_MS = 500;
-const LONGUEUR_MAX_NOM = 60;
 
 /** Les réglages remettent à l'écran de la partie une fonction (ou `null` au démontage) qui enregistre sur-le-champ un réglage en attente : elle est appelée avant de jouer une semaine. */
 export type AvantJeu = (vider: (() => Promise<void>) | null) => void;
@@ -519,11 +519,19 @@ export function Reglages({
             Nom de la partie
           </label>
           <div className="flex gap-2">
-            <input id="partie-nom" className={`${input} min-w-0 flex-1`} value={nom} onChange={(e) => setNom(e.target.value)} maxLength={LONGUEUR_MAX_NOM} />
+            <input
+              id="partie-nom"
+              className={`${input} min-w-0 flex-1`}
+              value={nom}
+              onChange={(e) => setNom(e.target.value)}
+              maxLength={LONGUEUR_MAX_NOM}
+              aria-describedby={compteurVisible(nom.length) ? "partie-nom-compteur" : undefined}
+            />
             <button type="submit" className={`${secondaryButton} ${inactivable}`} aria-disabled={!nomModifiable || bloque}>
               Renommer
             </button>
           </div>
+          <CompteurNom id="partie-nom-compteur" longueur={nom.length} />
         </form>
 
         {partie.semaine === 0 ? (
@@ -602,7 +610,9 @@ export function Reglages({
           <button
             ref={boutonSuppression}
             type="button"
-            className={`${secondaryButton} ${inactivable}`}
+            // DESIGN.md « Suppression » : déclencheur neutre (ink-2) qui ne passe au rouge qu'au survol ou au focus ; il ne
+            // copiait plus le style de « Créer une copie ». La confirmation garde le rouge plein.
+            className={`relative inline-flex min-h-11 items-center self-start rounded-xl px-1 text-label font-semibold text-ink-2 transition-colors hover:text-alert focus-visible:text-alert focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${inactivable}`}
             aria-disabled={bloque}
             onClick={() => basculer(true, "suppression")}
           >

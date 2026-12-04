@@ -32,6 +32,8 @@ fi
 LOG="${TMPDIR:-/tmp}/pile-$$"; mkdir -p "$LOG"
 node e2e/mock-supabase.mjs > "$LOG/mock.log" 2>&1 & MOCK=$!
 npx next start --port 3100 > "$LOG/next.log" 2>&1 & NEXT=$!
-trap 'kill $MOCK $NEXT 2>/dev/null; pkill -P $NEXT 2>/dev/null; true' EXIT
+# `|| true` sur chaque commande : `set -e` s'applique aussi dans le piège, et un `pkill` sans enfant à tuer faisait
+# sortir la pile en code 1 même quand la commande lancée avait réussi (le `; true` final n'était jamais atteint).
+trap 'kill $MOCK $NEXT 2>/dev/null || true; pkill -P $NEXT 2>/dev/null || true' EXIT
 for _ in $(seq 1 150); do curl -sf -o /dev/null http://localhost:3100/plus && break; sleep 0.2; done
 "$@"

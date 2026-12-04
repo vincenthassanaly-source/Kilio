@@ -79,7 +79,7 @@ export const dangerPleinButton =
 export const textButton = `relative inline-flex min-h-11 items-center text-label text-ink-2 underline ${focusRing}`;
 // Lien « Comprendre » de l'officine (vers une notion du glossaire) : teinte du module, zone de tap étendue par pseudo-élément.
 export const LIEN_COMPRENDRE =
-  "relative self-start rounded text-label font-semibold text-[var(--accent-officine)] hover:underline after:absolute after:-inset-x-1 after:-inset-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "relative self-start rounded text-left text-label font-semibold text-[var(--accent-officine)] hover:underline after:absolute after:-inset-x-1 after:-inset-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 export const linkButton = `relative after:absolute after:-inset-x-2 after:-inset-y-3 text-label font-semibold text-kcal ${focusRing}`;
 
 // Zone de tap étendue des pills compacts cliquables (chips de filtre,

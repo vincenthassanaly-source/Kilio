@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PartieDetail } from "@/lib/officine/dto";
@@ -38,6 +38,38 @@ describe("TableauDeBord", () => {
     expect(screen.getByText(/Aucune semaine n'a encore été jouée/)).toBeInTheDocument();
   });
 
+  it("au départ, dit que le stock est une valeur et relie les chiffres à leurs notions", async () => {
+    const detail: PartieDetail = { partie: partie(0), etat: initial, dernierRapport: null, historique: [] };
+    const onComprendre = vi.fn();
+    render(<TableauDeBord detail={detail} onComprendre={onComprendre} />);
+    expect(screen.getByText("Stock (valeur)")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Comprendre : Excédent brut d'exploitation" }));
+    expect(onComprendre).toHaveBeenLastCalledWith("ebe");
+    await userEvent.click(screen.getByRole("button", { name: "Comprendre : Rotation et jours de stock" }));
+    expect(onComprendre).toHaveBeenLastCalledWith("rotation-jours-de-stock");
+  });
+
+  it("explique trésorerie et dettes fournisseurs (fonds de roulement, BFR) et nomme la couverture du stock avec sa cible", async () => {
+    const jouees = simulerSemaines(initial, 2);
+    const onComprendre = vi.fn();
+    render(<TableauDeBord detail={{ partie: partie(2), etat: jouees.etat, dernierRapport: jouees.rapports[1], historique: [] }} onComprendre={onComprendre} />);
+    expect(screen.getByText("Couverture du stock")).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`^Visé : ${jouees.etat.decisions.joursStockCible} jours`))).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Comprendre : Fonds de roulement" }));
+    expect(onComprendre).toHaveBeenLastCalledWith("fonds-de-roulement");
+    await userEvent.click(screen.getByRole("button", { name: "Comprendre : Besoin en fonds de roulement" }));
+    expect(onComprendre).toHaveBeenLastCalledWith("bfr");
+  });
+
+  it("compare la trésorerie de la première semaine à celle de la reprise", () => {
+    const jouees = simulerSemaines(initial, 1);
+    const ouverture = initial.soldes["512"] ?? 0;
+    render(
+      <TableauDeBord detail={{ partie: partie(1), etat: jouees.etat, dernierRapport: jouees.rapports[0], historique: [], tresorerieOuverture: ouverture }} />,
+    );
+    expect(screen.getByText(/depuis la reprise$/)).toBeInTheDocument();
+  });
+
   it("résume la dernière semaine jouée avec ses indicateurs et ses graphiques", () => {
     const jouees = simulerSemaines(initial, 4);
     const detail: PartieDetail = {
@@ -54,7 +86,7 @@ describe("TableauDeBord", () => {
     };
     render(<TableauDeBord detail={detail} />);
     expect(screen.getByRole("heading", { name: /Semaine du 25 janv\. au 31 janv\./ })).toBeInTheDocument();
-    for (const libelle of ["Chiffre d'affaires", "Marge brute globale", "Trésorerie", "Stock", "À encaisser (tiers payant)", "À payer (fournisseurs)"]) {
+    for (const libelle of ["Chiffre d'affaires", "Marge brute globale", "Trésorerie", "Couverture du stock", "À encaisser (tiers payant)", "À payer (fournisseurs)"]) {
       expect(screen.getAllByText(libelle).length).toBeGreaterThan(0);
     }
     // Semaine sans jour férié : profil habituel dit en une phrase, pas de barres identiques d'une semaine à l'autre.
@@ -68,7 +100,9 @@ describe("TableauDeBord", () => {
     const detail: PartieDetail = { partie: partie(3), etat: jouees.etat, dernierRapport: jouees.rapports[2], historique: [] };
     render(<TableauDeBord detail={detail} />);
     expect(screen.getByRole("heading", { name: "Baisse du plancher de marge des grossistes-répartiteurs" })).toBeInTheDocument();
-    expect(screen.getByText(/Réforme en vigueur/)).toBeInTheDocument();
+    // La réforme a son propre bloc : « À retenir » ne la répète pas.
+    expect(jouees.rapports[2].alertes.some((a) => a.startsWith("Réforme en vigueur"))).toBe(true);
+    expect(screen.queryByText(/Réforme en vigueur/)).not.toBeInTheDocument();
   });
 
   describe("après une série de semaines jouées d'un coup", () => {
@@ -92,6 +126,12 @@ describe("TableauDeBord", () => {
       expect(screen.getByText("À retenir sur la période")).toBeInTheDocument();
       // La réforme du 20 janvier 2027 (semaine 3) n'est plus « perdue » après +13.
       expect(screen.getAllByText(/Réforme en vigueur/).length).toBeGreaterThan(0);
+    });
+
+    it("dit combien de semaines dure une alerte qui revient, au lieu de ne la citer qu'une fois", () => {
+      const repete = historique.map((p, i) => (i >= 4 && i <= 6 ? { ...p, alertes: [...(p.alertes ?? []), "Stock bas : des ventes sont perdues."] } : p));
+      render(<TableauDeBord detail={{ ...detail, historique: repete }} periodeJouee={{ depuis: 0 }} />);
+      expect(screen.getByText(/semaines 5 à 7 \(3 semaines\)/)).toBeInTheDocument();
     });
 
     it("part de la situation de reprise après « +13 » depuis la semaine 0, au lieu de répéter la carte de la semaine", () => {
@@ -145,7 +185,8 @@ describe("TableauDeBord", () => {
       for (const poste of ["Encaissé (comptoir et tiers payant)", "Fournisseurs réglés", "Mensualité d'emprunt", "Personnel, loyer, charges, TVA et impôts"]) {
         expect(screen.getByText(poste)).toBeInTheDocument();
       }
-      await userEvent.click(screen.getByRole("button", { name: "Comprendre : Besoin en fonds de roulement" }));
+      const aRetenir = screen.getByRole("region", { name: "À retenir" });
+      await userEvent.click(within(aRetenir).getByRole("button", { name: "Comprendre : Besoin en fonds de roulement" }));
       expect(onComprendre).toHaveBeenLastCalledWith("bfr");
     });
 
