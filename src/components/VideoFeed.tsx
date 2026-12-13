@@ -89,27 +89,95 @@ function Lecteur({ video }: { video: Video }) {
   }
   if (erreur) return <Message texte="Impossible de charger cette vidéo TikTok." />;
   if (!idTiktok) return <Message texte="Chargement…" faible />;
+  return <LecteurTiktok idTiktok={idTiktok} url={video.url} />;
+}
+
+/** Délai sans aucun message du lecteur avant de le juger bloqué. */
+const DELAI_LECTEUR_MS = 8000;
+/** Pause avant la relance automatique (laisse retomber la limitation de débit). */
+const PAUSE_RELANCE_MS = 1500;
+
+/** Lecteur TikTok. Quand TikTok refuse le chargement (« Access Denied » du CDN,
+ * fréquent après plusieurs vidéos d'affilée), l'iframe affiche l'erreur sans
+ * que la page puisse la lire : l'absence de tout message `x-tiktok-player`
+ * dans le délai sert de signal. On relance alors une fois, puis on propose
+ * « Réessayer ». */
+function LecteurTiktok({ idTiktok, url }: { idTiktok: string; url: string }) {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [tentative, setTentative] = useState(0);
+  const [bloque, setBloque] = useState(false);
+
+  useEffect(() => {
+    let pret = false;
+    let relance: ReturnType<typeof setTimeout> | undefined;
+
+    function surMessage(event: MessageEvent) {
+      if (event.origin !== ORIGINE_TIKTOK) return;
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      const d = event.data as { "x-tiktok-player"?: boolean } | null;
+      if (d && typeof d === "object" && d["x-tiktok-player"] === true) {
+        pret = true;
+        setBloque(false);
+      }
+    }
+    window.addEventListener("message", surMessage);
+
+    const surveillance = setTimeout(() => {
+      if (pret) return;
+      if (tentative === 0) {
+        relance = setTimeout(() => setTentative(1), PAUSE_RELANCE_MS);
+      } else {
+        setBloque(true);
+      }
+    }, DELAI_LECTEUR_MS);
+
+    return () => {
+      window.removeEventListener("message", surMessage);
+      clearTimeout(surveillance);
+      clearTimeout(relance);
+    };
+  }, [tentative]);
+
+  function reessayer() {
+    setBloque(false);
+    setTentative((n) => n + 1);
+  }
+
   return (
     <>
       {/* `embed/v2` renvoie « Player authentication failed » : TikTok sert
           désormais `player/v1` (cf. son oEmbed). Le son est piloté par
-          postMessage (`mute` / `unMute`) ; `muted` n'existe pas dans l'API. */}
+          postMessage (`mute` / `unMute`) ; `muted` n'existe pas dans l'API.
+          Le paramètre `_r` ne sert qu'à contourner un refus mis en cache. */}
       <iframe
-        src={`https://www.tiktok.com/player/v1/${idTiktok}?embed_from=oembed&music_info=1&description=1&autoplay=1`}
+        key={tentative}
+        ref={iframeRef}
+        src={`https://www.tiktok.com/player/v1/${idTiktok}?embed_from=oembed&music_info=1&description=1&autoplay=1${tentative ? `&_r=${tentative}` : ""}`}
         title="Vidéo TikTok"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share"
         allowFullScreen
         className="h-full max-h-full w-full max-w-[420px] border-0"
       />
-      {/* Secours : l'erreur du lecteur est invisible depuis l'iframe. */}
-      <a
-        href={video.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="absolute bottom-[calc(env(safe-area-inset-bottom)+16px)] left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-xs font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-      >
-        Ouvrir dans TikTok
-      </a>
+      <div className="absolute bottom-[calc(env(safe-area-inset-bottom)+16px)] left-1/2 z-10 flex -translate-x-1/2 gap-2">
+        {bloque && (
+          <button
+            type="button"
+            onClick={reessayer}
+            className="rounded-full bg-white px-4 py-2 text-xs font-bold text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            Réessayer
+          </button>
+        )}
+        {/* Secours : l'erreur du lecteur est invisible depuis l'iframe. */}
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-full bg-black/60 px-4 py-2 text-xs font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          Ouvrir dans TikTok
+        </a>
+      </div>
     </>
   );
 }
