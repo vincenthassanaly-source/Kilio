@@ -14,6 +14,7 @@ import {
   retirerObjetsStorage,
 } from "@/lib/storage/objets";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { estUuid } from "@/lib/uuid";
 import type { Tables } from "@/lib/supabase/types";
 
 export type DocumentFormState = { error: string | null };
@@ -80,7 +81,13 @@ async function uploaderFichier(
   const format = detecterFormat(fichier, buffer);
 
   if (format === "image") {
-    const url = await compresserEtUploaderImage(supabase, DOCUMENTS_FICHIERS_BUCKET, buffer);
+    let url: string;
+    try {
+      url = await compresserEtUploaderImage(supabase, DOCUMENTS_FICHIERS_BUCKET, buffer);
+    } catch (err) {
+      console.error("uploaderFichier (image):", err);
+      throw new Error("L'image n'a pas pu être envoyée. Réessaie.");
+    }
     return { url, fichier_type: "image", apercu_url: null };
   }
 
@@ -93,7 +100,10 @@ async function uploaderFichier(
   const { error: uploadError } = await supabase.storage
     .from(DOCUMENTS_FICHIERS_BUCKET)
     .upload(chemin, buffer, { contentType: "application/pdf" });
-  if (uploadError) throw new Error(uploadError.message);
+  if (uploadError) {
+    console.error("uploaderFichier:", uploadError.message);
+    throw new Error("Le fichier n'a pas pu être envoyé. Réessaie.");
+  }
 
   const {
     data: { publicUrl },
@@ -159,7 +169,10 @@ async function uploadDocumentFichiers(documentId: string, formData: FormData) {
         role: rectoVerso[index].role,
       }))
     );
-    if (insertError) throw new Error(insertError.message);
+    if (insertError) {
+      console.error("uploadDocumentFichiers:", insertError.message);
+      throw new Error("Les fichiers n'ont pas pu être enregistrés. Réessaie.");
+    }
   }
 
   const ordreFichiersDepart = ordreDepart + rectoVerso.length;
@@ -180,13 +193,17 @@ async function uploadDocumentFichiers(documentId: string, formData: FormData) {
         ordre: ordreFichiersDepart + index,
       }))
     );
-    if (insertError) throw new Error(insertError.message);
+    if (insertError) {
+      console.error("uploadDocumentFichiers:", insertError.message);
+      throw new Error("Les fichiers n'ont pas pu être enregistrés. Réessaie.");
+    }
   }
 
   revalidateDocumentsPaths(documentId);
 }
 
 export async function deleteDocumentFichier(fichierId: string) {
+  if (!estUuid(fichierId)) throw new Error("Fichier introuvable.");
   const supabase = createAdminClient();
 
   const { data: fichier, error: fetchError } = await supabase
@@ -213,6 +230,7 @@ export async function deleteDocumentFichier(fichierId: string) {
 // liste, qui génère l'image côté client. Ne remplace jamais un aperçu
 // existant (deux onglets ouverts : le second ne fait rien).
 export async function enregistrerApercuPdf(fichierId: string, formData: FormData): Promise<ActionResult> {
+  if (!estUuid(fichierId)) return fail("Fichier introuvable.");
   const apercu = fichierOuNull(formData.get("apercu"));
   if (!apercu) return fail("Aperçu manquant.");
 
@@ -222,7 +240,10 @@ export async function enregistrerApercuPdf(fichierId: string, formData: FormData
     .select("fichier_type, apercu_url, document_id")
     .eq("id", fichierId)
     .maybeSingle();
-  if (fetchError) return fail(fetchError.message);
+  if (fetchError) {
+    console.error("enregistrerApercuPdf:", fetchError.message);
+    return fail("Impossible d'enregistrer l'aperçu.");
+  }
   if (!fichier || fichier.fichier_type !== "pdf" || fichier.apercu_url) return ok();
 
   const apercuUrl = await uploaderApercu(supabase, apercu);
@@ -233,7 +254,10 @@ export async function enregistrerApercuPdf(fichierId: string, formData: FormData
     .update({ apercu_url: apercuUrl })
     .eq("id", fichierId)
     .is("apercu_url", null);
-  if (error) return fail(error.message);
+  if (error) {
+    console.error("enregistrerApercuPdf:", error.message);
+    return fail("Impossible d'enregistrer l'aperçu.");
+  }
 
   revalidateDocumentsPaths(fichier.document_id);
   return ok();
@@ -243,6 +267,9 @@ export async function enregistrerApercuPdf(fichierId: string, formData: FormData
 // fichiers et des notes. Les étiquettes, l'échéance et le « mois concerné »
 // ont été retirés (voir scripts/migration-documents-suppression-etiquettes-
 // echeance-2026-10-29.sql).
+const NOM_MAX = 200;
+const NOTES_MAX = 10_000;
+
 type DocumentInput = {
   nom: string;
   categorie: string | null;
@@ -257,6 +284,8 @@ function parseDocumentInput(formData: FormData): ParseResult {
   const notes = String(formData.get("notes") ?? "").trim();
 
   if (!nom) return { ok: false, error: "Le nom est requis." };
+  if (nom.length > NOM_MAX) return { ok: false, error: `Le nom est trop long (${NOM_MAX} caractères au plus).` };
+  if (notes.length > NOTES_MAX) return { ok: false, error: `Les notes sont trop longues (${NOTES_MAX} caractères au plus).` };
   if (categorie.length > CATEGORIE_MAX) return { ok: false, error: "Catégorie invalide." };
 
   return {
@@ -319,7 +348,10 @@ export async function createDocument(
     .select("id")
     .single();
 
-  if (error) return { error: error.message };
+  if (error) {
+    console.error("createDocument:", error.message);
+    return { error: "Le document n'a pas pu être enregistré. Réessaie." };
+  }
 
   try {
     await uploadDocumentFichiers(document.id, formData);
@@ -340,7 +372,7 @@ export async function updateDocument(
   formData: FormData
 ): Promise<DocumentFormState> {
   const id = String(formData.get("id") ?? "");
-  if (!id) return { error: "Document introuvable." };
+  if (!estUuid(id)) return { error: "Document introuvable." };
 
   const parsed = parseDocumentInput(formData);
   if (!parsed.ok) return { error: parsed.error };
@@ -349,7 +381,10 @@ export async function updateDocument(
   if (await categorieInconnue(supabase, parsed.value.categorie)) return { error: "Catégorie invalide." };
 
   const { data, error } = await supabase.from("documents").update(parsed.value).eq("id", id).select("id");
-  if (error) return { error: error.message };
+  if (error) {
+    console.error("updateDocument:", error.message);
+    return { error: "Le document n'a pas pu être enregistré. Réessaie." };
+  }
   if (!data || data.length === 0) return { error: "Document introuvable." };
 
   try {
@@ -365,6 +400,7 @@ export async function updateDocument(
 }
 
 export async function deleteDocument(id: string) {
+  if (!estUuid(id)) throw new Error("Document introuvable.");
   const supabase = createAdminClient();
 
   const { data: fichiers, error: fetchError } = await supabase
@@ -458,6 +494,7 @@ export async function getDocuments(): Promise<DocumentAvecFichiers[]> {
 }
 
 export async function getDocument(id: string): Promise<DocumentAvecFichiers | null> {
+  if (!estUuid(id)) return null;
   const supabase = createAdminClient();
 
   const { data, error } = await supabase

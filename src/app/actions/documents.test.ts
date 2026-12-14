@@ -239,15 +239,28 @@ describe("createDocument", () => {
 
   it("renvoie l'erreur d'insertion du document, d'envoi et d'enregistrement des fichiers", async () => {
     brancher((a) => (a.table === "documents" ? { error: { message: "doc ko" } } : undefined));
-    expect(await createDocument({ error: null }, form({ nom: "x", fichiers: fichierPdf() }))).toEqual({ error: "doc ko" });
+    expect(await createDocument({ error: null }, form({ nom: "x", fichiers: fichierPdf() }))).toEqual({ error: "Le document n'a pas pu être enregistré. Réessaie." });
 
     brancher(reponseCreation, () => ({ error: { message: "envoi ko" } }));
-    expect(await createDocument({ error: null }, form({ nom: "x", fichiers: fichierPdf() }))).toEqual({ error: "envoi ko" });
+    expect(await createDocument({ error: null }, form({ nom: "x", fichiers: fichierPdf() }))).toEqual({ error: "Le fichier n'a pas pu être envoyé. Réessaie." });
 
     brancher((a) =>
       a.table === "documents" ? { data: { id: ID } } : a.table === "document_fichiers" && a.action === "insert" ? { error: { message: "lignes ko" } } : undefined
     );
-    expect(await createDocument({ error: null }, form({ nom: "x", fichiers: fichierPdf() }))).toEqual({ error: "lignes ko" });
+    expect(await createDocument({ error: null }, form({ nom: "x", fichiers: fichierPdf() }))).toEqual({ error: "Les fichiers n'ont pas pu être enregistrés. Réessaie." });
+  });
+});
+
+describe("createDocument : longueurs", () => {
+  it("refuse un nom ou des notes démesurés avant toute écriture", async () => {
+    const fake = brancher();
+    expect(await createDocument({ error: null }, form({ nom: "x".repeat(201), fichiers: fichierPdf() }))).toEqual({
+      error: "Le nom est trop long (200 caractères au plus).",
+    });
+    expect(
+      await createDocument({ error: null }, form({ nom: "x", notes: "n".repeat(10_001), fichiers: fichierPdf() }))
+    ).toEqual({ error: "Les notes sont trop longues (10000 caractères au plus)." });
+    expect(fake.appels).toHaveLength(0);
   });
 });
 
@@ -306,10 +319,10 @@ describe("updateDocument", () => {
 
   it("renvoie l'erreur de mise à jour et d'envoi", async () => {
     brancher((a) => (a.action === "update" ? { error: { message: "maj ko" } } : undefined));
-    expect(await updateDocument({ error: null }, form(base))).toEqual({ error: "maj ko" });
+    expect(await updateDocument({ error: null }, form(base))).toEqual({ error: "Le document n'a pas pu être enregistré. Réessaie." });
 
     brancher(trouve, () => ({ error: { message: "envoi ko" } }));
-    expect(await updateDocument({ error: null }, form({ ...base, fichiers: fichierPdf() }))).toEqual({ error: "envoi ko" });
+    expect(await updateDocument({ error: null }, form({ ...base, fichiers: fichierPdf() }))).toEqual({ error: "Le fichier n'a pas pu être envoyé. Réessaie." });
   });
 });
 
@@ -415,7 +428,7 @@ describe("enregistrerApercuPdf", () => {
 
   it("renvoie les erreurs de lecture, d'envoi et d'écriture", async () => {
     brancher((a) => (a.action === "select" ? { error: { message: "lecture ko" } } : undefined));
-    expect(await enregistrerApercuPdf(FICHIER, form({ apercu: await fichierImage() }))).toEqual({ ok: false, error: "lecture ko" });
+    expect(await enregistrerApercuPdf(FICHIER, form({ apercu: await fichierImage() }))).toEqual({ ok: false, error: "Impossible d'enregistrer l'aperçu." });
 
     brancher((a) => (a.action === "select" ? { data: pdfSansApercu } : undefined), () => ({ error: { message: "x" } }));
     expect(await enregistrerApercuPdf(FICHIER, form({ apercu: await fichierImage() }))).toEqual({
@@ -424,7 +437,7 @@ describe("enregistrerApercuPdf", () => {
     });
 
     brancher((a) => (a.action === "select" ? { data: pdfSansApercu } : { error: { message: "maj ko" } }));
-    expect(await enregistrerApercuPdf(FICHIER, form({ apercu: await fichierImage() }))).toEqual({ ok: false, error: "maj ko" });
+    expect(await enregistrerApercuPdf(FICHIER, form({ apercu: await fichierImage() }))).toEqual({ ok: false, error: "Impossible d'enregistrer l'aperçu." });
   });
 });
 

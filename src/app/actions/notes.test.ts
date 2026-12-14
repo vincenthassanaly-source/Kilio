@@ -127,14 +127,14 @@ describe("createNote", () => {
 
   it("remonte l'erreur d'insertion, de tags et d'éléments", async () => {
     brancher((a) => (a.table === "notes" ? { error: { message: "note ko" } } : undefined));
-    expect(await createNote({ error: null }, form(texte))).toEqual({ error: "note ko" });
+    expect(await createNote({ error: null }, form(texte))).toEqual({ error: "La note n'a pas pu être enregistrée. Réessaie." });
 
     brancher((a) => {
       if (a.table === "notes") return { data: { id: ID } };
       if (a.table === "notes_tags" && a.action === "delete") return { error: { message: "tags ko" } };
       return undefined;
     });
-    expect(await createNote({ error: null }, form(texte))).toEqual({ error: "tags ko" });
+    expect(await createNote({ error: null }, form(texte))).toEqual({ error: "Les tags n'ont pas pu être enregistrés. Réessaie." });
     // La note est déjà écrite : le cache doit être expiré même en cas d'erreur.
     expect(etat.updateTag).toHaveBeenCalled();
 
@@ -144,7 +144,7 @@ describe("createNote", () => {
       return undefined;
     });
     expect(await createNote({ error: null }, form({ titre: "C", type: "checklist", item_libelle: "x" }))).toEqual({
-      error: "items ko",
+      error: "La note est créée, mais ses éléments n'ont pas pu être enregistrés.",
     });
   });
 
@@ -154,7 +154,7 @@ describe("createNote", () => {
       if (a.table === "tags") return { error: { message: "upsert ko" } };
       return undefined;
     });
-    expect(await createNote({ error: null }, form({ ...texte, nouveaux_tags: "x" }))).toEqual({ error: "upsert ko" });
+    expect(await createNote({ error: null }, form({ ...texte, nouveaux_tags: "x" }))).toEqual({ error: "Les tags n'ont pas pu être enregistrés. Réessaie." });
   });
 });
 
@@ -166,7 +166,7 @@ describe("updateNote", () => {
   });
 
   it("met à jour la note ciblée, remplace ses tags et expire le cache", async () => {
-    const fake = brancher();
+    const fake = brancher((a) => (a.table === "notes" && a.action === "update" ? { data: [{ id: ID }] } : undefined));
     expect(await updateNote({ error: null }, form({ ...texte, id: ID, tag_ids: [TAG1] }))).toEqual({ error: null });
     const [maj] = ecritures(fake.appels, "notes", "update");
     expect(maj.filtres).toContainEqual(["eq", "id", ID]);
@@ -176,10 +176,15 @@ describe("updateNote", () => {
 
   it("remonte l'erreur de mise à jour ou de tags", async () => {
     brancher((a) => (a.table === "notes" ? { error: { message: "maj ko" } } : undefined));
-    expect(await updateNote({ error: null }, form({ ...texte, id: ID }))).toEqual({ error: "maj ko" });
+    expect(await updateNote({ error: null }, form({ ...texte, id: ID }))).toEqual({
+      error: "La note n'a pas pu être enregistrée. Réessaie.",
+    });
 
-    brancher((a) => (a.table === "notes_tags" && a.action === "delete" ? { error: { message: "tags ko" } } : undefined));
-    expect(await updateNote({ error: null }, form({ ...texte, id: ID }))).toEqual({ error: "tags ko" });
+    brancher((a) => (a.table === "notes" ? { data: [] } : undefined));
+    expect(await updateNote({ error: null }, form({ ...texte, id: ID }))).toEqual({ error: "Note introuvable." });
+
+    brancher((a) => (a.table === "notes" ? { data: [{ id: ID }] } : a.table === "notes_tags" && a.action === "delete" ? { error: { message: "tags ko" } } : undefined));
+    expect(await updateNote({ error: null }, form({ ...texte, id: ID }))).toEqual({ error: "Les tags n'ont pas pu être enregistrés. Réessaie." });
   });
 });
 
@@ -304,7 +309,7 @@ describe("noteVersTache", () => {
 
   it("remonte l'erreur de lecture", async () => {
     brancher(() => ({ error: { message: "ko" } }));
-    expect(await noteVersTache(ID)).toEqual({ ok: false, error: "ko" });
+    expect(await noteVersTache(ID)).toEqual({ ok: false, error: "La tâche n'a pas pu être créée. Réessaie." });
   });
 
   it("reprend titre et contenu d'une note texte et garde le lien vers la note", async () => {
@@ -358,7 +363,7 @@ describe("noteItemVersTache", () => {
     expect(await noteItemVersTache("x")).toEqual({ ok: false, error: "Élément introuvable." });
     expect(await noteItemVersTache(ID)).toEqual({ ok: false, error: "Élément introuvable." });
     brancher(() => ({ error: { message: "ko" } }));
-    expect(await noteItemVersTache(ID)).toEqual({ ok: false, error: "ko" });
+    expect(await noteItemVersTache(ID)).toEqual({ ok: false, error: "La tâche n'a pas pu être créée. Réessaie." });
   });
 
   it("crée la tâche en citant la note d'origine", async () => {

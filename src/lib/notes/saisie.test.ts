@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseNoteInput, titreNote, TITRE_LISTE_SANS_TITRE } from "./saisie";
+import { LONGUEURS_NOTE, parseNoteInput, titreNote, TITRE_LISTE_SANS_TITRE } from "./saisie";
 
 function form(champs: Record<string, string>) {
   const fd = new FormData();
@@ -27,6 +27,15 @@ describe("parseNoteInput", () => {
   it("refuse un type ou une couleur inconnus", () => {
     expect(parseNoteInput(form({ type: "autre", titre: "a" })).ok).toBe(false);
     expect(parseNoteInput(form({ type: "checklist", couleur: "fuchsia" })).ok).toBe(false);
+  });
+});
+
+describe("parseNoteInput : longueurs", () => {
+  it("refuse un titre ou un contenu démesuré", () => {
+    const long = (n: number) => "x".repeat(n + 1);
+    expect(parseNoteInput(form({ type: "texte", titre: long(LONGUEURS_NOTE.titre), contenu: "a" })).ok).toBe(false);
+    expect(parseNoteInput(form({ type: "texte", titre: "t", contenu: long(LONGUEURS_NOTE.contenu) })).ok).toBe(false);
+    expect(parseNoteInput(form({ type: "texte", titre: "t".repeat(LONGUEURS_NOTE.titre), contenu: "a" })).ok).toBe(true);
   });
 });
 
