@@ -54,6 +54,9 @@ function afficherAvecClient(d: PartieDetail, termeInitial?: string) {
   return { ...rendu, client };
 }
 
+/** Une semaine jouée, Savoir s'ouvre sur « Ma semaine » : le glossaire est dans l'autre vue. */
+const ouvrirGlossaire = () => userEvent.click(screen.getByRole("button", { name: "Glossaire" }));
+
 function afficher(d: PartieDetail, termeInitial?: string) {
   return afficherAvecClient(d, termeInitial);
 }
@@ -240,6 +243,7 @@ describe("glossaire", () => {
 
   it("annonce honnêtement un chiffre voisin (fonds de roulement → Trésorerie) et, avant la première semaine, dit quand le chiffre apparaîtra", async () => {
     afficher(detail(4));
+    await ouvrirGlossaire();
     await userEvent.click(screen.getByRole("button", { name: /^Fonds de roulement/ }));
     expect(screen.getByRole("button", { name: "Voir l'indicateur lié : Trésorerie" })).toBeInTheDocument();
     cleanup();
@@ -283,15 +287,22 @@ describe("glossaire", () => {
   it("avant 8 semaines, la notion d'EBE dit quand le chiffre apparaîtra au lieu d'un lien qui ne mène nulle part", async () => {
     afficher(detail(3));
     await waitFor(() => expect(screen.getAllByText(/L'EBE apparaît après 8 semaines/)).toHaveLength(1));
+    await ouvrirGlossaire();
     await userEvent.click(screen.getByRole("button", { name: /^Excédent brut d'exploitation/ }));
     const notion = screen.getByRole("button", { name: /^Excédent brut d'exploitation/, expanded: true }).closest("li")!;
     expect(within(notion).getByText(/L'EBE apparaît après 8 semaines/)).toBeInTheDocument();
     expect(within(notion).queryByRole("button", { name: "Voir le chiffre dans le jeu" })).not.toBeInTheDocument();
   });
 
-  it("mène de la tête de l'onglet à la recherche du glossaire", async () => {
+  it("sépare la semaine du glossaire, et garde la recherche d'une vue à l'autre", async () => {
     afficher(detail(4));
-    await userEvent.click(screen.getByRole("button", { name: "Chercher une notion" }));
-    expect(screen.getByRole("searchbox", { name: "Rechercher une notion" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: /^Débrief du / })).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Rechercher une notion" })).not.toBeInTheDocument();
+    await ouvrirGlossaire();
+    await userEvent.type(screen.getByRole("searchbox", { name: "Rechercher une notion" }), "marge");
+    expect(screen.queryByRole("heading", { name: /^Débrief du / })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ma semaine" }));
+    await ouvrirGlossaire();
+    expect(screen.getByRole("searchbox", { name: "Rechercher une notion" })).toHaveValue("marge");
   });
 });

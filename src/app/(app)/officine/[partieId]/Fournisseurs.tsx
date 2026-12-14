@@ -25,6 +25,7 @@ import { PLAFONDS_REMISES } from "@/lib/officine/regles/donnees";
 import { valeurA } from "@/lib/officine/regles/resoudre";
 import { queryKeys } from "@/lib/query/keys";
 import { card, LIEN_COMPRENDRE, metaText, primaryButton, secondaryButton, textButton } from "@/lib/ui";
+import { Curseur } from "../Curseur";
 import { RYTHME_ONGLET, Section, TITRE_SECTION } from "../editorial";
 
 /** « 28,0 % » avec une espace insécable : le « % » ne part jamais seul en bout de ligne. */
@@ -196,20 +197,19 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
               </label>
               <span className="whitespace-nowrap text-label font-semibold tabular-nums text-ink">{engagement}&nbsp;%</span>
             </div>
-            <input
+            <Curseur
               id={id}
-              type="range"
               min={0}
               max={100}
               step={5}
               value={engagement}
               aria-valuetext={`${engagement} %`}
-              onChange={(e) => {
-                setEngagement(Number(e.target.value));
+              onValeur={(v) => {
+                setEngagement(v);
                 setProposition(null);
               }}
-              // h-11 : zone de toucher de 44 px (le curseur natif ne fait que 16 px) ; anneau de focus du design système.
-              className="h-11 w-full accent-[var(--accent-officine)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+              // Un défilement remet l'engagement d'avant le toucher (la proposition affichée, elle, reste à redemander).
+              onAnnule={setEngagement}
             />
             <p className={metaText}>
               Une promesse propre à ce laboratoire, vérifiée au bilan annuel contre ta part réellement achetée en direct ({pc(partDirect, 0)}, la même pour les trois).
@@ -304,43 +304,10 @@ export function Fournisseurs({
   return (
     <div className={RYTHME_ONGLET}>
       <Section titre="Achats directs de génériques" filet={false} className="gap-2">
-        {/* Règle complète en haut de l'onglet, mais découpée : une phrase, puis ce qui se passe si la promesse n'est pas tenue, un cas par ligne. */}
-        <div className="flex flex-col gap-1.5 text-body text-ink-2">
-          <p>
-            Remise moyenne obtenue : <strong className="text-ink">{pc(remiseMoyenne(etat.fournisseurs))}</strong> du prix fabricant (plafond légal&nbsp;:{" "}
-            {pc(plafond, 0)}). En échange d&apos;un engagement de volume, un laboratoire accorde une meilleure remise.
-          </p>
-          <p>Si tu ne le tiens pas au bilan annuel (plus de {Math.round(TOLERANCE_ENGAGEMENT * 100)}&nbsp;points d&apos;écart) :</p>
-          <ul className="flex list-disc flex-col gap-1 pl-5 marker:text-ink-3">
-            <li>
-              tu perds le palier : sa remise retombe à celle de ta part réelle moins 3&nbsp;points (jamais sous {pc(REMISE_PLANCHER, 0)})
-            </li>
-            <li>il refuse de renégocier pendant {DELAI_ENTRE_NEGOCIATIONS}&nbsp;semaines</li>
-            <li>
-              la remise perçue en trop les semaines où tu étais à plus de {Math.round(TOLERANCE_ENGAGEMENT * 100)}&nbsp;points sous ta promesse t&apos;est
-              refacturée.
-            </li>
-          </ul>
-        </div>
-        {onComprendre
-          ? notions.map((notion) => (
-              <button
-                key={notion.id}
-                type="button"
-                className={LIEN_COMPRENDRE}
-                onClick={() => onComprendre(notion.id)}
-              >
-                {/* Deux liens côte à côte : le texte visible nomme la notion (et sert de nom accessible). */}
-                Comprendre : {notion.terme}
-              </button>
-            ))
-          : null}
-        <p className={metaText}>
-          La relation (0 à 100) mesure la confiance du laboratoire : +3 à chaque accord, +5 quand tu tiens ton engagement au bilan annuel, −15 quand tu le
-          manques. Plus elle est haute, plus il cède.
-        </p>
-        <p className={metaText}>
-          Part des génériques achetée en direct en ce moment : {pc(etat.decisions.partDirectGeneriques, 0)}.
+        {/* L'essentiel en deux phrases : les laboratoires, sur lesquels on agit, viennent aussitôt après. */}
+        <p className="text-body text-ink-2">
+          Remise moyenne obtenue : <strong className="text-ink">{pc(remiseMoyenne(etat.fournisseurs))}</strong> du prix fabricant (plafond légal&nbsp;:{" "}
+          {pc(plafond, 0)}). Part des génériques achetée en direct en ce moment : {pc(etat.decisions.partDirectGeneriques, 0)}.
           {onOuvrirReglages ? null : " (réglable dans Réglages)"}
         </p>
         {onOuvrirReglages ? <LienReglages onClick={onOuvrirReglages} libelle="Modifier dans Réglages" /> : null}
@@ -348,6 +315,43 @@ export function Fournisseurs({
       {LABORATOIRES.map((labo) => (
         <CarteLabo key={labo.id} labo={labo} detail={detail} onOuvrirReglages={onOuvrirReglages} />
       ))}
+      {/* La règle complète, repliée après les laboratoires : elle se consulte, elle ne se relit pas à chaque visite. */}
+      <details className="group border-y border-line">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded py-2 text-label font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal [&::-webkit-details-marker]:hidden">
+          <span>Engagement de volume : la règle et la sanction</span>
+          <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-ink-3 transition-transform group-open:rotate-180">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <div className="flex flex-col gap-2 pb-4">
+          <div className="flex flex-col gap-1.5 text-body text-ink-2">
+            <p>En échange d&apos;un engagement de volume, un laboratoire accorde une meilleure remise.</p>
+            <p>Si tu ne le tiens pas au bilan annuel (plus de {Math.round(TOLERANCE_ENGAGEMENT * 100)}&nbsp;points d&apos;écart) :</p>
+            <ul className="flex list-disc flex-col gap-1 pl-5 marker:text-ink-3">
+              <li>
+                tu perds le palier : sa remise retombe à celle de ta part réelle moins 3&nbsp;points (jamais sous {pc(REMISE_PLANCHER, 0)})
+              </li>
+              <li>il refuse de renégocier pendant {DELAI_ENTRE_NEGOCIATIONS}&nbsp;semaines</li>
+              <li>
+                la remise perçue en trop les semaines où tu étais à plus de {Math.round(TOLERANCE_ENGAGEMENT * 100)}&nbsp;points sous ta promesse t&apos;est
+                refacturée.
+              </li>
+            </ul>
+          </div>
+          <p className={metaText}>
+            La relation (0 à 100) mesure la confiance du laboratoire : +3 à chaque accord, +5 quand tu tiens ton engagement au bilan annuel, −15 quand tu
+            le manques. Plus elle est haute, plus il cède.
+          </p>
+          {onComprendre
+            ? notions.map((notion) => (
+                <button key={notion.id} type="button" className={LIEN_COMPRENDRE} onClick={() => onComprendre(notion.id)}>
+                  {/* Deux liens côte à côte : le texte visible nomme la notion (et sert de nom accessible). */}
+                  Comprendre : {notion.terme}
+                </button>
+              ))
+            : null}
+        </div>
+      </details>
     </div>
   );
 }

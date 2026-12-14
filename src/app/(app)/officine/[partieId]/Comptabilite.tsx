@@ -83,7 +83,8 @@ function LigneResultat({ ligne, onComprendre }: { ligne: LigneCascade } & Notion
   const solde = ligne.niveau === "solde" || ligne.niveau === "total";
   const sous = ligne.niveau === "sousDetail";
   const montant = solde ? entiers(ligne.montant) : effet(ligne.montant);
-  const part = ligne.part === undefined ? "" : pourcentage(ligne.part);
+  // EBE : deux décimales, comme dans Savoir (« 12,77 % » ici et « 12,8 % » là-bas semblaient se contredire).
+  const part = ligne.part === undefined ? "" : pourcentage(ligne.part, ligne.termeId === "ebe" ? 2 : 1);
   const aComprendre = Boolean(ligne.termeId && onComprendre && trouverTerme(ligne.termeId));
   return (
     <div className={`flex flex-col ${solde ? "border-t border-line pt-1.5" : ""} ${ligne.niveau === "total" ? "border-t-2" : ""}`}>
@@ -95,7 +96,7 @@ function LigneResultat({ ligne, onComprendre }: { ligne: LigneCascade } & Notion
         <span className="min-w-0">{ligne.libelle}</span>
         <span className="flex shrink-0 items-baseline gap-2 tabular-nums">
           <span className="whitespace-nowrap text-right">{montant}</span>
-          <span className="w-12 text-right text-caption font-normal text-ink-3">
+          <span className="w-14 text-right text-caption font-normal text-ink-3">
             {part}
             {part ? <span className="sr-only"> du chiffre d&apos;affaires</span> : null}
           </span>
@@ -127,7 +128,7 @@ function Resultat({ compta, onComprendre }: { compta: ComptabiliteDto } & Notion
         <span>Chiffre d&apos;affaires</span>
         <span className="flex items-baseline gap-2 tabular-nums">
           <span className="font-display text-heading-sm text-right">{entiers(chiffreAffaires)}</span>
-          <span className="w-12 text-right text-caption font-normal text-ink-3">100 %</span>
+          <span className="w-14 text-right text-caption font-normal text-ink-3">100 %</span>
         </span>
       </div>
       {lignes.map((l) => (
@@ -365,7 +366,7 @@ export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: st
           </select>
         ) : null}
         {data && !error ? (
-          <p className={`${metaText} min-w-0 flex-1`}>{textePeriode(data, vue, !plusieurs)}</p>
+          <p className={`${metaText} min-w-56 flex-1`}>{textePeriode(data, vue, !plusieurs)}</p>
         ) : null}
       </div>
       {isPending ? (
