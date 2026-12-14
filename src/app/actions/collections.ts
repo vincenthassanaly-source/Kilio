@@ -9,6 +9,7 @@ import { estUrlHttp, estUrlStockageApp } from "@/lib/url-sure";
 import { extraireIdVideoTiktok, recupererMetadonneesTiktok } from "@/lib/collection/tiktok";
 import { estTypeVideo, recupererMetadonneesVideo, recupererMetadonneesVideoOuLien } from "@/lib/collection/video";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { estUuid } from "@/lib/uuid";
 import {
   IMAGE_JPEG_QUALITY,
   LIMITE_PIXELS_ENTREE,
@@ -187,7 +188,9 @@ export async function createCollection(
   try {
     await creerCollection(supabase, nom);
   } catch (err) {
-    return { error: err instanceof Error ? err.message : "Erreur lors de la création." };
+    // Le détail Postgres reste dans les journaux : l'écran n'affiche qu'un message lisible.
+    console.error("createCollection:", err instanceof Error ? err.message : err);
+    return { error: "La collection n'a pas pu être créée. Réessaie." };
   }
 
   revalidateCollectionsPaths();
@@ -230,7 +233,11 @@ export async function deleteCollection(id: string) {
 // --- Photos (depuis la vue d'une collection) ---
 
 export async function uploadCollectionPhotos(collectionId: string, formData: FormData) {
-  const fichiers = formData.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
+  if (!estUuid(collectionId)) throw new Error("Collection introuvable.");
+  // Le client compresse avant l'envoi : on ne garde que de vraies images.
+  const fichiers = formData
+    .getAll("photos")
+    .filter((f): f is File => f instanceof File && f.size > 0 && f.type.startsWith("image/"));
   if (fichiers.length === 0) return;
 
   const supabase = createAdminClient();
@@ -250,7 +257,12 @@ export async function uploadCollectionPhotos(collectionId: string, formData: For
   const { error: insertError } = await supabase.from("collection_items").insert(
     urls.map((url, index) => ({ collection_id: collectionId, url, ordre: ordreDepart + index }))
   );
-  if (insertError) throw new Error(insertError.message);
+  if (insertError) {
+    // Sans ligne en base, les fichiers déjà envoyés seraient orphelins dans le Storage.
+    const chemins = urls.map(extraireCheminStorage).filter((c): c is string => c !== null);
+    await retirerObjetsStorage(supabase, COLLECTION_IMAGES_BUCKET, chemins).catch(() => null);
+    throw new Error(insertError.message);
+  }
 
   revalidateCollectionsPaths(collectionId);
 }
