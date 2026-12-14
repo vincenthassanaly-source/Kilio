@@ -86,6 +86,12 @@ export function periodeDeJeu(semainesJouees: number): string {
   return `Année ${Math.floor(semainesJouees / 52) + 1} · semaine ${semainesJouees % 52}`;
 }
 
+/** Cible d'un retour en arrière, après « Revenir » ou « ramenée » : la reprise ne se dit pas « semaine 0 ». `cite` met la semaine entre guillemets. */
+export function retourVers(semainesJouees: number, cite = false): string {
+  if (semainesJouees === 0) return "au début de la partie";
+  return cite ? `à « ${periodeDeJeu(semainesJouees)} »` : `à ${periodeDeJeu(semainesJouees)}`;
+}
+
 /** Où en est une partie, pour sa carte et son en-tête : « Pas encore commencée » plutôt que « semaine 0 » (terme du moteur). */
 export function avancementPartie(semainesJouees: number): string {
   return semainesJouees === 0 ? "Pas encore commencée" : periodeDeJeu(semainesJouees);

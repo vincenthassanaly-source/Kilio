@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateCourte, dateLongue, erreurGraine, euros, insecables, eurosEntiers, MESSAGE_GRAINE, pourcentage, periodeDeJeu, resumeTypologie, valeurGraine } from "./format";
+import { dateCourte, dateLongue, erreurGraine, euros, insecables, eurosEntiers, MESSAGE_GRAINE, pourcentage, periodeDeJeu, retourVers, resumeTypologie, valeurGraine } from "./format";
 import { TYPOLOGIES } from "./scenarios/typologies";
 
 const normaliser = (texte: string) => texte.replace(/\s/g, " ");
@@ -25,6 +25,14 @@ describe("dates", () => {
     expect(dateCourte("2027-01-04")).toBe("4 janv.");
     expect(dateLongue("2027-01-04")).toBe("lundi 4 janvier 2027");
     expect(dateLongue("2027-12-31")).toBe("vendredi 31 décembre 2027");
+  });
+});
+
+describe("retourVers", () => {
+  it("nomme le début de la partie au lieu de « semaine 0 »", () => {
+    expect(retourVers(0, true)).toBe("au début de la partie");
+    expect(retourVers(6)).toBe("à Année 1 · semaine 6");
+    expect(retourVers(6, true)).toBe("à « Année 1 · semaine 6 »");
   });
 });
 

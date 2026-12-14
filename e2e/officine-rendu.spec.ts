@@ -676,8 +676,13 @@ test.describe("Partie en main", () => {
 
     // La confirmation de suppression s'ouvre au-dessus de la barre de jeu.
     await page.getByRole("button", { name: "Supprimer la partie" }).click();
-    const confirmer = (await page.getByRole("button", { name: "Supprimer", exact: true }).boundingBox())!;
-    expect(confirmer.y + confirmer.height).toBeLessThanOrEqual((await barre.boundingBox())!.y);
+    // Attente : le défilement est posé par un effet, après l'apparition des boutons.
+    await expect
+      .poll(async () => {
+        const confirmer = (await page.getByRole("button", { name: "Supprimer", exact: true }).boundingBox())!;
+        return confirmer.y + confirmer.height - (await barre.boundingBox())!.y;
+      })
+      .toBeLessThanOrEqual(0);
     await page.getByRole("button", { name: "Annuler" }).click();
     await page.screenshot({ path: testInfo.outputPath("reglages-bas.png") });
     await page.goto(PARTIE_B);

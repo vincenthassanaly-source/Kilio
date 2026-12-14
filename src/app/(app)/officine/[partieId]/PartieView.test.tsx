@@ -200,9 +200,12 @@ describe("PartieView : retour d'information quand on joue des semaines", () => {
 
     terminer(ok({ semaine: 13 }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("13 semaines jouées."));
-    const apres = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(apres);
-    expect(apres.defaultPrevented).toBe(false);
+    // L'écouteur est retiré par un effet, qui peut passer juste après l'affichage du message.
+    await waitFor(() => {
+      const apres = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(apres);
+      expect(apres.defaultPrevented).toBe(false);
+    });
   });
 
   it("jouer depuis Savoir ne remonte pas l'onglet : recherche et notions ouvertes restent", async () => {
@@ -230,7 +233,7 @@ describe("PartieView : adresse et onglet", () => {
     expect(window.location.search).toBe("");
 
     await userEvent.click(screen.getByRole("button", { name: "Annuler la série" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Partie ramenée à"));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Partie ramenée au début de la partie."));
     expect(revenirSemaine).toHaveBeenCalledWith("p1", 0);
     expect(screen.queryByRole("button", { name: "Annuler la série" })).not.toBeInTheDocument();
   });
