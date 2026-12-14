@@ -8,7 +8,7 @@ import { runAction } from "@/lib/actions/runAction";
 import type { Centimes } from "@/lib/officine/argent";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { effetDUnReglage, HORIZON_EFFET_SEMAINES, type Bilan, type PositionPartie } from "@/lib/officine/effets";
-import { eurosEntiers, periodeDeJeu, pourcentage } from "@/lib/officine/format";
+import { eurosEntiers, periodeDeJeu, pourcentage, retourVers } from "@/lib/officine/format";
 import { LIMITES_DECISIONS, type Decisions, type EtatOfficine } from "@/lib/officine/moteur/etat";
 import { engagementTenu, LABORATOIRES, remiseApresSanction, TOLERANCE_ENGAGEMENT } from "@/lib/officine/moteur/fournisseurs";
 import { HYPOTHESES_MOTEUR } from "@/lib/officine/pedagogie/glossaire";
@@ -211,7 +211,7 @@ export function Reglages({
   const [cible, setCible] = useState(Math.max(0, partie.semaine - 4));
   const [confirmerRetour, setConfirmerRetour] = useState(false);
   const [annonceRetour] = useState(() =>
-    retourEffectue?.partieId === partie.id && retourEffectue.semaine === partie.semaine ? `Partie ramenée à « ${periodeDeJeu(partie.semaine)} ».` : "",
+    retourEffectue?.partieId === partie.id && retourEffectue.semaine === partie.semaine ? `Partie ramenée ${retourVers(partie.semaine, true)}.` : "",
   );
 
   // Focus à poser après le prochain rendu (ouverture ou fermeture d'une confirmation).
@@ -575,7 +575,7 @@ export function Reglages({
             >
               {Array.from({ length: partie.semaine }, (_, i) => partie.semaine - 1 - i).map((s) => (
                 <option key={s} value={s}>
-                  {periodeDeJeu(s)}
+                  {s === 0 ? "Début de la partie" : periodeDeJeu(s)}
                 </option>
               ))}
             </select>
@@ -585,7 +585,7 @@ export function Reglages({
             {confirmerRetour ? (
               <div className="flex scroll-mb-28 flex-col gap-2" role="alert" data-confirmation>
                 <p className="text-body text-ink">
-                  Revenir à « {periodeDeJeu(cible)} » efface définitivement {semainesEffacees} semaine{semainesEffacees > 1 ? "s" : ""} jouée
+                  Revenir {retourVers(cible, true)} efface définitivement {semainesEffacees} semaine{semainesEffacees > 1 ? "s" : ""} jouée
                   {semainesEffacees > 1 ? "s" : ""} : leurs rapports, leurs écritures comptables et les réglages enregistrés depuis. Cette action ne
                   peut pas être annulée.
                 </p>
@@ -594,7 +594,7 @@ export function Reglages({
                     Annuler
                   </button>
                   <button type="button" className={dangerPleinButton} aria-disabled={bloque} onClick={revenir}>
-                    Revenir à {periodeDeJeu(cible)}
+                    Revenir {retourVers(cible)}
                   </button>
                 </div>
               </div>

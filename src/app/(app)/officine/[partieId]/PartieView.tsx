@@ -13,7 +13,7 @@ import { runAction } from "@/lib/actions/runAction";
 import { lireResultat } from "@/lib/films/lire";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { isNetworkError } from "@/lib/network";
-import { avancementPartie, dateLongue, periodeDeJeu } from "@/lib/officine/format";
+import { avancementPartie, dateLongue, retourVers } from "@/lib/officine/format";
 import { queryKeys } from "@/lib/query/keys";
 import { metaText, screenTitle, secondaryButton } from "@/lib/ui";
 import { Comprendre } from "./Comprendre";
@@ -205,7 +205,7 @@ export function PartieView({ partieId }: { partieId: string }) {
     setEnCours(false);
     if (!resultat.ok) return setAnnonce("");
     setPeriodeJouee(null);
-    setAnnonce(`Partie ramenée à « ${periodeDeJeu(cible)} ».`);
+    setAnnonce(`Partie ramenée ${retourVers(cible, true)}.`);
     const main = zone();
     if (main) main.scrollTop = 0;
   }

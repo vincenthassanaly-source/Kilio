@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PartieDetail } from "@/lib/officine/dto";
-import { dateCourte, eurosEntiers, periodeDeJeu, pourcentage } from "@/lib/officine/format";
+import { dateCourte, eurosEntiers, periodeDeJeu, pourcentage, retourVers } from "@/lib/officine/format";
 import { resumerPeriode } from "@/lib/officine/resume";
 import { variationTresorerie, type FluxTresorerie } from "@/lib/officine/tresorerie";
 import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
@@ -144,7 +144,6 @@ function ResumePeriode({ detail, periode, onAnnuler, occupe }: { detail: PartieD
   });
   if (!resume) return null;
   const jouees = detail.partie.semaine - periode.depuis;
-  const depart = periodeDeJeu(periode.depuis);
   const incompletes = resume.semainesIncompletes;
   return (
     <Bloc
@@ -199,7 +198,7 @@ function ResumePeriode({ detail, periode, onAnnuler, occupe }: { detail: PartieD
           {!onAnnuler ? null : confirmer ? (
             <div ref={confirmation} role="alert" className="flex scroll-mb-28 flex-col gap-2">
               <p className="text-body text-ink">
-                Revenir à « {depart} » efface définitivement ces {jouees} semaines : leurs rapports, leurs écritures comptables et les réglages
+                Revenir {retourVers(periode.depuis, true)} efface définitivement ces {jouees} semaines : leurs rapports, leurs écritures comptables et les réglages
                 enregistrés depuis. Cette action ne peut pas être annulée.
               </p>
               <div className="flex flex-wrap gap-2">
@@ -207,7 +206,7 @@ function ResumePeriode({ detail, periode, onAnnuler, occupe }: { detail: PartieD
                   Garder ces semaines
                 </button>
                 <button type="button" className={dangerPleinButton} aria-disabled={occupe} onClick={() => onAnnuler(periode.depuis)}>
-                  Revenir à {depart}
+                  Revenir {retourVers(periode.depuis)}
                 </button>
               </div>
             </div>

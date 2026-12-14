@@ -230,7 +230,7 @@ describe("PartieView : adresse et onglet", () => {
     expect(window.location.search).toBe("");
 
     await userEvent.click(screen.getByRole("button", { name: "Annuler la série" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Partie ramenée à"));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Partie ramenée au début de la partie."));
     expect(revenirSemaine).toHaveBeenCalledWith("p1", 0);
     expect(screen.queryByRole("button", { name: "Annuler la série" })).not.toBeInTheDocument();
   });
