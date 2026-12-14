@@ -57,6 +57,7 @@ export function ConfirmDialog({
                 type="button"
                 onClick={onConfirm}
                 disabled={enCours}
+                aria-busy={enCours || undefined}
                 className={destructif ? (gardePrimaire ? dangerButton : dangerPleinButton) : primaryButton}
               >
                 {enCours ? "En cours…" : confirmer}

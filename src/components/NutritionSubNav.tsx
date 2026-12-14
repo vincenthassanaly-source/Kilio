@@ -27,10 +27,10 @@ export function NutritionSubNav() {
             key={tab.href}
             href={tab.href}
             aria-current={active ? "page" : undefined}
-            className={segmentClasseGlissant()}
+            className={`group ${segmentClasseGlissant()}`}
           >
             {active && <SegmentedPill layoutId={pastilleId} />}
-            <span className={`relative transition-colors ${active ? "text-on-kcal" : "text-ink-2"}`}>
+            <span className={`relative transition-colors ${active ? "text-on-kcal" : "text-ink-2 group-hover:text-ink"}`}>
               {tab.label}
             </span>
           </TransitionLink>

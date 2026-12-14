@@ -122,6 +122,9 @@ export function PullToRefresh({
           }}
         />
       </div>
+      <span role="status" className="sr-only">
+        {refreshing ? "Actualisation…" : ""}
+      </span>
       {children}
     </div>
   );
