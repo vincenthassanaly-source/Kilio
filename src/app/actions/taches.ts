@@ -37,6 +37,7 @@ const FREQUENCES: readonly Enums<"frequence_recurrence">[] = [
   "annuel",
 ];
 
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const HEURE_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 // `expire: 0` : le prochain rendu relit la base, jamais de donnée périmée
@@ -99,6 +100,11 @@ function parseTacheInput(formData: FormData): ParseResult {
 
   if (!titre) return { ok: false, error: "Le titre est requis." };
   if (!liste_id) return { ok: false, error: "La liste est requise." };
+  if (!estUuid(liste_id)) return { ok: false, error: "Liste introuvable." };
+  if (echeance && !DATE_REGEX.test(echeance)) return { ok: false, error: "Date d'échéance invalide." };
+  if (recurrence_fin && !DATE_REGEX.test(recurrence_fin)) {
+    return { ok: false, error: "Date de fin de récurrence invalide." };
+  }
   if (heure && !HEURE_REGEX.test(heure)) {
     return { ok: false, error: "Heure invalide (format HH:MM)." };
   }
@@ -561,6 +567,7 @@ async function supprimerImagesDeTache(supabase: SupabaseClient, tacheId: string,
 // (voir `cochageDejaApplique`). `undefined` = pas de garde (route de
 // notification, actions mises en file avant ce paramètre).
 export async function setTacheFait(id: string, fait: boolean, echeanceObservee?: string | null) {
+  if (!estUuid(id)) throw new Error("Tâche introuvable.");
   const supabase = createAdminClient();
 
   const { data, error: fetchError } = await supabase
@@ -603,6 +610,7 @@ export async function setTacheFait(id: string, fait: boolean, echeanceObservee?:
 // l'avance (UI en ligne). Hors ligne, préférer `setTacheFait` avec l'état
 // cible déjà décidé par l'appelant (voir TasksList.tsx / DashboardTaskItem.tsx).
 export async function deleteTache(id: string) {
+  if (!estUuid(id)) throw new Error("Tâche introuvable.");
   const supabase = createAdminClient();
   await supprimerImagesStorageDeTaches(supabase, [id]);
   const { error } = await supabase.from("taches").delete().eq("id", id);
@@ -926,7 +934,7 @@ export async function updateListe(
   formData: FormData
 ): Promise<ListeFormState> {
   const id = String(formData.get("id") ?? "");
-  if (!id) return { error: "Liste introuvable." };
+  if (!estUuid(id)) return { error: "Liste introuvable." };
 
   const nom = String(formData.get("nom") ?? "").trim();
   const couleur = String(formData.get("couleur") ?? "").trim();
@@ -990,6 +998,7 @@ export async function deleteListe(
   supprimerTaches = false,
   totalAttendu?: number
 ): Promise<SuppressionListeResult> {
+  if (!estUuid(id)) return { error: "Liste introuvable." };
   const supabase = createAdminClient();
 
   const { data: liste, error: fetchError } = await supabase
@@ -1170,7 +1179,7 @@ export async function updateTag(
   formData: FormData
 ): Promise<TagFormState> {
   const id = String(formData.get("id") ?? "");
-  if (!id) return { error: "Tag introuvable." };
+  if (!estUuid(id)) return { error: "Tag introuvable." };
 
   const nom = String(formData.get("nom") ?? "").trim();
   const couleur = String(formData.get("couleur") ?? "").trim();
@@ -1189,6 +1198,7 @@ export async function updateTag(
 }
 
 export async function deleteTag(id: string) {
+  if (!estUuid(id)) throw new Error("Tag introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("tags").delete().eq("id", id);
 
@@ -1217,6 +1227,7 @@ export async function getTags(): Promise<Tables<"tags">[]> {
 export async function createSousTache(tacheId: string, titre: string): Promise<ActionResult> {
   const trimmed = titre.trim();
   if (!trimmed) return fail("Le titre de la sous-tâche est requis.");
+  if (!estUuid(tacheId)) return fail("Tâche introuvable.");
 
   const supabase = createAdminClient();
 
@@ -1241,6 +1252,7 @@ export async function createSousTache(tacheId: string, titre: string): Promise<A
 }
 
 export async function toggleSousTache(id: string, fait: boolean): Promise<ActionResult> {
+  if (!estUuid(id)) return fail("Sous-tâche introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("sous_taches").update({ fait }).eq("id", id);
 
@@ -1251,6 +1263,7 @@ export async function toggleSousTache(id: string, fait: boolean): Promise<Action
 }
 
 export async function deleteSousTache(id: string): Promise<ActionResult> {
+  if (!estUuid(id)) return fail("Sous-tâche introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("sous_taches").delete().eq("id", id);
 
@@ -1265,6 +1278,7 @@ export async function reordonnerSousTaches(
   id: string,
   direction: "haut" | "bas"
 ): Promise<ActionResult> {
+  if (!estUuid(tacheId)) return fail("Tâche introuvable.");
   const supabase = createAdminClient();
 
   const { data: sousTaches, error } = await supabase

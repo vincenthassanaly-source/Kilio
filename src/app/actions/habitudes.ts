@@ -13,6 +13,7 @@ import { aujourdhuiParis } from "@/lib/date/paris";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { HABITUDES_TAG } from "@/lib/habitudes/tags";
 import type { Enums, Tables } from "@/lib/supabase/types";
+import { estUuid } from "@/lib/uuid";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 
 export type HabitudeFormState = { error: string | null };
@@ -113,7 +114,7 @@ export async function modifierHabitude(
   formData: FormData
 ): Promise<HabitudeFormState> {
   const id = String(formData.get("id") ?? "");
-  if (!id) return { error: "Habitude introuvable." };
+  if (!estUuid(id)) return { error: "Habitude introuvable." };
 
   const parsed = parseHabitudeInput(formData);
   if (!parsed.ok) return { error: parsed.error };
@@ -135,6 +136,7 @@ export async function modifierHabitude(
 // suppression rejouée depuis la file hors ligne arrive parfois des jours plus
 // tard : sans cette date, l'archivage serait daté du jour du rejeu.
 export async function supprimerHabitude(id: string, archiveeLe?: string) {
+  if (!estUuid(id)) throw new Error("Habitude introuvable.");
   const supabase = createAdminClient();
   const jour =
     typeof archiveeLe === "string" && /^\d{4}-\d{2}-\d{2}$/.test(archiveeLe) && archiveeLe <= aujourdhuiParis()
@@ -154,7 +156,7 @@ export async function supprimerHabitude(id: string, archiveeLe?: string) {
 // Inverse de l'archivage : l'habitude revient dans Aujourd'hui avec tout son
 // historique (rien n'avait été effacé).
 export async function desarchiverHabitude(id: string): Promise<ActionResult> {
-  if (!id) return fail("Habitude introuvable.");
+  if (!estUuid(id)) return fail("Habitude introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("habitudes").update({ actif: true, archivee_le: null }).eq("id", id);
   if (error) return fail("Impossible de désarchiver l'habitude. Réessaie.");
@@ -169,6 +171,8 @@ export async function enregistrerEntreeHabitude(
   date: string,
   valeur: number
 ) {
+  if (!estUuid(habitudeId)) throw new Error("Habitude introuvable.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Date invalide.");
   const erreur = erreurValeurEntree(valeur);
   if (erreur) throw new Error(erreur);
 
