@@ -200,9 +200,12 @@ describe("PartieView : retour d'information quand on joue des semaines", () => {
 
     terminer(ok({ semaine: 13 }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("13 semaines jouées."));
-    const apres = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(apres);
-    expect(apres.defaultPrevented).toBe(false);
+    // L'écouteur est retiré par un effet, qui peut passer juste après l'affichage du message.
+    await waitFor(() => {
+      const apres = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(apres);
+      expect(apres.defaultPrevented).toBe(false);
+    });
   });
 
   it("jouer depuis Savoir ne remonte pas l'onglet : recherche et notions ouvertes restent", async () => {

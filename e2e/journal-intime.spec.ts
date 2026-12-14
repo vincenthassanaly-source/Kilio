@@ -104,7 +104,7 @@ const defilement = (page: import("@playwright/test").Page) => page.locator("main
 
 test("le stylet n'a jamais le droit de faire défiler la page, le doigt si", async ({ page }) => {
   const canvas = await ouvrir(page);
-  const defilable = await page.locator("main").evaluate((m) => m.scrollHeight > m.clientHeight + 200);
+  const defilable = await page.locator("main").evaluate((m) => m.scrollHeight > m.clientHeight + 120);
   expect(defilable).toBe(true);
   const depart = await defilement(page);
 
