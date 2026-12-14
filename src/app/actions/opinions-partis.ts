@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { echecBase } from "@/lib/actions/echec-base";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { couleurOuDefaut, couleurSuivante, estCouleur, termesDepuisJson } from "@/lib/opinions/couleurs";
 import {
@@ -94,11 +95,11 @@ export async function creerParti(nom: string, sigle: string, couleur?: string | 
   let teinte = couleur;
   if (teinte == null) {
     const { data, error: erreurCouleurs } = await supabase.from("opinions_partis").select("couleur");
-    if (erreurCouleurs) return fail(erreurCouleurs.message);
+    if (erreurCouleurs) return echecBase("creerParti", erreurCouleurs);
     teinte = couleurSuivante((data ?? []).map((ligne) => ligne.couleur));
   }
   const { error } = await supabase.from("opinions_partis").insert({ ...propres, couleur: teinte });
-  if (error) return fail(error.code === CODE_DOUBLON ? "Ce parti existe déjà." : error.message);
+  if (error) return error.code === CODE_DOUBLON ? fail("Ce parti existe déjà.") : echecBase("parti", error);
 
   revalider();
   return ok();
@@ -115,7 +116,7 @@ export async function modifierParti(id: string, nom: string, sigle: string, coul
     .from("opinions_partis")
     .update(couleur === undefined ? propres : { ...propres, couleur })
     .eq("id", id);
-  if (error) return fail(error.code === CODE_DOUBLON ? "Ce parti existe déjà." : error.message);
+  if (error) return error.code === CODE_DOUBLON ? fail("Ce parti existe déjà.") : echecBase("parti", error);
 
   revalider();
   return ok();
@@ -127,7 +128,7 @@ export async function supprimerParti(id: string): Promise<ActionResult> {
 
   const supabase = createAdminClient();
   const { error } = await supabase.from("opinions_partis").delete().eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return echecBase("supprimerParti", error);
 
   revalider();
   return ok();
@@ -142,7 +143,7 @@ export async function creerProgramme(partiId: string, echeance: string, date: st
 
   const supabase = createAdminClient();
   const { error } = await supabase.from("opinions_programmes").insert({ parti_id: partiId, ...propres });
-  if (error) return fail(error.message);
+  if (error) return echecBase("creerProgramme", error);
 
   revalider();
   return ok();
@@ -155,7 +156,7 @@ export async function modifierProgramme(id: string, echeance: string, date: stri
 
   const supabase = createAdminClient();
   const { error } = await supabase.from("opinions_programmes").update(propres).eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return echecBase("modifierProgramme", error);
 
   revalider();
   return ok();
@@ -167,7 +168,7 @@ export async function supprimerProgramme(id: string): Promise<ActionResult> {
 
   const supabase = createAdminClient();
   const { error } = await supabase.from("opinions_programmes").delete().eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return echecBase("supprimerProgramme", error);
 
   revalider();
   return ok();
@@ -188,7 +189,7 @@ export async function creerProposition(programmeId: string, champs: ChampsPropos
     termes: propres.termes,
     ...colonnesDepuisScores(propres.scores),
   });
-  if (error) return fail(error.message);
+  if (error) return echecBase("creerProposition", error);
 
   revalider();
   return ok();
@@ -210,7 +211,7 @@ export async function modifierProposition(id: string, champs: ChampsProposition)
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return echecBase("modifierProposition", error);
 
   revalider();
   return ok();
@@ -221,7 +222,7 @@ export async function supprimerProposition(id: string): Promise<ActionResult> {
 
   const supabase = createAdminClient();
   const { error } = await supabase.from("opinions_propositions").delete().eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return echecBase("supprimerProposition", error);
 
   revalider();
   return ok();
@@ -241,7 +242,7 @@ export async function definirSuiviProposition(
     .from("opinions_propositions")
     .update(champ === "lu" ? { lu: valeur } : { favori: valeur })
     .eq("id", propositionId);
-  if (error) return fail(error.message);
+  if (error) return echecBase("definirSuiviProposition", error);
   revalider();
   return ok();
 }
@@ -260,7 +261,7 @@ export async function reprendreProposition(propositionId: string): Promise<Actio
     .select("position, theme, score_economique, score_societal, score_autorite, score_ecologie, score_identite")
     .eq("id", propositionId)
     .maybeSingle();
-  if (error) return fail(error.message);
+  if (error) return echecBase("reprendreProposition", error);
   if (!proposition) return fail("Proposition introuvable.");
 
   const { data: existantes, error: erreurExistantes } = await supabase
@@ -268,7 +269,7 @@ export async function reprendreProposition(propositionId: string): Promise<Actio
     .select("id")
     .eq("proposition_id", propositionId)
     .limit(1);
-  if (erreurExistantes) return fail(erreurExistantes.message);
+  if (erreurExistantes) return echecBase("reprendreProposition", erreurExistantes);
   if ((existantes ?? []).length > 0) return fail("Cette proposition a déjà été reprise : cherche-la dans tes idées.");
 
   const { data, error: erreurCreation } = await supabase
@@ -281,7 +282,7 @@ export async function reprendreProposition(propositionId: string): Promise<Actio
     })
     .select("id")
     .single();
-  if (erreurCreation) return fail(erreurCreation.message);
+  if (erreurCreation) return echecBase("reprendreProposition", erreurCreation);
 
   revalider();
   return ok({ id: data.id });
@@ -297,7 +298,7 @@ export async function definirPriorite(theme: Theme, niveau: Niveau): Promise<Act
   const { error } = await supabase
     .from("opinions_priorites")
     .upsert({ theme, niveau, updated_at: new Date().toISOString() }, { onConflict: "theme" });
-  if (error) return fail(error.message);
+  if (error) return echecBase("definirPriorite", error);
 
   revalider();
   return ok();

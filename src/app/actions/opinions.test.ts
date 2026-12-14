@@ -74,7 +74,7 @@ describe("creerIdee", () => {
 
   it("retourne l'erreur sans lever", async () => {
     brancher((a) => (a.action === "insert" ? { error: { message: "ko" } } : undefined));
-    expect(await creerIdee("Une idée")).toEqual({ ok: false, error: "ko" });
+    expect(await creerIdee("Une idée")).toEqual({ ok: false, error: "L'enregistrement a échoué. Réessaie." });
   });
 });
 
@@ -114,7 +114,7 @@ describe("modifierIdee", () => {
       if (a.table === "opinions_idees" && a.action === "update") return { error: { message: "ko" } };
       return ligneEnBase()(a);
     });
-    expect(await modifierIdee(ID, { ...CHAMPS, source: "livre" })).toEqual({ ok: false, error: "ko" });
+    expect(await modifierIdee(ID, { ...CHAMPS, source: "livre" })).toEqual({ ok: false, error: "L'enregistrement a échoué. Réessaie." });
     expect(ecritures(fake.appels, "opinions_versions", "delete")).toHaveLength(1);
   });
 });
