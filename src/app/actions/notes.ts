@@ -7,7 +7,7 @@ import { creerTacheRapide } from "@/lib/taches/creation-rapide";
 import { TACHES_TAG } from "@/lib/taches/tags";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { estUuid } from "@/lib/uuid";
-import { parseNoteInput, titreNote } from "@/lib/notes/saisie";
+import { LONGUEURS_NOTE, parseNoteInput, titreNote } from "@/lib/notes/saisie";
 import type { Tables } from "@/lib/supabase/types";
 
 export type NoteFormState = { error: string | null };
@@ -34,7 +34,7 @@ async function resolveTagIds(
       )
       .select("id");
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error("Les tags n'ont pas pu être enregistrés. Réessaie.");
     for (const tag of data ?? []) ids.add(tag.id);
   }
 
@@ -42,35 +42,36 @@ async function resolveTagIds(
 }
 
 function parseTagFields(formData: FormData): { tagIds: string[]; nouveauxNoms: string[] } {
-  const tagIds = formData.getAll("tag_ids").map(String).filter(Boolean);
+  const tagIds = formData.getAll("tag_ids").map(String).filter(estUuid);
   const nouveauxNoms = [
     ...new Set(
       String(formData.get("nouveaux_tags") ?? "")
         .split(",")
         .map((n) => n.trim())
-        .filter(Boolean)
+        .filter((n) => n && n.length <= LONGUEURS_NOTE.tag)
     ),
-  ];
-  return { tagIds, nouveauxNoms };
+  ].slice(0, LONGUEURS_NOTE.tags);
+  return { tagIds: tagIds.slice(0, LONGUEURS_NOTE.tags), nouveauxNoms };
 }
 
 async function syncNotesTags(supabase: SupabaseClient, noteId: string, tagIds: string[]) {
   const { error: deleteError } = await supabase.from("notes_tags").delete().eq("note_id", noteId);
-  if (deleteError) throw new Error(deleteError.message);
+  if (deleteError) throw new Error("Les tags n'ont pas pu être enregistrés. Réessaie.");
 
   if (tagIds.length > 0) {
     const { error: insertError } = await supabase
       .from("notes_tags")
       .insert(tagIds.map((tag_id) => ({ note_id: noteId, tag_id })));
-    if (insertError) throw new Error(insertError.message);
+    if (insertError) throw new Error("Les tags n'ont pas pu être enregistrés. Réessaie.");
   }
 }
 
 function parseItemLibelles(formData: FormData): string[] {
   return formData
     .getAll("item_libelle")
-    .map((v) => String(v).trim())
-    .filter(Boolean);
+    .map((v) => String(v).trim().slice(0, LONGUEURS_NOTE.item))
+    .filter(Boolean)
+    .slice(0, LONGUEURS_NOTE.items);
 }
 
 export async function createNote(
@@ -87,7 +88,10 @@ export async function createNote(
     .select("id")
     .single();
 
-  if (error) return { error: error.message };
+  if (error) {
+    console.error("createNote:", error.message);
+    return { error: "La note n'a pas pu être enregistrée. Réessaie." };
+  }
 
   try {
     const { tagIds, nouveauxNoms } = parseTagFields(formData);
@@ -98,7 +102,7 @@ export async function createNote(
     // montre pas et un nouvel essai en créerait un doublon invisible.
     revalidatePath("/notes");
     updateTag(NOTES_TAG);
-    return { error: tagError instanceof Error ? tagError.message : "Erreur lors des tags." };
+    return { error: tagError instanceof Error ? tagError.message : "Les tags n'ont pas pu être enregistrés. Réessaie." };
   }
 
   // Les items d'une checklist créée à la volée sont soumis avec le
@@ -113,7 +117,8 @@ export async function createNote(
       if (itemsError) {
         revalidatePath("/notes");
         updateTag(NOTES_TAG);
-        return { error: itemsError.message };
+        console.error("createNote items:", itemsError.message);
+        return { error: "La note est créée, mais ses éléments n'ont pas pu être enregistrés." };
       }
     }
   }
@@ -128,15 +133,19 @@ export async function updateNote(
   formData: FormData
 ): Promise<NoteFormState> {
   const id = String(formData.get("id") ?? "");
-  if (!id) return { error: "Note introuvable." };
+  if (!estUuid(id)) return { error: "Note introuvable." };
 
   const parsed = parseNoteInput(formData);
   if (!parsed.ok) return { error: parsed.error };
 
   const supabase = createAdminClient();
-  const { error } = await supabase.from("notes").update(parsed.value).eq("id", id);
+  const { data: maj, error } = await supabase.from("notes").update(parsed.value).eq("id", id).select("id");
 
-  if (error) return { error: error.message };
+  if (error) {
+    console.error("updateNote:", error.message);
+    return { error: "La note n'a pas pu être enregistrée. Réessaie." };
+  }
+  if (!maj || maj.length === 0) return { error: "Note introuvable." };
 
   try {
     const { tagIds, nouveauxNoms } = parseTagFields(formData);
@@ -145,7 +154,7 @@ export async function updateNote(
   } catch (tagError) {
     revalidatePath("/notes");
     updateTag(NOTES_TAG);
-    return { error: tagError instanceof Error ? tagError.message : "Erreur lors des tags." };
+    return { error: tagError instanceof Error ? tagError.message : "Les tags n'ont pas pu être enregistrés. Réessaie." };
   }
 
   // Les items d'une checklist existante sont gérés en direct depuis la
@@ -157,6 +166,7 @@ export async function updateNote(
 }
 
 export async function deleteNote(id: string) {
+  if (!estUuid(id)) throw new Error("Note introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("notes").delete().eq("id", id);
 
@@ -167,6 +177,7 @@ export async function deleteNote(id: string) {
 }
 
 export async function toggleEpingle(id: string, epingle: boolean) {
+  if (!estUuid(id)) throw new Error("Note introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("notes").update({ epingle }).eq("id", id);
 
@@ -179,8 +190,10 @@ export async function toggleEpingle(id: string, epingle: boolean) {
 // --- Items de checklist ---
 
 export async function addNoteItem(noteId: string, libelle: string) {
+  if (!estUuid(noteId)) throw new Error("Note introuvable.");
   const trimmed = libelle.trim();
   if (!trimmed) throw new Error("Le libellé de l'item est requis.");
+  if (trimmed.length > LONGUEURS_NOTE.item) throw new Error("Le libellé de l'item est trop long.");
 
   const supabase = createAdminClient();
 
@@ -203,6 +216,7 @@ export async function addNoteItem(noteId: string, libelle: string) {
 }
 
 export async function toggleNoteItem(id: string, coche: boolean) {
+  if (!estUuid(id)) throw new Error("Élément introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("note_items").update({ coche }).eq("id", id);
 
@@ -213,8 +227,10 @@ export async function toggleNoteItem(id: string, coche: boolean) {
 }
 
 export async function updateNoteItemLibelle(id: string, libelle: string) {
+  if (!estUuid(id)) throw new Error("Élément introuvable.");
   const trimmed = libelle.trim();
   if (!trimmed) throw new Error("Le libellé de l'item est requis.");
+  if (trimmed.length > LONGUEURS_NOTE.item) throw new Error("Le libellé de l'item est trop long.");
 
   const supabase = createAdminClient();
   const { error } = await supabase.from("note_items").update({ libelle: trimmed }).eq("id", id);
@@ -226,6 +242,7 @@ export async function updateNoteItemLibelle(id: string, libelle: string) {
 }
 
 export async function deleteNoteItem(id: string) {
+  if (!estUuid(id)) throw new Error("Élément introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("note_items").delete().eq("id", id);
 
@@ -239,6 +256,7 @@ export async function deleteNoteItem(id: string) {
 // note (même pattern que reordonnerSousTaches/reordonnerTaches dans
 // src/app/actions/taches.ts — pas de drag & drop dans le codebase).
 export async function reorderNoteItems(noteId: string, id: string, direction: "haut" | "bas") {
+  if (!estUuid(noteId)) throw new Error("Note introuvable.");
   const supabase = createAdminClient();
 
   const { data: items, error } = await supabase
@@ -323,7 +341,10 @@ export async function noteVersTache(noteId: string): Promise<ActionResult<{ id: 
     .select("titre, contenu, type, note_items(libelle, coche, position)")
     .eq("id", noteId)
     .maybeSingle();
-  if (error) return fail(error.message);
+  if (error) {
+    console.error("noteVersTache:", error.message);
+    return fail("La tâche n'a pas pu être créée. Réessaie.");
+  }
   if (!note) return fail("Note introuvable.");
 
   // Checklist : les éléments restant à faire deviennent les notes de la tâche.
@@ -352,7 +373,10 @@ export async function noteItemVersTache(itemId: string): Promise<ActionResult<{ 
     .select("libelle, note_id, note:notes(titre)")
     .eq("id", itemId)
     .maybeSingle();
-  if (error) return fail(error.message);
+  if (error) {
+    console.error("noteItemVersTache:", error.message);
+    return fail("La tâche n'a pas pu être créée. Réessaie.");
+  }
   if (!item) return fail("Élément introuvable.");
 
   const creation = await creerTacheRapide(supabase, {

@@ -23,6 +23,7 @@ import { NOTE_PALETTE, estCouleurValide, type NoteCouleur } from "@/lib/notes/pa
 import { CheckToggle } from "@/components/CheckToggle";
 import { errorText, ghostButton, ghostButtonIcone, input, label as labelClass, primaryButton, zoneTapPill } from "@/lib/ui";
 import { SegmentedControl } from "@/components/SegmentedControl";
+import { LONGUEURS_NOTE } from "@/lib/notes/saisie";
 
 // Pictogrammes des boutons de ligne (monter, descendre, retirer) : tracé
 // unique, à la place des glyphes ↑ ↓ × qui dépendent de la police (le ×
@@ -144,6 +145,7 @@ function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"not
           />
           <input
             defaultValue={item.libelle}
+            maxLength={LONGUEURS_NOTE.item}
             aria-label={`Libellé de l'item « ${item.libelle} »`}
             onKeyDown={(e) => {
               // Entrée valide le champ (via blur) sans soumettre ni fermer le formulaire.
@@ -209,6 +211,7 @@ function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"not
             }
           }}
           aria-label="Ajouter un item"
+          maxLength={LONGUEURS_NOTE.item}
           placeholder="Ajouter un item…"
           className={`${input} min-w-0 flex-1 py-1.5`}
         />
@@ -269,6 +272,7 @@ function NoteItemsDraft({
             }
           }}
           aria-label="Ajouter un item"
+          maxLength={LONGUEURS_NOTE.item}
           placeholder="Ajouter un item…"
           className={`${input} min-w-0 flex-1 py-1.5`}
         />
@@ -384,6 +388,7 @@ export function NoteForm({
         <input
           id={`${uid}-titre`}
           name="titre"
+          maxLength={LONGUEURS_NOTE.titre}
           required={type === "texte"}
           defaultValue={note?.titre ?? initial?.titre}
           className={input}
@@ -398,6 +403,7 @@ export function NoteForm({
           <textarea
             id={`${uid}-contenu`}
             name="contenu"
+            maxLength={LONGUEURS_NOTE.contenu}
             rows={note ? 12 : 5}
             value={contenu}
             onChange={(e) => setContenu(e.target.value)}

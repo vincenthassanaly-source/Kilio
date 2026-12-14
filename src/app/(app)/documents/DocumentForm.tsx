@@ -335,7 +335,7 @@ export function DocumentForm({
         <label htmlFor={`${uid}-nom`} className={labelClass}>
           Nom
         </label>
-        <input id={`${uid}-nom`} name="nom" required defaultValue={document?.nom} className={input} />
+        <input id={`${uid}-nom`} name="nom" required maxLength={200} defaultValue={document?.nom} className={input} />
       </div>
 
       <div className="flex flex-col gap-1">
@@ -461,7 +461,7 @@ export function DocumentForm({
         <label htmlFor={`${uid}-notes`} className={labelClass}>
           Notes (optionnel)
         </label>
-        <textarea id={`${uid}-notes`} name="notes" rows={3} defaultValue={document?.notes ?? ""} className={input} />
+        <textarea id={`${uid}-notes`} name="notes" maxLength={10_000} rows={3} defaultValue={document?.notes ?? ""} className={input} />
       </div>
 
       {state.error && (
