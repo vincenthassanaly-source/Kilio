@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { estUuid } from "@/lib/uuid";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { TACHES_TAG } from "@/lib/taches/tags";
+import { requeteInterSites } from "@/lib/api/requete";
 
 // Appelée depuis les actions de la notification push (public/sw.js,
 // notificationclick) : contrairement aux Server Actions de src/app/actions,
@@ -20,6 +21,7 @@ const DELAIS_MS: Record<string, number> = {
 };
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (requeteInterSites(request)) return NextResponse.json({ error: "Requête refusée." }, { status: 403 });
   const { id } = await params;
   if (!estUuid(id)) {
     return NextResponse.json({ error: "Tâche introuvable." }, { status: 404 });
@@ -40,7 +42,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     .eq("id", id);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("reporter-rappel:", error.message);
+    return NextResponse.json({ error: "Erreur serveur." }, { status: 500 });
   }
 
   revalidateTag(TACHES_TAG, { expire: 0 });

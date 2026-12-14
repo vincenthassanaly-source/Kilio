@@ -87,7 +87,9 @@ const APP_SHELL = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      await cache.addAll(APP_SHELL);
+      // Un par un : une ressource en échec (ex. « / » redirigé) ne doit pas
+      // empêcher l'installation du service worker et donc le push.
+      await Promise.all(APP_SHELL.map((chemin) => cache.add(chemin).catch(() => {})));
       // L'écran de séance est statique : on le garde pour qu'il s'ouvre sans
       // réseau. Un échec ne doit pas bloquer l'installation.
       await cache.add(PAGE_SEANCE).catch(() => {});
@@ -364,7 +366,13 @@ function notifierFinRepos(data) {
 }
 
 self.addEventListener("push", (event) => {
-  const data = event.data ? event.data.json() : {};
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    // Charge utile non JSON : on affiche quand même la notification par défaut
+    // (le navigateur en impose une avec userVisibleOnly).
+  }
   if (data.type === "repos") {
     event.waitUntil(notifierFinRepos(data));
     return;

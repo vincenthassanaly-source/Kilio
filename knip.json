@@ -5,6 +5,9 @@
     "e2e/*.mjs"
   ],
   "ignore": [
+    "reports/**",
+    "scripts/**",
+    "e2e/gen-officine-fixtures.ts",
     "src/lib/supabase/types.ts",
     "public/sw.js"
   ],

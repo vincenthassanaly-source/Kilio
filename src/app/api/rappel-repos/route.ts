@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { requeteInterSites } from "@/lib/api/requete";
 import { annulerRappelRepos, programmerRappelRepos } from "@/app/actions/rappel-repos";
 
 // Programme (POST) ou annule (DELETE) le push de fin de repos. Même logique que les
@@ -8,6 +9,7 @@ import { annulerRappelRepos, programmerRappelRepos } from "@/app/actions/rappel-
 // elle, est abandonnée avec la page passée en arrière-plan).
 
 export async function POST(request: NextRequest) {
+  if (requeteInterSites(request)) return NextResponse.json({ error: "Requête refusée." }, { status: 403 });
   const body = await request.json().catch(() => null);
   if (typeof body?.finA !== "string" || typeof body?.titre !== "string" || typeof body?.corps !== "string") {
     return NextResponse.json({ error: "Rappel invalide." }, { status: 400 });
@@ -16,7 +18,8 @@ export async function POST(request: NextRequest) {
   return resultat.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: resultat.error }, { status: 400 });
 }
 
-export async function DELETE() {
+export async function DELETE(request: NextRequest) {
+  if (requeteInterSites(request)) return NextResponse.json({ error: "Requête refusée." }, { status: 403 });
   const resultat = await annulerRappelRepos();
   return resultat.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: resultat.error }, { status: 500 });
 }

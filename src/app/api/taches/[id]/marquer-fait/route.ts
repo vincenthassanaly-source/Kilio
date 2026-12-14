@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { estUuid } from "@/lib/uuid";
 import { setTacheFait } from "@/app/actions/taches";
+import { requeteInterSites } from "@/lib/api/requete";
 
 // Appelée depuis l'action "✓ Fait" de la notification push (public/sw.js,
 // notificationclick) : une route API classique, fetch-able directement
@@ -12,6 +13,7 @@ import { setTacheFait } from "@/app/actions/taches";
 // repart non cochée sur l'échéance suivante, elle ne reste pas "faite").
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (requeteInterSites(request)) return NextResponse.json({ error: "Requête refusée." }, { status: 403 });
   const { id } = await params;
   if (!estUuid(id)) {
     return NextResponse.json({ error: "Tâche introuvable." }, { status: 404 });
@@ -25,8 +27,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   try {
     await setTacheFait(id, true, echeance);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Erreur inconnue.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("marquer-fait:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Erreur serveur." }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true });
