@@ -9,12 +9,26 @@ import { genererOfficine } from "@/lib/officine/scenarios/reprise";
 
 const avancerPartie = vi.hoisted(() => vi.fn());
 const chargerPartie = vi.hoisted(() => vi.fn());
-vi.mock("@/app/actions/officine", () => ({ avancerPartie, chargerPartie }));
+const revenirSemaine = vi.hoisted(() => vi.fn());
+vi.mock("@/app/actions/officine", () => ({ avancerPartie, chargerPartie, revenirSemaine }));
 vi.mock("@/lib/actions/runAction", () => ({ runAction: async (action: () => Promise<unknown>) => action() }));
 // Les onglets ont leurs propres tests : ici on ne vérifie que le cadre de la partie.
 vi.mock("./TableauDeBord", () => ({
-  TableauDeBord: ({ periodeJouee, onComprendre }: { periodeJouee?: { depuis: number }; onComprendre?: (id: string) => void }) => (
+  TableauDeBord: ({
+    periodeJouee,
+    onComprendre,
+    onAnnulerPeriode,
+  }: {
+    periodeJouee?: { depuis: number };
+    onComprendre?: (id: string) => void;
+    onAnnulerPeriode?: (semaine: number) => void;
+  }) => (
     <>
+      {periodeJouee ? (
+        <button type="button" onClick={() => onAnnulerPeriode?.(periodeJouee.depuis)}>
+          Annuler la série
+        </button>
+      ) : null}
       <p>Contenu du bord{periodeJouee ? ` depuis la semaine ${periodeJouee.depuis}` : ""}</p>
       <button type="button" onClick={() => onComprendre?.("tresorerie")}>
         Comprendre
@@ -205,6 +219,22 @@ describe("PartieView : retour d'information quand on joue des semaines", () => {
 });
 
 describe("PartieView : adresse et onglet", () => {
+  it("jouer depuis Réglages ramène au Bord, où le résultat se lit, et la série peut être annulée", async () => {
+    avancerPartie.mockResolvedValue(ok({ semaine: 13 }));
+    revenirSemaine.mockResolvedValue(ok({ semaine: 0 }));
+    afficher();
+    await userEvent.click(await screen.findByRole("button", { name: "Réglages" }));
+    await userEvent.click(screen.getByRole("button", { name: "+13 semaines" }));
+
+    expect(await screen.findByText("Contenu du bord depuis la semaine 0")).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+
+    await userEvent.click(screen.getByRole("button", { name: "Annuler la série" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Partie ramenée à"));
+    expect(revenirSemaine).toHaveBeenCalledWith("p1", 0);
+    expect(screen.queryByRole("button", { name: "Annuler la série" })).not.toBeInTheDocument();
+  });
+
   it("le retour après « Comprendre » ramène au Bord au lieu de quitter la partie", async () => {
     afficher();
     await userEvent.click(await screen.findByRole("button", { name: "Comprendre" }));

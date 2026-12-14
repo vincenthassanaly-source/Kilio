@@ -426,10 +426,11 @@ describe("Fournisseurs", () => {
     expect(comprendre).toHaveBeenCalledWith("engagement-volume");
   });
 
-  it("explique la règle complète en haut de l'onglet : semaines comptées et blocage de 13 semaines", () => {
+  it("met la remise moyenne en tête et replie la règle complète après les laboratoires : semaines comptées et blocage de 13 semaines", () => {
     afficher(detail());
-    const regle = screen.getByRole("region", { name: "Achats directs de génériques" });
-    expect(regle.textContent).toMatch(/Remise moyenne obtenue/);
+    expect(screen.getByRole("region", { name: "Achats directs de génériques" }).textContent).toMatch(/Remise moyenne obtenue/);
+    const regle = screen.getByText("Engagement de volume : la règle et la sanction").closest("details")!;
+    expect(regle.open).toBe(false);
     expect(regle.textContent).toMatch(/plus de 10\spoints sous ta promesse/);
     expect(regle.textContent).toMatch(/13\ssemaines/);
   });

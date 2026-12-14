@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { avancerPartie, chargerPartie } from "@/app/actions/officine";
+import { avancerPartie, chargerPartie, revenirSemaine } from "@/app/actions/officine";
 import { BackLink } from "@/components/BackLink";
 import { ErrorInline } from "@/components/ErrorInline";
 import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
@@ -13,7 +13,7 @@ import { runAction } from "@/lib/actions/runAction";
 import { lireResultat } from "@/lib/films/lire";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { isNetworkError } from "@/lib/network";
-import { avancementPartie, dateLongue } from "@/lib/officine/format";
+import { avancementPartie, dateLongue, periodeDeJeu } from "@/lib/officine/format";
 import { queryKeys } from "@/lib/query/keys";
 import { metaText, screenTitle, secondaryButton } from "@/lib/ui";
 import { Comprendre } from "./Comprendre";
@@ -36,10 +36,10 @@ const ONGLETS: readonly SegmentOption<Onglet>[] = [
   { value: "comprendre", label: "Savoir", ariaLabel: "Savoir : explications et glossaire" },
 ];
 
-// Boutons de jeu compacts (13 px, marge réduite, deux lignes au plus), hauteur tactile de 44 px gardée.
+// Boutons de jeu compacts (13 px, marge étroite pour que « +13 semaines » tienne sur une ligne), hauteur tactile de 44 px gardée.
 // Classes écrites en entier (pas de remplacement dans `primaryButton`, que changer casserait sans bruit).
 const BOUTON_JEU_BASE =
-  "min-h-11 rounded-2xl px-2 py-1.5 text-small leading-tight font-semibold text-balance transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "min-h-11 rounded-2xl px-1 py-1.5 text-small leading-tight font-semibold text-balance transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 const BOUTON_JEU_PRINCIPAL = `${BOUTON_JEU_BASE} bg-kcal text-on-kcal`;
 const BOUTON_JEU = `${BOUTON_JEU_BASE} border border-line bg-surface text-ink`;
 
@@ -50,13 +50,23 @@ function ongletDeLAdresse(): Onglet {
   return ONGLETS.find((o) => o.value === demande)?.value ?? "tableau";
 }
 
-/** Écran d'une partie : en-tête, boutons pour jouer, puis les onglets. */
+/** Écran d'une partie : en-tête, onglets collés en haut au défilement, et barre de jeu fixe sous le pouce. */
 export function PartieView({ partieId }: { partieId: string }) {
   const queryClient = useQueryClient();
+  // `<main>` est le seul conteneur qui défile : on le retrouve depuis la racine de l'écran.
+  const racine = useRef<HTMLDivElement>(null);
+  const repereOnglets = useRef<HTMLDivElement>(null);
+  const depart = useRef<{ onglet: Onglet; y: number } | null>(null);
+  const aReplacer = useRef<{ onglet: Onglet; y: number } | null>(null);
+  const zone = () => racine.current?.closest("main") ?? null;
   // État initial lu dans l'adresse : sans risque d'écart d'hydratation, l'écran affiche un squelette tant que la partie n'est pas chargée.
   const [onglet, setOngletLocal] = useState<Onglet>(ongletDeLAdresse);
   /** `etape` : ajoute une étape à l'historique (le retour y ramène) ; sinon l'adresse est seulement mise à jour. */
   function setOnglet(suivant: Onglet, etape = false) {
+    // Saut vers le glossaire : on retient d'où l'on part, pour y revenir au même endroit avec « retour ».
+    if (etape) depart.current = { onglet, y: zone()?.scrollTop ?? 0 };
+    // Un changement d'onglet demandé ici annule une position qui attendait encore d'être rétablie.
+    aReplacer.current = null;
     setOngletLocal(suivant);
     const url = new URL(window.location.href);
     if (suivant === "tableau") url.searchParams.delete("onglet");
@@ -77,11 +87,39 @@ export function PartieView({ partieId }: { partieId: string }) {
   useEffect(() => {
     const suivreLAdresse = () => {
       setNotion(undefined);
+      aReplacer.current = depart.current;
       setOngletLocal(ongletDeLAdresse());
     };
     window.addEventListener("popstate", suivreLAdresse);
     return () => window.removeEventListener("popstate", suivreLAdresse);
   }, []);
+  // Après un « retour », l'onglet d'origine retrouve sa position de défilement.
+  useLayoutEffect(() => {
+    const cible = aReplacer.current;
+    if (!cible || cible.onglet !== onglet) return;
+    aReplacer.current = null;
+    const main = zone();
+    if (main) main.scrollTop = cible.y;
+  }, [onglet]);
+  /** Changement d'onglet après avoir défilé : le nouveau commence sous les onglets, pas au milieu. */
+  function remonterSousLesOnglets() {
+    const main = zone();
+    const repere = repereOnglets.current;
+    if (!main || !repere) return;
+    const ecart = repere.getBoundingClientRect().top - main.getBoundingClientRect().top;
+    if (ecart < 0) main.scrollTop += ecart;
+  }
+  function allerA(suivant: Onglet) {
+    setNotion(undefined);
+    remonterSousLesOnglets();
+    setOnglet(suivant);
+  }
+  /** Ce qui vient d'être joué se lit en haut : depuis les écrans de décision (Réglages, Labos), on revient au Bord. */
+  function montrerLeResultat() {
+    if (onglet === "reglages" || onglet === "fournisseurs") setOnglet("tableau");
+    const main = zone();
+    if (main) main.scrollTop = 0;
+  }
   const [enCours, setEnCours] = useState(false);
   const { data, isPending, error, refetch } = useQuery({
     queryKey: queryKeys.officinePartie(partieId),
@@ -141,6 +179,7 @@ export function PartieView({ partieId }: { partieId: string }) {
       setAnnonce(nombre === 1 ? "Semaine jouée." : `${nombre} semaines jouées.`);
       // Point de départ tiré du résultat, et non de l'écran affiché (qui pouvait être en retard d'une série).
       setPeriodeJouee(nombre >= 2 ? { depuis: resultat.data.semaine - nombre } : null);
+      montrerLeResultat();
       return;
     }
     // Série interrompue en route : on dit ce qui a quand même été joué (le message d'erreur part en notification).
@@ -153,6 +192,22 @@ export function PartieView({ partieId }: { partieId: string }) {
     } else {
       setAnnonce("");
     }
+  }
+
+  /** « Annuler ces N semaines » : revient au point de départ de la série qui vient d'être jouée. */
+  async function annulerPeriode(cible: number) {
+    if (enCours) return;
+    setEnCours(true);
+    setAnnonce("Retour en arrière…");
+    await attendreEcritures();
+    const resultat = await runAction(() => revenirSemaine(partieId, cible));
+    await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
+    setEnCours(false);
+    if (!resultat.ok) return setAnnonce("");
+    setPeriodeJouee(null);
+    setAnnonce(`Partie ramenée à « ${periodeDeJeu(cible)} ».`);
+    const main = zone();
+    if (main) main.scrollTop = 0;
   }
 
   if (isPending) {
@@ -185,7 +240,7 @@ export function PartieView({ partieId }: { partieId: string }) {
 
   const { partie } = data;
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={racine} className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
         {/* Retour vers la liste, comme sur les autres écrans de détail (aucun bouton retour en PWA plein écran). */}
         <BackLink href="/officine">Officine</BackLink>
@@ -195,36 +250,37 @@ export function PartieView({ partieId }: { partieId: string }) {
         </p>
       </header>
 
-      {/* Une seule rangée de trois boutons (au lieu de deux) : les chiffres de l'onglet commencent plus haut dans l'écran.
-          Le message d'état se range sous les boutons (écart serré) et non entre deux écarts de section : moins de vide avant les onglets. */}
-      <div className="flex flex-col gap-1.5">
-        <div className="grid max-w-md grid-cols-[1.4fr_1fr_1fr] gap-2">
-          <button type="button" className={`${BOUTON_JEU_PRINCIPAL} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(1)}>
-            Semaine suivante
-          </button>
-          <button type="button" className={`${BOUTON_JEU} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(4)}>
-            +4 semaines
-          </button>
-          <button type="button" className={`${BOUTON_JEU} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(13)}>
-            +13 semaines
-          </button>
-        </div>
-        <p role="status" className={`${metaText} min-h-5`}>
-          {annonce}
-        </p>
+      {/* `-top-4` : la marge haute de `<main>` compte dans le calage ; les onglets se collent tout en haut de l'écran. */}
+      <div ref={repereOnglets} aria-hidden="true" className="-mb-4 h-0" />
+      <div className="sticky -top-4 z-20 -mx-4 -my-2 bg-background px-4 py-2">
+        <SegmentedControl options={ONGLETS} value={onglet} onChange={allerA} ariaLabel="Sections de la partie" taille="sm" glissant />
       </div>
 
-      <SegmentedControl
-        options={ONGLETS}
-        value={onglet}
-        onChange={(suivant) => {
-          setNotion(undefined);
-          setOnglet(suivant);
-        }}
-        ariaLabel="Sections de la partie"
-        taille="sm"
-        glissant
-      />
+      {/* La barre du bas de l'app est masquée ici (voir `immersif.ts`) : jouer une semaine est à portée de pouce, quel que soit
+          le défilement. Le message d'état s'ouvre au-dessus des boutons. */}
+      <div data-masquer-saisie className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+14px)]">
+        <div
+          role="group"
+          aria-label="Jouer des semaines"
+          className="w-full max-w-md rounded-dock border border-line bg-nav p-[7px] shadow-float backdrop-blur-xl"
+          style={{ viewTransitionName: "bottom-nav" }}
+        >
+          <p role="status" className={`${metaText} text-center ${annonce ? "px-2 pt-0.5 pb-1.5" : ""}`}>
+            {annonce}
+          </p>
+          <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-1.5">
+            <button type="button" className={`${BOUTON_JEU_PRINCIPAL} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(1)}>
+              Semaine suivante
+            </button>
+            <button type="button" className={`${BOUTON_JEU} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(4)}>
+              +4 semaines
+            </button>
+            <button type="button" className={`${BOUTON_JEU} aria-disabled:opacity-60`} aria-disabled={enCours} onClick={() => jouer(13)}>
+              +13 semaines
+            </button>
+          </div>
+        </div>
+      </div>
 
       {/* Pendant le calcul, le contenu affiché est celui de l'ancienne semaine : on l'atténue et on le déclare occupé. */}
       <div aria-busy={enCours} className={`flex flex-col gap-5 transition-opacity ${enCours ? "opacity-60" : ""}`}>
@@ -232,6 +288,8 @@ export function PartieView({ partieId }: { partieId: string }) {
         <TableauDeBord
           detail={data}
           periodeJouee={periodeJouee ?? undefined}
+          onAnnulerPeriode={annulerPeriode}
+          occupe={enCours}
           onComprendre={(id) => {
             setNotion(id);
             setOnglet("comprendre", true);
@@ -243,19 +301,13 @@ export function PartieView({ partieId }: { partieId: string }) {
           detail={data}
           enCours={enCours}
           avantJeu={avantJeu}
-          onOuvrirLabos={() => {
-            setNotion(undefined);
-            setOnglet("fournisseurs");
-          }}
+          onOuvrirLabos={() => allerA("fournisseurs")}
         />
       ) : onglet === "fournisseurs" ? (
         <Fournisseurs
           key={`${partie.id}-${partie.semaine}`}
           detail={data}
-          onOuvrirReglages={() => {
-            setNotion(undefined);
-            setOnglet("reglages");
-          }}
+          onOuvrirReglages={() => allerA("reglages")}
           onComprendre={(id) => {
             setNotion(id);
             setOnglet("comprendre", true);

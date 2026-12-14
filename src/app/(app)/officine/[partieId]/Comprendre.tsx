@@ -15,6 +15,7 @@ import {
   type Verdict,
 } from "@/lib/officine/pedagogie/indicateurs";
 import type { Confiance, Source } from "@/lib/officine/regles/types";
+import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
 import { requeteCompta } from "./requeteCompta";
 import { emptyState, input, label, metaText, pillTag, textButton } from "@/lib/ui";
 import { Panneau, RYTHME_ONGLET, Section, TITRE_SECTION } from "../editorial";
@@ -28,11 +29,20 @@ const LIBELLES_VERDICT: Record<Verdict, string> = {
   en_dessous: "En dessous",
 };
 
+type Vue = "semaine" | "glossaire";
+const VUES: readonly SegmentOption<Vue>[] = [
+  { value: "semaine", label: "Ma semaine" },
+  { value: "glossaire", label: "Glossaire" },
+];
+
+/** Chiffres pour lesquels « En dessous » du secteur est un point faible (ambre). Le stock, lui, n'a pas de bon côté. */
+const PLUS_EST_MIEUX: ReadonlySet<string> = new Set(["margeBruteGlobale", "ebe", "tresorerie", "remiseGeneriques"]);
+
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 const BOUTON_DEPLIANT = `relative flex min-h-11 w-full items-center justify-between gap-3 text-left text-label font-semibold text-ink rounded-xl ${FOCUS}`;
 const LIEN_NOTION = `relative self-start rounded text-left text-label font-semibold text-[var(--accent-officine)] hover:underline after:absolute after:-inset-x-2 after:-inset-y-3 ${FOCUS}`;
-/** Marge laissée au-dessus d'une cible de saut (notion, carte d'indicateur), sous la zone d'encoche. */
-const MARGE_SAUT = "scroll-mt-[calc(env(safe-area-inset-top)+1rem)]";
+/** Marge laissée au-dessus d'une cible de saut (notion, carte d'indicateur), sous l'encoche et les onglets collés. */
+const MARGE_SAUT = "scroll-mt-[calc(env(safe-area-inset-top)+4.5rem)]";
 
 /** Après un saut, le focus suit la cible : le bouton de la notion, ou l'élément lui-même (champ, ou carte en `tabIndex=-1`). */
 function focaliser(cible: HTMLElement) {
@@ -121,7 +131,9 @@ function CarteIndicateur({ explication, ouvrirNotion }: { explication: Explicati
 
       {comparaison ? (
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-body text-ink">
-          <span className={pillTag}>{LIBELLES_VERDICT[comparaison.verdict]}</span>
+          <span className={`${pillTag} ${comparaison.verdict === "en_dessous" && PLUS_EST_MIEUX.has(explication.cle) ? "!text-warning" : ""}`}>
+            {LIBELLES_VERDICT[comparaison.verdict]}
+          </span>
           <span>{insecables(comparaison.texte)}</span>
         </p>
       ) : null}
@@ -231,6 +243,8 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
     termeInitial && trouverTerme(termeInitial) ? { id: `terme-${termeInitial}`, n: 0 } : null,
   );
   const idRecherche = useId();
+  // Deux vues au lieu d'une page de plusieurs écrans : le débrief de la semaine, ou le glossaire.
+  const [vue, setVue] = useState<Vue>(termeInitial && trouverTerme(termeInitial) ? "glossaire" : "semaine");
 
   // L'EBE vient de la comptabilité ; on réutilise la requête de l'onglet Compta (exercice en cours : même clé, même cache).
   const compta = useQuery({ ...requeteCompta(partie.id, partie.semaine), enabled: rapport !== null });
@@ -281,6 +295,7 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
     aller(`terme-${id}`);
   }
   function aller(id: string) {
+    setVue(id.startsWith("indicateur-") ? "semaine" : "glossaire");
     setCible((c) => ({ id, n: (c?.n ?? 0) + 1 }));
   }
   function basculer(id: string) {
@@ -300,10 +315,10 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
 
   return (
     <div ref={racine} className={RYTHME_ONGLET}>
-      {/* Le glossaire vient après le débrief et les indicateurs : ce raccourci mène droit à sa recherche. */}
-      <button type="button" className={`${textButton} self-start`} onClick={() => aller(idRecherche)}>
-        Chercher une notion
-      </button>
+      {/* Avant la première semaine, il n'y a qu'un message et le glossaire : rien à séparer. */}
+      {rapport ? <SegmentedControl options={VUES} value={vue} onChange={setVue} ariaLabel="Contenu de Savoir" taille="sm" glissant /> : null}
+      {/* Les deux vues restent montées (notions ouvertes, recherche, règles dépliées) : l'autre est seulement masquée. */}
+      <div className={RYTHME_ONGLET} hidden={rapport !== null && vue !== "semaine"}>
       {rapport && debrief ? (
         <Panneau titre={debrief.titre} className="gap-3">
           <div className="flex flex-col gap-2">
@@ -363,12 +378,15 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
         </Section>
       ) : null}
 
-      <Section titre="Glossaire">
+      </div>
+
+      <div hidden={rapport !== null && vue !== "glossaire"}>
+      <Section titre="Glossaire" filet={!rapport}>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={idRecherche} className={label}>
             Rechercher une notion
           </label>
-          <input id={idRecherche} type="search" className={`${input} scroll-mt-[calc(env(safe-area-inset-top)+4rem)]`} value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="TFR, marge, stock…" autoComplete="off" />
+          <input id={idRecherche} type="search" className={`${input} scroll-mt-[calc(env(safe-area-inset-top)+4.5rem)]`} value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="TFR, marge, stock…" autoComplete="off" />
         </div>
         {/* Le repli (notions voisines) est dit dans la région annoncée, avec le compte. */}
         <div role="status" className={`${metaText} flex flex-col gap-0.5`}>
@@ -418,6 +436,7 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
           </ul>
         )}
       </Section>
+      </div>
     </div>
   );
 }

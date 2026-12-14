@@ -152,9 +152,12 @@ function NouvellePartie({ onClose }: { onClose: () => void }) {
           </div>
         </details>
 
-        <button type="submit" className={primaryButton} disabled={enCours || nom.trim() === "" || erreur !== null} aria-busy={enCours}>
-          {enCours ? "Ajout…" : "Ajouter"}
-        </button>
+        {/* Collé au bas de la feuille : sous quatre types d'officine (ou le clavier ouvert), « Ajouter » restait hors de vue. */}
+        <div className="sticky -bottom-5 -mx-4 -mb-2 flex flex-col bg-surface px-4 pt-2 pb-2">
+          <button type="submit" className={primaryButton} disabled={enCours || nom.trim() === "" || erreur !== null} aria-busy={enCours}>
+            {enCours ? "Ajout…" : "Ajouter"}
+          </button>
+        </div>
       </form>
     </Modal>
   );

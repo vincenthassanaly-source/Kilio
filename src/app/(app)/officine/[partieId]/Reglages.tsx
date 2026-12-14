@@ -15,6 +15,7 @@ import { HYPOTHESES_MOTEUR } from "@/lib/officine/pedagogie/glossaire";
 import { REFERENCE_CGP } from "@/lib/officine/scenarios/cgp";
 import { queryKeys } from "@/lib/query/keys";
 import { CompteurNom, compteurVisible, LONGUEUR_MAX_NOM } from "../CompteurNom";
+import { Curseur } from "../Curseur";
 import { dangerPleinButton, input, label, metaText, secondaryButton, textButton } from "@/lib/ui";
 import { Panneau, RYTHME_ONGLET, Section } from "../editorial";
 
@@ -222,7 +223,10 @@ export function Reglages({
   useEffect(() => {
     if (!focusApres.current) return;
     const cibles = { "annuler-retour": annulerRetour, "bouton-retour": boutonRetour, "annuler-suppression": annulerSuppression, "bouton-suppression": boutonSuppression };
-    cibles[focusApres.current].current?.focus();
+    const element = cibles[focusApres.current].current;
+    element?.focus();
+    // La confirmation s'ouvre sous la barre de jeu fixe : on l'amène entière à l'écran (sa marge basse vaut la barre).
+    element?.closest("[data-confirmation]")?.scrollIntoView?.({ block: "nearest" });
     focusApres.current = null;
   });
   const annonceRef = useRef<HTMLParagraphElement>(null);
@@ -296,6 +300,24 @@ export function Reglages({
     setStatuts((s) => ({ ...s, [cle]: "" }));
     clearTimeout(minuteur.current);
     minuteur.current = setTimeout(() => void enregistrerRef.current(), DELAI_ENREGISTREMENT_MS);
+  }
+
+  // État au moment où le doigt se pose sur un curseur : ce qu'un défilement doit laisser intact.
+  const avantGeste = useRef({ enAttente: false, touchee: false });
+
+  /** Le geste sur un curseur était un défilement : la valeur d'avant revient, sans enregistrement s'il n'y en avait aucun à faire. */
+  function annuler(cle: Cle, avant: number) {
+    if (dernieres.current[cle] === avant) return;
+    // Doigt resté posé plus longtemps que la pause : la valeur du toucher est déjà partie, on renvoie celle d'avant.
+    if (!enAttente.current) return changer(cle, avant);
+    const suivantes = { ...dernieres.current, [cle]: avant };
+    dernieres.current = suivantes;
+    setValeurs(suivantes);
+    if (!avantGeste.current.touchee) clesTouchees.current.delete(cle);
+    if (!avantGeste.current.enAttente) {
+      clearTimeout(minuteur.current);
+      enAttente.current = false;
+    }
   }
 
   // L'écran de la partie nous appelle avant de jouer : la semaine ne part jamais avec d'anciennes valeurs.
@@ -438,9 +460,8 @@ export function Reglages({
                   <span className="whitespace-nowrap text-label tabular-nums text-ink-2">{reglage.affichage(valeurs[reglage.cle])}</span>
                 </span>
               </div>
-              <input
+              <Curseur
                 id={id}
-                type="range"
                 min={min}
                 max={max}
                 step={reglage.pas}
@@ -448,13 +469,14 @@ export function Reglages({
                 disabled={enCours}
                 aria-valuetext={reglage.lu(valeurs[reglage.cle])}
                 aria-describedby={`${id}-effet${avertir ? ` ${id}-alerte` : ""} ${id}-aide`}
-                onChange={(e) => changer(reglage.cle, Number(e.target.value))}
+                onValeur={(v) => changer(reglage.cle, v)}
+                onDebut={() => (avantGeste.current = { enAttente: enAttente.current, touchee: clesTouchees.current.has(reglage.cle) })}
+                onAnnule={(avant) => annuler(reglage.cle, avant)}
                 // Curseur relâché (doigt, souris ou touche) : enregistré aussitôt, sans attendre la pause.
                 onPointerUp={() => void enregistrer()}
                 onKeyUp={() => void enregistrer()}
                 onBlur={() => void enregistrer()}
-                // h-11 : zone de toucher de 44 px (le curseur natif ne fait que 16 px) ; anneau de focus du design système.
-                className="h-11 w-full rounded-xl accent-[var(--accent-officine)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+                className="rounded-xl"
               />
               <Graduation min={min} max={max} reperes={reperesDe(reglage)} />
               {statut === "echec" ? (
@@ -561,7 +583,7 @@ export function Reglages({
               La partie est en {periodeDeJeu(partie.semaine)}.
             </p>
             {confirmerRetour ? (
-              <div className="flex flex-col gap-2" role="alert">
+              <div className="flex scroll-mb-28 flex-col gap-2" role="alert" data-confirmation>
                 <p className="text-body text-ink">
                   Revenir à « {periodeDeJeu(cible)} » efface définitivement {semainesEffacees} semaine{semainesEffacees > 1 ? "s" : ""} jouée
                   {semainesEffacees > 1 ? "s" : ""} : leurs rapports, leurs écritures comptables et les réglages enregistrés depuis. Cette action ne
@@ -588,7 +610,7 @@ export function Reglages({
           Créer une copie pour tester une autre stratégie
         </button>
         {confirmerSuppression ? (
-          <div className="flex flex-col gap-2" role="alert">
+          <div className="flex scroll-mb-28 flex-col gap-2" role="alert" data-confirmation>
             <p className="text-body text-ink">Supprimer définitivement cette partie et tout son historique ?</p>
             <div className="flex gap-2">
               <button

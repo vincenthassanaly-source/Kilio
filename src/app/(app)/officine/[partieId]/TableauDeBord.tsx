@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { dateCourte, eurosEntiers, periodeDeJeu, pourcentage } from "@/lib/officine/format";
 import { resumerPeriode } from "@/lib/officine/resume";
 import { variationTresorerie, type FluxTresorerie } from "@/lib/officine/tresorerie";
 import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
-import { LIEN_COMPRENDRE, metaText } from "@/lib/ui";
+import { dangerPleinButton, LIEN_COMPRENDRE, metaText, secondaryButton, textButton } from "@/lib/ui";
 import { LIGNE, Lignes, Panneau, RYTHME_ONGLET, Section } from "../editorial";
 import { Sparkline, VentesParJour } from "./Graphiques";
 
@@ -48,15 +48,25 @@ function Indicateur({
           {valeur}
         </p>
       </div>
-      {aide ? <p className={metaText}>{aide}</p> : null}
-      {liens.length > 0 ? (
+      {/* Une seule notion : son lien finit la ligne d'aide, au lieu d'en occuper une de plus sous chaque chiffre. */}
+      {aide || liens.length === 1 ? (
+        <div className="flex items-baseline justify-between gap-3">
+          <p className={`${metaText} min-w-0`}>{aide}</p>
+          {liens.length === 1 ? (
+            <button type="button" className={`${LIEN_COMPRENDRE} ml-auto shrink-0`} aria-label={`Comprendre : ${liens[0].terme}`} onClick={() => onComprendre?.(liens[0].id)}>
+              Comprendre
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {liens.length > 1 ? (
         // `gap-y-6` : la zone de toucher de chaque lien déborde de 12 px en haut et en bas (44 px) ; à 8 px d'écart, deux liens
         // passés à la ligne se recouvraient et le tap allait au lien du dessous.
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-6">
           {liens.map((terme) => (
             <button key={terme.id} type="button" className={LIEN_COMPRENDRE} aria-label={`Comprendre : ${terme.terme}`} onClick={() => onComprendre?.(terme.id)}>
               {/* Plusieurs notions : le nom en clair de chacune, jamais un sigle seul (« BFR ») à décoder. */}
-              {liens.length > 1 ? terme.terme : "Comprendre"}
+              {terme.terme}
             </button>
           ))}
         </div>
@@ -118,8 +128,14 @@ function ecart(avant: number, apres: number): string {
 }
 
 /** Ce que le Bord ferait disparaître après une série de semaines jouées d'un coup : évolution et alertes des semaines sautées. */
-function ResumePeriode({ detail, periode }: { detail: PartieDetail; periode: PeriodeJouee }) {
+function ResumePeriode({ detail, periode, onAnnuler, occupe }: { detail: PartieDetail; periode: PeriodeJouee } & Annulation) {
   const { profil } = detail.etat;
+  const [confirmer, setConfirmer] = useState(false);
+  const confirmation = useRef<HTMLDivElement>(null);
+  // La confirmation s'ouvre près de la barre de jeu : on l'amène entière à l'écran.
+  useEffect(() => {
+    if (confirmer) confirmation.current?.scrollIntoView?.({ block: "nearest" });
+  }, [confirmer]);
   // Série jouée depuis la reprise : on compare à la situation de départ (trésorerie d'ouverture, CA et marge de référence ÷ 52).
   const resume = resumerPeriode(detail.historique, periode.depuis, detail.partie.semaine, {
     tresorerie: detail.tresorerieOuverture ?? null,
@@ -127,6 +143,8 @@ function ResumePeriode({ detail, periode }: { detail: PartieDetail; periode: Per
     margeHebdo: Math.round(profil.margeBruteGlobale / 52),
   });
   if (!resume) return null;
+  const jouees = detail.partie.semaine - periode.depuis;
+  const depart = periodeDeJeu(periode.depuis);
   const incompletes = resume.semainesIncompletes;
   return (
     <Bloc
@@ -178,6 +196,26 @@ function ResumePeriode({ detail, periode }: { detail: PartieDetail; periode: Per
               </ul>
             </>
           ) : null}
+          {!onAnnuler ? null : confirmer ? (
+            <div ref={confirmation} role="alert" className="flex scroll-mb-28 flex-col gap-2">
+              <p className="text-body text-ink">
+                Revenir à « {depart} » efface définitivement ces {jouees} semaines : leurs rapports, leurs écritures comptables et les réglages
+                enregistrés depuis. Cette action ne peut pas être annulée.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={secondaryButton} onClick={() => setConfirmer(false)}>
+                  Garder ces semaines
+                </button>
+                <button type="button" className={dangerPleinButton} aria-disabled={occupe} onClick={() => onAnnuler(periode.depuis)}>
+                  Revenir à {depart}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className={`${textButton} self-start`} onClick={() => setConfirmer(true)}>
+              Annuler ces {jouees} semaines…
+            </button>
+          )}
         </>
       }
     />
@@ -185,6 +223,7 @@ function ResumePeriode({ detail, periode }: { detail: PartieDetail; periode: Per
 }
 
 type PeriodeJouee = { depuis: number };
+type Annulation = { onAnnuler?: (semaine: number) => void; occupe?: boolean };
 
 /** « Année 1 · semaine 14 », ou « Année 1 · semaines 14 à 21 (8 semaines) » pour une alerte qui revient. */
 function dureeAlerte(a: { semaine: number; derniere: number; nombre: number }): string {
@@ -238,7 +277,13 @@ function EcartTresorerie({ flux, onComprendre }: { flux: FluxTresorerie } & Noti
 }
 
 /** Tableau de bord d'une partie : la dernière semaine jouée, ses alertes et l'évolution récente. */
-export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: PartieDetail; periodeJouee?: PeriodeJouee } & Notions) {
+export function TableauDeBord({
+  detail,
+  onComprendre,
+  periodeJouee,
+  onAnnulerPeriode,
+  occupe,
+}: { detail: PartieDetail; periodeJouee?: PeriodeJouee; onAnnulerPeriode?: (semaine: number) => void; occupe?: boolean } & Notions) {
   const rapport = detail.dernierRapport;
   if (!rapport) return <Depart detail={detail} onComprendre={onComprendre} />;
 
@@ -261,9 +306,37 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
   const flux = detail.fluxTresorerie;
   const ecartAExpliquer =
     flux && Math.abs(variationTresorerie(flux)) >= (SEUIL_ECART_TRESORERIE * detail.etat.profil.chiffreAffaires) / 52 ? flux : null;
+  const aRetenir = (
+    <Bloc
+        premier={alertes.length > 0 && !periodeJouee}
+        titre="À retenir"
+        enfants={
+          alertes.length === 0 && !ecartAExpliquer ? (
+            <p className={metaText}>
+              {detail.fluxTresorerieIndisponible
+                ? "Le détail de la trésorerie n'a pas pu être chargé : recharge la page pour savoir d'où vient son écart."
+                : "Rien à signaler cette semaine."}
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {ecartAExpliquer ? <EcartTresorerie flux={ecartAExpliquer} onComprendre={onComprendre} /> : null}
+              {alertes.map((alerte) => (
+                <li key={alerte} className="text-body text-ink">
+                  {alerte}
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      />
+  );
   return (
     <div className={RYTHME_ONGLET}>
-      {periodeJouee ? <ResumePeriode detail={detail} periode={periodeJouee} /> : null}
+      {periodeJouee ? (
+        <ResumePeriode key={periodeJouee.depuis} detail={detail} periode={periodeJouee} onAnnuler={onAnnulerPeriode} occupe={occupe} />
+      ) : null}
+      {/* Une alerte du moteur se lit avant les chiffres ; une semaine sans alerte commence par eux. */}
+      {alertes.length > 0 ? aRetenir : null}
       <Panneau titre={`Semaine du ${dateCourte(rapport.debut)} au ${dateCourte(rapport.fin)}`}>
         <Lignes className="mt-1 border-t border-line">
             <Indicateur grand libelle="Chiffre d'affaires" valeur={eurosEntiers(rapport.chiffreAffaires)} aide={`${rapport.joursOuvres} jours d'ouverture${precedente ? ` · ${ecart(precedente.chiffreAffaires, rapport.chiffreAffaires)} vs semaine précédente` : ""}`}
@@ -297,27 +370,7 @@ export function TableauDeBord({ detail, onComprendre, periodeJouee }: { detail: 
         </Lignes>
       </Panneau>
 
-      <Bloc
-        titre="À retenir"
-        enfants={
-          alertes.length === 0 && !ecartAExpliquer ? (
-            <p className={metaText}>
-              {detail.fluxTresorerieIndisponible
-                ? "Le détail de la trésorerie n'a pas pu être chargé : recharge la page pour savoir d'où vient son écart."
-                : "Rien à signaler cette semaine."}
-            </p>
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {ecartAExpliquer ? <EcartTresorerie flux={ecartAExpliquer} onComprendre={onComprendre} /> : null}
-              {alertes.map((alerte) => (
-                <li key={alerte} className="text-body text-ink">
-                  {alerte}
-                </li>
-              ))}
-            </ul>
-          )
-        }
-      />
+      {alertes.length === 0 ? aRetenir : null}
 
       {rapport.reformes.map((reforme) => (
         <Bloc

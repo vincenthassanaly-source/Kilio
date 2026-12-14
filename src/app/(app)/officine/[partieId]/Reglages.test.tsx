@@ -505,3 +505,28 @@ describe("Reglages : revenir en arrière", () => {
     await waitFor(() => expect(screen.getByText("Partie ramenée à « Année 1 · semaine 6 ».")).toHaveFocus());
   });
 });
+
+describe("Reglages : un défilement ne dérègle pas un curseur", () => {
+  it("rétablit la valeur quand le geste parti du curseur devient un défilement, sans rien enregistrer", async () => {
+    afficher(detail(0));
+    const avant = (curseurStock() as HTMLInputElement).value;
+    fireEvent.pointerDown(curseurStock());
+    fireEvent.change(curseurStock(), { target: { value: "75" } });
+    fireEvent.pointerCancel(curseurStock());
+
+    expect(curseurStock()).toHaveValue(avant);
+    await new Promise((r) => setTimeout(r, DELAI_ENREGISTREMENT_MS + 100));
+    expect(actions.changerDecisions).not.toHaveBeenCalled();
+  });
+
+  it("garde le réglage précédent encore en attente, et lui seul", async () => {
+    afficher(detail(0));
+    fireEvent.change(curseurStock(), { target: { value: "60" } });
+    fireEvent.pointerDown(curseurStock());
+    fireEvent.change(curseurStock(), { target: { value: "75" } });
+    fireEvent.pointerCancel(curseurStock());
+
+    await waitFor(() => expect(actions.changerDecisions).toHaveBeenCalledTimes(1), { timeout: DELAI_ENREGISTREMENT_MS + 1500 });
+    expect(actions.changerDecisions).toHaveBeenCalledWith("p1", { ...etat.decisions, joursStockCible: 60 });
+  });
+});

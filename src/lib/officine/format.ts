@@ -33,19 +33,22 @@ export function insecables(texte: string): string {
     .replace(/« /g, "«\u00a0")
     .replace(/(\d) (?=\d{3}\b)/g, "$1\u00a0")
     // Jour et mois d'une date courte : « 4 oct. » ne se coupe pas entre le 4 et « oct. ».
-    .replace(/(\d) (?=(?:janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)\b)/g, "$1\u00a0");
+    .replace(/(\d(?:er)?) (?=(?:janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)\b)/g, "$1\u00a0");
 }
 
 const dateUtc = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
+/** « 1 janv. » s'écrit « 1er janv. » : la mise en forme du navigateur ne le fait pas. */
+const premierDuMois = (date: string) => date.replace(/(^|\s)1(?=\s)/, "$11er");
+
 /** « 4 janv. » */
 export function dateCourte(iso: string): string {
-  return dateUtc(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
+  return premierDuMois(dateUtc(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" }));
 }
 
 /** « lundi 4 janvier 2027 » */
 export function dateLongue(iso: string): string {
-  return dateUtc(iso).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  return premierDuMois(dateUtc(iso).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }));
 }
 
 /**

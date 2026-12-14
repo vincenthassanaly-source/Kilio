@@ -10,7 +10,7 @@ import { EVENEMENT_BROUILLON, EVENEMENT_BROUILLON_MAJ, ecrireBrouillon, lireBrou
 import { synchroniserRappelRepos } from "@/lib/musculation/rappelRepos";
 import { basculerSerie, formaterMinutes, prochaineSerie, type Brouillon } from "@/lib/musculation/seance";
 import { deverrouillerAudio, signalerFinRepos, useMinuteurRepos } from "@/lib/musculation/useMinuteurRepos";
-import { barreBasseMasquee } from "@/lib/navigation/immersif";
+import { seanceFlottanteMasquee } from "@/lib/navigation/immersif";
 
 const URL_SEANCE = "/musculation/seance";
 
@@ -56,7 +56,7 @@ function useSaisieEnCours(): boolean {
  */
 export function SeanceFlottante() {
   const pathname = usePathname();
-  const surSeance = barreBasseMasquee(pathname);
+  const surSeance = seanceFlottanteMasquee(pathname);
   const [brouillon, setBrouillon] = useState<Brouillon | null>(null);
   const saisieEnCours = useSaisieEnCours();
 

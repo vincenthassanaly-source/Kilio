@@ -20,11 +20,12 @@ import { useNavigationEdit } from "@/lib/navigation/NavigationEditContext";
 // « Journal » : un trait de stylet horizontal ne doit jamais changer d'onglet.
 const ROUTES_SWIPE_INTERNE = ["/agenda", "/journal", "/nutrition"];
 
-// Hauteur (hors safe-area) de la bande vide en haut de `<main>`, au-dessus
-// du contenu de page : sert à la fois de `paddingTop` de `<main>` et de
-// hauteur pour `ZoneSwipeHaut`, pour que les deux valeurs ne divergent
-// jamais.
+// Hauteur (hors safe-area) de la bande de swipe en haut des écrans à swipe
+// interne épinglés : sert à la fois de `paddingTop` de `<main>` et de hauteur
+// pour `ZoneSwipeHaut`, pour que les deux valeurs ne divergent jamais.
 const HAUTEUR_ZONE_HAUT_PX = 64;
+// Ailleurs, la bande ne sert à rien : une simple marge, pour que le contenu commence en haut de l'écran.
+const MARGE_HAUT_PX = 16;
 
 /**
  * Enrobe le `<main>` commun à toutes les pages de `(app)` pour détecter un
@@ -72,6 +73,7 @@ export function TabSwipeWrapper({ children }: { children: ReactNode }) {
   const swipeHandlersZoneHaut = useSwipeHorizontal(handleSwipe);
   const estOngletEpingle = modulesBarreBasse.includes(pathname);
   const zoneSwipeHautActive = ROUTES_SWIPE_INTERNE.includes(pathname) && estOngletEpingle;
+  const margeHaut = zoneSwipeHautActive ? HAUTEUR_ZONE_HAUT_PX : MARGE_HAUT_PX;
 
   const mainRef = useRef<HTMLElement>(null);
   useScrollRestoration(mainRef);
@@ -97,7 +99,7 @@ export function TabSwipeWrapper({ children }: { children: ReactNode }) {
         ref={mainRef}
         className="flex-1 overflow-x-hidden overflow-y-auto px-4"
         style={{
-          paddingTop: `calc(env(safe-area-inset-top) + ${HAUTEUR_ZONE_HAUT_PX}px)`,
+          paddingTop: `calc(env(safe-area-inset-top) + ${margeHaut}px)`,
           paddingBottom: "calc(env(safe-area-inset-bottom) + 112px)",
           overscrollBehaviorY: "contain",
         }}

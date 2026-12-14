@@ -216,6 +216,7 @@ test.describe("Onglet de la partie", () => {
     // Le dépliant de la légende a une zone de toucher de 44 px (le `summary` natif n'en faisait que 20).
     const hauteur = await legende.evaluate((el) => (el.closest("summary") as HTMLElement).getBoundingClientRect().height);
     expect(hauteur).toBeGreaterThanOrEqual(44);
+    await page.getByRole("button", { name: "Glossaire", exact: true }).click();
     await page.getByLabel("Rechercher une notion").fill("trésorerie");
     // Avant : 0 résultat. Maintenant : les notions qui parlent de trésorerie (BFR, CAF, fonds de roulement…), annoncées comme telles.
     await expect(page.getByText(/Besoin en fonds de roulement|BFR/).first()).toBeVisible();
@@ -261,7 +262,9 @@ test.describe("Labos", () => {
     await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
 
     await page.getByRole("button", { name: /^Labos/ }).click();
-    await expect(page.getByText(/La relation \(0 à 100\) mesure la confiance/)).toBeVisible({ timeout: 15000 });
+    // La règle complète est repliée après les laboratoires.
+    await page.getByText("Engagement de volume : la règle et la sanction").click({ timeout: 15000 });
+    await expect(page.getByText(/La relation \(0 à 100\) mesure la confiance/)).toBeVisible();
 
     const curseur = page.getByLabel("Part des génériques que tu promets en direct").first();
     await curseur.fill("100");
@@ -315,7 +318,7 @@ test.describe("Compta par exercice", () => {
     const exercice = page.getByRole("combobox", { name: "Exercice" });
     await expect(exercice).toHaveValue("2028", { timeout: 15000 });
     // L'exercice 2028 commence le 1er janvier (et non « du 8 janv. au 8 janv. »).
-    await expect(page.getByText(/^du 1 janv\. au \d+ janv\. 2028, cumul de l'exercice$/)).toBeVisible();
+    await expect(page.getByText(/^du 1er janv\. au \d+ janv\. 2028, cumul de l'exercice$/)).toBeVisible();
 
     // L'exercice clos reste lisible : sa clôture ne solde plus son compte de résultat à zéro.
     await exercice.selectOption("2027");
@@ -330,13 +333,13 @@ test.describe("Compta par exercice", () => {
 });
 
 test.describe("Compta lisible", () => {
-  test("mobile : le compte de résultat commence dans le premier écran, au-dessus de la barre du bas", async ({ page }, testInfo) => {
+  test("mobile : le compte de résultat commence dans le premier écran, au-dessus de la barre de jeu", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "mesure propre à l'écran de 390 × 844");
     await page.goto(`${PARTIE_B}?onglet=compta`);
     const ca = page.getByText("Chiffre d'affaires", { exact: true });
     await expect(ca).toBeVisible({ timeout: 15000 });
-    // Barre de navigation du bas : le contenu qui passe dessous n'est pas lisible.
-    const barre = await page.locator("nav").last().boundingBox();
+    // Barre de jeu (elle remplace la navigation du bas) : le contenu qui passe dessous n'est pas lisible.
+    const barre = await page.getByRole("group", { name: "Jouer des semaines" }).boundingBox();
     const limite = (barre?.y ?? 844) - 140;
     // Le CA et les premières lignes de la cascade lisibles sans défiler (avant : CA vers 600 px, juste au-dessus de la barre).
     expect((await ca.boundingBox())?.y ?? 9999).toBeLessThan(540);
@@ -622,7 +625,8 @@ test.describe("Fiabilité de l'état de la partie", () => {
     const nom = ((await lien.getAttribute("aria-label")) ?? "").replace("Comprendre : ", "");
     await lien.click();
     const notion = page.getByRole("button", { name: new RegExp(`^${nom}`), expanded: true });
-    await expect(page.getByRole("heading", { level: 3, name: "EBE" })).toBeVisible({ timeout: 15000 });
+    // La carte EBE vit dans la vue « Ma semaine », masquée ici : elle est seulement attachée.
+    await expect(page.locator("#indicateur-ebe")).toBeAttached({ timeout: 15000 });
     await page.waitForTimeout(500);
     const haut = (await notion.boundingBox())?.y ?? -1;
     expect(haut).toBeGreaterThanOrEqual(0);
@@ -636,5 +640,48 @@ test.describe("Fiabilité de l'état de la partie", () => {
     await expect(page.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
     await page.getByRole("link", { name: /Voir mes parties/ }).click();
     await expect(page).toHaveURL(/\/officine$/);
+  });
+});
+
+test.describe("Partie en main", () => {
+  test("barre de jeu à la place de la navigation, onglets collés en haut, et un balayage sur un curseur ne le dérègle pas", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "gestes tactiles");
+    await page.goto(`${PARTIE_B}?onglet=reglages`);
+    const curseur = page.getByRole("slider", { name: "Stock visé" });
+    await expect(curseur).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("navigation", { name: "Navigation principale" })).toHaveCount(0);
+    const barre = page.getByRole("group", { name: "Jouer des semaines" });
+    await expect(barre).toBeInViewport();
+
+    // Balayage vertical parti du curseur : la page défile, la valeur ne bouge pas.
+    const avant = await curseur.inputValue();
+    const boite = (await curseur.boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const x = Math.round(boite.x + boite.width * 0.8);
+    const y = Math.round(boite.y + boite.height / 2);
+    // Événements tactiles bruts : `synthesizeScrollGesture` ne fait pas défiler en mode sans écran.
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 15; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - i * 15 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(800);
+    expect(await curseur.inputValue()).toBe(avant);
+    expect(await page.locator("main").evaluate((m) => m.scrollTop)).toBeGreaterThan(100);
+
+    // Tout en bas, les onglets restent en haut de l'écran et la barre de jeu en bas.
+    await page.locator("main").evaluate((m) => (m.scrollTop = m.scrollHeight));
+    const onglets = (await page.getByRole("group", { name: "Sections de la partie" }).boundingBox())!;
+    expect(onglets.y).toBeGreaterThanOrEqual(0);
+    expect(onglets.y).toBeLessThan(24);
+    await expect(barre).toBeInViewport();
+
+    // La confirmation de suppression s'ouvre au-dessus de la barre de jeu.
+    await page.getByRole("button", { name: "Supprimer la partie" }).click();
+    const confirmer = (await page.getByRole("button", { name: "Supprimer", exact: true }).boundingBox())!;
+    expect(confirmer.y + confirmer.height).toBeLessThanOrEqual((await barre.boundingBox())!.y);
+    await page.getByRole("button", { name: "Annuler" }).click();
+    await page.screenshot({ path: testInfo.outputPath("reglages-bas.png") });
+    await page.goto(PARTIE_B);
+    await expect(barre).toBeVisible({ timeout: 15000 });
+    await page.screenshot({ path: testInfo.outputPath("bord.png") });
   });
 });
