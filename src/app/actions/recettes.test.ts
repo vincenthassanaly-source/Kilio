@@ -119,7 +119,7 @@ describe("createRecette", () => {
 
   it("renvoie l'erreur Supabase sans rediriger ni expirer le cache", async () => {
     brancher((a) => (a.action === "insert" ? { error: { message: "ko" } } : undefined));
-    expect(await createRecette({ error: null }, form({ nom: "x" }))).toEqual({ error: "ko" });
+    expect(await createRecette({ error: null }, form({ nom: "x" }))).toEqual({ error: "La recette n'a pas pu être créée. Réessaie." });
     expect(etat.redirect).not.toHaveBeenCalled();
     expect(etat.updateTag).not.toHaveBeenCalled();
   });
@@ -151,7 +151,9 @@ describe("updateRecette", () => {
 
   it("renvoie l'erreur Supabase", async () => {
     brancher(() => ({ error: { message: "ko" } }));
-    expect(await updateRecette({ error: null }, form({ id: ID, nom: "x" }))).toEqual({ error: "ko" });
+    expect(await updateRecette({ error: null }, form({ id: ID, nom: "x" }))).toEqual({
+      error: "La recette n'a pas pu être modifiée. Réessaie.",
+    });
   });
 });
 
@@ -180,7 +182,7 @@ describe("deleteRecette", () => {
 describe("étapes", () => {
   it("addEtape exige une recette et une consigne", async () => {
     const fake = brancher();
-    expect(await addEtape({ error: null }, form({ consigne: "Mélanger" }))).toEqual({ error: "La consigne est requise." });
+    expect(await addEtape({ error: null }, form({ consigne: "Mélanger" }))).toEqual({ error: "Recette introuvable." });
     expect(await addEtape({ error: null }, form({ recette_id: RECETTE, consigne: " " }))).toEqual({
       error: "La consigne est requise.",
     });
@@ -208,7 +210,9 @@ describe("étapes", () => {
     expect(ecritures(fake.appels, "recette_etapes", "insert")[0].payload).toMatchObject({ ordre: 0, titre: null });
 
     brancher((a) => (a.action === "insert" ? { error: { message: "ko" } } : undefined));
-    expect(await addEtape({ error: null }, form({ recette_id: RECETTE, consigne: "x" }))).toEqual({ error: "ko" });
+    expect(await addEtape({ error: null }, form({ recette_id: RECETTE, consigne: "x" }))).toEqual({
+      error: "L'étape n'a pas pu être ajoutée. Réessaie.",
+    });
   });
 
   it("updateEtape nettoie les champs, refuse une consigne vide et une étape introuvable", async () => {
@@ -275,7 +279,9 @@ describe("ingrédients du catalogue", () => {
       error: "Cet aliment est déjà dans la recette : modifie sa quantité au lieu de le rajouter.",
     });
     brancher(() => ({ error: { message: "autre erreur", code: "42P01" } }));
-    expect(await addIngredient({ error: null }, form(saisie))).toEqual({ error: "autre erreur" });
+    expect(await addIngredient({ error: null }, form(saisie))).toEqual({
+      error: "L'ingrédient n'a pas pu être ajouté. Réessaie.",
+    });
     expect(etat.updateTag).not.toHaveBeenCalled();
   });
 
@@ -319,7 +325,7 @@ describe("ingrédients du catalogue", () => {
 describe("ingrédients libres", () => {
   it("addIngredientLibre exige une recette et un nom", async () => {
     const fake = brancher();
-    expect(await addIngredientLibre({ error: null }, form({ nom: "Sel" }))).toEqual({ error: "Nom requis." });
+    expect(await addIngredientLibre({ error: null }, form({ nom: "Sel" }))).toEqual({ error: "Recette introuvable." });
     expect(await addIngredientLibre({ error: null }, form({ recette_id: RECETTE, nom: " " }))).toEqual({ error: "Nom requis." });
     expect(fake.appels).toHaveLength(0);
   });
@@ -344,7 +350,9 @@ describe("ingrédients libres", () => {
     expect(ecritures(fake.appels, "recette_ingredients_libres", "insert")[0].payload).toMatchObject({ quantite: null, ordre: 0 });
 
     brancher((a) => (a.action === "insert" ? { error: { message: "ko" } } : undefined));
-    expect(await addIngredientLibre({ error: null }, form({ recette_id: RECETTE, nom: "x" }))).toEqual({ error: "ko" });
+    expect(await addIngredientLibre({ error: null }, form({ recette_id: RECETTE, nom: "x" }))).toEqual({
+      error: "L'ingrédient n'a pas pu être ajouté. Réessaie.",
+    });
   });
 
   it("updateIngredientLibre nettoie les champs, refuse un nom vide et un ingrédient introuvable", async () => {

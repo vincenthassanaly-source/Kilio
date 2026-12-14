@@ -4,6 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RECETTES_TAG } from "@/lib/nutrition/tags";
+import { estUuid } from "@/lib/uuid";
 
 export type IngredientLibreFormState = { error: string | null };
 
@@ -21,7 +22,8 @@ export async function addIngredientLibre(
   const nom = String(formData.get("nom") ?? "").trim();
   const quantiteRaw = String(formData.get("quantite") ?? "").trim();
 
-  if (!recette_id || !nom) {
+  if (!estUuid(recette_id)) return { error: "Recette introuvable." };
+  if (!nom) {
     return { error: "Nom requis." };
   }
 
@@ -43,7 +45,7 @@ export async function addIngredientLibre(
     .from("recette_ingredients_libres")
     .insert({ recette_id, nom, quantite: quantiteRaw || null, ordre });
 
-  if (error) return { error: error.message };
+  if (error) return { error: "L'ingrédient n'a pas pu être ajouté. Réessaie." };
 
   revalidateRecette(recette_id);
   return { error: null };
@@ -56,6 +58,7 @@ export async function updateIngredientLibre(
   nom: string,
   quantite: string
 ): Promise<ActionResult> {
+  if (!estUuid(id) || !estUuid(recette_id)) return fail("Ingrédient introuvable.");
   const trimmedNom = nom.trim();
   if (!trimmedNom) {
     return fail("Le nom est requis.");
@@ -80,6 +83,7 @@ export async function updateIngredientLibre(
 }
 
 export async function removeIngredientLibre(id: string, recette_id: string): Promise<ActionResult> {
+  if (!estUuid(id) || !estUuid(recette_id)) return fail("Ingrédient introuvable.");
   const supabase = createAdminClient();
   const { error, count } = await supabase
     .from("recette_ingredients_libres")

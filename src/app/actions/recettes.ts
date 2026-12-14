@@ -5,6 +5,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RECETTES_TAG } from "@/lib/nutrition/tags";
 import type { Enums } from "@/lib/supabase/types";
+import { estUuid } from "@/lib/uuid";
 
 export type RecetteFormState = { error: string | null };
 
@@ -115,7 +116,7 @@ export async function createRecette(
     .select("id")
     .single();
 
-  if (error) return { error: error.message };
+  if (error) return { error: "La recette n'a pas pu être créée. Réessaie." };
 
   revalidatePath("/nutrition/recettes");
   updateTag(RECETTES_TAG);
@@ -127,7 +128,7 @@ export async function updateRecette(
   formData: FormData
 ): Promise<RecetteFormState> {
   const id = String(formData.get("id") ?? "");
-  if (!id) return { error: "Recette introuvable." };
+  if (!estUuid(id)) return { error: "Recette introuvable." };
 
   const parsed = parseRecetteInput(formData);
   if (!parsed.ok) return { error: parsed.error };
@@ -138,7 +139,7 @@ export async function updateRecette(
     .update(parsed.value, { count: "exact" })
     .eq("id", id);
 
-  if (error) return { error: error.message };
+  if (error) return { error: "La recette n'a pas pu être modifiée. Réessaie." };
   if (!count) {
     return {
       error: "Modification impossible : cette recette est partagée et non modifiable.",
@@ -152,6 +153,7 @@ export async function updateRecette(
 }
 
 export async function deleteRecette(id: string) {
+  if (!estUuid(id)) throw new Error("Recette introuvable.");
   const supabase = createAdminClient();
   const { error, count } = await supabase
     .from("recettes")
