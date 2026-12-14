@@ -206,9 +206,17 @@ describe("getDatesEntrainement", () => {
 
   it("renvoie [] sans données et lève sur erreur", async () => {
     brancher();
-    expect(await getDatesEntrainement("a", "b")).toEqual([]);
+    expect(await getDatesEntrainement("2026-10-01", "2026-10-31")).toEqual([]);
     brancher(() => ({ error: { message: "ko" } }));
-    await expect(getDatesEntrainement("a", "b")).rejects.toThrow("ko");
+    await expect(getDatesEntrainement("2026-10-01", "2026-10-31")).rejects.toThrow("ko");
+  });
+});
+
+describe("getDatesEntrainement : dates invalides", () => {
+  it("refuse une date mal formée sans interroger la base", async () => {
+    const fake = brancher();
+    await expect(getDatesEntrainement("a", "b")).rejects.toThrow("Date invalide.");
+    expect(fake.appels).toHaveLength(0);
   });
 });
 
