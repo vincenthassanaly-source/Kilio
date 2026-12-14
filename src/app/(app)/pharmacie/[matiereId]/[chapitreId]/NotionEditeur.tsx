@@ -124,7 +124,7 @@ export function NotionEditeur({
         <form onSubmit={enregistrer} className="flex flex-col gap-3.5">
           <label className="flex flex-col gap-1.5">
             <span className={label}>Titre</span>
-            <input value={titre} onChange={(e) => setTitre(e.target.value)} className={input} required />
+            <input value={titre} onChange={(e) => setTitre(e.target.value)} className={input} required maxLength={200} />
           </label>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={idContenu} className={label}>
