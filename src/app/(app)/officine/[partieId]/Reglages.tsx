@@ -9,6 +9,7 @@ import type { Centimes } from "@/lib/officine/argent";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { effetDUnReglage, HORIZON_EFFET_SEMAINES, type Bilan, type PositionPartie } from "@/lib/officine/effets";
 import { eurosEntiers, periodeDeJeu, pourcentage, retourVers } from "@/lib/officine/format";
+import { amenerAuDessusDeLaBarre } from "../amenerAuDessusDeLaBarre";
 import { LIMITES_DECISIONS, type Decisions, type EtatOfficine } from "@/lib/officine/moteur/etat";
 import { engagementTenu, LABORATOIRES, remiseApresSanction, TOLERANCE_ENGAGEMENT } from "@/lib/officine/moteur/fournisseurs";
 import { HYPOTHESES_MOTEUR } from "@/lib/officine/pedagogie/glossaire";
@@ -226,7 +227,7 @@ export function Reglages({
     const element = cibles[focusApres.current].current;
     element?.focus();
     // La confirmation s'ouvre sous la barre de jeu fixe : on l'amène entière à l'écran (sa marge basse vaut la barre).
-    element?.closest("[data-confirmation]")?.scrollIntoView?.({ block: "nearest" });
+    amenerAuDessusDeLaBarre(element?.closest("[data-confirmation]"));
     focusApres.current = null;
   });
   const annonceRef = useRef<HTMLParagraphElement>(null);

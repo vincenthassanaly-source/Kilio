@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { dateCourte, eurosEntiers, periodeDeJeu, pourcentage, retourVers } from "@/lib/officine/format";
+import { amenerAuDessusDeLaBarre } from "../amenerAuDessusDeLaBarre";
 import { resumerPeriode } from "@/lib/officine/resume";
 import { variationTresorerie, type FluxTresorerie } from "@/lib/officine/tresorerie";
 import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
@@ -134,7 +135,7 @@ function ResumePeriode({ detail, periode, onAnnuler, occupe }: { detail: PartieD
   const confirmation = useRef<HTMLDivElement>(null);
   // La confirmation s'ouvre près de la barre de jeu : on l'amène entière à l'écran.
   useEffect(() => {
-    if (confirmer) confirmation.current?.scrollIntoView?.({ block: "nearest" });
+    if (confirmer) amenerAuDessusDeLaBarre(confirmation.current);
   }, [confirmer]);
   // Série jouée depuis la reprise : on compare à la situation de départ (trésorerie d'ouverture, CA et marge de référence ÷ 52).
   const resume = resumerPeriode(detail.historique, periode.depuis, detail.partie.semaine, {
