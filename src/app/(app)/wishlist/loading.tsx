@@ -9,7 +9,7 @@ export default function WishlistLoading() {
         <Skeleton className="h-[70px] w-full rounded-card" />
         <Skeleton className="h-11 w-full rounded-2xl" />
         {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-[84px] w-full rounded-row" />
+          <Skeleton key={i} className="h-[116px] w-full rounded-row" />
         ))}
       </div>
     </div>

@@ -16,10 +16,10 @@ Contraintes : mobile d'abord, saisie rapide, aucun total ni synthèse, aucun jug
 ## Direction contract
 
 THESIS: un carnet d'envies léger, où ajouter coûte un tap et où la liste se lit d'un coup d'oeil (photo, nom, prix), plutôt qu'un catalogue ou un outil de budget.
-OWN-WORLD: surfaces `surface` sur fond `background`, filets `line`, cartes arrondies de la famille existante, accent `--accent-wishlist` réservé à l'identité du module et à l'action principale, pastilles de filtre au gabarit des autres modules (Films).
+OWN-WORLD: surfaces `surface` sur fond `background`, filets `line`, cartes arrondies de la famille existante, accent `--accent-wishlist` réservé aux indicateurs passifs (prix, cadeau, vignette sans photo), les contrôles restant verts (One Accent Rule de DESIGN.md), pastilles de filtre au gabarit des autres modules (Films).
 STORY: Vincent voit quelque chose qu'il veut, ouvre Wishlist, touche « + », tape le nom (photo et prix si dispo), c'est fait. Plus tard il filtre par « Cadeaux » pour une occasion, ou supprime ce qu'il a acheté.
 FIRST VIEWPORT: titre du module, bascule de tri, pastilles de filtre, les premières lignes avec photo, et le bouton d'ajout accessible au pouce.
-FORM: liste verticale de lignes (pas de grille : le prix et le nom priment sur l'image).
+FORM: liste verticale de lignes (pas de grille) : photo de 96 px à gauche, nom, destinataire et prix empilés à droite.
 FINISH: les quatre états sont soignés (chargement, vide, erreur, rempli) ; cibles tactiles de 44 px ; thèmes clair et sombre ; texte en français.
 
 Périmètre de modification : UI uniquement (`src/app/(app)/wishlist/*`). Interdits : server actions, `src/lib/*`, migrations SQL, `globals.css`, `src/lib/ui`, composants partagés (`Modal`, `SegmentedControl`, `ErrorInline`, `Skeleton`, icons) ; tout besoin sur ces fichiers est signalé dans le rapport, pas modifié.

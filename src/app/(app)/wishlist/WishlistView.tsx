@@ -37,30 +37,34 @@ const OPTIONS_TRI: readonly { value: Tri; label: string }[] = [
 
 /**
  * Rangée de pastilles « Tous » + une par valeur ; toucher la pastille active retire le filtre.
+ * Le fondu du bord droit signale les pastilles hors écran (il ne couvre que la marge sinon).
  * Le défilement horizontal rogne aussi en vertical : `py-2` (compensé par `-my-2`)
  * laisse la place à la zone de tap étendue (`zoneTapPill`) et à l'anneau de focus.
  */
 function PastillesFiltre({
   libelle,
+  tous = "Tous",
   valeurs,
   actif,
   onChoisir,
 }: {
   libelle: string;
+  /** Libellé de la pastille qui retire le filtre. */
+  tous?: string;
   valeurs: readonly string[];
   /** Valeur choisie, `""` pour « Tous ». */
   actif: string;
   onChoisir: (valeur: string) => void;
 }) {
   return (
-    <div role="group" aria-label={libelle} className="-mx-4 -my-2 flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none]">
+    <div role="group" aria-label={libelle} className="-mx-4 -my-2 flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)]">
       <button
         type="button"
         onClick={() => onChoisir("")}
         aria-pressed={actif === ""}
-        className={`${CHIP_BASE} ${zoneTapPill} ${actif === "" ? CHIP_ACTIF : CHIP_INACTIF}`}
+        className={`${CHIP_BASE} ${zoneTapPill} whitespace-nowrap ${actif === "" ? CHIP_ACTIF : CHIP_INACTIF}`}
       >
-        Tous
+        {tous}
       </button>
       {valeurs.map((valeur) => (
         <button
@@ -116,7 +120,7 @@ export function WishlistView() {
   function supprimer(envie: Envie) {
     fermer();
     supprimerAvecAnnulation({
-      texte: `${envie.nom} supprimé`,
+      texte: `Supprimé : ${envie.nom}`,
       ariaLabel: `Annuler la suppression de ${envie.nom}`,
       masque: { type: TYPE_MASQUE, id: envie.id },
       supprimer: () => supprimerEnvie(envie.id),
@@ -126,14 +130,17 @@ export function WishlistView() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <button type="button" onClick={() => setFeuille("nouveau")} className={addCard}>
         <span className={addCardIcon}>
           <PlusIcon />
         </span>
         <span className="flex flex-col">
           <span className={addCardTitre}>Ajouter un article</span>
-          <span className={addCardSousTitre}>Un nom suffit, le prix et la photo sont facultatifs</span>
+          {/* Le mode d'emploi ne sert qu'au premier article : ensuite la liste passe avant. */}
+          {requete.data && envies.length === 0 && (
+            <span className={addCardSousTitre}>Un nom suffit, le prix et la photo sont facultatifs</span>
+          )}
         </span>
       </button>
 
@@ -143,7 +150,7 @@ export function WishlistView() {
         <div className="flex flex-col gap-3" aria-hidden="true">
           <Skeleton className="h-11 w-full rounded-2xl" />
           {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-[84px] w-full rounded-row" />
+            <Skeleton key={i} className="h-[116px] w-full rounded-row" />
           ))}
         </div>
       ) : envies.length === 0 ? (
@@ -164,7 +171,7 @@ export function WishlistView() {
             />
           )}
           {cadeauxActif && destinataires.length > 0 && (
-            <PastillesFiltre libelle="Filtrer par destinataire" valeurs={destinataires} actif={pourActif} onChoisir={setPour} />
+            <PastillesFiltre libelle="Filtrer par destinataire" tous="Tout le monde" valeurs={destinataires} actif={pourActif} onChoisir={setPour} />
           )}
           {visibles.length === 0 ? (
             <p className={emptyState}>Aucun article ne correspond à ce filtre.</p>
