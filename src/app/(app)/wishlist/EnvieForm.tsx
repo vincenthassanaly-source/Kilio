@@ -229,7 +229,7 @@ export function EnvieForm({
           Photo <span className="font-normal text-ink-2">(facultatif)</span>
         </span>
         <div className="flex items-center gap-3.5">
-          <span className="relative flex size-[72px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-alt text-ink-3 outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10">
+          <span className="relative flex size-[72px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-alt text-ink-3 outline outline-1 -outline-offset-1 outline-ink/10">
             {photoActuelle ? (
               <Image src={photoActuelle} alt="Aperçu de la photo" fill sizes="72px" unoptimized className="object-cover" />
             ) : (
