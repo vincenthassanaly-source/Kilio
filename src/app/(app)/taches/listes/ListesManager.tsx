@@ -5,11 +5,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { deleteListe, reordonnerListes } from "@/app/actions/taches";
 import type { Tables } from "@/lib/supabase/types";
 import { dangerButton, ghostButton, listCard, nameText, textButton } from "@/lib/ui";
-
-// Flèches d'ordre : cible réelle de 44×44 px (même gabarit que `sousTacheBouton`
-// de TasksList) au lieu du glyphe nu de 13×23 px.
-const flecheOrdre =
-  "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-2 disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 import { libelleNombreTaches } from "@/lib/taches/compute";
 import { queryKeys } from "@/lib/query/keys";
 import { AddListeForm } from "./AddListeForm";
@@ -18,6 +13,11 @@ import { runAction } from "@/lib/actions/runAction";
 import { fail, ok } from "@/lib/actions/result";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
+
+// Flèches d'ordre : cible réelle de 44×44 px (même gabarit que `sousTacheBouton`
+// de TasksList) au lieu du glyphe nu de 13×23 px.
+const flecheOrdre =
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-2 transition-colors hover:bg-surface-alt disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 type CompteTaches = { total: number; faites: number };
 
@@ -149,7 +149,7 @@ export function ListesManager({
   const masquees = useMasques("liste-taches");
   const visibles = listes.filter((l) => !masquees.has(l.id));
   if (visibles.length === 0) {
-    return <p className="text-ink-2">Aucune liste pour l&apos;instant.</p>;
+    return <p className="text-label text-ink-2">Aucune liste pour l&apos;instant.</p>;
   }
 
   return (

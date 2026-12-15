@@ -18,6 +18,11 @@ const COULEURS = [
   { nom: "Turquoise", hex: "#0e8a8a" },
 ] as const;
 
+// Pastille choisie : même anneau détaché pour « Aucune » et pour une couleur
+// (l'encre se lit sur toutes les teintes, la bordure collée se perdait sur les
+// couleurs sombres).
+const CHOISIE = "ring-2 ring-ink ring-offset-2 ring-offset-surface";
+
 const bouton =
   "relative flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
@@ -53,8 +58,8 @@ export function CouleurPicker({ name = "couleur", defaultValue }: { name?: strin
           className={bouton}
         >
           <span
-            className={`flex h-7 w-7 items-center justify-center rounded-full border-2 text-small text-ink-2 ${
-              valeur === "" ? "border-kcal" : "border-control-border"
+            className={`flex h-7 w-7 items-center justify-center rounded-full border-2 border-control-border text-small text-ink-2 ${
+              valeur === "" ? CHOISIE : ""
             }`}
             aria-hidden="true"
           >
@@ -77,7 +82,7 @@ export function CouleurPicker({ name = "couleur", defaultValue }: { name?: strin
               className={bouton}
             >
               <span
-                className={`h-7 w-7 rounded-full border-2 ${actif ? "border-ink" : "border-transparent"}`}
+                className={`h-7 w-7 rounded-full ${actif ? CHOISIE : ""}`}
                 style={{ backgroundColor: c.hex }}
                 aria-hidden="true"
               />

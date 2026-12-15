@@ -78,7 +78,7 @@ const VUES: { key: VueKey; label: string }[] = [
 // Grammaire unique des chips de filtre (liste et priorité) : pilule de 44 px,
 // contour de contrôle (≥ 3:1), actif plein comme les segments.
 const CHIP_FILTRE =
-  "relative flex min-h-11 shrink-0 items-center gap-[7px] whitespace-nowrap rounded-full border px-3.5 text-label font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "relative flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full border px-3.5 text-label font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 const CHIP_ACTIF = "border-kcal bg-kcal text-on-kcal";
 const CHIP_INACTIF = "border-control-border bg-surface text-ink";
 
@@ -325,7 +325,7 @@ export function TachesView() {
   );
   const messageVide =
     vue === "en_retard" ? (
-      <>Rien en retard. Tout est à jour.</>
+      <p>Rien en retard. Tout est à jour.</p>
     ) : filtresReinitialisables ? (
       <>
         <p>Aucune tâche avec ces filtres.</p>
@@ -397,6 +397,8 @@ export function TachesView() {
           onChange={(e) => setRecherche(e.target.value)}
           placeholder="Rechercher…"
           aria-label="Rechercher une tâche"
+          enterKeyHint="search"
+          autoComplete="off"
           className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ink outline-none placeholder:text-ink-3"
         />
         {recherche && (
