@@ -8,7 +8,7 @@ type ModeChamp = "ajouter" | "rechercher";
 
 // Segment du sélecteur de mode : 36 px visibles, zone de tap étendue à 44 px.
 const segment =
-  "relative flex h-9 w-9 items-center justify-center rounded-xl transition-colors after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "relative flex h-9 w-9 items-center justify-center rounded-xl transition-[background-color,color] duration-150 ease-[var(--ease-out)] after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 function IconePlus() {
   return (
