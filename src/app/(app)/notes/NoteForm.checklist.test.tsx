@@ -57,6 +57,18 @@ describe("NoteForm : checklist en création", () => {
     expect(itemsEnvoyes(container)).toEqual(["Pain", "Lait"]);
   });
 
+  it("« Ajouter » reste désactivé tant que le champ est vide ou ne contient que des espaces", async () => {
+    const user = userEvent.setup();
+    rendreChecklist();
+    const bouton = screen.getByRole("button", { name: "Ajouter l'item" });
+
+    expect(bouton).toBeDisabled();
+    await user.type(screen.getByLabelText("Ajouter un item"), "   ");
+    expect(bouton).toBeDisabled();
+    await user.type(screen.getByLabelText("Ajouter un item"), "Beurre");
+    expect(bouton).toBeEnabled();
+  });
+
   it("n'envoie pas l'item deux fois une fois ajouté avec « Ajouter »", async () => {
     const user = userEvent.setup();
     const { container } = rendreChecklist();

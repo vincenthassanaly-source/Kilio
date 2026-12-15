@@ -90,7 +90,12 @@ function CarteElement({
   }
 
   return (
-    <li className="flex flex-col gap-3 rounded-row border border-line bg-surface-alt/40 p-3.5">
+    // Élément en échec : contour d'alerte, repérable sans lire chaque carte.
+    <li
+      className={`flex flex-col gap-3 rounded-row border bg-surface-alt/40 p-3.5 transition-colors ${
+        erreur ? "border-alert/50" : "border-line"
+      }`}
+    >
       <div className="flex items-center justify-between gap-2">
         {/* Contrôle segmenté du système (pilule `surface-alt`, actif en Kcal). */}
         <SegmentedControl
@@ -105,7 +110,7 @@ function CarteElement({
         <button
           type="button"
           onClick={onRetirer}
-          className="min-h-11 rounded-xl px-2 text-small font-semibold text-ink-2 transition-colors hover:text-alert focus-visible:text-alert focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+          className="min-h-11 rounded-xl px-2 text-small font-semibold text-ink-2 transition-colors hover:bg-surface-alt hover:text-alert focus-visible:text-alert focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
         >
           Retirer
         </button>
@@ -134,10 +139,15 @@ function CarteElement({
             type="date"
             value={e.date}
             aria-invalid={dateManquante}
+            aria-describedby={dateManquante ? `${uid}-date-erreur` : undefined}
             onChange={(ev) => onChange({ date: ev.target.value })}
-            className={`${input} ${dateManquante ? "border-alert" : ""}`}
+            className={`${input} tabular-nums ${dateManquante ? "border-alert" : ""}`}
           />
-          {dateManquante && <span className={errorText}>À préciser</span>}
+          {dateManquante && (
+            <span id={`${uid}-date-erreur`} className={errorText}>
+              À préciser
+            </span>
+          )}
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={`${uid}-heure`} className={`${labelClass} flex items-center gap-1.5`}>
@@ -161,12 +171,14 @@ function CarteElement({
         </div>
       </div>
 
-      <label className="flex min-h-11 items-center gap-2 text-small text-ink">
+      {/* Case de 20 px (comme l'assistant des notes) : 16 px se perdait à côté
+          des champs ; toute la ligne de 44 px reste cliquable. */}
+      <label className="flex min-h-11 cursor-pointer items-center gap-2.5 self-start text-small text-ink">
         <input
           type="checkbox"
           checked={e.touteLaJournee}
           onChange={(ev) => changerJourneeEntiere(ev.target.checked)}
-          className="h-4 w-4 accent-[var(--accent-kcal)]"
+          className="h-5 w-5 shrink-0 cursor-pointer accent-kcal"
         />
         Toute la journée
       </label>
@@ -286,7 +298,7 @@ function CarteElement({
                   type="button"
                   aria-label={`Retirer la sous-tâche « ${s} »`}
                   onClick={() => onChange({ sousTaches: e.sousTaches.filter((_, j) => j !== i) })}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-2 transition-colors hover:text-alert focus-visible:text-alert focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-2 transition-colors hover:bg-surface-alt hover:text-alert focus-visible:text-alert focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
                 >
                   <CrossIcon size={14} />
                 </button>
@@ -405,6 +417,9 @@ export function ApercuSaisie({ initiaux, onTermine }: { initiaux: ElementSaisie[
           />
         ))}
       </ul>
+      {elements.length === 0 && (
+        <p className="text-label text-ink-2">Plus rien à ajouter : tous les éléments ont été retirés.</p>
+      )}
       {/* Barre collée au bas de la feuille : elle absorbe la marge basse de
           `Modal` (zone sûre + 20 px) pour que les cartes ne défilent plus
           visibles sous les boutons, et se détache par un filet comme l'en-tête. */}
@@ -419,7 +434,8 @@ export function ApercuSaisie({ initiaux, onTermine }: { initiaux: ElementSaisie[
           type="button"
           onClick={valider}
           disabled={enCours || elements.length === 0}
-          className={`${primaryButton} min-h-11 flex-1`}
+          aria-busy={enCours}
+          className={`${primaryButton} min-h-11 flex-1 tabular-nums`}
         >
           {enCours ? "Ajout…" : elements.length > 1 ? `Valider (${elements.length})` : "Valider"}
         </button>

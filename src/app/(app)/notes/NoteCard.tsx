@@ -44,6 +44,10 @@ const AssistantNoteModal = dynamic(() => import("./AssistantNoteModal").then((m)
 
 const ITEMS_PREVIEW_LIMIT = 6;
 
+// Courbe `--ease-out` de globals.css, pour framer-motion qui ne lit pas les
+// variables CSS : entrée et sortie des tuiles décélèrent comme les cartes de Tâches.
+const TUILE_TRANSITION = { duration: 0.18, ease: [0.22, 1, 0.36, 1] as const };
+
 function couleurTagStyle(couleur: string | null) {
   if (!couleur) return undefined;
   return { backgroundColor: `${couleur}1a`, color: `color-mix(in oklch, ${couleur} 55%, var(--ink))` };
@@ -288,7 +292,7 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
       initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -10 }}
-      transition={reduceMotion ? { duration: 0 } : { duration: 0.18 }}
+      transition={reduceMotion ? { duration: 0 } : TUILE_TRANSITION}
       className={`${card} flex flex-col gap-2 !p-3.5`}
       style={noteBackgroundStyle(note.couleur)}
     >
@@ -309,8 +313,9 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
           onClick={() => pinMutation.mutate()}
           aria-label={`Épingler la note « ${titre} »`}
           aria-pressed={note.epingle}
-          // Épingle de 18 px : zone de tap étendue à 44 px (T6) et focus visible.
-          className={`relative -m-1 shrink-0 rounded-lg p-1 transition-colors after:absolute after:-inset-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${note.epingle ? "text-kcal" : "text-ink-3"}`}
+          // Épingle de 18 px : zone de tap étendue à 44 px (T6), focus visible,
+          // retour au survol et au tap.
+          className={`relative -m-1 shrink-0 rounded-lg p-1 transition-[color,transform] duration-150 ease-[var(--ease-out)] after:absolute after:-inset-2.5 active:scale-[0.9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${note.epingle ? "text-kcal" : "text-ink-3 hover:text-ink-2"}`}
         >
           <PinIcon filled={note.epingle} />
         </button>
@@ -358,7 +363,7 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
             </div>
           ))}
           {itemsRestants > 0 && (
-            <button type="button" onClick={ouvrir} className={`${linkButton} self-start`}>
+            <button type="button" onClick={ouvrir} className={`${linkButton} self-start tabular-nums`}>
               +{itemsRestants} autres
             </button>
           )}
@@ -399,7 +404,7 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
                         size={22}
                         hitSlop={6}
                       />
-                      <span className={`min-w-0 flex-1 text-base ${item.coche ? "text-ink-2 line-through" : "text-ink"}`}>
+                      <span className={`min-w-0 flex-1 break-words text-base ${item.coche ? "text-ink-2 line-through" : "text-ink"}`}>
                         {item.libelle}
                       </span>
                       <button
@@ -407,7 +412,7 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
                         disabled={creationEnCours}
                         onClick={() => creerTache(() => noteItemVersTache(item.id))}
                         aria-label={`Ajouter une tâche : ${item.libelle}`}
-                        className={`${linkButton} inline-flex shrink-0 items-center gap-1`}
+                        className={`${linkButton} inline-flex shrink-0 items-center gap-1 transition-opacity disabled:opacity-60`}
                       >
                         <FlecheIcon />
                         Tâche
@@ -419,7 +424,7 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
               {note.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {note.tags.map((tag) => (
-                    <span key={tag.id} className={pillTag} style={couleurTagStyle(tag.couleur)}>
+                    <span key={tag.id} className={`${pillTag} max-w-full truncate`} style={couleurTagStyle(tag.couleur)}>
                       #{tag.nom}
                     </span>
                   ))}
@@ -428,8 +433,11 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
               <button
                 type="button"
                 disabled={creationEnCours}
+                aria-busy={creationEnCours}
                 onClick={() => creerTache(() => noteVersTache(note.id))}
-                className={ghostButton}
+                // `ghostButton` n'a pas d'état désactivé : pendant la création,
+                // le bouton s'estompe au lieu de sembler ignorer le tap.
+                className={`${ghostButton} disabled:opacity-60 disabled:hover:bg-transparent`}
               >
                 Ajouter une tâche depuis cette note
               </button>

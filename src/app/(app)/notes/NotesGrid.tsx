@@ -147,11 +147,13 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
                   type="button"
                   onClick={() => toggleTagFilter(tag.id)}
                   aria-pressed={tagFilter.includes(tag.id)}
-                  className={`${zoneTapPill} max-w-full truncate transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${
-                    tagFilter.includes(tag.id) ? PASTILLE_FILTRE_ACTIVE : pillTag
+                  // `truncate` sur le texte, pas sur le bouton : son `overflow:
+                  // hidden` rognait la zone de tap étendue (`zoneTapPill`).
+                  className={`${zoneTapPill} max-w-full transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
+                    tagFilter.includes(tag.id) ? PASTILLE_FILTRE_ACTIVE : `${pillTag} hover:text-ink`
                   }`}
                 >
-                  #{tag.nom}
+                  <span className="block truncate">#{tag.nom}</span>
                 </button>
               ))}
             </div>
