@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { input, primaryButton } from "@/lib/ui";
 import { ecrireBrouillon, lireBrouillon } from "./brouillonClavier";
 
@@ -20,6 +20,8 @@ type Props = {
 export function SaisieClavier({ jour, onAjouter }: Props) {
   const [valeur, setValeur] = useState(() => lireBrouillon(jour));
   const [enCours, setEnCours] = useState(false);
+  const champ = useRef<HTMLTextAreaElement>(null);
+  const bouton = useRef<HTMLButtonElement>(null);
 
   function modifier(texte: string) {
     setValeur(texte);
@@ -32,6 +34,10 @@ export function SaisieClavier({ jour, onAjouter }: Props) {
       if (await onAjouter(valeur)) modifier("");
     } finally {
       setEnCours(false);
+      // « Ajouter » s'est désactivé pendant l'envoi (et le reste, champ vidé) : le focus revient
+      // au champ pour continuer à écrire, au lieu de tomber sur la page.
+      const actif = document.activeElement;
+      if (!actif || actif === document.body || actif === bouton.current) champ.current?.focus();
     }
   }
 
@@ -41,6 +47,7 @@ export function SaisieClavier({ jour, onAjouter }: Props) {
         Ce que tu as en tête
       </label>
       <textarea
+        ref={champ}
         id="saisie-clavier"
         lang="fr"
         spellCheck
@@ -51,7 +58,14 @@ export function SaisieClavier({ jour, onAjouter }: Props) {
         onChange={(e) => modifier(e.target.value)}
         className={`${input} min-h-[34dvh] w-full resize-none leading-relaxed`}
       />
-      <button type="button" onClick={() => void ajouter()} disabled={enCours || valeur.trim() === ""} className={primaryButton}>
+      <button
+        ref={bouton}
+        type="button"
+        onClick={() => void ajouter()}
+        disabled={enCours || valeur.trim() === ""}
+        aria-busy={enCours}
+        className={`${primaryButton} min-h-11`}
+      >
         {enCours ? "Ajout…" : "Ajouter"}
       </button>
       <p className="text-small leading-snug text-ink-2">

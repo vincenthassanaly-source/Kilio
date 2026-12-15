@@ -17,9 +17,12 @@ export default function VidageCalendrierPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4" aria-busy="true">
           <div className="h-5" aria-hidden="true" />
           <h1 className={screenTitle}>Calendrier</h1>
+          <span className="sr-only" role="status">
+            Chargement…
+          </span>
           <Skeleton className="h-[60vh] w-full rounded-card" />
         </div>
       }
