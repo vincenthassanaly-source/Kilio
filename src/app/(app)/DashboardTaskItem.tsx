@@ -94,11 +94,7 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
     },
   });
 
-  const classeTitre = "line-clamp-2 break-words text-body font-semibold";
-  const styleTitre = {
-    color: fait ? "var(--ink-2)" : "var(--ink)",
-    textDecoration: fait ? "line-through" : "none",
-  };
+  const classeTitre = `line-clamp-2 break-words text-body font-semibold ${fait ? "text-ink-2 line-through" : "text-ink"}`;
 
   return (
     <div className="flex items-start gap-2.5">
@@ -107,7 +103,7 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
         disabled={toggleMutation.isPending}
         onToggle={() => toggleMutation.mutate()}
         label={`Marquer « ${titre} » comme ${fait ? "non fait" : "fait"}`}
-        // Lignes empilées avec `gap-2.5` (10px, DashboardTachesSection) : hitSlop
+        // Lignes empilées avec `gap-2.5` (10px, TachesDuJour) : hitSlop
         // réduit pour que deux zones de tap voisines ne se chevauchent pas (voir
         // reports/2026-09-16-fix-dashboard-audit-constats-1-2.md).
         hitSlop={4}
@@ -119,13 +115,12 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
             type="button"
             onClick={onOuvrir}
             className={`${classeTitre} relative min-w-0 rounded-md text-left after:absolute after:inset-x-0 after:-inset-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`}
-            style={styleTitre}
           >
             {titre}
             <span className="sr-only"> (ouvrir)</span>
           </button>
         ) : (
-          <span className={classeTitre} style={styleTitre}>
+          <span className={classeTitre}>
             {titre}
           </span>
         )}

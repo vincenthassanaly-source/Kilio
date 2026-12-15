@@ -103,7 +103,7 @@ export function TachesDuJour({
           Tâches
         </h2>
         {taches.length > 0 && (
-          <span className="text-small font-medium tabular-nums text-ink-2">
+          <span className="text-small font-semibold tabular-nums text-ink-2">
             {faites.length}/{taches.length} terminées
           </span>
         )}

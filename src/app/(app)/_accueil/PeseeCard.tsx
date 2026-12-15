@@ -47,9 +47,11 @@ export function PeseeCard({ today }: { today: string }) {
   const dernier = mesures[0];
 
   return (
-    <section ref={ref} className={`${card} flex flex-col gap-3`} aria-label="Pesée de la semaine">
+    <section ref={ref} className={`${card} flex flex-col gap-3`} aria-labelledby="aujourdhui-pesee">
       <div className="flex flex-col gap-0.5">
-        <h2 className={sectionTitle}>Pesée de la semaine</h2>
+        <h2 id="aujourdhui-pesee" className={sectionTitle}>
+          Pesée de la semaine
+        </h2>
         <p className="text-small leading-snug text-ink-2">
           {dernier && joursDepuis(dernier.date, today) < DELAI_PESEE_JOURS
             ? "Nouveau relevé : poids et tour de taille, en 10 secondes."

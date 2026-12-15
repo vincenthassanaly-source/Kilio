@@ -119,9 +119,11 @@ export function SeancesCard({ today }: { today: string }) {
   const desactivee = Boolean(enCours) || demarrage;
 
   return (
-    <section className={`${card} flex flex-col gap-3`} aria-label="Séances de la semaine">
+    <section className={`${card} flex flex-col gap-3`} aria-labelledby="aujourdhui-seances">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className={sectionTitle}>Séances de la semaine</h2>
+        <h2 id="aujourdhui-seances" className={sectionTitle}>
+          Séances de la semaine
+        </h2>
         <span className="text-small font-semibold tabular-nums text-ink-2">
           {faites}/{total} faites
         </span>

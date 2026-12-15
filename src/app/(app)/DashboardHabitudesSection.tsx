@@ -18,13 +18,15 @@ export function DashboardHabitudesSection({ today, className = "mt-4" }: { today
   return (
     <div className={`${className} flex flex-col gap-2.5`}>
       <h2
-        className={`px-0.5 ${sectionTitle}`}
+        className={sectionTitle}
         style={{ viewTransitionName: "habitudes-titre-dashboard" }}
       >
-        {/* Le titre mène au module : jusqu'ici, le seul lien vers /habitudes était dans l'état vide. */}
+        {/* Le titre mène au module : jusqu'ici, le seul lien vers /habitudes était dans l'état vide.
+            Zone de tap de 44 px portée par `after:` : la ligne de titre garde la
+            hauteur de celles des cartes voisines (Tâches, Repas, Séances). */}
         <Link
           href="/habitudes"
-          className="relative inline-flex min-h-11 items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+          className="relative inline-flex items-center gap-1 rounded-md after:absolute after:-inset-x-2 after:-inset-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
         >
           Habitudes
           <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-ink-3">
@@ -45,7 +47,7 @@ export function DashboardHabitudesSection({ today, className = "mt-4" }: { today
       ) : isError && !habitudes ? (
         <ErrorInline message="Habitudes indisponibles pour le moment." retry={() => void refetch()} />
       ) : !habitudes || habitudes.length === 0 ? (
-        <p className="flex flex-wrap items-center justify-between gap-x-3 px-0.5 text-label text-ink-2">
+        <p className="flex flex-wrap items-center justify-between gap-x-3 text-label text-ink-2">
           Aucune habitude pour l&apos;instant.
           <Link
             href="/habitudes"

@@ -5,15 +5,25 @@ import { useQuery } from "@tanstack/react-query";
 import { getResumeNutritionJour } from "@/app/actions/journal";
 import { queryKeys } from "@/lib/query/keys";
 import { repasRestants, type Restant } from "@/lib/aujourdhui/compute";
+import { severiteDepassement, type SeveriteDepassement } from "@/lib/nutrition/bilan";
 import { card, sectionTitle } from "@/lib/ui";
 import { ErrorInline } from "@/components/ErrorInline";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 
-function Macro({ lettre, restant }: { lettre: string; restant: Restant }) {
+// Même règle graduée que le Journal (ResumeJour.tsx) : jusqu'à +10 % le
+// dépassement reste ambre, seul un écart net passe au rouge d'alerte. Le
+// « + » devant la valeur marque le dépassement sans dépendre de la couleur.
+function couleurSeverite(sev: SeveriteDepassement): string {
+  if (sev === "marque") return "text-alert";
+  if (sev === "leger") return "text-warning";
+  return "text-ink";
+}
+
+function Macro({ lettre, restant, severite }: { lettre: string; restant: Restant; severite: SeveriteDepassement }) {
   return (
     <div className="flex flex-col">
       <dt className="text-micro font-semibold text-ink-3">{lettre}</dt>
-      <dd className={`text-label font-semibold tabular-nums ${restant.depasse ? "text-alert" : "text-ink"}`}>
+      <dd className={`text-label font-semibold tabular-nums ${couleurSeverite(restant.depasse ? severite : "ok")}`}>
         {restant.depasse ? "+" : ""}
         {restant.valeur} g
       </dd>
@@ -50,6 +60,16 @@ export function RepasRestantsCard({ today }: { today: string }) {
   }
 
   const reste = resume ? repasRestants(resume.consomme, resume.kcalGoal, resume.macroGoals) : null;
+  // Gravité du dépassement, lue sur le consommé et la cible (et non sur le reste arrondi).
+  const severite =
+    resume && resume.kcalGoal !== null && resume.macroGoals !== null
+      ? {
+          kcal: severiteDepassement(resume.consomme.kcal, resume.kcalGoal),
+          proteines: severiteDepassement(resume.consomme.proteines, resume.macroGoals.proteines),
+          glucides: severiteDepassement(resume.consomme.glucides, resume.macroGoals.glucides),
+          lipides: severiteDepassement(resume.consomme.lipides, resume.macroGoals.lipides),
+        }
+      : null;
 
   return (
     <Link
@@ -67,16 +87,16 @@ export function RepasRestantsCard({ today }: { today: string }) {
           <br />
           {Math.round(resume.consomme.kcal)} kcal saisies · pas de limite aujourd&apos;hui
         </p>
-      ) : reste ? (
+      ) : reste && severite ? (
         <>
-          <p className={`text-label tabular-nums ${reste.kcal.depasse ? "text-alert" : "text-ink"}`}>
+          <p className={`text-label tabular-nums ${couleurSeverite(reste.kcal.depasse ? severite.kcal : "ok")}`}>
             <span className="font-display text-heading font-semibold tracking-[-0.02em]">{reste.kcal.valeur}</span>{" "}
             kcal {reste.kcal.depasse ? "au-dessus de l'objectif" : "restantes"}
           </p>
           <dl className="grid grid-cols-3 gap-3">
-            <Macro lettre="Protéines" restant={reste.proteines} />
-            <Macro lettre="Glucides" restant={reste.glucides} />
-            <Macro lettre="Lipides" restant={reste.lipides} />
+            <Macro lettre="Protéines" restant={reste.proteines} severite={severite.proteines} />
+            <Macro lettre="Glucides" restant={reste.glucides} severite={severite.glucides} />
+            <Macro lettre="Lipides" restant={reste.lipides} severite={severite.lipides} />
           </dl>
         </>
       ) : (
