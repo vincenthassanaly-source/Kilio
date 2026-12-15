@@ -42,6 +42,7 @@ import { Chevron } from "../Chevron";
 import { BackLink } from "@/components/BackLink";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { lienRetourOpinions } from "@/lib/opinions/url";
+import { desactiveFige, desactiveSansFond, resumeRepliable } from "../styles";
 
 function resumeScores(version: VersionIdee): string {
   const parties = AXES.flatMap((axe) => {
@@ -168,8 +169,8 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
       {idee.origine && (
         <section className={`${card} flex flex-col gap-1`}>
           <p className="text-caption font-semibold text-ink-3">Reprise d&apos;une proposition de parti</p>
-          <p className="break-words text-body leading-snug text-ink">« {idee.origine.proposition} »</p>
-          <p className="text-caption text-ink-2">
+          <p className="text-body leading-snug text-ink [overflow-wrap:anywhere]">« {idee.origine.proposition} »</p>
+          <p className="text-caption text-ink-2 [overflow-wrap:anywhere]">
             {idee.origine.parti} · {idee.origine.echeance}
           </p>
         </section>
@@ -182,7 +183,7 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
           <Champ
             libelle="Position en une phrase"
             aide={
-              <span>
+              <span className="tabular-nums">
                 {saisie.position.length}/{POSITION_MAX}
               </span>
             }
@@ -230,7 +231,7 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
 
         <section className={`${card} flex flex-col gap-3`}>
           <h2 className={sectionTitle}>Arguments</h2>
-          <Champ libelle="Pour" aide={`${saisie.arguments_pour.length}/${ARGUMENTS_MAX}`}>
+          <Champ libelle="Pour" aide={<span className="tabular-nums">{saisie.arguments_pour.length}/{ARGUMENTS_MAX}</span>}>
             {(id) => (
               <textarea
                 id={id}
@@ -242,7 +243,7 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
               />
             )}
           </Champ>
-          <Champ libelle="Contre" aide={`${saisie.arguments_contre.length}/${ARGUMENTS_MAX}`}>
+          <Champ libelle="Contre" aide={<span className="tabular-nums">{saisie.arguments_contre.length}/{ARGUMENTS_MAX}</span>}>
             {(id) => (
               <textarea
                 id={id}
@@ -287,7 +288,7 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
           </p>
         )}
 
-        <button type="submit" className={primaryButton} disabled={!modifie || enCours}>
+        <button type="submit" className={`${primaryButton} ${desactiveFige}`} disabled={!modifie || enCours} aria-busy={enCours}>
           {enCours ? "Enregistrement…" : modifie ? "Enregistrer" : "Enregistré"}
         </button>
       </form>
@@ -303,17 +304,17 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {statut !== "validee" && (
-            <button type="button" className={primaryButton} disabled={enCours} onClick={() => onStatut("validee")}>
+            <button type="button" className={`${primaryButton} ${desactiveFige}`} disabled={enCours} onClick={() => onStatut("validee")}>
               Valider
             </button>
           )}
           {statut !== "brouillon" && (
-            <button type="button" className={secondaryButton} disabled={enCours} onClick={() => onStatut("brouillon")}>
+            <button type="button" className={`${secondaryButton} hover:bg-surface-alt ${desactiveFige} disabled:hover:bg-surface`} disabled={enCours} onClick={() => onStatut("brouillon")}>
               Remettre en brouillon
             </button>
           )}
           {statut !== "rejetee" && (
-            <button type="button" className={secondaryButton} disabled={enCours} onClick={() => onStatut("rejetee")}>
+            <button type="button" className={`${secondaryButton} hover:bg-surface-alt ${desactiveFige} disabled:hover:bg-surface`} disabled={enCours} onClick={() => onStatut("rejetee")}>
               Rejeter
             </button>
           )}
@@ -340,9 +341,9 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
 
       {idee.versions.length > 0 && (
         <details className={`${card} group`}>
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal">
+          <summary className={resumeRepliable}>
             <span className={`${sectionTitle} min-w-0 flex-1`}>Historique de mon avis</span>
-            <span className={`${pillTag} shrink-0`}>
+            <span className={`${pillTag} shrink-0 tabular-nums`}>
               {idee.versions.length} version{idee.versions.length > 1 ? "s" : ""}
             </span>
             <Chevron />
@@ -350,8 +351,8 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
           <ol className="mt-3 flex flex-col gap-3">
             {idee.versions.map((version) => (
               <li key={version.id} className="flex flex-col gap-1 border-t border-line pt-3">
-                <p className="text-caption font-semibold text-ink-3">Remplacée le {dateVersion(version.created_at)}</p>
-                <p className="text-body leading-snug text-ink">« {version.position} »</p>
+                <p className="text-caption font-semibold tabular-nums text-ink-3">Remplacée le {dateVersion(version.created_at)}</p>
+                <p className="text-body leading-snug text-ink [overflow-wrap:anywhere]">« {version.position} »</p>
                 <p className="text-caption text-ink-2">
                   {version.theme ? LIBELLE_THEME[version.theme] : "Sans thème"} · {LIBELLE_CONVICTION[version.conviction]} ·{" "}
                   {resumeScores(version)}
@@ -364,7 +365,7 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
 
       <button
         type="button"
-        className={`${dangerButton} self-start`}
+        className={`${dangerButton} self-start hover:bg-surface-alt ${desactiveSansFond}`}
         disabled={enCours}
         onClick={onSupprimer}
       >

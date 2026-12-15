@@ -50,10 +50,11 @@ export function BoutonRetourBarre({
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
+            // Même courbe que `--ease-out` (globals.css).
+            transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
             onClick={onClick}
             aria-label="Remonter aux filtres, aux thèmes et à la progression de lecture"
-            className="fixed right-[max(1rem,calc(50%-20rem))] z-30 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-small font-semibold text-ink shadow-float active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+            className="fixed right-[max(1rem,calc(50%-20rem))] z-30 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-small font-semibold text-ink shadow-float transition-colors duration-150 hover:bg-surface-alt active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
             style={{ bottom: "calc(env(safe-area-inset-bottom) + 96px)" }}
           >
             <svg

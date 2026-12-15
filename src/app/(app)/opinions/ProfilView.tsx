@@ -3,6 +3,7 @@ import { AxeBarre } from "./AxeBarre";
 import { calculerProfil, sujetsACreuser, trouverTensions, type IdeePourProfil } from "@/lib/opinions/profil";
 import { AXES, LIBELLE_THEME } from "@/lib/opinions/types";
 import { card, cardTight, emptyState, pillTag, sectionTitle } from "@/lib/ui";
+import { anneau } from "./styles";
 
 export function ProfilView({ idees }: { idees: readonly IdeePourProfil[] }) {
   const profil = calculerProfil(idees);
@@ -26,7 +27,7 @@ export function ProfilView({ idees }: { idees: readonly IdeePourProfil[] }) {
           <h2 id="profil-positions" className={sectionTitle}>
             Tes positions
           </h2>
-          <p className="text-caption text-ink-3">
+          <p className="text-caption tabular-nums text-ink-3">
             {nombreValidees} idée{nombreValidees > 1 ? "s" : ""} validée{nombreValidees > 1 ? "s" : ""}. Chaque barre va
             d&apos;un pôle à l&apos;autre ; une idée certaine pèse plus qu&apos;une hésitation.
           </p>
@@ -59,7 +60,7 @@ export function ProfilView({ idees }: { idees: readonly IdeePourProfil[] }) {
                   <TransitionLink
                     key={idee.id}
                     href={`/opinions/${idee.id}`}
-                    className="flex min-h-11 items-center break-words text-body leading-snug text-ink underline-offset-2 hover:underline"
+                    className={`flex min-h-11 items-center rounded-lg text-body leading-snug text-ink [overflow-wrap:anywhere] underline-offset-2 hover:underline ${anneau}`}
                   >
                     « {idee.position} »
                   </TransitionLink>
@@ -80,7 +81,7 @@ export function ProfilView({ idees }: { idees: readonly IdeePourProfil[] }) {
           </div>
           <ul className="flex flex-wrap gap-2">
             {sujets.map((s) => (
-              <li key={s.theme} className={pillTag}>
+              <li key={s.theme} className={`${pillTag} tabular-nums`}>
                 {LIBELLE_THEME[s.theme]}
                 {s.brouillons > 0 && ` · ${s.brouillons} brouillon${s.brouillons > 1 ? "s" : ""}`}
               </li>

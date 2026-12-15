@@ -1,6 +1,7 @@
 import type { ExplicationProposition as Explication } from "@/lib/opinions/partis";
 import { metaText } from "@/lib/ui";
 import { Chevron } from "./Chevron";
+import { anneau } from "./styles";
 
 const BLOCS: { cle: keyof Explication; titre: string }[] = [
   { cle: "concret", titre: "Ce que ça change" },
@@ -17,7 +18,9 @@ export function ExplicationProposition({ explication }: { explication: Explicati
 
   return (
     <details className="group rounded-xl border border-line bg-surface-alt">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 text-label font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal">
+      <summary
+        className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 text-label font-semibold text-ink transition-colors duration-150 ease-[var(--ease-out)] hover:bg-surface active:bg-surface [&::-webkit-details-marker]:hidden ${anneau}`}
+      >
         Comprendre cette proposition
         <Chevron taille={16} />
       </summary>
