@@ -239,7 +239,7 @@ export function EnvieForm({
           <div className="flex flex-wrap gap-2">
             {/* Un seul champ fichier, sans `capture` : le système propose lui-même
                 l'appareil photo ou la galerie. */}
-            <label className={`${secondaryButton} inline-flex min-h-11 cursor-pointer items-center gap-2 text-label has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kcal`}>
+            <label className={`${secondaryButton} inline-flex min-h-11 cursor-pointer items-center gap-2 text-label has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kcal has-[:focus-visible]:ring-offset-2`}>
               <AppareilPhotoIcon />
               {photoActuelle ? "Changer la photo" : "Ajouter une photo"}
               <input

@@ -159,19 +159,23 @@ export function WishlistView() {
         <>
           {/* Le tri d'abord : il ne bouge pas quand la rangée des destinataires apparaît sous « Cadeaux ». */}
           {envies.length > 1 && <SegmentedControl options={OPTIONS_TRI} value={tri} onChange={setTri} ariaLabel="Trier les articles" glissant />}
+          {/* Les deux rangées de pastilles restent à 16 px l'une de l'autre : leurs
+              zones de tap étendues (8 px de chaque côté) ne se chevauchent pas. */}
           {etiquettes.length > 0 && (
-            <PastillesFiltre
-              libelle="Filtrer par étiquette"
-              valeurs={etiquettes}
-              actif={etiquetteActive}
-              onChoisir={(valeur) => {
-                setEtiquette(valeur);
-                setPour("");
-              }}
-            />
-          )}
-          {cadeauxActif && destinataires.length > 0 && (
-            <PastillesFiltre libelle="Filtrer par destinataire" tous="Tout le monde" valeurs={destinataires} actif={pourActif} onChoisir={setPour} />
+            <div className="flex flex-col gap-4">
+              <PastillesFiltre
+                libelle="Filtrer par étiquette"
+                valeurs={etiquettes}
+                actif={etiquetteActive}
+                onChoisir={(valeur) => {
+                  setEtiquette(valeur);
+                  setPour("");
+                }}
+              />
+              {cadeauxActif && destinataires.length > 0 && (
+                <PastillesFiltre libelle="Filtrer par destinataire" tous="Tout le monde" valeurs={destinataires} actif={pourActif} onChoisir={setPour} />
+              )}
+            </div>
           )}
           {visibles.length === 0 ? (
             <p className={emptyState}>Aucun article ne correspond à ce filtre.</p>
