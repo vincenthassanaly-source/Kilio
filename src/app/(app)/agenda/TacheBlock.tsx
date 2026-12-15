@@ -96,7 +96,7 @@ export function TacheBlock({
       : `${heureDebut} ${tache.titre}`;
   // Marqueur non chromatique (moyenne/haute uniquement) : reste perceptible
   // pour un utilisateur daltonien ou en cas de rendu en niveaux de gris, où
-  // la barre latérale colorée seule ne suffirait pas à distinguer les
+  // le fond et le contour teintés seuls ne suffiraient pas à distinguer les
   // priorités entre elles.
   const displayLabel = prioriteStyle.marker ? `${prioriteStyle.marker} ${label}` : label;
 
@@ -128,7 +128,7 @@ export function TacheBlock({
     <button
       type="button"
       onClick={() => onSelect(tache.id)}
-      className={`${classeBouton} ${zoneTap} text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`}
+      className={`${classeBouton} ${zoneTap} text-left transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`}
       style={blockStyle}
       aria-label={ariaLabel}
       title={ariaLabel}

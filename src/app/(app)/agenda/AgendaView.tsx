@@ -347,8 +347,7 @@ export function AgendaView() {
       } else if (e.key === "e") {
         setMenuAjoutOpen(false);
         setEvenementForm({});
-      }
-      else return;
+      } else return;
       e.preventDefault();
     }
     window.addEventListener("keydown", surTouche);
@@ -616,7 +615,8 @@ export function AgendaView() {
               </div>
             </div>
           )}
-          {view === "liste" && <ListView
+          {view === "liste" && (
+            <ListView
               taches={taches}
               evenements={evenements}
               feries={feries}
@@ -624,7 +624,8 @@ export function AgendaView() {
               tags={tags}
               onSelectEvenement={(evenement) => setEvenementForm({ evenement })}
               fenetreEvenements={{ debut: fenetreDebut, fin: fenetreFin }}
-            />}
+            />
+          )}
         </>
       )}
     </div>

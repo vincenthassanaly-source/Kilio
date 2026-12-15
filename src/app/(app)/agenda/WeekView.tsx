@@ -208,7 +208,6 @@ export function WeekView({
     el.scrollLeft = indexAujourdhui * largeurColonne;
   }, [containerWidth]);
 
-
   const semaineVide = [...parJour.values()].every(
     (j) => j.dayTachesAvecHeure.length + j.bandeTaches.length + j.dayEvenements.length + j.bandeEvenements.length === 0
   );
@@ -288,11 +287,11 @@ export function WeekView({
                       dayEvenements.length + bandeEvenements.length,
                       [...bandeEvenements.map((e) => e.titre), ...bandeTaches.map((t) => t.titre)].slice(0, 3)
                     )}
-                    className="sticky top-0 z-10 flex h-11 flex-col items-center justify-center gap-0 border-b border-line bg-surface text-center text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kcal focus-visible:ring-offset-2"
+                    className="sticky top-0 z-10 flex h-11 flex-col items-center justify-center gap-0 border-b border-line bg-surface text-center text-ink transition-colors duration-150 ease-[var(--ease-out)] hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kcal focus-visible:ring-offset-2"
                   >
                     <span className="text-micro font-semibold">{format(day, "EEE", { locale: fr })}</span>
                     <span
-                      className={`text-micro ${
+                      className={`text-micro tabular-nums ${
                         isToday(day) ? "rounded-full bg-agenda px-1.5 font-bold text-on-agenda" : "text-ink-2"
                       } ${feries?.has(toISODate(day)) ? "font-semibold underline decoration-2 underline-offset-2" : ""}`}
                     >

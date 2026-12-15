@@ -10,6 +10,7 @@ import { libellePlage } from "@/lib/evenements/compute";
 import { TaskCard } from "../taches/TasksList";
 import { FerieBadge } from "@/components/FerieBadge";
 import { sectionTitle } from "@/lib/ui";
+import { ChevronIcon } from "@/components/icons";
 import { ArchivedTasksSection } from "./ArchivedTasksSection";
 import { parseISODate, toISODate } from "@/lib/date/iso";
 import { majusculePremiere, sortByHeure } from "./date-utils";
@@ -98,7 +99,7 @@ export function ListView({
                   onClick={() => onSelectEvenement?.(evenement)}
                   disabled={!onSelectEvenement}
                   aria-label={`Événement ${evenement.titre}, ${plage}. Modifier`}
-                  className="flex min-h-11 w-full items-baseline gap-x-3 rounded-xl bg-agenda px-3 py-2 text-left text-label font-semibold text-on-agenda focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+                  className="flex min-h-11 w-full items-baseline gap-x-3 rounded-xl bg-agenda px-3 py-2 text-left text-label font-semibold text-on-agenda transition-transform duration-150 ease-[var(--ease-out)] enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
                 >
                   <span className="shrink-0 whitespace-nowrap tabular-nums">{plage}</span>
                   <span className="min-w-0 break-words [overflow-wrap:anywhere]">{evenement.titre}</span>
@@ -133,20 +134,12 @@ export function ListView({
             className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
           >
             <span className={sectionTitle}>Jours passés ({passes.length})</span>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+            <span
+              aria-hidden
               className={`text-ink-2 transition-transform duration-200 ease-[var(--ease-out)] ${passesOuverts ? "rotate-180" : ""}`}
             >
-              <path d="M6 9l6 6 6-6" />
-            </svg>
+              <ChevronIcon sens="bas" size={16} />
+            </span>
           </button>
           {passesOuverts && passes.map((iso) => rendreJour(iso))}
         </div>

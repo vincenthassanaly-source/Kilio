@@ -6,6 +6,7 @@ import type { TacheAvecRelations } from "@/app/actions/taches";
 import type { Tables } from "@/lib/supabase/types";
 import { TaskCard } from "../taches/TasksList";
 import { card, sectionTitle } from "@/lib/ui";
+import { ChevronIcon } from "@/components/icons";
 
 export function ArchivedTasksSection({
   taches,
@@ -40,9 +41,7 @@ export function ArchivedTasksSection({
           className={`text-ink-2 transition-transform duration-200 ease-[var(--ease-out)] ${open ? "rotate-180" : ""}`}
           aria-hidden
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M6 9l6 6 6-6" />
-          </svg>
+          <ChevronIcon sens="bas" size={16} />
         </span>
       </button>
       <AnimatePresence initial={false}>
@@ -51,7 +50,7 @@ export function ArchivedTasksSection({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="overflow-hidden"
           >
             <ul className="mt-2.5 flex flex-col gap-2.5">
