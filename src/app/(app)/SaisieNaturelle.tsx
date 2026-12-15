@@ -76,7 +76,12 @@ export function SaisieNaturelle({
               id={`${uid}-texte`}
               type="text"
               value={texte}
-              onChange={(e) => setTexte(e.target.value)}
+              onChange={(e) => {
+                setTexte(e.target.value);
+                // L'erreur portait sur la phrase précédente : elle s'efface dès
+                // qu'on la corrige, au lieu de rester affichée sous un texte neuf.
+                if (erreur) setErreur(null);
+              }}
               placeholder="Ajoute… ex. dentiste jeudi"
               enterKeyHint="send"
               autoComplete="off"
