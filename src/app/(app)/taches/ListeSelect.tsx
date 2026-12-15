@@ -110,7 +110,7 @@ export function ListeSelect({ listes, valeur, onChange, variante = "pilule" }: P
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
-          className={`shrink-0 text-ink-3 transition-transform motion-reduce:transition-none ${ouvert ? "rotate-180" : ""}`}
+          className={`shrink-0 text-ink-3 transition-transform duration-150 ease-[var(--ease-out)] motion-reduce:transition-none ${ouvert ? "rotate-180" : ""}`}
         >
           <path d="m6 9 6 6 6-6" />
         </svg>

@@ -147,10 +147,16 @@ const RECURRENCE_ICON = (
   </svg>
 );
 
+// Courbe `--ease-out` de globals.css (cubic-bezier(0.22, 1, 0.36, 1)), pour
+// framer-motion qui ne lit pas les variables CSS : entrée, sortie et bascule
+// en édition décélèrent comme le reste de l'app.
+const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+const CARTE_TRANSITION = { duration: 0.18, ease: EASE_OUT };
+
 // Boutons de ligne des sous-tâches : zone de tap de 44 px de haut (au lieu
 // des glyphes nus d'environ 10×24 px relevés par l'audit), anneau de focus.
 const sousTacheBouton =
-  "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-surface-alt disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 function SousTachesList({ tache }: { tache: TacheAvecRelations }) {
   const [isPending, startTransition] = useTransition();
@@ -251,7 +257,7 @@ function SousTachesList({ tache }: { tache: TacheAvecRelations }) {
                 disabled={isPending}
                 onClick={() => handleSupprimer(sousTache)}
                 // Suppression de ligne : neutre au repos, rouge au survol, toujours annulable.
-                className={`${sousTacheBouton} text-ink-2 transition-colors hover:text-alert`}
+                className={`${sousTacheBouton} text-ink-2 hover:text-alert focus-visible:text-alert`}
                 aria-label={`Supprimer « ${sousTache.titre} »`}
               >
                 <IconeSupprimer />
@@ -295,7 +301,7 @@ function TacheImagesRow({ tache }: { tache: TacheAvecRelations }) {
             key={image.id}
             type="button"
             onClick={() => setLightboxSrc(image.url)}
-            className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-line"
+            className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-line transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
             aria-label="Agrandir l'image"
           >
             <Image src={image.url} alt="" width={56} height={56} className="h-full w-full object-cover" />
@@ -453,7 +459,7 @@ export const TaskCard = memo(function TaskCard({
   // AnimatedAddCard) plutôt que `layout`, qui interpolerait les dimensions
   // très différentes des deux états et produirait un effet d'étirement.
   // Arrivée 220 ms en décélération (--ease-out), sortie plus courte (120 ms).
-  const editSwapTransition = reduceMotion ? { duration: 0 } : { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const };
+  const editSwapTransition = reduceMotion ? { duration: 0 } : { duration: 0.22, ease: EASE_OUT };
   const editSwapInitial = reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.98 };
   const editSwapAnimate = { opacity: 1, scale: 1 };
   const editSwapExit = reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.98, transition: { duration: 0.12 } };
@@ -712,7 +718,7 @@ export const TaskCard = memo(function TaskCard({
               {tache.echeance && formatEcheance(tache.echeance)}
               {tache.heure &&
                 (tache.heure_fin
-                  ? ` de ${tache.heure.slice(0, 5)} – ${tache.heure_fin.slice(0, 5)}`
+                  ? ` de ${tache.heure.slice(0, 5)} à ${tache.heure_fin.slice(0, 5)}`
                   : ` à ${tache.heure.slice(0, 5)}`)}
               {tache.duree_minutes ? `${tache.echeance ? " · " : ""}${libelleDuree(tache.duree_minutes)}` : ""}
             </span>
@@ -773,7 +779,7 @@ export const TaskCard = memo(function TaskCard({
           type="button"
           onClick={() => onEnterSelect(tache.id)}
           aria-label={`Sélectionner « ${tache.titre} »`}
-          className="absolute right-2 top-2 hidden h-8 w-8 items-center justify-center rounded-xl text-ink-3 opacity-0 transition-opacity hover:bg-surface-alt hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 group-hover/carte:opacity-100 [@media(hover:hover)]:flex"
+          className="absolute right-2 top-2 hidden h-8 w-8 items-center after:absolute after:-inset-1.5 justify-center rounded-xl bg-surface text-ink-3 opacity-0 transition-opacity hover:bg-surface-alt hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 group-hover/carte:opacity-100 [@media(hover:hover)]:flex"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="4" y="4" width="16" height="16" rx="4" />
@@ -800,7 +806,7 @@ export const TaskCard = memo(function TaskCard({
           initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -8 }}
-          transition={reduceMotion ? { duration: 0 } : { duration: 0.18 }}
+          transition={reduceMotion ? { duration: 0 } : CARTE_TRANSITION}
           className={`${listCard} group/carte relative ${highlighted ? "tache-surbrillance" : ""} ${selected ? "ring-2 ring-kcal" : ""}`}
           style={accentStyle}
         >
@@ -837,7 +843,7 @@ export const TaskCard = memo(function TaskCard({
           initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -8 }}
-          transition={reduceMotion ? { duration: 0 } : { duration: 0.18 }}
+          transition={reduceMotion ? { duration: 0 } : CARTE_TRANSITION}
           className={`${listCard} group/carte relative ${highlighted ? "tache-surbrillance" : ""} ${selected ? "ring-2 ring-kcal" : ""}`}
           style={accentStyle}
         >

@@ -452,7 +452,7 @@ export function AddTaskForm({
                 aria-pressed={actif}
                 onClick={() => setListeChoisie(liste.id)}
                 className={`relative flex min-h-11 items-center gap-[7px] whitespace-nowrap rounded-2xl border px-3.5 text-label font-semibold text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
-                  actif ? "border-kcal bg-kcal-soft" : "border-line bg-surface"
+                  actif ? "border-kcal bg-kcal-soft" : "border-control-border bg-surface"
                 }`}
               >
                 <span
@@ -511,7 +511,7 @@ export function AddTaskForm({
             <span className="text-label font-medium">Plus d&apos;options</span>
             <span className="text-caption text-ink-2">Heure, rappel, notes, images…</span>
           </span>
-          <span className="shrink-0 text-ink-2 transition-transform group-open:rotate-180 motion-reduce:transition-none">
+          <span className="shrink-0 text-ink-2 transition-transform duration-150 ease-[var(--ease-out)] group-open:rotate-180 motion-reduce:transition-none">
             <ChevronIcon />
           </span>
         </summary>
@@ -741,6 +741,7 @@ export function AddTaskForm({
                   <button
                     key={tag.id}
                     type="button"
+                    aria-pressed={tagIds.includes(tag.id)}
                     onClick={() => toggleTag(tag.id)}
                     className={`relative inline-flex min-h-9 items-center rounded-full px-3 text-caption font-semibold transition-colors after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
                       tagIds.includes(tag.id) ? "bg-kcal text-on-kcal" : "bg-surface-alt text-ink-2"
