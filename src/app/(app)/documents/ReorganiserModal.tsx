@@ -265,7 +265,7 @@ export function ReorganiserModal({ categories, onClose }: { categories: string[]
                       </select>
 
                       <details className="group">
-                        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-small font-semibold text-ink-2 [&::-webkit-details-marker]:hidden">
+                        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 w-fit rounded-xl text-small font-semibold text-ink-2 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden">
                           <svg
                             width="14"
                             height="14"
@@ -276,7 +276,7 @@ export function ReorganiserModal({ categories, onClose }: { categories: string[]
                             strokeLinecap="round"
                             strokeLinejoin="round"
                             aria-hidden="true"
-                            className="shrink-0 transition-transform duration-150 group-open:rotate-90"
+                            className="shrink-0 transition-transform duration-150 ease-[var(--ease-out)] group-open:rotate-90"
                           >
                             <path d="M9 6l6 6-6 6" />
                           </svg>
@@ -331,7 +331,8 @@ export function ReorganiserModal({ categories, onClose }: { categories: string[]
                   type="button"
                   onClick={appliquer}
                   disabled={occupe || retenus.length === 0}
-                  className={`${primaryButton} flex-[2]`}
+                  aria-busy={occupe}
+                  className={`${primaryButton} flex-[2] tabular-nums`}
                 >
                   {occupe ? "Application…" : `Appliquer (${retenus.length})`}
                 </button>

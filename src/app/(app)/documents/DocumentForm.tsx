@@ -37,6 +37,11 @@ async function ajouterApercusPdf(formData: FormData) {
   for (const [index, fichier] of fichiers.entries()) await ajouter(fichier, `apercu:fichiers:${index}`);
 }
 
+// Case « ajouter un fichier » (pointillés) : retour au survol et au tap comme
+// les autres cibles, anneau porté par l'input caché (peer) au clavier.
+const AJOUT_FICHIER =
+  "flex cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-dashed border-control-border text-ink-2 transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-alt hover:text-ink active:scale-[0.97] peer-focus-visible:ring-2 peer-focus-visible:ring-kcal peer-focus-visible:ring-offset-2";
+
 function FichierIcon() {
   return (
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -92,7 +97,7 @@ function FichierThumb({
         // Zone de tap de 44 px centrée sur la pastille visible de 20 px.
         className="group absolute -right-3.5 -top-3.5 flex h-11 w-11 items-center justify-center rounded-full disabled:opacity-60 focus-visible:outline-none"
       >
-        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-alert text-on-accent group-focus-visible:ring-2 group-focus-visible:ring-kcal group-focus-visible:ring-offset-2">
+        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-alert text-on-accent transition-transform duration-150 ease-[var(--ease-out)] group-active:scale-[0.9] group-focus-visible:ring-2 group-focus-visible:ring-kcal group-focus-visible:ring-offset-2">
           {/* Croix dessinée plutôt que le glyphe « × », décentré selon la police. */}
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
             <path d="M2.5 2.5l5 5M7.5 2.5l-5 5" />
@@ -162,7 +167,7 @@ function RectoVersoSlot({
       ) : (
         <label
           htmlFor={name}
-          className="flex h-14 w-14 cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-dashed border-control-border text-ink-2 transition-colors hover:bg-surface-alt peer-focus-visible:ring-2 peer-focus-visible:ring-kcal peer-focus-visible:ring-offset-2"
+          className={`${AJOUT_FICHIER} h-14 w-14`}
           aria-label={`Ajouter le ${label.toLowerCase()}`}
         >
           <FichierIcon />
@@ -425,7 +430,7 @@ export function DocumentForm({
             />
             <label
               htmlFor={`${uid}-document-fichiers`}
-              className="flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-dashed border-control-border text-ink-2 transition-colors hover:bg-surface-alt peer-focus-visible:ring-2 peer-focus-visible:ring-kcal peer-focus-visible:ring-offset-2"
+              className={`${AJOUT_FICHIER} h-14 w-14 shrink-0`}
               aria-label="Ajouter des fichiers"
             >
               <FichierIcon />
@@ -470,7 +475,7 @@ export function DocumentForm({
         </p>
       )}
 
-      <button type="submit" disabled={pending} className={primaryButton}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={primaryButton}>
         {pending ? "Enregistrement…" : document ? "Enregistrer" : "Ajouter le document"}
       </button>
     </form>
