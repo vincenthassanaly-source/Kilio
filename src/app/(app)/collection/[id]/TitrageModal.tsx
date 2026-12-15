@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { analyserElementsCollection, appliquerTitrage } from "@/app/actions/collection-titrage";
 import { FadeInImage } from "@/components/FadeInImage";
 import { Modal } from "@/components/Modal";
+import { Case } from "@/components/ReorganiserControles";
 import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
 import { DESCRIPTION_MAX, TAILLE_PAQUET_TITRAGE, TITRE_MAX, libelleNature } from "@/lib/collection/titrage";
@@ -236,16 +237,12 @@ export function TitrageModal({
                   {ligne.erreur ? (
                     <div className="h-11 w-5 shrink-0" aria-hidden="true" />
                   ) : (
-                    <label className="relative flex h-11 w-5 shrink-0 cursor-pointer items-center justify-center after:absolute after:-inset-x-2 after:inset-y-0 after:content-['']">
-                      <input
-                        type="checkbox"
-                        checked={ligne.coche}
-                        disabled={etape === "application"}
-                        onChange={(e) => modifier(ligne.element.id, { coche: e.target.checked })}
-                        aria-label={`Appliquer la description de ${ligne.element.titre || libelleNature(ligne.element.type)}`}
-                        className="h-5 w-5 accent-[var(--accent-kcal)]"
-                      />
-                    </label>
+                    <Case
+                      checked={ligne.coche}
+                      disabled={etape === "application"}
+                      onChange={(coche) => modifier(ligne.element.id, { coche })}
+                      label={`Appliquer la description de ${ligne.element.titre || libelleNature(ligne.element.type)}`}
+                    />
                   )}
                   <Miniature element={ligne.element} />
                   <p className="min-w-0 flex-1 truncate text-small text-ink-3">

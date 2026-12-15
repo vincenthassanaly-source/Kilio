@@ -79,7 +79,8 @@ export function CollectionHeader({ collection }: { collection: Tables<"collectio
             className={`${input} w-full`}
           />
           <div className="flex items-center gap-2">
-            <button type="submit" disabled={isPending} className={primaryButton}>
+            {/* Un nom vide n'est pas envoyé : le bouton le dit au lieu de ne rien faire. */}
+            <button type="submit" disabled={isPending || !nom.trim()} className={primaryButton}>
               Enregistrer
             </button>
             <button type="button" onClick={() => setEditing(false)} className={textButton}>
