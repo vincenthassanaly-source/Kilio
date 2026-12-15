@@ -10,10 +10,9 @@ import { PIECES_JOURNAL, balanceParClasse, cascadeResultat, type LigneCascade } 
 import type { ComptabiliteDto } from "@/lib/officine/dto";
 import { dateCourte, euros, eurosEntiers, pourcentage } from "@/lib/officine/format";
 import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
-import { card, metaText, secondaryButton } from "@/lib/ui";
+import { card, LIEN_COMPRENDRE, metaText, secondaryButton } from "@/lib/ui";
 import { Panneau, TITRE_SECTION } from "../editorial";
 import { requeteCompta } from "./requeteCompta";
-import { LIEN_COMPRENDRE } from "./TableauDeBord";
 
 type Vue = "resultat" | "bilan" | "balance" | "journal";
 
@@ -354,7 +353,7 @@ export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: st
         {plusieurs && exercicesConnus ? (
           <select
             aria-label="Exercice"
-            className="min-h-11 rounded-xl border border-line bg-surface px-2.5 text-small font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+            className="min-h-11 rounded-xl border border-control-border bg-surface px-2.5 text-small font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
             value={String(anneeDuMenu)}
             onChange={(e) => setAnnee(Number(e.target.value))}
           >
@@ -382,13 +381,9 @@ export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: st
           ))}
         </div>
       ) : error ? (
-        <ErrorInline
-          niveau={2}
-          message={error.message}
-          retry={() => void refetch()}
-        />
+        <ErrorInline niveau={2} message={error.message} retry={() => void refetch()} />
       ) : (
-        <div aria-busy={isPlaceholderData} className={`flex flex-col gap-3 transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
+        <div aria-busy={isPlaceholderData} className={`flex flex-col gap-3 transition-opacity duration-150 ease-[var(--ease-out)] ${isPlaceholderData ? "opacity-60" : ""}`}>
           {vue === "resultat" ? (
             <Resultat compta={data} onComprendre={onComprendre} />
           ) : vue === "bilan" ? (

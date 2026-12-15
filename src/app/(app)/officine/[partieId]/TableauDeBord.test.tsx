@@ -149,6 +149,14 @@ describe("TableauDeBord", () => {
       expect(resume).toHaveTextContent(/1 semaine incomplète : semaine du 29 mars \(5 jours d'ouverture\)/);
     });
 
+    it("« Annuler ces 13 semaines… » : le focus va sur « Garder ces semaines », puis revient au lien", async () => {
+      render(<TableauDeBord detail={detail} periodeJouee={{ depuis: 0 }} onAnnulerPeriode={vi.fn()} />);
+      await userEvent.click(screen.getByRole("button", { name: "Annuler ces 13 semaines…" }));
+      expect(screen.getByRole("button", { name: "Garder ces semaines" })).toHaveFocus();
+      await userEvent.click(screen.getByRole("button", { name: "Garder ces semaines" }));
+      expect(screen.getByRole("button", { name: "Annuler ces 13 semaines…" })).toHaveFocus();
+    });
+
     it("n'affiche pas ce résumé sans série jouée d'un coup", () => {
       render(<TableauDeBord detail={detail} />);
       expect(screen.queryByRole("heading", { name: /Pendant ces/ })).not.toBeInTheDocument();

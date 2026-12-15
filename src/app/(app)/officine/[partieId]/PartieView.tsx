@@ -283,49 +283,49 @@ export function PartieView({ partieId }: { partieId: string }) {
       </div>
 
       {/* Pendant le calcul, le contenu affiché est celui de l'ancienne semaine : on l'atténue et on le déclare occupé. */}
-      <div aria-busy={enCours} className={`flex flex-col gap-5 transition-opacity ${enCours ? "opacity-60" : ""}`}>
-      {onglet === "tableau" ? (
-        <TableauDeBord
-          detail={data}
-          periodeJouee={periodeJouee ?? undefined}
-          onAnnulerPeriode={annulerPeriode}
-          occupe={enCours}
-          onComprendre={(id) => {
-            setNotion(id);
-            setOnglet("comprendre", true);
-          }}
-        />
-      ) : onglet === "reglages" ? (
-        <Reglages
-          key={`${partie.id}-${partie.semaine}`}
-          detail={data}
-          enCours={enCours}
-          avantJeu={avantJeu}
-          onOuvrirLabos={() => allerA("fournisseurs")}
-        />
-      ) : onglet === "fournisseurs" ? (
-        <Fournisseurs
-          key={`${partie.id}-${partie.semaine}`}
-          detail={data}
-          onOuvrirReglages={() => allerA("reglages")}
-          onComprendre={(id) => {
-            setNotion(id);
-            setOnglet("comprendre", true);
-          }}
-        />
-      ) : onglet === "compta" ? (
-        <Comptabilite
-          partieId={partie.id}
-          semaine={partie.semaine}
-          onComprendre={(id) => {
-            setNotion(id);
-            setOnglet("comprendre", true);
-          }}
-        />
-      ) : (
-        // Clé sans la semaine : jouer depuis Savoir garde la recherche et les notions ouvertes.
-        <Comprendre key={`${partie.id}-${notion ?? ""}`} detail={data} termeInitial={notion} />
-      )}
+      <div aria-busy={enCours} className={`flex flex-col gap-5 transition-opacity duration-150 ease-[var(--ease-out)] ${enCours ? "opacity-60" : ""}`}>
+        {onglet === "tableau" ? (
+          <TableauDeBord
+            detail={data}
+            periodeJouee={periodeJouee ?? undefined}
+            onAnnulerPeriode={annulerPeriode}
+            occupe={enCours}
+            onComprendre={(id) => {
+              setNotion(id);
+              setOnglet("comprendre", true);
+            }}
+          />
+        ) : onglet === "reglages" ? (
+          <Reglages
+            key={`${partie.id}-${partie.semaine}`}
+            detail={data}
+            enCours={enCours}
+            avantJeu={avantJeu}
+            onOuvrirLabos={() => allerA("fournisseurs")}
+          />
+        ) : onglet === "fournisseurs" ? (
+          <Fournisseurs
+            key={`${partie.id}-${partie.semaine}`}
+            detail={data}
+            onOuvrirReglages={() => allerA("reglages")}
+            onComprendre={(id) => {
+              setNotion(id);
+              setOnglet("comprendre", true);
+            }}
+          />
+        ) : onglet === "compta" ? (
+          <Comptabilite
+            partieId={partie.id}
+            semaine={partie.semaine}
+            onComprendre={(id) => {
+              setNotion(id);
+              setOnglet("comprendre", true);
+            }}
+          />
+        ) : (
+          // Clé sans la semaine : jouer depuis Savoir garde la recherche et les notions ouvertes.
+          <Comprendre key={`${partie.id}-${notion ?? ""}`} detail={data} termeInitial={notion} />
+        )}
       </div>
     </div>
   );
