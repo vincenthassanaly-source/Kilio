@@ -24,7 +24,7 @@ function rendre(surcharges: Partial<React.ComponentProps<typeof TranscriptionDia
     mode: "texte" as const,
     texte: "Ma journée",
     onFermer: vi.fn(),
-    onValider: vi.fn().mockResolvedValue(undefined),
+    onValider: vi.fn().mockResolvedValue(true),
     onSupprimer: vi.fn(),
     ...surcharges,
   };

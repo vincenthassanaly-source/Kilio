@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { AnimatePresence } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, useIsPresent } from "framer-motion";
 import { Modal } from "@/components/Modal";
 import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { dangerButton, input, primaryButton, secondaryButton } from "@/lib/ui";
@@ -17,7 +17,7 @@ type Props = {
   /** Appelé à la fermeture avec le texte du champ : en mode « texte », l'appelant enregistre s'il a changé. */
   onFermer: (texte: string) => void;
   /** Mode « proposition » : ajoute le texte (corrigé) au texte du jour et vide la feuille. */
-  onValider: (texte: string) => Promise<void>;
+  onValider: (texte: string) => Promise<boolean>;
   /** Mode « texte » : supprimer le texte du jour. */
   onSupprimer: () => void;
 };
@@ -28,6 +28,14 @@ function Corps({ mode, texte, onFermer, onValider, onSupprimer }: Omit<Props, "o
   const [valeur, setValeur] = useState(texte);
   const [enCours, setEnCours] = useState(false);
   const proposition = mode === "proposition";
+  const champ = useRef<HTMLTextAreaElement>(null);
+  const boutonAjouter = useRef<HTMLButtonElement>(null);
+  // Faux pendant l'animation de fermeture : la fenêtre ne reprend plus le focus.
+  const present = useIsPresent();
+  const presentRef = useRef(present);
+  useEffect(() => {
+    presentRef.current = present;
+  }, [present]);
 
   async function copier() {
     try {
@@ -40,10 +48,15 @@ function Corps({ mode, texte, onFermer, onValider, onSupprimer }: Omit<Props, "o
 
   async function valider() {
     setEnCours(true);
+    let reussi = false;
     try {
-      await onValider(valeur);
+      reussi = await onValider(valeur);
     } finally {
       setEnCours(false);
+      // Échec (la fenêtre reste ouverte) : le bouton s'était désactivé pendant l'envoi, le focus
+      // revient au champ au lieu de sortir de la fenêtre. Succès : la fenêtre se ferme, on n'y touche pas.
+      const actif = document.activeElement;
+      if (!reussi && presentRef.current && (!actif || actif === document.body || actif === boutonAjouter.current)) champ.current?.focus();
     }
   }
 
@@ -54,6 +67,7 @@ function Corps({ mode, texte, onFermer, onValider, onSupprimer }: Omit<Props, "o
           {proposition ? "Texte transcrit" : "Texte du jour"}
         </label>
         <textarea
+          ref={champ}
           id="texte-transcrit"
           lang="fr"
           spellCheck
@@ -69,19 +83,27 @@ function Corps({ mode, texte, onFermer, onValider, onSupprimer }: Omit<Props, "o
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
           {proposition ? (
             <>
-              <button type="button" onClick={() => void copier()} className={secondaryButton}>
+              <button type="button" onClick={() => void copier()} className={`${secondaryButton} min-h-11`}>
                 Copier
               </button>
-              <button type="button" onClick={() => void valider()} disabled={enCours || valeur.trim() === ""} className={primaryButton}>
+              <button
+                ref={boutonAjouter}
+                type="button"
+                onClick={() => void valider()}
+                disabled={enCours || valeur.trim() === ""}
+                aria-busy={enCours}
+                className={`${primaryButton} min-h-11`}
+              >
                 Ajouter au texte du jour
               </button>
             </>
           ) : (
             <>
-              <button type="button" onClick={() => void copier()} className={primaryButton}>
+              <button type="button" onClick={() => void copier()} className={`${primaryButton} min-h-11`}>
                 Copier
               </button>
-              <button type="button" onClick={onSupprimer} className={dangerButton}>
+              {/* Même hauteur que « Copier » : empilés sur mobile, les deux boutons font 44 px. */}
+              <button type="button" onClick={onSupprimer} className={`${dangerButton} min-h-11`}>
                 Supprimer le texte
               </button>
             </>

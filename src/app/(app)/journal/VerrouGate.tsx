@@ -62,6 +62,20 @@ export function VerrouGate({ children }: { children: ReactNode }) {
   // Code d'enregistrement du premier appareil : jamais gardé au-delà de l'écran.
   const [code, setCode] = useState("");
   const dernierePing = useRef(0);
+  // « Réessayer » (serveur injoignable) : jamais désactivé, pour garder le focus ; le libellé le dit.
+  const [reessai, setReessai] = useState(false);
+  const boutonRef = useRef<HTMLButtonElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  // Le bouton (et le champ du code) se désactivent pendant la lecture : après un échec, le focus
+  // clavier revient au champ du code, ou au bouton, au lieu de rester perdu sur la page.
+  const rendreFocus = useRef(false);
+  useEffect(() => {
+    if (enCours || !rendreFocus.current) return;
+    rendreFocus.current = false;
+    const actif = document.activeElement;
+    if (actif && actif !== document.body && actif !== boutonRef.current && actif !== codeRef.current) return;
+    (codeRef.current ?? boutonRef.current)?.focus();
+  }, [enCours]);
 
   // Une session déjà ouverte ou un écran de verrouillage déjà affiché ne sont pas remplacés par
   // une erreur passagère : seul le premier chargement montre l'erreur.
@@ -162,6 +176,9 @@ export function VerrouGate({ children }: { children: ReactNode }) {
   if (phase.nom === "chargement") {
     return (
       <div className="flex flex-col gap-4" aria-busy="true">
+        <span className="sr-only" role="status">
+          Ouverture du Journal…
+        </span>
         <div className="h-5" aria-hidden="true" />
         <Skeleton className="h-[1.925rem] w-36 rounded-xl" />
         <Skeleton className="h-[60vh] w-full rounded-card" />
@@ -176,8 +193,17 @@ export function VerrouGate({ children }: { children: ReactNode }) {
         <p className={errorText} role="alert">
           {phase.message}
         </p>
-        <button type="button" className={`${primaryButton} min-h-11`} onClick={() => void verifier()}>
-          Réessayer
+        <button
+          type="button"
+          aria-busy={reessai}
+          className={`${primaryButton} min-h-11`}
+          onClick={() => {
+            if (reessai) return;
+            setReessai(true);
+            void verifier().finally(() => setReessai(false));
+          }}
+        >
+          {reessai ? "Nouvel essai…" : "Réessayer"}
         </button>
       </div>
     );
@@ -205,6 +231,7 @@ export function VerrouGate({ children }: { children: ReactNode }) {
       </p>
       {codeRequis && inscriptionOuverte && (
         <input
+          ref={codeRef}
           type="password"
           className={`${input} w-full max-w-xs text-center`}
           aria-label="Code d'enregistrement"
@@ -216,10 +243,15 @@ export function VerrouGate({ children }: { children: ReactNode }) {
       )}
       {configure && (codeRequis ? inscriptionOuverte : true) && (
         <button
+          ref={boutonRef}
           type="button"
           className={`${primaryButton} min-h-11 px-6`}
           disabled={enCours || (codeRequis && code.trim() === "")}
-          onClick={() => void deverrouiller(inscrit)}
+          aria-busy={enCours}
+          onClick={() => {
+            rendreFocus.current = true;
+            void deverrouiller(inscrit);
+          }}
         >
           {enCours ? "Lecture en cours…" : inscrit ? "Déverrouiller" : "Enregistrer mon empreinte"}
         </button>

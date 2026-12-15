@@ -20,7 +20,7 @@ type Props = {
 // Cible tactile de 44 px (guide UX : zone minimale, 8 px d'écart entre cibles voisines). Le
 // `py-2` garde de l'air autour d'un libellé qui passerait sur deux lignes (texte agrandi).
 const item =
-  "flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-body font-medium transition-colors hover:bg-surface-alt active:bg-surface-alt disabled:opacity-40 focus-visible:bg-surface-alt focus-visible:outline-none";
+  "flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-body font-medium transition-colors hover:bg-surface-alt active:bg-surface-alt disabled:opacity-40 disabled:hover:bg-transparent focus-visible:bg-surface-alt focus-visible:outline-none";
 
 function Icone({ children }: { children: ReactNode }) {
   return (
@@ -80,7 +80,12 @@ export function MenuFeuille({ aTexte, enTranscription, peutEffacer, onVoirTexte,
   }
 
   function auClavier(e: React.KeyboardEvent) {
-    if (e.key === "Escape") {
+    // Tab quitte le menu : il se referme au lieu de rester ouvert derrière le focus (comme <MenuActions>).
+    if (e.key === "Tab" && ouvert) {
+      setOuvert(false);
+      return;
+    }
+    if (e.key === "Escape" && ouvert) {
       e.preventDefault();
       fermer(true);
       return;
@@ -105,7 +110,8 @@ export function MenuFeuille({ aTexte, enTranscription, peutEffacer, onVoirTexte,
         aria-busy={enTranscription}
         disabled={!enTranscription && !aTexte && !peutEffacer && !doigt}
         onClick={() => setOuvert((o) => !o)}
-        className="flex h-11 w-11 items-center justify-center rounded-xl border border-control-border text-ink transition-[color,background-color,opacity,transform] hover:bg-surface-alt active:scale-[0.97] disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+        // Même bouton que <MenuActions> : fond gardé tant que le menu est ouvert, anneau détaché.
+        className="flex h-11 w-11 items-center justify-center rounded-xl border border-control-border text-ink transition-[color,background-color,opacity,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-alt active:scale-[0.97] aria-expanded:bg-surface-alt disabled:opacity-35 disabled:hover:bg-transparent disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
       >
         {enTranscription ? (
           <Rotation />

@@ -324,18 +324,19 @@ export function FeuilleView({ jour, retour }: Props) {
 
   // Valider ajoute le texte au texte du jour puis vide la feuille, sans retour possible (pas
   // d'historique : le manuscrit n'est pas gardé).
-  async function validerProposition(texte: string) {
+  async function validerProposition(texte: string): Promise<boolean> {
     suppressionTexte.current?.annuler();
     const resultat = await runAction(() => validerTranscription(jour, texte), {
       erreur: "Le texte n'a pas pu être ajouté. Réessaie.",
     });
-    if (!resultat.ok) return;
+    if (!resultat.ok) return false;
     window.clearTimeout(minuteurApercu.current);
     apercuAFaire.current = false;
     setHistorique(historiqueVide());
     setTranscription(resultat.data.texte);
     fermerProposition();
     showToast("Texte ajouté à ta journée");
+    return true;
   }
 
   // Note tapée au clavier : elle rejoint le texte du jour, la feuille n'est pas touchée.
@@ -454,7 +455,12 @@ export function FeuilleView({ jour, retour }: Props) {
           onGomme={surGomme}
         />
       ) : (
-        <Skeleton className="h-[60vh] w-full rounded-card" />
+        <div aria-busy="true">
+          <span className="sr-only" role="status">
+            Chargement de la feuille…
+          </span>
+          <Skeleton className="h-[60vh] w-full rounded-card" />
+        </div>
       )}
 
       <ConfirmDialog

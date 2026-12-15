@@ -57,6 +57,26 @@ describe("BarreOutils", () => {
     expect(props.onAnnuler).toHaveBeenCalledTimes(1);
   });
 
+  it("passe le focus à « Rétablir » quand « Annuler » se désactive après le clic", async () => {
+    const props = {
+      outil: "stylo" as const,
+      onOutil: vi.fn(),
+      epaisseur: 2 as const,
+      onEpaisseur: vi.fn(),
+      peutAnnuler: true,
+      peutRetablir: false,
+      onAnnuler: vi.fn(),
+      onRetablir: vi.fn(),
+      peutTranscrire: true,
+      enTranscription: false,
+      onTranscrire: vi.fn(),
+    };
+    const { rerender } = render(<BarreOutils {...props} />);
+    await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    rerender(<BarreOutils {...props} peutAnnuler={false} peutRetablir />);
+    expect(screen.getByRole("button", { name: "Rétablir" })).toHaveFocus();
+  });
+
   it("lance la transcription depuis la barre", async () => {
     const props = rendre();
     await userEvent.click(screen.getByRole("button", { name: "Transcrire" }));
