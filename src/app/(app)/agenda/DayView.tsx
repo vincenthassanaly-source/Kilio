@@ -36,7 +36,7 @@ const DUREE_APPUI_LONG_MS = 450;
 const DEPLACEMENT_ANNULE_APPUI_PX = 10;
 
 const PUCE_BASE =
-  "relative min-h-9 truncate rounded-lg px-3 py-1.5 text-caption after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2";
+  "relative min-h-9 truncate rounded-lg px-3 py-1.5 text-caption transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.97] after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2";
 
 function PuceEvenement({
   evenement,

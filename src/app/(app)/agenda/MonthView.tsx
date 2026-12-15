@@ -126,7 +126,7 @@ export function MonthView({
               onClick={() => onSelectDay(day)}
               aria-label={monthCellAriaLabel(day, count, nbEvenements, jourTravaille, ferie)}
               aria-current={isToday(day) ? "date" : undefined}
-              className={`flex aspect-square flex-col items-center justify-center gap-0.5 rounded-xl border text-small focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
+              className={`flex aspect-square flex-col items-center justify-center gap-0.5 rounded-xl border text-small tabular-nums transition-[background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
                 isToday(day) ? "border-2 border-agenda font-bold" : "border-line"
               } ${inMonth ? "text-ink" : "text-ink-3"} ${jourTravaille ? "" : "bg-surface"}`}
               style={jourTravaille ? { backgroundColor: "var(--accent-planning-travail-soft)" } : undefined}
