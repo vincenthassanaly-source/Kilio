@@ -55,13 +55,18 @@ const IconeRetirer = () => (
   </svg>
 );
 
-// Bouton icône d'une ligne d'item : 44 px de large (`ghostButtonIcone`),
+// Ligne d'item : champ et boutons à la même hauteur de 44 px. Le `py-1.5`
+// ajouté au champ perdait contre le `py-2.5` de `input` (46 px) et les
+// boutons icône restaient à 32 px : les contrôles d'une même ligne ne
+// s'alignaient pas.
+const CHAMP_ITEM = `${input} h-11 min-w-0 flex-1 !py-0`;
+// Bouton icône d'une ligne d'item : carré de 44 px (`ghostButtonIcone` + h-11),
 // neutre au repos ; le retrait passe au rouge au survol ou au focus clavier.
-const BOUTON_LIGNE = `${ghostButtonIcone} shrink-0 text-ink-2 disabled:opacity-30 disabled:hover:bg-transparent`;
+const BOUTON_LIGNE = `${ghostButtonIcone} h-11 shrink-0 !py-0 text-ink-2 disabled:opacity-30 disabled:hover:bg-transparent`;
 const BOUTON_RETIRER = `${BOUTON_LIGNE} hover:text-alert focus-visible:text-alert`;
 // « Ajouter » un item : désactivé tant que le champ est vide (le tap ne
 // faisait rien, sans le montrer).
-const BOUTON_AJOUTER_ITEM = `${ghostButton} shrink-0 disabled:opacity-60 disabled:hover:bg-transparent`;
+const BOUTON_AJOUTER_ITEM = `${ghostButton} h-11 shrink-0 !py-0 disabled:opacity-60 disabled:hover:bg-transparent`;
 
 // Pastille de couleur : 36 px visibles, zone de tap portée à 44 px, anneau de
 // focus clavier (ces boutons n'en avaient aucun), retour au tap.
@@ -171,7 +176,7 @@ function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"not
                 );
               }
             }}
-            className={`${input} min-w-0 flex-1 py-1.5 ${item.coche ? "text-ink-2 line-through" : ""}`}
+            className={`${CHAMP_ITEM} ${item.coche ? "text-ink-2 line-through" : ""}`}
           />
           <button
             type="button"
@@ -222,7 +227,7 @@ function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"not
           aria-label="Ajouter un item"
           maxLength={LONGUEURS_NOTE.item}
           placeholder="Ajouter un item…"
-          className={`${input} min-w-0 flex-1 py-1.5`}
+          className={CHAMP_ITEM}
         />
         <button
           type="button"
@@ -292,7 +297,7 @@ function NoteItemsDraft({
           aria-label="Ajouter un item"
           maxLength={LONGUEURS_NOTE.item}
           placeholder="Ajouter un item…"
-          className={`${input} min-w-0 flex-1 py-1.5`}
+          className={CHAMP_ITEM}
         />
         <button
           type="button"
