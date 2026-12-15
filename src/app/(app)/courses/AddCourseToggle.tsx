@@ -32,7 +32,10 @@ export function AddCourseToggle() {
             est désormais la seule façon de refermer la carte volontairement
             (avec le retour, via useBackClose ci-dessus) — "Fermer" plutôt
             que "Annuler", puisqu'il n'annule plus rien en cours. */}
-        <button type="button" onClick={() => setOpen(false)} className={`mt-2 ${textButton}`}>
+        {/* `-mb-3` : la zone de tap de 44 px reste entière, mais le vide sous
+            « Fermer » rejoint le retrait du haut de la carte (16 px) au lieu
+            d'en faire près du double. */}
+        <button type="button" onClick={() => setOpen(false)} className={`-mb-3 mt-1 ${textButton}`}>
           Fermer
         </button>
       </div>
