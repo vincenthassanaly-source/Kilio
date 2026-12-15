@@ -12,7 +12,7 @@ export function FadeInImage({ alt, className, onLoad, ...props }: ImageProps) {
     <Image
       {...props}
       alt={alt}
-      className={`${className ?? ""} transition-opacity duration-300 ${loaded ? "opacity-100" : "opacity-0"}`}
+      className={`${className ?? ""} transition-opacity duration-300 ease-[var(--ease-out)] ${loaded ? "opacity-100" : "opacity-0"}`}
       onLoad={(event) => {
         setLoaded(true);
         onLoad?.(event);

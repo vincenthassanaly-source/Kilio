@@ -11,7 +11,7 @@ export type ActionMenu = {
 
 // Cible tactile de 44 px par choix.
 const ITEM =
-  "flex min-h-11 w-full items-center gap-3 px-3.5 text-left text-body font-medium text-ink transition-colors hover:bg-surface-alt active:bg-surface-alt disabled:opacity-40 focus-visible:bg-surface-alt focus-visible:outline-none";
+  "flex min-h-11 w-full items-center gap-3 px-3.5 text-left text-body font-medium text-ink transition-colors hover:bg-surface-alt active:bg-surface-alt disabled:opacity-40 disabled:hover:bg-transparent focus-visible:bg-surface-alt focus-visible:outline-none";
 
 /**
  * Menu « … » d'un en-tête ou d'une carte : range les actions de gestion rares
@@ -51,6 +51,11 @@ export function MenuActions({
   }, [ouvert]);
 
   function auClavier(e: KeyboardEvent) {
+    // Tab quitte le menu : il se referme au lieu de rester ouvert derrière le focus.
+    if (e.key === "Tab" && ouvert) {
+      setOuvert(false);
+      return;
+    }
     if (e.key === "Escape" && ouvert) {
       e.preventDefault();
       setOuvert(false);
@@ -77,7 +82,7 @@ export function MenuActions({
         aria-haspopup="menu"
         aria-expanded={ouvert}
         onClick={() => setOuvert((o) => !o)}
-        className="flex h-11 w-11 items-center justify-center rounded-xl border border-control-border text-ink transition-[color,background-color,transform] hover:bg-surface-alt active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+        className="flex h-11 w-11 items-center justify-center rounded-xl border border-control-border text-ink transition-[color,background-color,transform] hover:bg-surface-alt active:scale-[0.97] aria-expanded:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <circle cx="5" cy="12" r="1.8" />

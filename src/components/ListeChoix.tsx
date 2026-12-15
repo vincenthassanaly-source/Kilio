@@ -18,8 +18,8 @@ export function LigneChoix({
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
-      className={`${card} flex min-h-11 w-full items-center justify-between gap-3 text-left transition-colors ${
-        selected ? "border-kcal bg-kcal-soft" : "bg-surface"
+      className={`${card} flex min-h-11 w-full items-center justify-between gap-3 text-left transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
+        selected ? "border-kcal bg-kcal-soft" : "bg-surface hover:bg-surface-alt"
       }`}
     >
       <span className="flex min-w-0 items-center gap-2">{children}</span>

@@ -9,5 +9,6 @@ export function Skeleton({
   className?: string;
   style?: React.CSSProperties;
 }) {
-  return <div className={`animate-pulse rounded-lg bg-surface-alt ${className}`} style={style} />;
+  // Décoratif : l'attente est annoncée par le conteneur (ou le contenu qui le remplace), pas bloc par bloc.
+  return <div aria-hidden="true" className={`animate-pulse rounded-lg bg-surface-alt ${className}`} style={style} />;
 }

@@ -51,7 +51,7 @@ export function ToastHost() {
                   dismissToast(toast.id);
                 }}
                 aria-label={toast.action.ariaLabel ?? toast.action.label}
-                className="flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-full px-2.5 text-sm font-semibold text-kcal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+                className="flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-full px-2.5 text-sm font-semibold text-kcal transition-[background-color,transform] hover:bg-kcal-soft active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
               >
                 {toast.action.label}
               </button>
@@ -60,14 +60,14 @@ export function ToastHost() {
             <motion.button
               key={toast.id}
               type="button"
-              initial={{ opacity: 0, y: 10, scale: 0.96 }}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 6, scale: 0.96 }}
-              transition={{ duration: 0.18 }}
+              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.96 }}
+              transition={{ duration: reduceMotion ? 0 : 0.18 }}
               onClick={() => dismissToast(toast.id)}
               aria-label={`${toast.text} — appuyer pour masquer`}
               role={toast.tone === "error" ? "alert" : undefined}
-              className={`pointer-events-auto flex max-w-[90vw] items-center gap-2 rounded-full border bg-surface px-4 py-2 text-left text-small font-medium text-ink shadow-card ${
+              className={`pointer-events-auto flex max-w-[90vw] items-center gap-2 rounded-full border bg-surface px-4 py-2 text-left text-small font-medium text-ink shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${
                 toast.tone === "error" ? "border-alert/40" : "border-line"
               }`}
             >
