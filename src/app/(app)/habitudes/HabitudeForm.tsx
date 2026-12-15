@@ -181,7 +181,7 @@ export function HabitudeForm({
       )}
 
       <button type="submit" disabled={pending} className={primaryButton}>
-        {pending ? "Enregistrement..." : habitude ? "Enregistrer" : "Ajouter"}
+        {pending ? "Enregistrement…" : habitude ? "Enregistrer" : "Ajouter"}
       </button>
     </form>
   );
