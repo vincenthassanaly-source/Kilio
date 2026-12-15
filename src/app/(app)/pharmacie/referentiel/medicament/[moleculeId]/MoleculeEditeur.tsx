@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { modifierMolecule } from "@/app/actions/pharmacie";
 import { Modal } from "@/components/Modal";
@@ -10,6 +10,7 @@ import { runAction } from "@/lib/actions/runAction";
 import { queryKeys } from "@/lib/query/keys";
 import { errorText, input, label, primaryButton } from "@/lib/ui";
 import type { PharmaMolecule } from "@/lib/pharmacie/referentiel";
+import { useRendreFocus } from "../../../useRendreFocus";
 
 // Correction rapide des textes d'une molécule. Les ajouts (classes, molécules,
 // protocoles) passent par le chat ; ici seulement les indications et les
@@ -21,7 +22,10 @@ export function MoleculeEditeur({ molecule, onClose }: { molecule: PharmaMolecul
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
 
+  const enregistrerRef = useRef<HTMLButtonElement>(null);
+
   useBackClose(true, onClose);
+  useRendreFocus(enCours, enregistrerRef);
 
   function enregistrer(e: React.FormEvent) {
     e.preventDefault();
@@ -65,7 +69,7 @@ export function MoleculeEditeur({ molecule, onClose }: { molecule: PharmaMolecul
             {erreur}
           </p>
         )}
-        <button type="submit" disabled={enCours} className={`${primaryButton} min-h-11 self-end`}>
+        <button ref={enregistrerRef} type="submit" disabled={enCours} aria-busy={enCours} className={`${primaryButton} min-h-11 self-end disabled:active:scale-100`}>
           {enCours ? "Enregistrement…" : "Enregistrer"}
         </button>
       </form>

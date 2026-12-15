@@ -84,13 +84,13 @@ function Chapitre({
             <button
               type="button"
               onClick={() => setSommaireOuvert(true)}
-              className={`${secondaryButton} inline-flex min-h-11 shrink-0 items-center px-3 py-1.5 text-small`}
+              className={`${secondaryButton} inline-flex min-h-11 shrink-0 items-center px-3 py-1.5 text-small hover:bg-surface-alt`}
             >
               Sommaire
             </button>
           )}
         </div>
-        <p className="text-small text-ink-3">{pluriel(notions.length, "notion")}</p>
+        <p className="text-small tabular-nums text-ink-3">{pluriel(notions.length, "notion")}</p>
       </div>
 
       {notions.length === 0 ? (
@@ -104,7 +104,7 @@ function Chapitre({
                 <button
                   type="button"
                   onClick={() => setEnEdition(notion)}
-                  className={`${linkButton} shrink-0 text-small`}
+                  className={`${linkButton} shrink-0 rounded text-small underline-offset-2 hover:underline`}
                   aria-label={`Modifier la notion ${notion.titre}`}
                 >
                   Modifier
@@ -136,7 +136,7 @@ function Chapitre({
                   <button
                     type="button"
                     onClick={() => allerA(notion.id)}
-                    className="flex min-h-11 w-[calc(100%+0.5rem)] -mx-1 items-center rounded-xl px-2 py-2 text-left text-body font-semibold text-ink transition-colors hover:bg-surface-alt active:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+                    className="flex min-h-11 w-[calc(100%+0.5rem)] -mx-1 items-center rounded-xl px-2 py-2 text-left text-body font-semibold text-ink [overflow-wrap:anywhere] transition-colors hover:bg-surface-alt active:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
                   >
                     {notion.titre}
                   </button>

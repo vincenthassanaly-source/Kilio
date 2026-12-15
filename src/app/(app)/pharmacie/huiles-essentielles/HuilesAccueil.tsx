@@ -7,7 +7,7 @@ import { PullToRefresh } from "@/components/PullToRefresh";
 import { TransitionLink } from "@/components/TransitionLink";
 import { queryKeys } from "@/lib/query/keys";
 import { PlusIcon } from "@/components/icons";
-import { addCard, addCardIcon, addCardTitre, cardTight, eyebrow, input } from "@/lib/ui";
+import { addCard, addCardIcon, addCardTitre, eyebrow, input } from "@/lib/ui";
 import { pluriel } from "@/lib/pharmacie/format";
 import {
   AUCUN_FILTRE,
@@ -22,7 +22,7 @@ import { IntrouvableCarte } from "../EtatSnapshot";
 import { BadgesListe } from "./BadgesHuile";
 import { AvecHuiles } from "./EtatHuiles";
 import { HuileEditeur } from "./HuileEditeur";
-import { classePuce } from "../styles";
+import { carteLien, classePuce } from "../styles";
 
 const MAX_INDICATIONS_FILTRE = 8;
 
@@ -55,6 +55,8 @@ export function HuilesAccueil() {
                 </span>
                 <span className={addCardTitre}>Ajouter une huile essentielle</span>
               </button>
+              {/* Pas d'AnimatePresence : HuileEditeur appelle history.back() à son démontage, qui doit
+                  précéder le router.push vers la nouvelle fiche. */}
               {ajout && <HuileEditeur huiles={snapshot.huiles} onClose={() => setAjout(false)} />}
 
               {snapshot.huiles.length === 0 ? (
@@ -135,7 +137,7 @@ function Liste({ snapshot, requete, filtres }: { snapshot: HuilesSnapshot; reque
 
   return (
     <section className="flex flex-col gap-2.5" aria-label="Huiles essentielles">
-      <p className={eyebrow} role="status">
+      <p className={`${eyebrow} tabular-nums`} role="status">
         {pluriel(huiles.length, "huile")}
       </p>
       <ul className="flex flex-col gap-2">
@@ -150,10 +152,10 @@ function Liste({ snapshot, requete, filtres }: { snapshot: HuilesSnapshot; reque
 function LigneHuile({ huile }: { huile: PharmaHuile }) {
   return (
     <li>
-      <TransitionLink href={`/pharmacie/huiles-essentielles/${huile.id}`} className={`${cardTight} flex flex-col gap-2`}>
-        <span className="flex flex-col">
-          <span className="text-body font-semibold text-ink">{huile.nom_fr}</span>
-          {huile.nom_latin && <span className="text-small italic text-ink-2">{huile.nom_latin}</span>}
+      <TransitionLink href={`/pharmacie/huiles-essentielles/${huile.id}`} className={`${carteLien} flex flex-col gap-2`}>
+        <span className="flex min-w-0 flex-col">
+          <span className="text-body font-semibold text-ink [overflow-wrap:anywhere]">{huile.nom_fr}</span>
+          {huile.nom_latin && <span className="text-small italic text-ink-2 [overflow-wrap:anywhere]">{huile.nom_latin}</span>}
         </span>
         <BadgesListe huile={huile} />
       </TransitionLink>

@@ -41,7 +41,7 @@ function LigneTraitement({ ligne }: { ligne: LigneResolue }) {
     <li className={`${card} flex flex-col gap-3`}>
       <div className="flex items-start gap-3">
         <span
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-kcal-soft font-display text-body font-bold text-kcal"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-kcal-soft font-display text-body font-bold tabular-nums text-kcal"
         >
           <span aria-hidden>{ligne.ligne.rang}</span>
           <span className="sr-only">Étape {ligne.ligne.rang}</span>
@@ -69,7 +69,7 @@ function LigneTraitement({ ligne }: { ligne: LigneResolue }) {
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="text-micro font-semibold uppercase tracking-wide text-ink-3">{LIBELLE_ROLE[role]}</span>
-                    <span className="text-body font-semibold text-ink">{nom}</span>
+                    <span className="text-body font-semibold text-ink [overflow-wrap:anywhere]">{nom}</span>
                     {resolu.item.note && <span className="text-small text-ink-2">{resolu.item.note}</span>}
                   </span>
                 </>
@@ -82,7 +82,8 @@ function LigneTraitement({ ligne }: { ligne: LigneResolue }) {
                   {href ? (
                     <TransitionLink
                       href={href}
-                      className={`flex min-h-11 items-center gap-2.5 rounded-xl border bg-surface-alt px-3 py-2 ${style.bordure}`}
+                      // Lien plein : retour en teinte (un cran plus sombre que `surface-alt`), sans échelle.
+                      className={`flex min-h-11 items-center gap-2.5 rounded-xl border bg-surface-alt px-3 py-2 transition-colors duration-150 ease-[var(--ease-out)] hover:bg-[color-mix(in_oklch,var(--ink)_6%,var(--surface-alt))] active:bg-[color-mix(in_oklch,var(--ink)_6%,var(--surface-alt))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${style.bordure}`}
                     >
                       {contenu}
                     </TransitionLink>
@@ -137,7 +138,7 @@ function PathologieContenu({ pathologieId }: { pathologieId: string }) {
             <>
               <div className="flex flex-col gap-1">
                 <RetourReferentiel />
-                <h1 className={screenTitle}>{pathologie.nom}</h1>
+                <h1 className={`${screenTitle} [overflow-wrap:anywhere]`}>{pathologie.nom}</h1>
               </div>
 
               {pathologie.resume && <p className="text-body leading-[1.55] text-ink">{pathologie.resume}</p>}
@@ -153,7 +154,7 @@ function PathologieContenu({ pathologieId }: { pathologieId: string }) {
               ) : (
                 <>
                   {profils.length > 1 && (
-                    <div role="group" aria-label="Profil du patient" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+                    <div role="group" aria-label="Profil du patient" className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1">
                       {profils.map(({ profil }) => {
                         const actif = profil === courant.profil;
                         return (

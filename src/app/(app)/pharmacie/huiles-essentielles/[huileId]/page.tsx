@@ -2,6 +2,7 @@
 
 import { use, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { supprimerHuile } from "@/app/actions/huiles";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
@@ -113,7 +114,7 @@ function Fiche({ huile, huiles }: { huile: PharmaHuile; huiles: PharmaHuile[] })
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <Retour />
-        <h1 className={screenTitle}>{huile.nom_fr}</h1>
+        <h1 className={`${screenTitle} [overflow-wrap:anywhere]`}>{huile.nom_fr}</h1>
         {huile.nom_latin && <p className="text-body italic text-ink-2">{huile.nom_latin}</p>}
         <div className="mt-1">
           <BadgeComestible huile={huile} />
@@ -167,8 +168,8 @@ function Fiche({ huile, huiles }: { huile: PharmaHuile; huiles: PharmaHuile[] })
           <dl className="flex flex-col gap-2">
             {identite.map(([libelle, valeur]) => (
               <div key={libelle} className="flex items-baseline justify-between gap-3">
-                <dt className="text-small text-ink-2">{libelle}</dt>
-                <dd className="text-right text-body font-medium text-ink">{valeur}</dd>
+                <dt className="shrink-0 text-small text-ink-2">{libelle}</dt>
+                <dd className="min-w-0 text-right text-body font-medium text-ink [overflow-wrap:anywhere]">{valeur}</dd>
               </div>
             ))}
           </dl>
@@ -183,14 +184,14 @@ function Fiche({ huile, huiles }: { huile: PharmaHuile; huiles: PharmaHuile[] })
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => setEdition(true)} className={`${secondaryButton} min-h-11`}>
+        <button type="button" onClick={() => setEdition(true)} className={`${secondaryButton} min-h-11 hover:bg-surface-alt`}>
           Modifier la fiche
         </button>
-        <button type="button" onClick={supprimer} className={`${dangerButton} min-h-11`}>
+        <button type="button" onClick={supprimer} className={`${dangerButton} min-h-11 hover:bg-surface-alt`}>
           Supprimer
         </button>
       </div>
-      {edition && <HuileEditeur huile={huile} huiles={huiles} onClose={() => setEdition(false)} />}
+      <AnimatePresence>{edition && <HuileEditeur huile={huile} huiles={huiles} onClose={() => setEdition(false)} />}</AnimatePresence>
     </div>
   );
 }

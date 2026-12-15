@@ -12,7 +12,11 @@ import { ErrorInline } from "@/components/ErrorInline";
  * (coquilles `Avec…`), il ne le double pas. */
 export function PharmacieSkeleton({ recherche = false }: { recherche?: boolean }) {
   return (
-    <div className="flex flex-col gap-3" aria-hidden="true">
+    // Annoncé une fois aux lecteurs d'écran (les blocs gris sont muets).
+    <div className="flex flex-col gap-3">
+      <span className="sr-only" role="status">
+        Chargement…
+      </span>
       {recherche && <Skeleton className="h-[46px] w-full rounded-2xl" />}
       <Skeleton className="h-28 w-full rounded-hero" />
       <Skeleton className="h-20 w-full rounded-row" />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { noterCarte } from "@/app/actions/pharmacie";
@@ -36,13 +36,14 @@ const LIBELLES: Record<NoteRevision, string> = {
 };
 
 // « À revoir » se distingue de Difficile et Facile : la carte revient dans la séance.
+// Survol : un cran plus teinté (rouge pour « À revoir », `surface-alt` pour les secondaires).
 const boutonARevoir =
-  "rounded-2xl border border-alert/40 bg-[color-mix(in_oklch,var(--accent-alert)_8%,var(--surface))] font-semibold text-alert transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "rounded-2xl border border-alert/40 bg-[color-mix(in_oklch,var(--accent-alert)_8%,var(--surface))] font-semibold text-alert transition-[color,background-color,border-color,opacity,transform] hover:bg-[color-mix(in_oklch,var(--accent-alert)_14%,var(--surface))] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 function classeBouton(note: NoteRevision): string {
   if (note === "bien") return primaryButton;
   if (note === "a-revoir") return boutonARevoir;
-  return secondaryButton;
+  return `${secondaryButton} hover:bg-surface-alt`;
 }
 
 function classeDelai(note: NoteRevision): string {
@@ -98,6 +99,13 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
   const [revele, setRevele] = useState(false);
   const [enEdition, setEnEdition] = useState<PharmaNotion | null>(null);
   const enAttente = useRef<NoteEnAttente | null>(null);
+  // « Voir la réponse » et les boutons de note se remplacent : le bouton touché
+  // disparaît et le focus clavier tomberait sur la page. Il passe au bloc suivant
+  // (première note, puis « Voir la réponse » ou le bouton de fin de séance).
+  const focusApresAction = useRef(false);
+  const notesRef = useRef<HTMLUListElement>(null);
+  const voirRef = useRef<HTMLButtonElement>(null);
+  const finRef = useRef<HTMLAnchorElement>(null);
 
   const cartes = useMemo(() => new Map(snapshot.cartes.map((c) => [c.id, c])), [snapshot.cartes]);
   const carte = etat.file.length > 0 ? cartes.get(etat.file[0]) : undefined;
@@ -126,6 +134,21 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
     };
   }, [envoyerEnAttente]);
 
+  const carteVue = carte?.id;
+  useLayoutEffect(() => {
+    if (!focusApresAction.current) return;
+    focusApresAction.current = false;
+    const actif = document.activeElement;
+    if (actif && actif !== document.body) return;
+    const cible = !carteVue ? finRef.current : revele ? notesRef.current?.querySelector("button") : voirRef.current;
+    cible?.focus();
+  }, [revele, carteVue]);
+
+  /** À appeler au clic : ne déplace le focus que s'il était sur le bouton (clavier). */
+  function suivreFocus(e: React.MouseEvent<HTMLElement>) {
+    focusApresAction.current = document.activeElement === e.currentTarget;
+  }
+
   if (total === 0) {
     return (
       <div className={`${card} flex flex-col gap-1`} role="status">
@@ -152,7 +175,7 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
             </li>
           ))}
         </ul>
-        <TransitionLink href="/pharmacie" className={`${primaryButton} text-center`}>
+        <TransitionLink ref={finRef} href="/pharmacie" className={`${primaryButton} text-center`}>
           Retour à la Pharmacie
         </TransitionLink>
       </div>
@@ -165,7 +188,8 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
     : undefined;
   const progression = Math.round((etat.fait / total) * 100);
 
-  function noter(note: NoteRevision) {
+  function noter(note: NoteRevision, e: React.MouseEvent<HTMLButtonElement>) {
+    suivreFocus(e);
     envoyerEnAttente();
     const maintenant = new Date();
     const quand = maintenant.toISOString();
@@ -221,7 +245,7 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
           aria-valuetext={`${etat.fait} sur ${total}`}
         >
           <span
-            className="block h-full rounded-full bg-pharmacie transition-[width] duration-200"
+            className="block h-full rounded-full bg-pharmacie transition-[width] duration-200 ease-[var(--ease-out)]"
             style={{ width: `${progression}%` }}
           />
         </span>
@@ -249,7 +273,7 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
           <button
             type="button"
             onClick={() => setEnEdition(notion)}
-            className={`${linkButton} self-start text-small`}
+            className={`${linkButton} self-start rounded text-small underline-offset-2 hover:underline`}
             aria-label={`Modifier la notion ${notion.titre}`}
           >
             Modifier la notion
@@ -258,12 +282,12 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
       </div>
 
       {revele ? (
-        <ul className="grid grid-cols-4 gap-2">
+        <ul ref={notesRef} className="grid grid-cols-4 gap-2" aria-label="Noter la carte">
           {NOTES_REVISION.map((note) => (
             <li key={note}>
               <button
                 type="button"
-                onClick={() => noter(note)}
+                onClick={(e) => noter(note, e)}
                 className={`${classeBouton(note)} flex min-h-14 w-full flex-col items-center justify-center px-1 py-2 text-small leading-tight`}
               >
                 <span>{LIBELLES[note]}</span>
@@ -275,7 +299,15 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
           ))}
         </ul>
       ) : (
-        <button type="button" onClick={() => setRevele(true)} className={`${primaryButton} min-h-12 w-full`}>
+        <button
+          ref={voirRef}
+          type="button"
+          onClick={(e) => {
+            suivreFocus(e);
+            setRevele(true);
+          }}
+          className={`${primaryButton} min-h-12 w-full`}
+        >
           Voir la réponse
         </button>
       )}

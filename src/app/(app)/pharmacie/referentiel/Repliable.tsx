@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { sectionTitle } from "@/lib/ui";
 import { carteNue } from "../styles";
 
@@ -20,12 +20,12 @@ function useOuvert(id: string) {
   return [ouvert, basculer] as const;
 }
 
-function Chevron({ ouvert }: { ouvert: boolean }) {
+function Chevron({ ouvert, survol = false }: { ouvert: boolean; survol?: boolean }) {
   return (
     <svg
       aria-hidden
       viewBox="0 0 20 20"
-      className={`size-4 shrink-0 text-ink-3 transition-transform duration-200 ease-[var(--ease-out)] ${ouvert ? "rotate-180" : ""}`}
+      className={`size-4 shrink-0 text-ink-3 transition-[color,transform] duration-200 ease-[var(--ease-out)] ${survol ? "group-hover:text-ink" : ""} ${ouvert ? "rotate-180" : ""}`}
       fill="none"
       stroke="currentColor"
       strokeWidth={2}
@@ -38,14 +38,16 @@ function Chevron({ ouvert }: { ouvert: boolean }) {
 }
 
 function Panneau({ ouvert, children }: { ouvert: boolean; children: ReactNode }) {
+  // Mouvement réduit : le dépliage (hauteur) est coupé, il ne reste qu'un fondu court.
+  const reduire = useReducedMotion() ?? false;
   return (
     <AnimatePresence initial={false}>
       {ouvert && (
         <motion.div
-          initial={{ height: 0, opacity: 0 }}
+          initial={{ height: reduire ? "auto" : 0, opacity: 0 }}
           animate={{ height: "auto", opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          exit={{ height: reduire ? "auto" : 0, opacity: 0 }}
+          transition={{ duration: reduire ? 0.15 : 0.2, ease: [0.16, 1, 0.3, 1] }}
           className="overflow-hidden"
         >
           {children}
@@ -56,6 +58,7 @@ function Panneau({ ouvert, children }: { ouvert: boolean; children: ReactNode })
 }
 
 const focusEntete = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal";
+const retourEntete = "transition-colors duration-150 ease-[var(--ease-out)] hover:bg-surface-alt active:bg-surface-alt";
 
 // Niveau 1 : le titre de section lui-même sert de bouton, sans conteneur.
 export function SectionRepliable({
@@ -80,13 +83,13 @@ export function SectionRepliable({
           onClick={basculer}
           aria-expanded={ouvert}
           aria-controls={idPanneau}
-          className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-xl text-left ${focusEntete}`}
+          className={`group flex min-h-11 w-full items-center justify-between gap-3 rounded-xl text-left ${focusEntete}`}
         >
           <span className={sectionTitle}>
             {titre}
             {compteur !== undefined && <span className="ml-1.5 font-normal text-ink-3 tabular-nums">{compteur}</span>}
           </span>
-          <Chevron ouvert={ouvert} />
+          <Chevron ouvert={ouvert} survol />
         </button>
       </h2>
       <div id={idPanneau}>
@@ -119,15 +122,17 @@ export function GroupeRepliable({
   const idPanneau = `${id}-contenu`;
 
   return (
-    <div className={carteNue} style={style}>
+    // `overflow-hidden` : le fond teinté des lignes (survol, tap) suit les coins arrondis ;
+    // les anneaux de focus sont donc intérieurs (`ring-inset`) pour ne pas être rognés.
+    <div className={`${carteNue} overflow-hidden`} style={style}>
       <button
         type="button"
         onClick={basculer}
         aria-expanded={ouvert}
         aria-controls={idPanneau}
-        className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-card px-4 text-left ${focusEntete}`}
+        className={`flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left ${ouvert ? "rounded-t-card" : "rounded-card"} ${retourEntete} ${focusEntete} focus-visible:ring-inset`}
       >
-        <span className={`flex items-center gap-2 ${titreClassName}`}>{titre}</span>
+        <span className={`flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] ${titreClassName}`}>{titre}</span>
         <span className="flex shrink-0 items-center gap-2.5">
           <span className="text-caption text-ink-2 tabular-nums">{compteur}</span>
           <Chevron ouvert={ouvert} />
