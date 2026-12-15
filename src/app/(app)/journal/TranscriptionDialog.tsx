@@ -94,7 +94,7 @@ function Corps({ mode, texte, onFermer, onValider, onSupprimer }: Omit<Props, "o
                 aria-busy={enCours}
                 className={`${primaryButton} min-h-11`}
               >
-                Ajouter au texte du jour
+                {enCours ? "Ajout…" : "Ajouter au texte du jour"}
               </button>
             </>
           ) : (

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 vi.mock("@simplewebauthn/browser", () => ({
   browserSupportsWebAuthn: () => true,
@@ -17,7 +18,7 @@ vi.mock("@/app/actions/verrou", () => ({
 }));
 
 import { startAuthentication } from "@simplewebauthn/browser";
-import { etatVerrou, optionsConnexion, verifierConnexion } from "@/app/actions/verrou";
+import { etatVerrou, optionsConnexion, optionsInscription, verifierConnexion } from "@/app/actions/verrou";
 import { VerrouGate } from "./VerrouGate";
 
 const ferme = { ok: true, data: { ouvert: false, configure: true, inscrit: true, inscriptionOuverte: false } };
@@ -46,5 +47,18 @@ describe("VerrouGate", () => {
     await waitFor(() => expect(bouton).toBeEnabled());
     expect(startAuthentication).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("alert").textContent).toBe("");
+  });
+
+  it("enregistre le téléphone avec Entrée depuis le champ du code, nommé par un libellé visible", async () => {
+    vi.mocked(etatVerrou).mockResolvedValue({
+      ok: true,
+      data: { ouvert: false, configure: true, inscrit: false, inscriptionOuverte: true },
+    } as never);
+    vi.mocked(optionsInscription).mockResolvedValue({ ok: false, error: "Code incorrect." } as never);
+    render(<VerrouGate>contenu du journal</VerrouGate>);
+    const champ = await screen.findByLabelText("Code d'enregistrement");
+    await userEvent.type(champ, "mon-code{Enter}");
+    expect(optionsInscription).toHaveBeenCalledWith("mon-code");
+    expect(await screen.findByText("Code incorrect.")).toBeInTheDocument();
   });
 });

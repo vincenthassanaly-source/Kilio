@@ -90,12 +90,20 @@ export function MenuFeuille({ aTexte, enTranscription, peutEffacer, onVoirTexte,
       fermer(true);
       return;
     }
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    // Flèches (en boucle), Début et Fin : le parcours clavier attendu d'un menu.
+    if (!ouvert || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
     const choix = elementsActifs();
     if (choix.length === 0) return;
     e.preventDefault();
     const courant = choix.indexOf(document.activeElement as HTMLButtonElement);
-    const suivant = e.key === "ArrowDown" ? (courant + 1) % choix.length : (courant - 1 + choix.length) % choix.length;
+    const suivant =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? choix.length - 1
+          : e.key === "ArrowDown"
+            ? (courant + 1) % choix.length
+            : (courant - 1 + choix.length) % choix.length;
     choix[suivant].focus();
   }
 
