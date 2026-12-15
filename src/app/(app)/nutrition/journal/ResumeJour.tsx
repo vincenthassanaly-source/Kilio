@@ -97,7 +97,7 @@ export function ResumeJour({
     <div className={`${card} flex flex-col gap-1`}>
       <div className="flex items-center gap-4.5">
         <div className="relative h-[132px] w-[132px] shrink-0">
-          <svg width="132" height="132" viewBox="0 0 132 132">
+          <svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true">
             <circle cx="66" cy="66" r={RADIUS} stroke="var(--surface-alt)" strokeWidth="11" fill="none" />
             <circle
               cx="66"
