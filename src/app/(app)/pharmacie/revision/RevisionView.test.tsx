@@ -101,6 +101,23 @@ describe("RevisionView", () => {
     expect(noterCarte).toHaveBeenCalledWith("a", "facile", expect.any(String));
   });
 
+  it("garde le focus clavier quand « Voir la réponse » et les notes se remplacent", () => {
+    rendre();
+    const voir = screen.getByRole("button", { name: "Voir la réponse" });
+    voir.focus();
+    fireEvent.click(voir);
+    const aRevoir = screen.getByRole("button", { name: /^À revoir/ });
+    expect(aRevoir).toHaveFocus();
+    fireEvent.click(aRevoir);
+    expect(screen.getByRole("button", { name: "Voir la réponse" })).toHaveFocus();
+  });
+
+  it("ne déplace pas le focus après un tap (bouton non focalisé)", () => {
+    rendre();
+    fireEvent.click(screen.getByRole("button", { name: "Voir la réponse" }));
+    expect(document.body).toHaveFocus();
+  });
+
   it("affiche un lien « Modifier la notion » et une seule progression", () => {
     rendre();
     expect(screen.getByRole("button", { name: "Modifier la notion Glycémie" })).toBeInTheDocument();

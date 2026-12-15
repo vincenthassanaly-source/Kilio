@@ -22,6 +22,7 @@ import {
 import { pluriel } from "@/lib/pharmacie/format";
 import type { PharmaNotion } from "@/lib/pharmacie/types";
 import { ContenuColore, IconeNiveau } from "../../ContenuColore";
+import { useRendreFocus } from "../../useRendreFocus";
 
 // Cible tactile de 44 px (min-h-11), anneau de focus au clavier comme les autres boutons.
 const boutonNiveau =
@@ -49,8 +50,10 @@ export function NotionEditeur({
   // Les couleurs de catégorie restent repliées, sauf si la notion en utilise déjà.
   const [autresOuvertes, setAutresOuvertes] = useState(() => contientAutreCouleur(notion.contenu));
   const zoneRef = useRef<HTMLTextAreaElement>(null);
+  const enregistrerRef = useRef<HTMLButtonElement>(null);
 
   useBackClose(true, onClose);
+  useRendreFocus(enCours, enregistrerRef);
 
   // Colore la ligne du curseur (ou toutes les lignes de la sélection) sans
   // que l'utilisateur ait à taper la syntaxe `[couleur]` à la main.
@@ -201,10 +204,15 @@ export function NotionEditeur({
             </p>
           )}
           <div className="flex items-center justify-between gap-3">
-            <button type="button" onClick={supprimer} disabled={enCours} className={dangerButton}>
+            <button
+              type="button"
+              onClick={supprimer}
+              disabled={enCours}
+              className={`${dangerButton} hover:bg-surface-alt disabled:hover:bg-transparent disabled:active:scale-100`}
+            >
               Supprimer
             </button>
-            <button type="submit" disabled={enCours} className={`${primaryButton} min-h-11`}>
+            <button ref={enregistrerRef} type="submit" disabled={enCours} aria-busy={enCours} className={`${primaryButton} min-h-11 disabled:active:scale-100`}>
               {enCours ? "Enregistrement…" : "Enregistrer"}
             </button>
           </div>

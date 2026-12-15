@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { normalizeSearch } from "@/lib/normalize";
 import { input, label } from "@/lib/ui";
 
@@ -26,6 +26,7 @@ export function TagsInput({
 }) {
   const id = useId();
   const [saisie, setSaisie] = useState("");
+  const champRef = useRef<HTMLInputElement>(null);
 
   function ajouter(brut: string) {
     const deja = new Set(valeur.map(normalizeSearch));
@@ -45,6 +46,14 @@ export function TagsInput({
     onChange(valeur.filter((t) => t !== tag));
   }
 
+  // Le bouton touché (« Retirer », suggestion) disparaît de la liste : s'il avait le
+  // focus clavier, celui-ci revient au champ au lieu de tomber sur la page. Seulement après une
+  // activation clavier (detail 0) : sur Android un tap donne aussi le focus au bouton, et déplacer
+  // le focus au champ ouvrirait le clavier virtuel.
+  function rendreFocus(e: React.MouseEvent<HTMLElement>) {
+    if (e.detail === 0 && document.activeElement === e.currentTarget) champRef.current?.focus();
+  }
+
   const choisis = new Set(valeur.map(normalizeSearch));
   const recherche = normalizeSearch(saisie);
   const proposees = suggestions
@@ -59,13 +68,16 @@ export function TagsInput({
       {valeur.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label={`${libelle} choisies`}>
           {valeur.map((tag) => (
-            <li key={tag} className="inline-flex min-h-11 items-center rounded-full bg-surface-alt pl-3 text-label font-medium text-ink">
+            <li key={tag} className="inline-flex min-h-11 max-w-full items-center rounded-full bg-surface-alt pl-3 text-label font-medium text-ink [overflow-wrap:anywhere]">
               {tag}
               <button
                 type="button"
-                onClick={() => retirer(tag)}
+                onClick={(e) => {
+                  rendreFocus(e);
+                  retirer(tag);
+                }}
                 aria-label={`Retirer ${tag}`}
-                className="flex size-11 items-center justify-center rounded-full text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2 transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-ink/5 hover:text-ink active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
               >
                 <svg aria-hidden viewBox="0 0 20 20" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
                   <path d="m5 5 10 10M15 5 5 15" />
@@ -76,6 +88,7 @@ export function TagsInput({
         </ul>
       )}
       <input
+        ref={champRef}
         id={id}
         type="text"
         value={saisie}
@@ -99,7 +112,10 @@ export function TagsInput({
             <li key={s}>
               <button
                 type="button"
-                onClick={() => ajouter(s)}
+                onClick={(e) => {
+                  rendreFocus(e);
+                  ajouter(s);
+                }}
                 className="inline-flex min-h-11 items-center gap-1 rounded-full border border-line bg-surface px-3 text-small font-medium text-ink-2 transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-alt active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
               >
                 <span aria-hidden>+</span>

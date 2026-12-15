@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { TransitionLink } from "@/components/TransitionLink";
 import { queryKeys } from "@/lib/query/keys";
-import { cardTight, eyebrow, input } from "@/lib/ui";
+import { eyebrow, input } from "@/lib/ui";
 import { pluriel } from "@/lib/pharmacie/format";
 import {
   classeParId,
@@ -23,6 +23,13 @@ import { styleClasse } from "@/lib/pharmacie/couleurClasse";
 import { IntrouvableCarte } from "../EtatSnapshot";
 import { AvecReferentiel } from "./EtatReferentiel";
 import { GroupeRepliable, SectionRepliable } from "./Repliable";
+import { carteLien } from "../styles";
+
+// Ligne d'un groupe repliable (classe, médicament) : pleine largeur de la carte,
+// retour en teinte au survol et au tap, anneau de focus intérieur (la carte rogne
+// ce qui déborde de ses coins arrondis).
+const ligneGroupe =
+  "flex min-h-11 items-center border-t border-line px-4 py-2 transition-colors duration-150 ease-[var(--ease-out)] hover:bg-surface-alt active:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kcal [li:first-child>&]:border-t-0";
 
 export function ReferentielAccueil() {
   const queryClient = useQueryClient();
@@ -75,7 +82,7 @@ function Resultats({ snapshot, requete }: { snapshot: PharmaRefSnapshot; requete
 
   if (resultats.length === 0) {
     return (
-      <p className="text-body text-ink-2" role="status">
+      <p className="text-body text-ink-2 [overflow-wrap:anywhere]" role="status">
         Rien ne correspond à « {requete.trim()} ».
       </p>
     );
@@ -85,9 +92,9 @@ function Resultats({ snapshot, requete }: { snapshot: PharmaRefSnapshot; requete
     <ul className="flex flex-col gap-2" aria-label="Résultats de recherche">
       {resultats.map((r) => (
         <li key={`${r.type}-${r.id}`}>
-          <TransitionLink href={hrefResultat(r)} className={`${cardTight} flex flex-col gap-0.5`}>
+          <TransitionLink href={hrefResultat(r)} className={`${carteLien} flex flex-col gap-0.5`}>
             <span className="text-micro font-semibold uppercase tracking-wide text-ink-3">{ETIQUETTE_TYPE[r.type]}</span>
-            <span className="text-body font-semibold text-ink">{r.titre}</span>
+            <span className="text-body font-semibold text-ink [overflow-wrap:anywhere]">{r.titre}</span>
             {r.detail && <span className="text-small text-ink-2">{r.detail}</span>}
           </TransitionLink>
         </li>
@@ -110,10 +117,10 @@ function Sommaire({ snapshot }: { snapshot: PharmaRefSnapshot }) {
               <li key={pathologie.id}>
                 <TransitionLink
                   href={`/pharmacie/referentiel/pathologie/${pathologie.id}`}
-                  className={`${cardTight} flex items-baseline justify-between gap-3`}
+                  className={`${carteLien} flex items-baseline justify-between gap-3`}
                 >
-                  <span className="text-body font-semibold text-ink">{pathologie.nom}</span>
-                  <span className={`${eyebrow} shrink-0 font-normal`}>{pluriel(profils.length, "profil")}</span>
+                  <span className="min-w-0 text-body font-semibold text-ink [overflow-wrap:anywhere]">{pathologie.nom}</span>
+                  <span className={`${eyebrow} shrink-0 font-normal tabular-nums`}>{pluriel(profils.length, "profil")}</span>
                 </TransitionLink>
               </li>
             );
@@ -139,15 +146,15 @@ function Sommaire({ snapshot }: { snapshot: PharmaRefSnapshot }) {
                 compteur={classes.length}
                 style={styleClasse(snapshot, racine)}
               >
-                <ul className="flex flex-col px-4">
+                <ul className="flex flex-col">
                   {classes.map((classe) => (
                     <li key={classe.id}>
                       <TransitionLink
                         href={`/pharmacie/referentiel/classe/${classe.id}`}
-                        className="relative flex min-h-11 items-center justify-between gap-3 border-t border-line py-2 first:border-t-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+                        className={`${ligneGroupe} justify-between gap-3`}
                       >
-                        <span className="text-body font-medium text-ink">{classe.nom}</span>
-                        <span className="shrink-0 text-caption text-ink-2">{nbMoleculesDeClasse(snapshot, classe.id)}</span>
+                        <span className="min-w-0 text-body font-medium text-ink [overflow-wrap:anywhere]">{classe.nom}</span>
+                        <span className="shrink-0 text-caption tabular-nums text-ink-2">{nbMoleculesDeClasse(snapshot, classe.id)}</span>
                       </TransitionLink>
                     </li>
                   ))}
@@ -173,10 +180,10 @@ function Sommaire({ snapshot }: { snapshot: PharmaRefSnapshot }) {
                   <li key={molecule.id} style={styleClasse(snapshot, classeParId(snapshot, molecule.classe_id))}>
                     <TransitionLink
                       href={`/pharmacie/referentiel/medicament/${molecule.id}`}
-                      className="flex min-h-11 items-center gap-2.5 px-4 py-2 text-body text-ink border-t border-line first:border-t-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+                      className={`${ligneGroupe} gap-2.5 text-body text-ink`}
                     >
                       <span aria-hidden className="size-2 shrink-0 rounded-full bg-[var(--classe)]" />
-                      {molecule.dci}
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{molecule.dci}</span>
                     </TransitionLink>
                   </li>
                 ))}

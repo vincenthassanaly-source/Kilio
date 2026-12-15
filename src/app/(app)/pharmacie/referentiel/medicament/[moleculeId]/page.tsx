@@ -1,10 +1,10 @@
 "use client";
 
 import { use, useState } from "react";
+import { AnimatePresence } from "framer-motion";
 import { TransitionLink } from "@/components/TransitionLink";
 import {
   card,
-  cardTight,
   eyebrow,
   pillClasse,
   pillIndication,
@@ -27,7 +27,7 @@ import { IntrouvableCarte } from "../../../EtatSnapshot";
 import { RetourReferentiel } from "../../RetourReferentiel";
 import { AvecReferentiel, BlocInfo } from "../../EtatReferentiel";
 import { MoleculeEditeur } from "./MoleculeEditeur";
-import { carteClasse, carteNue, pastilleLien } from "../../../styles";
+import { carteClasse, carteLien, carteNue, pastilleLien } from "../../../styles";
 
 export default function MedicamentPage({ params }: { params: Promise<{ moleculeId: string }> }) {
   const { moleculeId } = use(params);
@@ -58,7 +58,7 @@ export default function MedicamentPage({ params }: { params: Promise<{ moleculeI
               <div className="flex flex-col gap-1">
                 <RetourReferentiel href={classe ? `/pharmacie/referentiel/classe/${classe.id}` : undefined} />
                 {chemin.length > 0 && <p className={eyebrow}>{chemin.map((c) => c.nom).join(" › ")}</p>}
-                <h1 className={screenTitle}>{molecule.dci}</h1>
+                <h1 className={`${screenTitle} [overflow-wrap:anywhere]`}>{molecule.dci}</h1>
                 {molecule.association && <span className={`${pillClasse} self-start`}>Association fixe</span>}
               </div>
 
@@ -113,8 +113,8 @@ export default function MedicamentPage({ params }: { params: Promise<{ moleculeI
                         key={specialite.id}
                         className="flex items-baseline justify-between gap-3 border-t border-line px-4 py-3 first:border-t-0"
                       >
-                        <span className="text-body font-semibold text-ink">{specialite.nom}</span>
-                        {specialite.dosages && <span className="text-right text-small text-ink-2">{specialite.dosages}</span>}
+                        <span className="min-w-0 text-body font-semibold text-ink [overflow-wrap:anywhere]">{specialite.nom}</span>
+                        {specialite.dosages && <span className="text-right text-small tabular-nums text-ink-2">{specialite.dosages}</span>}
                       </li>
                     ))}
                   </ul>
@@ -145,7 +145,7 @@ export default function MedicamentPage({ params }: { params: Promise<{ moleculeI
                       <li key={pathologie.id}>
                         <TransitionLink
                           href={`/pharmacie/referentiel/pathologie/${pathologie.id}`}
-                          className={`${cardTight} block text-body font-semibold text-ink`}
+                          className={`${carteLien} block text-body font-semibold text-ink [overflow-wrap:anywhere]`}
                         >
                           {pathologie.nom}
                         </TransitionLink>
@@ -155,10 +155,10 @@ export default function MedicamentPage({ params }: { params: Promise<{ moleculeI
                 </section>
               )}
 
-              <button type="button" onClick={() => setEdition(true)} className={`${secondaryButton} min-h-11 self-start`}>
+              <button type="button" onClick={() => setEdition(true)} className={`${secondaryButton} min-h-11 self-start hover:bg-surface-alt`}>
                 Modifier la fiche
               </button>
-              {edition && <MoleculeEditeur molecule={molecule} onClose={() => setEdition(false)} />}
+              <AnimatePresence>{edition && <MoleculeEditeur molecule={molecule} onClose={() => setEdition(false)} />}</AnimatePresence>
             </div>
           );
         }}
