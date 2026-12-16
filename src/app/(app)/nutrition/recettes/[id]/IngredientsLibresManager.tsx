@@ -10,7 +10,6 @@ import {
 import type { Tables } from "@/lib/supabase/types";
 import {
   actionsLigne,
-  cardTight,
   errorText,
   ghostButton,
   input,
@@ -20,6 +19,7 @@ import {
 import { runAction } from "@/lib/actions/runAction";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { useMasques } from "@/lib/actions/elementsMasques";
+import { ligneAvecControles } from "../../styles";
 import { boutonSupprimerLigne } from "../../suppressionLigne";
 
 type IngredientLibreRow = Tables<"recette_ingredients_libres">;
@@ -38,7 +38,7 @@ function IngredientLibreLine({
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <li className={`${cardTight} flex flex-col gap-2`}>
+    <li className={`${ligneAvecControles} flex flex-col gap-2`}>
       <div className="min-w-0">
         {editing ? (
           <div className="flex flex-col gap-2">
@@ -64,7 +64,11 @@ function IngredientLibreLine({
             {ingredient.quantite && <p className="text-caption text-ink-2">{ingredient.quantite}</p>}
           </>
         )}
-        {error && <p className={errorText}>{error}</p>}
+        {error && (
+          <p className={errorText} role="alert">
+            {error}
+          </p>
+        )}
       </div>
       <div className={actionsLigne}>
         {editing ? (
@@ -149,8 +153,8 @@ function AddIngredientLibreForm({ recetteId }: { recetteId: string }) {
       <input type="hidden" name="recette_id" value={recetteId} />
 
       <div className="flex gap-2">
-        <input name="nom" placeholder="Ingrédient" required className={`min-w-0 flex-1 ${input}`} />
-        <input name="quantite" placeholder="Quantité" className={`w-28 ${input}`} />
+        <input name="nom" placeholder="Ingrédient" aria-label="Nom de l'ingrédient" required className={`min-w-0 flex-1 ${input}`} />
+        <input name="quantite" placeholder="Quantité" aria-label="Quantité (optionnel)" className={`w-28 ${input}`} />
       </div>
 
       {state.error && (

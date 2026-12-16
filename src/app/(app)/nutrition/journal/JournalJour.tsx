@@ -20,6 +20,9 @@ export async function JournalDateLibelle({ searchParams }: { searchParams: Journ
     weekday: "long",
     day: "numeric",
     month: "long",
+    // La date ISO est lue à minuit UTC : formatée en UTC, elle ne recule
+    // jamais d'un jour selon le fuseau du serveur.
+    timeZone: "UTC",
   });
   return <p className={`${eyebrow} first-letter:uppercase`}>{dateLabel}</p>;
 }

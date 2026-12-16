@@ -5,7 +5,6 @@ import { addEtape, removeEtape, updateEtape, type EtapeFormState } from "@/app/a
 import type { Tables } from "@/lib/supabase/types";
 import {
   actionsLigne,
-  cardTight,
   errorText,
   ghostButton,
   input,
@@ -15,6 +14,7 @@ import {
 import { runAction } from "@/lib/actions/runAction";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { useMasques } from "@/lib/actions/elementsMasques";
+import { ligneAvecControles } from "../../styles";
 import { boutonSupprimerLigne } from "../../suppressionLigne";
 
 type EtapeRow = Tables<"recette_etapes">;
@@ -28,7 +28,7 @@ function EtapeLine({ etape, index, recetteId }: { etape: EtapeRow; index: number
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <li className={`${cardTight} flex flex-col gap-2`}>
+    <li className={`${ligneAvecControles} flex flex-col gap-2`}>
       <div className="flex flex-col gap-2">
         <div className="min-w-0">
           {editing ? (
@@ -39,7 +39,7 @@ function EtapeLine({ etape, index, recetteId }: { etape: EtapeRow; index: number
                 onChange={(e) => setTitre(e.target.value)}
                 placeholder="Titre (optionnel)"
                 aria-label="Titre de l'étape (optionnel)"
-                className={`text-small ${input}`}
+                className={input}
               />
               <textarea
                 value={consigne}
@@ -47,7 +47,7 @@ function EtapeLine({ etape, index, recetteId }: { etape: EtapeRow; index: number
                 rows={3}
                 placeholder="Consigne"
                 aria-label="Consigne de l'étape"
-                className={`text-small ${input}`}
+                className={input}
               />
               <textarea
                 value={astuce}
@@ -55,7 +55,7 @@ function EtapeLine({ etape, index, recetteId }: { etape: EtapeRow; index: number
                 rows={2}
                 placeholder="Astuce du chef (optionnel)"
                 aria-label="Astuce du chef (optionnel)"
-                className={`text-small ${input}`}
+                className={input}
               />
             </div>
           ) : (
@@ -70,7 +70,11 @@ function EtapeLine({ etape, index, recetteId }: { etape: EtapeRow; index: number
               )}
             </>
           )}
-          {error && <p className={errorText}>{error}</p>}
+          {error && (
+            <p className={errorText} role="alert">
+              {error}
+            </p>
+          )}
         </div>
         <div className={actionsLigne}>
           {editing ? (
@@ -157,11 +161,20 @@ function AddEtapeForm({ recetteId }: { recetteId: string }) {
     <form ref={formRef} action={formAction} className="flex flex-col gap-2">
       <input type="hidden" name="recette_id" value={recetteId} />
 
-      <input name="titre" placeholder="Titre (optionnel, ex. Aux fourneaux !)" className={input} />
-      <textarea name="consigne" placeholder="Consigne"
-                aria-label="Consigne de l'étape" rows={3} required className={input} />
-      <textarea name="astuce" placeholder="Astuce du chef (optionnel)"
-                aria-label="Astuce du chef (optionnel)" rows={2} className={input} />
+      <input
+        name="titre"
+        placeholder="Titre (optionnel, ex. Aux fourneaux !)"
+        aria-label="Titre de l'étape (optionnel)"
+        className={input}
+      />
+      <textarea name="consigne" placeholder="Consigne" aria-label="Consigne de l'étape" rows={3} required className={input} />
+      <textarea
+        name="astuce"
+        placeholder="Astuce du chef (optionnel)"
+        aria-label="Astuce du chef (optionnel)"
+        rows={2}
+        className={input}
+      />
 
       {state.error && (
         <p className={errorText} role="alert">

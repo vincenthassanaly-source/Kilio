@@ -4,7 +4,8 @@ import { useId } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MOMENTS_REPAS, MOMENT_LABELS, type Nutrition } from "@/lib/nutrition/compute";
 import type { Enums } from "@/lib/supabase/types";
-import { cardTight, nameTextComplet } from "@/lib/ui";
+import { nameTextComplet } from "@/lib/ui";
+import { anneauFocus, ligneAvecControles } from "../styles";
 import { boutonSupprimerLigne } from "../suppressionLigne";
 
 export type JournalEntryView = {
@@ -17,9 +18,6 @@ export type JournalEntryView = {
   cle: string;
   quantite: number;
 };
-
-const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 function EntryRow({
   entry,
@@ -37,7 +35,9 @@ function EntryRow({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.18 }}
-      className={`${cardTight} flex items-center gap-2 py-2 pr-2`}
+      // Carte sans échelle au tap (elle porte deux boutons) : retour en teinte
+      // sur la zone qui rouvre le dosage.
+      className={`${ligneAvecControles} flex items-center gap-1 p-1.5`}
     >
       {/* Toute la ligne (nom, détail, kcal) rouvre le dosage pré-rempli. */}
       <button
@@ -45,7 +45,7 @@ function EntryRow({
         onClick={() => onOpen(entry)}
         aria-haspopup="dialog"
         aria-label={`Modifier « ${entry.label} », ${entry.detail}`}
-        className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl text-left ${focusRing}`}
+        className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 rounded-[14px] px-2 py-1.5 text-left transition-colors duration-150 ease-[var(--ease-out)] hover:bg-surface-alt active:bg-surface-alt ${anneauFocus}`}
       >
         <span className="min-w-0">
           <span className={`block ${nameTextComplet} font-semibold`}>{entry.label}</span>

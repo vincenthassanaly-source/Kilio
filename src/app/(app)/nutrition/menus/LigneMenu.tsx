@@ -15,6 +15,7 @@ import { vibrate } from "@/lib/haptics";
 import { runAction } from "@/lib/actions/runAction";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { useMasques } from "@/lib/actions/elementsMasques";
+import { anneauFocus as focusRing } from "../styles";
 
 // Même panneau que la saisie (dosage, aperçu macros), chargé à la demande.
 const AjoutRepasPanneau = dynamic(
@@ -35,9 +36,6 @@ export type RepasPlanifie = {
   moment: MomentRepas;
   date: string;
 };
-
-const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 /**
  * Ligne d'un créneau : la coche valide « mangé » (le repas entre dans le
@@ -115,7 +113,9 @@ export function LigneMenu({ repas, jourLabel }: { repas: RepasPlanifie; jourLabe
         className={`flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl text-left ${focusRing}`}
       >
         <span className="min-w-0 flex-1">
-          <span className={`block truncate text-body font-semibold ${mange ? "text-ink-2" : "text-ink"}`}>{repas.label}</span>
+          {/* Le nom passe à la ligne plutôt que d'être tronqué, comme au Carnet :
+              deux variantes d'un même plat ne diffèrent souvent qu'à la fin. */}
+          <span className={`block break-words text-body font-semibold ${mange ? "text-ink-2" : "text-ink"}`}>{repas.label}</span>
           <span className="block truncate text-caption text-ink-2">{repas.detail}</span>
         </span>
         <span className="shrink-0 font-display text-small font-semibold tabular-nums text-ink-2">

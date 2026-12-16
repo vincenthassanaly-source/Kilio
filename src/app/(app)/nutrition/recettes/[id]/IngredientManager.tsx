@@ -10,7 +10,6 @@ import {
 import type { Tables } from "@/lib/supabase/types";
 import {
   actionsLigne,
-  cardTight,
   errorText,
   ghostButton,
   input,
@@ -21,6 +20,7 @@ import { runAction } from "@/lib/actions/runAction";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { nutritionAliment, rechercherCatalogue, type CatalogueAliment } from "@/lib/nutrition/compute";
+import { anneauFocus as focusRing, ligneAvecControles } from "../../styles";
 import { boutonSupprimerLigne } from "../../suppressionLigne";
 
 const UNITE_LABEL: Record<string, string> = { g: "g", ml: "ml", piece: "pièce" };
@@ -42,7 +42,7 @@ function IngredientLine({
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <li className={`${cardTight} flex flex-col gap-2`}>
+    <li className={`${ligneAvecControles} flex flex-col gap-2`}>
       <div className="min-w-0">
         <p className={nameTextComplet}>{ingredient.aliment.nom}</p>
         {editing ? (
@@ -64,7 +64,11 @@ function IngredientLine({
             {Number(ingredient.quantite).toLocaleString("fr-FR")} {UNITE_LABEL[ingredient.unite]}
           </p>
         )}
-        {error && <p className={errorText}>{error}</p>}
+        {error && (
+          <p className={errorText} role="alert">
+            {error}
+          </p>
+        )}
       </div>
       <div className={actionsLigne}>
         {editing ? (
@@ -131,8 +135,6 @@ function IngredientLine({
 
 const initialState: IngredientFormState = { error: null };
 
-const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 /** Aliments de la base au format du catalogue du Carnet, pour réutiliser sa recherche. */
 function versCatalogue(aliments: Tables<"aliments">[]): CatalogueAliment[] {

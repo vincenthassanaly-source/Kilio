@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { addJournalEntry, type JournalFormState } from "@/app/actions/journal";
@@ -20,9 +20,8 @@ import { errorText, ghostButton, primaryButton } from "@/lib/ui";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { PlusIcon } from "@/components/icons";
 import { MoinsIcon } from "../../MoinsIcon";
+import { anneauFocus as focusRing } from "../../styles";
 
-const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 const boutonPortion = `flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-surface text-ink transition-[background-color,opacity,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-alt active:scale-[0.97] disabled:opacity-60 ${focusRing}`;
 
 // Portions par pas d'une demi : « 1,5 portion » se mange aussi.
@@ -70,6 +69,7 @@ export function RecetteMacros({
 }) {
   const [count, setCount] = useState(1);
   const [detailOpen, setDetailOpen] = useState(false);
+  const detailId = useId();
   const router = useRouter();
   const queryClient = useQueryClient();
   // Pré-rempli selon l'heure, à l'ouverture de la fiche (constat R-P0-1).
@@ -121,6 +121,7 @@ export function RecetteMacros({
           </button>
           <span className="min-w-8 text-center font-display text-base font-semibold text-ink tabular-nums" aria-live="polite">
             {fmt(count)}
+            <span className="sr-only"> portion{count > 1 ? "s" : ""}</span>
           </span>
           <button
             type="button"
@@ -173,12 +174,14 @@ export function RecetteMacros({
           <button
             type="button"
             onClick={() => setDetailOpen((o) => !o)}
+            aria-expanded={detailOpen}
+            aria-controls={detailId}
             className={`self-start ${ghostButton}`}
           >
             {detailOpen ? "Masquer le détail" : "Voir le détail nutritionnel"}
           </button>
           {detailOpen && (
-            <div className="overflow-hidden rounded-xl border border-line">
+            <div id={detailId} className="overflow-hidden rounded-xl border border-line">
               <table className="w-full text-small tabular-nums">
                 <thead>
                   <tr className="border-b border-line bg-surface-alt text-ink-2">
