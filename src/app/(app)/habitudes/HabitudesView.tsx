@@ -73,7 +73,9 @@ export function HabitudesView({ today }: { today: string }) {
         </div>
       )}
 
-      {view === "historique" && <HistoriqueView habitudes={habitudes} isError={isError} />}
+      {view === "historique" && (
+        <HistoriqueView habitudes={habitudes} isError={isError} isLoading={isLoading} onRetry={() => refetch()} />
+      )}
 
       {view === "archives" && <ArchivesView />}
     </div>

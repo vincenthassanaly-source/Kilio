@@ -64,6 +64,20 @@ describe("HistoriqueView", () => {
     expect(screen.getByRole("button", { name: "Mois précédent" })).toBeInTheDocument();
   });
 
+  it("garde le focus sur la flèche après un changement de mois", async () => {
+    wrap(<HistoriqueView habitudes={[h as never]} />);
+    const suivant = screen.getByRole("button", { name: "Mois suivant" });
+    suivant.focus();
+    fireEvent.click(suivant);
+    expect(screen.getByRole("button", { name: "Mois suivant" })).toBe(suivant);
+    expect(document.activeElement).toBe(suivant);
+  });
+
+  it("montre une silhouette, pas l'état vide, tant que les habitudes chargent", () => {
+    wrap(<HistoriqueView habitudes={[]} isLoading />);
+    expect(screen.queryByText(/Aucune habitude/)).not.toBeInTheDocument();
+  });
+
   it("affiche une erreur plutôt que « aucune habitude » quand le chargement a échoué", () => {
     wrap(<HistoriqueView habitudes={[]} isError />);
     expect(screen.getByRole("alert")).toHaveTextContent("Impossible de charger les habitudes.");

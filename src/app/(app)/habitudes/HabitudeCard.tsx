@@ -189,7 +189,12 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
             }
           : undefined
       }
-      className={`${listCard} ${cochable ? "cursor-pointer" : "active:scale-100!"}`}
+      // Carte qui porte ses propres commandes (coche, menu « … », champ) :
+      // retour en teinte plutôt qu'en échelle, pour que presser le menu ne
+      // fasse pas trembler toute la carte (DESIGN.md, Cards).
+      className={`${listCard} active:scale-100! ${
+        cochable ? "cursor-pointer [@media(hover:hover)]:hover:bg-surface-alt/60 active:bg-surface-alt" : ""
+      }`}
     >
       <div className="flex items-start gap-3">
         <ProgressRing
@@ -217,7 +222,7 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
               className="relative flex h-full w-full items-center justify-center after:absolute after:-inset-[5px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
             >
               {fait ? (
-                <svg width="12" height="12" viewBox="0 0 12 12">
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                   <path d="M1 6l3.2 3.2L11 2" stroke="var(--accent-habitudes)" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               ) : (
@@ -276,7 +281,7 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
                 }}
                 enterKeyHint="done"
                 disabled={isPending}
-                className={`${input} w-24 py-2.5`}
+                className={`${input} w-24`}
               />
               <span className={metaText}>
                 {habitude.unite}
