@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getEvenements } from "@/app/actions/evenements";
 import { getSyntheseSemaine } from "@/app/actions/sante";
 import { getTachesAvecRelations } from "@/app/actions/taches";
+import { ErrorInline } from "@/components/ErrorInline";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { TransitionLink } from "@/components/TransitionLink";
 import { tachesEnRetard } from "@/lib/aujourdhui/compute";
@@ -17,6 +18,7 @@ import { libelleDuree } from "@/lib/taches/compute";
 import { card, linkButton, sectionTitle } from "@/lib/ui";
 import { EnRetardSection } from "../_accueil/EnRetardSection";
 import { MenuAssistantRevue } from "./MenuAssistantRevue";
+import { RevueSquelette } from "./RevueSquelette";
 import { SyntheseSemaine } from "../nutrition/bilan/SyntheseSemaine";
 
 const NB_TERMINEES_VISIBLES = 5;
@@ -45,20 +47,27 @@ export function RevueView({ today }: { today: string }) {
   const avenirDebut = shiftDate(today, 1);
   const avenirFin = shiftDate(today, 7);
 
-  const { data: taches, isLoading: tachesChargent } = useQuery({
+  const tachesQuery = useQuery({
     queryKey: queryKeys.taches,
     queryFn: getTachesAvecRelations,
   });
-  const { data: evenementsPasses = [] } = useQuery({
+  const passesQuery = useQuery({
     queryKey: queryKeys.evenementsPlage(passeDebut, today),
     queryFn: () => getEvenements(passeDebut, today),
   });
-  const { data: evenementsAvenir = [] } = useQuery({
+  const avenirQuery = useQuery({
     queryKey: queryKeys.evenementsPlage(avenirDebut, avenirFin),
     queryFn: () => getEvenements(avenirDebut, avenirFin),
   });
+  const taches = tachesQuery.data;
+  const evenementsPasses = passesQuery.data ?? [];
+  const evenementsAvenir = avenirQuery.data;
 
-  const { data: sante } = useQuery({
+  const {
+    data: sante,
+    isError: santeEnErreur,
+    refetch: rechargerSante,
+  } = useQuery({
     queryKey: queryKeys.syntheseSemaine(today),
     queryFn: () => getSyntheseSemaine(today),
   });
@@ -66,16 +75,26 @@ export function RevueView({ today }: { today: string }) {
   const liste = useMemo(() => taches ?? [], [taches]);
   const bilan = useMemo(() => bilanSemaine(liste, today), [liste, today]);
   const enRetard = useMemo(() => tachesEnRetard(liste, today), [liste, today]);
-  const jours = useMemo(() => semaineProchaine(liste, evenementsAvenir, today), [liste, evenementsAvenir, today]);
+  const jours = useMemo(
+    () => semaineProchaine(liste, evenementsAvenir ?? [], today),
+    [liste, evenementsAvenir, today]
+  );
   const sansDate = nbSansDate(liste);
 
-  if (tachesChargent) {
+  if (tachesQuery.isLoading) return <RevueSquelette />;
+
+  // Sans tâches ni agenda, les étapes afficheraient des zéros et « Rien en
+  // retard » : un état faux. On le dit plutôt, avec de quoi réessayer.
+  if (tachesQuery.isError || passesQuery.isError || avenirQuery.isError) {
     return (
-      <div className="flex flex-col gap-5" aria-busy="true">
-        <Skeleton className="h-[76px] w-full rounded-card" />
-        <Skeleton className="h-60 w-full rounded-card" />
-        <Skeleton className="h-48 w-full rounded-card" />
-      </div>
+      <ErrorInline
+        message="Impossible de charger la revue."
+        retry={() => {
+          if (tachesQuery.isError) void tachesQuery.refetch();
+          if (passesQuery.isError) void passesQuery.refetch();
+          if (avenirQuery.isError) void avenirQuery.refetch();
+        }}
+      />
     );
   }
 
@@ -194,6 +213,8 @@ export function RevueView({ today }: { today: string }) {
         </h2>
         {sante ? (
           <SyntheseSemaine synthese={sante} lienBilan />
+        ) : santeEnErreur ? (
+          <ErrorInline message="Impossible de charger la santé de la semaine." retry={() => void rechargerSante()} />
         ) : (
           <Skeleton className="h-40 w-full rounded-card" />
         )}
@@ -209,7 +230,7 @@ export function RevueView({ today }: { today: string }) {
               {sansDate === 1 ? "1 tâche n'a pas d'échéance" : `${sansDate} tâches n'ont pas d'échéance`} : à dater ou à
               abandonner.
             </p>
-            <TransitionLink href="/taches" className={`shrink-0 ${linkButton}`}>
+            <TransitionLink href="/taches" aria-label="Voir les tâches" className={`shrink-0 ${linkButton}`}>
               Voir
             </TransitionLink>
           </div>
