@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/BackLink";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 
 // Silhouettes propres à Collection : tuiles carrées sur deux colonnes, comme
@@ -41,6 +42,26 @@ export function AjoutsSkeleton() {
         <Skeleton className="h-[46px] flex-1 rounded-2xl" />
       </div>
       <Skeleton className="h-[46px] w-full rounded-2xl" />
+    </div>
+  );
+}
+
+/** Page d'une collection pendant le chargement : le lien retour reste en place,
+ * puis le nom (22 px), « Renommer » et « Supprimer », les ajouts et la grille.
+ * Partagée par loading.tsx et CollectionDetailView pour garder une seule silhouette. */
+export function CollectionDetailSkeleton() {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <BackLink href="/collection">Collection</BackLink>
+        <Skeleton className="mt-1 h-7 w-3/5" />
+        <div className="flex gap-2">
+          <Skeleton className="h-[35px] w-24 rounded-xl" />
+          <Skeleton className="h-[35px] w-24 rounded-xl" />
+        </div>
+      </div>
+      <AjoutsSkeleton />
+      <ElementsSkeleton />
     </div>
   );
 }

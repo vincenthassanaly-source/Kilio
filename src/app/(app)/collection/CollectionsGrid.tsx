@@ -6,7 +6,7 @@ import { motion } from "framer-motion";
 import { getCollectionsAvecApercu, type CollectionAvecApercu } from "@/app/actions/collections";
 import { queryKeys } from "@/lib/query/keys";
 import { useMasques } from "@/lib/actions/elementsMasques";
-import { CollectionMosaic } from "./CollectionMosaic";
+import { CollectionMosaic, PhotoPlaceholderIcon } from "./CollectionMosaic";
 import { AddCollectionToggle } from "./AddCollectionToggle";
 import { ReorganiserCollectionsModal } from "./ReorganiserCollectionsModal";
 import { CollectionsSkeleton } from "./GrilleSkeleton";
@@ -21,7 +21,8 @@ function CollectionsMosaic({ collections }: { collections: CollectionAvecApercu[
   if (collections.length === 0) {
     return (
       <div className="flex flex-col items-center gap-1 rounded-card border border-dashed border-control-border px-6 py-10 text-center">
-        <p className="text-body font-semibold text-ink">Aucune collection pour l&apos;instant</p>
+        <PhotoPlaceholderIcon />
+        <p className="mt-1 text-body font-semibold text-ink">Aucune collection pour l&apos;instant</p>
         <p className="text-small text-ink-2 text-balance">Crée-en une avec « Ajouter une collection », puis range-y tes photos et tes liens vidéo.</p>
       </div>
     );

@@ -193,17 +193,18 @@ export function AddPhotoButton({
         </label>
       </div>
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setVideoOpen((v) => !v)}
-          aria-expanded={videoOpen}
-          className={`${ADD_PHOTO_BUTTON} ${videoPending ? "opacity-60" : ""}`}
-        >
-          <VideoIcon />
-          Lien vidéo
-        </button>
-      </div>
+      {/* Bloqué pendant l'ajout : refermer le formulaire en cours d'envoi
+          masquerait l'erreur éventuelle du lien. */}
+      <button
+        type="button"
+        onClick={() => setVideoOpen((v) => !v)}
+        aria-expanded={videoOpen}
+        disabled={videoPending}
+        className={`${ADD_PHOTO_BUTTON} disabled:pointer-events-none disabled:opacity-60`}
+      >
+        <VideoIcon />
+        Lien vidéo
+      </button>
 
       {videoOpen && (
         // noValidate : sans lui, un texte qui n'est pas une URL déclenche la bulle
