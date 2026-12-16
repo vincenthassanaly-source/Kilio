@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { PartiFormModal, ProgrammeFormModal } from "./PartisForms";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { PartiFormModal, ProgrammeFormModal, PropositionFormModal } from "./PartisForms";
 
 vi.mock("@/app/actions/opinions-partis", () => ({
   creerParti: vi.fn(),
@@ -36,5 +36,17 @@ describe("formulaires de partis : charte des libellés", () => {
     render(<ProgrammeFormModal {...handlers} partiId="p1" />);
     expect(screen.getByRole("dialog", { name: "Nouveau programme" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ajouter" })).toBeTruthy();
+  });
+});
+
+describe("formulaire de proposition : focus", () => {
+  it("rend le focus à « Ajouter un mot » quand la ligne retirée emporte son bouton", async () => {
+    render(<PropositionFormModal {...handlers} programmeId="pr1" proposition={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter un mot" }));
+    const retirer = screen.getByRole("button", { name: "Retirer ce mot" });
+    retirer.focus();
+    fireEvent.click(retirer);
+    expect(screen.queryByRole("button", { name: "Retirer ce mot" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ajouter un mot" })).toHaveFocus());
   });
 });

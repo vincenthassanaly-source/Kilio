@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
 import {
   creerParti,
   creerProgramme,
@@ -64,7 +64,7 @@ function Pied({ erreur, enCours, creation }: { erreur: string | null; enCours: b
           {erreur}
         </p>
       )}
-      <button type="submit" className={primaryButton} disabled={enCours}>
+      <button type="submit" className={`${primaryButton} disabled:active:scale-100`} disabled={enCours} aria-busy={enCours}>
         {enCours ? "Enregistrement…" : creation ? "Ajouter" : "Enregistrer"}
       </button>
     </>
@@ -194,6 +194,8 @@ export function PropositionFormModal({
     (proposition?.termes ?? []).map((t) => ({ cle: nouvelleCle(), terme: t.terme, definition: t.definition ?? "" }))
   );
   const { erreur, enCours, enregistrer } = useEnregistrement(onSaved, proposition ? "Proposition modifiée" : "Proposition ajoutée");
+  // Le bouton « Retirer ce mot » disparaît avec sa ligne : le focus passe à « Ajouter un mot ».
+  const ajouterMotRef = useRef<HTMLButtonElement>(null);
 
   function majTerme(cle: number, champ: "terme" | "definition", valeur: string) {
     setTermes((lignes) => lignes.map((l) => (l.cle === cle ? { ...l, [champ]: valeur } : l)));
@@ -217,7 +219,17 @@ export function PropositionFormModal({
   return (
     <Modal title={proposition ? "Modifier la proposition" : "Nouvelle proposition"} onClose={onClose}>
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
-        <Champ libelle="Proposition" aide={`${position.length}/${POSITION_MAX}. Reformule ce que dit le programme, sans ton avis.`}>
+        <Champ
+          libelle="Proposition"
+          aide={
+            <>
+              <span className="tabular-nums">
+                {position.length}/{POSITION_MAX}
+              </span>
+              . Reformule ce que dit le programme, sans ton avis.
+            </>
+          }
+        >
           {(id) => (
             <textarea
               id={id}
@@ -260,7 +272,10 @@ export function PropositionFormModal({
                 <button
                   type="button"
                   className={`${dangerButton} self-start`}
-                  onClick={() => setTermes((lignes) => lignes.filter((l) => l.cle !== ligne.cle))}
+                  onClick={() => {
+                    setTermes((lignes) => lignes.filter((l) => l.cle !== ligne.cle));
+                    requestAnimationFrame(() => ajouterMotRef.current?.focus());
+                  }}
                 >
                   Retirer ce mot
                 </button>
@@ -269,6 +284,7 @@ export function PropositionFormModal({
           })}
           {termes.length < TERMES_MAX && (
             <button
+              ref={ajouterMotRef}
               type="button"
               className={`${ghostButton} self-start`}
               onClick={() => setTermes((lignes) => [...lignes, { cle: nouvelleCle(), terme: "", definition: "" }])}
@@ -297,7 +313,7 @@ export function PropositionFormModal({
         ))}
         <Pied erreur={erreur} enCours={enCours} creation={!proposition} />
         {onSupprimer && (
-          <button type="button" className={`${dangerButton} self-start`} onClick={onSupprimer} disabled={enCours}>
+          <button type="button" className={`${dangerButton} self-start hover:bg-surface-alt disabled:active:scale-100 disabled:hover:bg-transparent`} onClick={onSupprimer} disabled={enCours}>
             Supprimer la proposition
           </button>
         )}

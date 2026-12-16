@@ -6,6 +6,7 @@ import type { FiltreSuivi } from "@/lib/opinions/partis";
 import { LIBELLE_THEME, type Theme } from "@/lib/opinions/types";
 import { ghostButton } from "@/lib/ui";
 import { StarIcon } from "@/components/icons";
+import { desactiveSansFond } from "./styles";
 
 export type StatTheme = { theme: Theme; lues: number; total: number };
 
@@ -18,7 +19,7 @@ export type StatTheme = { theme: Theme; lues: number; total: number };
 export const MARGE_DEFILEMENT = "scroll-mt-[calc(env(safe-area-inset-top)+4rem)]";
 
 const chip =
-  "inline-flex min-h-11 shrink-0 snap-start items-center gap-1.5 rounded-full border px-3.5 text-small font-semibold tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "inline-flex min-h-11 shrink-0 snap-start items-center gap-1.5 rounded-full border px-3.5 text-small font-semibold tabular-nums transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 /**
  * En-tête d'un programme : progression « lues / total », saut vers la
@@ -70,13 +71,13 @@ export function BarreSuiviLecture({
             />
           </div>
         </div>
-        <button type="button" className={`${ghostButton} shrink-0`} disabled={toutLu} onClick={onProchaine}>
+        <button type="button" className={`${ghostButton} shrink-0 ${desactiveSansFond}`} disabled={toutLu} onClick={onProchaine}>
           {toutLu ? "Tout est lu" : "Prochaine non lue"}
         </button>
       </div>
 
       <div
-        className="-mx-4 flex snap-x scroll-px-4 items-center gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="-mx-4 flex snap-x scroll-px-4 items-center gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         role="group"
         aria-label="Filtres et thèmes"
       >
@@ -84,7 +85,7 @@ export function BarreSuiviLecture({
           type="button"
           aria-pressed={filtre.nonLues}
           onClick={() => onFiltre({ ...filtre, nonLues: !filtre.nonLues })}
-          className={`${chip} ${filtre.nonLues ? "border-kcal bg-kcal text-on-kcal" : "border-line bg-surface text-ink"}`}
+          className={`${chip} ${filtre.nonLues ? "border-kcal bg-kcal text-on-kcal" : "border-line bg-surface text-ink hover:bg-surface-alt"}`}
         >
           Non lues
         </button>
@@ -92,7 +93,7 @@ export function BarreSuiviLecture({
           type="button"
           aria-pressed={filtre.favoris}
           onClick={() => onFiltre({ ...filtre, favoris: !filtre.favoris })}
-          className={`${chip} ${filtre.favoris ? "border-kcal bg-kcal text-on-kcal" : "border-line bg-surface text-ink"}`}
+          className={`${chip} ${filtre.favoris ? "border-kcal bg-kcal text-on-kcal" : "border-line bg-surface text-ink hover:bg-surface-alt"}`}
         >
           <StarIcon filled={filtre.favoris} size={14} /> Favoris
         </button>
@@ -103,7 +104,7 @@ export function BarreSuiviLecture({
             type="button"
             onClick={() => onTheme(theme)}
             aria-label={`${LIBELLE_THEME[theme]}, ${l} lues sur ${t}. Aller à ce thème`}
-            className={`${chip} border-line bg-surface text-ink`}
+            className={`${chip} border-line bg-surface text-ink hover:bg-surface-alt`}
           >
             <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: varCouleurTheme(theme) }} />
             {LIBELLE_THEME[theme]}

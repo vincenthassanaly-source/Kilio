@@ -40,6 +40,7 @@ import { ExplicationProposition } from "./ExplicationProposition";
 import { PartiFormModal, ProgrammeFormModal, PropositionFormModal } from "./PartisForms";
 import { AxeBarre } from "./AxeBarre";
 import { Chevron } from "./Chevron";
+import { anneau } from "./styles";
 
 type Formulaire = "parti" | "programme-nouveau" | "programme-modifier" | null;
 
@@ -240,14 +241,14 @@ export function PartiCard({
         aria-expanded={ouvert}
         aria-controls={idPanneau}
         onClick={basculerOuvert}
-        className="flex min-h-14 w-full items-center gap-3 rounded-card p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+        className={`flex min-h-14 w-full items-center gap-3 p-4 text-left transition-colors duration-150 ease-[var(--ease-out)] hover:bg-surface-alt/60 active:bg-surface-alt ${ouvert ? "rounded-t-card" : "rounded-card"} ${anneau}`}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-center gap-2 text-body font-semibold text-ink">
             <PastilleParti couleur={parti.couleur} />
-            {libelleParti(parti)}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{libelleParti(parti)}</span>
           </span>
-          <span className={metaText}>
+          <span className={`${metaText} [overflow-wrap:anywhere]`}>
             {parti.sigle ? `${parti.nom} · ` : ""}
             {/* Espaces insécables : « 1 programme » et « 1/3 lues » ne se coupent jamais. */}
             {nombreTotal === 0
@@ -322,7 +323,7 @@ export function PartiCard({
               <BoutonRetourBarre barreRef={barreRef} panneauRef={panneauRef} onClick={remonterALaBarre} />
 
               <div className="flex flex-col gap-3">
-                <h3 className="text-small font-semibold uppercase tracking-wide text-ink-3">
+                <h3 className="text-small font-semibold uppercase tabular-nums tracking-wide text-ink-3">
                   Ses positions ({propositions.length} proposition{propositions.length > 1 ? "s" : ""})
                 </h3>
                 <ul className="flex flex-col gap-5">
