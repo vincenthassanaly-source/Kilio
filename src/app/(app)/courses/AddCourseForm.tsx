@@ -306,7 +306,7 @@ export function AddCourseForm({
               // (le clavier reste ouvert).
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => handleSuggestionSelect(suggestion)}
-              className={`flex min-h-11 items-center rounded-full border px-3.5 text-small font-medium transition-[color,background-color,border-color,transform] active:scale-[0.97] ${
+              className={`flex min-h-11 items-center rounded-full border px-3.5 text-small font-medium transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
                 index === suggestionActiveIndex
                   ? "border-kcal/60 bg-kcal-soft text-kcal"
                   : "border-line bg-surface-alt text-ink-2"

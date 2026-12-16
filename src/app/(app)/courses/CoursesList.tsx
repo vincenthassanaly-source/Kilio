@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { getCoursesItems } from "@/app/actions/courses";
 import { creerAttributeurDeCles } from "@/lib/courses/cles-affichage";
@@ -9,11 +9,12 @@ import { queryKeys } from "@/lib/query/keys";
 import { eyebrow, sectionTitle } from "@/lib/ui";
 import { CheckIcon } from "@/components/icons";
 import { PanierIcon } from "./CoursesIcons";
-import { ListItemSkeletonGroup } from "@/components/skeletons/ListItemSkeleton";
+import { CoursesListSkeleton } from "./CoursesSkeleton";
 import { compterProgression, grouperItemsCourses, grouperParRayon } from "@/lib/courses/compute";
 import { CourseItemRow } from "./CourseItemRow";
 import { ArchivedCoursesSection } from "./ArchivedCoursesSection";
 import { ErrorInline } from "@/components/ErrorInline";
+import { EASE_OUT } from "./motion";
 
 export function CoursesList() {
   const { data: items, isLoading, isError, refetch } = useQuery({
@@ -24,8 +25,14 @@ export function CoursesList() {
   // `temp-…`) : sans cela React la remonte et l'article s'affiche deux fois le
   // temps de l'animation de sortie.
   const [cleAffichage] = useState(creerAttributeurDeCles);
+  // Id de titre tiré du nom du rayon, pas de sa position : pendant la sortie
+  // animée d'un rayon vidé, l'index du suivant glisse et deux titres
+  // portaient le même id (la liste suivante prenait le mauvais nom).
+  const prefixeId = useId();
+  const idTitreRayon = (rayon: string) =>
+    `${prefixeId}-rayon-${rayon.normalize("NFD").replace(/[^a-zA-Z0-9]+/g, "-")}`;
 
-  if (isLoading) return <ListItemSkeletonGroup count={4} />;
+  if (isLoading) return <CoursesListSkeleton />;
   // Un rechargement qui échoue (réseau instable en magasin) garde les articles
   // déjà chargés : l'erreur ne remplace la liste que s'il n'y a rien à montrer.
   if (isError && !items) return <ErrorInline message="Impossible de charger les courses." retry={() => refetch()} />;
@@ -58,16 +65,16 @@ export function CoursesList() {
           </p>
           <div className="flex flex-col gap-5">
             <AnimatePresence initial={false}>
-            {sectionsRayon.map((section, index) => (
+            {sectionsRayon.map((section) => (
               <motion.div
                 key={section.rayon}
                 layout
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
+                transition={{ duration: 0.18, ease: EASE_OUT }}
                 className="flex flex-col gap-2"
               >
                 <div className="flex items-baseline justify-between gap-3 px-1">
-                  <h2 id={`rayon-titre-${index}`} className={`min-w-0 text-balance ${eyebrow}`}>{section.rayon}</h2>
+                  <h2 id={idTitreRayon(section.rayon)} className={`min-w-0 text-balance ${eyebrow}`}>{section.rayon}</h2>
                   <span aria-hidden className="text-caption font-medium tabular-nums text-ink-3">
                     {section.items.length}
                   </span>
@@ -75,7 +82,7 @@ export function CoursesList() {
                 {/* Un rayon = une carte : les lignes se séparent par un filet,
                     plus une carte de 70 px par article. */}
                 <ul
-                  aria-labelledby={`rayon-titre-${index}`}
+                  aria-labelledby={idTitreRayon(section.rayon)}
                   className="flex flex-col divide-y divide-line rounded-card border border-line bg-surface py-1 shadow-card"
                 >
                   <AnimatePresence initial={false}>

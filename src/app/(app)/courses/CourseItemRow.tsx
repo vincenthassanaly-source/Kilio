@@ -15,6 +15,7 @@ import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
 import { estIdTemporaire, LONGUEUR_MAX_LIBELLE_COURSE } from "@/lib/courses/compute";
 import { annulerCocheCourse, restaurerArticlesCourses } from "./undo";
 import { useAppuiLong } from "./useAppuiLong";
+import { EASE_OUT } from "./motion";
 
 // Extrait de CoursesList pour être réutilisé tel quel par
 // ArchivedCoursesSection (mêmes mutations optimistes toggle/suppression pour
@@ -246,7 +247,7 @@ function CourseItemRowBase({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.18 }}
+      transition={{ duration: 0.18, ease: EASE_OUT }}
       // `plat` : ligne imbriquée dans une carte (archive) — pas de seconde
       // ombre, rayon concentrique (22 - 16 = 6 px), fond de surface alternée.
       className={
@@ -293,7 +294,9 @@ function CourseItemRowBase({
               // src/lib/ui.ts, en 15px) : évite le zoom automatique d'iOS
               // Safari au focus sur ce champ précis, sans changer la taille
               // de tous les autres champs de l'app.
-              className="w-full rounded-lg border border-control-border bg-surface-alt px-2 py-1 text-base text-ink outline-none transition-colors focus:border-kcal/60 focus-visible:ring-2 focus-visible:ring-kcal"
+              // `-ml-1.5` : le texte ne saute plus de 9 px vers la droite en
+              // passant en renommage (3 px restants), sans coller le champ à la coche.
+              className="-ml-1.5 w-[calc(100%+0.375rem)] rounded-xl border border-control-border bg-surface-alt px-2 py-1 text-base text-ink outline-none transition-colors focus:border-kcal/60 focus-visible:ring-2 focus-visible:ring-kcal"
               // Empêche la sélection de texte / le geste tactile dans ce
               // champ de remonter jusqu'à TabSwipeWrapper et d'y être
               // interprété comme un swipe de navigation entre onglets (même

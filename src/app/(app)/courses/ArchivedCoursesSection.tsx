@@ -13,6 +13,7 @@ import { restaurerArticlesCourses } from "./undo";
 import { CourseItemRow } from "./CourseItemRow";
 import { card, ghostButton, sectionTitle } from "@/lib/ui";
 import { ChevronIcon } from "@/components/icons";
+import { EASE_OUT } from "./motion";
 
 function versSnapshot(item: Tables<"courses_items">): CourseItemARestaurer {
   return {
@@ -123,7 +124,7 @@ export function ArchivedCoursesSection({ items }: { items: Tables<"courses_items
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.2 }}
+            transition={{ duration: reduceMotion ? 0 : 0.2, ease: EASE_OUT }}
             className="overflow-hidden"
           >
             <ul className="mt-2.5 flex flex-col gap-2.5">
