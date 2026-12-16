@@ -120,8 +120,8 @@ describe("DocumentsBrowser : catégories", () => {
     fireEvent.click(logement);
     expect(noms().sort()).toEqual(["Bail", "Facture EDF"]);
     expect(logement).toHaveAttribute("aria-pressed", "true");
-    // L'état ne tient pas qu'à la couleur : une coche s'ajoute.
-    expect(logement).toHaveTextContent("✓");
+    // L'état ne tient pas qu'à la couleur : une coche (tracée) s'ajoute.
+    expect(logement.querySelector("svg")).not.toBeNull();
 
     fireEvent.click(logement);
     expect(noms()).toHaveLength(4);

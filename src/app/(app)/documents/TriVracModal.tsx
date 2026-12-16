@@ -10,6 +10,7 @@ import { runAction } from "@/lib/actions/runAction";
 import { CATEGORIE_MAX, NOM_MAX, cleTitre, type DoublonDetecte } from "@/lib/documents/tri";
 import { errorText, input, primaryButton, secondaryButton } from "@/lib/ui";
 import { pluriel } from "@/lib/pharmacie/format";
+import { AlerteIcon, CheckIcon } from "@/components/icons";
 
 type Ligne = {
   id: string;
@@ -218,7 +219,7 @@ export function TriVracModal({
               className="h-2 overflow-hidden rounded-full bg-surface-alt"
             >
               <div
-                className="h-full rounded-full bg-kcal transition-[width] duration-300 ease-out"
+                className="h-full rounded-full bg-kcal transition-[width] duration-300 ease-[var(--ease-out)]"
                 style={{ width: `${lot.length === 0 ? 0 : (analyses / lot.length) * 100}%` }}
               />
             </div>
@@ -231,8 +232,8 @@ export function TriVracModal({
                   {document.nom}
                 </span>
                 {index < analyses && (
-                  <span className="text-xs font-semibold text-kcal">
-                    <span aria-hidden="true">✓</span>
+                  <span className="shrink-0 text-kcal">
+                    <CheckIcon size={16} />
                     <span className="sr-only">Analysé</span>
                   </span>
                 )}
@@ -295,7 +296,8 @@ export function TriVracModal({
                   <div className="flex flex-col gap-2">
                     {ligne.doublon && (
                       <p className="rounded-xl bg-surface-alt px-3 py-2 text-small text-ink">
-                        <span aria-hidden="true">⚠ </span>
+                        {/* Pictogramme tracé, aligné sur la ligne de texte (le glyphe « ⚠ » dépendait de la police). */}
+                        <AlerteIcon size={14} className="mr-1 inline-block -translate-y-px align-middle text-ink-2" />
                         <span className="font-semibold">
                           {ligne.doublon.type === "fichier" ? "Même fichier que" : "Titre identique à"}
                         </span>{" "}
@@ -363,7 +365,8 @@ export function TriVracModal({
               type="button"
               onClick={appliquer}
               disabled={etape === "application" || aAppliquer.length === 0 || nomsVides}
-              className={`${primaryButton} flex-[2]`}
+              aria-busy={etape === "application"}
+              className={`${primaryButton} flex-[2] tabular-nums`}
             >
               {etape === "application" ? "Application…" : `Appliquer (${aAppliquer.length})`}
             </button>

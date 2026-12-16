@@ -16,9 +16,10 @@ import { BackLink } from "@/components/BackLink";
 const TITRE = "text-balance break-words font-display text-heading font-semibold text-ink";
 
 // Tuile d'un fichier (photo à agrandir, PDF à ouvrir) : anneau de focus clavier
-// et retour au toucher comme les autres cibles de l'écran.
+// et retour au toucher comme les autres cibles de l'écran. Même fond pour une
+// photo (le temps qu'elle charge) et un PDF sans aperçu, qui flottait sur le fond de page.
 const TUILE =
-  "relative aspect-square w-full overflow-hidden rounded-2xl border border-line transition-[opacity,transform] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "relative aspect-square w-full overflow-hidden rounded-2xl border border-line bg-surface-alt transition-[opacity,transform] duration-150 ease-[var(--ease-out)] hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 function PdfIcon() {
   return (
@@ -115,9 +116,12 @@ export function DocumentDetail({
           <h1 style={{ viewTransitionName: `document-title-${document.id}` }} className={`mt-1 ${TITRE}`}>
             {document.nom}
           </h1>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {document.categorie && <span className={pillTag}>{document.categorie}</span>}
-          </div>
+          {/* Rendu seulement s'il y a une catégorie : sinon un bloc vide ajoutait sa marge. */}
+          {document.categorie && (
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              <span className={pillTag}>{document.categorie}</span>
+            </div>
+          )}
         </div>
         <div className={actionsLigne}>
           <BoutonDescription document={document} />
@@ -168,7 +172,7 @@ export function DocumentDetail({
                     setLightboxSrc(fichier.url);
                     setLightboxAlt(caption ? `${caption} — ${document.nom}` : document.nom);
                   }}
-                  className={`${TUILE} bg-surface-alt`}
+                  className={TUILE}
                   aria-label={caption ? `Agrandir le ${caption.toLowerCase()}` : `Agrandir l'image ${index + 1}`}
                 >
                   <Image
@@ -223,6 +227,7 @@ export function DocumentDetail({
           <button
             type="button"
             disabled={diffusion !== null}
+            aria-busy={diffusion === "partage"}
             onClick={() => void diffuser("partage")}
             className={`${primaryButton} flex-1`}
           >
@@ -231,6 +236,7 @@ export function DocumentDetail({
           <button
             type="button"
             disabled={diffusion !== null}
+            aria-busy={diffusion === "telechargement"}
             onClick={() => void diffuser("telechargement")}
             className={`${secondaryButton} flex-1`}
           >
