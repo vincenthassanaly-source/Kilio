@@ -271,14 +271,6 @@ export function Viseur({
             className={`pointer-events-none absolute inset-0 bg-white ${flash ? "opacity-60" : "opacity-0 transition-opacity duration-300"}`}
           />
 
-          {remplacePage !== undefined && (
-            <p
-              role="status"
-              className="absolute inset-x-4 bottom-4 rounded-2xl bg-black/60 px-4 py-2 text-center text-sm font-semibold"
-            >
-              La prochaine photo remplace la page {remplacePage}
-            </p>
-          )}
 
           {!pret && !erreur && (
             <p role="status" className="absolute inset-x-0 top-1/2 -translate-y-1/2 px-8 text-center text-sm text-white/70">
@@ -295,10 +287,21 @@ export function Viseur({
             </p>
           )}
 
-          {echecCapture && !erreur && (
-            <p role="alert" className="absolute inset-x-4 bottom-4 rounded-2xl bg-black/60 px-4 py-3 text-center text-sm font-semibold">
-              La photo n&apos;a pas pu être prise. Réessaie.
-            </p>
+          {/* Messages du bas empilés dans une seule colonne : en « Reprendre », un échec de prise
+              s'affichait exactement par-dessus le rappel de la page remplacée. */}
+          {(remplacePage !== undefined || (echecCapture && !erreur)) && (
+            <div className="pointer-events-none absolute inset-x-4 bottom-4 flex flex-col gap-2">
+              {echecCapture && !erreur && (
+                <p role="alert" className="rounded-2xl bg-black/60 px-4 py-2.5 text-center text-sm font-semibold text-balance">
+                  La photo n&apos;a pas pu être prise. Réessaie.
+                </p>
+              )}
+              {remplacePage !== undefined && (
+                <p role="status" className="rounded-2xl bg-black/60 px-4 py-2.5 text-center text-sm font-semibold text-balance">
+                  La prochaine photo remplace la page {remplacePage}
+                </p>
+              )}
+            </div>
           )}
 
           {erreur && (
@@ -326,7 +329,7 @@ export function Viseur({
             type="button"
             onClick={onClose}
             aria-label="Fermer le viseur"
-            className="absolute right-4 top-[calc(env(safe-area-inset-top)+16px)] flex h-11 w-11 items-center justify-center rounded-full bg-black/50 transition-transform duration-150 ease-[var(--ease-out)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="absolute right-4 top-[calc(env(safe-area-inset-top)+16px)] flex h-11 w-11 items-center justify-center rounded-full bg-black/50 transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-black/70 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />

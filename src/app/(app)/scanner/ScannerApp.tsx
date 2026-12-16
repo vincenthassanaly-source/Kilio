@@ -37,7 +37,7 @@ function Miniature({ page, numero }: { page: PageBrouillon; numero: number }) {
     // eslint-disable-next-line @next/next/no-img-element -- miniature locale (blob:)
     <img src={url} alt={`Page ${numero}`} className="w-full rounded-lg border border-line bg-white object-contain" style={ratio} />
   ) : (
-    <div className="w-full rounded-lg bg-surface-alt" style={ratio} />
+    <div className="w-full rounded-lg border border-line bg-surface-alt" style={ratio} />
   );
 }
 
@@ -232,7 +232,7 @@ export function ScannerApp() {
                   type="button"
                   onClick={() => setApercu(i)}
                   aria-label={`Agrandir la page ${i + 1}`}
-                  className="block w-full rounded-lg transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+                  className="block w-full rounded-lg transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                 >
                   <Miniature page={p} numero={i + 1} />
                 </button>
@@ -248,7 +248,7 @@ export function ScannerApp() {
                     type="button"
                     onClick={() => supprimer(p.id)}
                     aria-label={`Supprimer la page ${i + 1}`}
-                    className="flex min-h-11 items-center justify-center rounded-xl px-2.5 text-label font-medium text-ink-2 transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-alt hover:text-alert active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+                    className="flex min-h-11 items-center justify-center rounded-xl px-2.5 text-label font-medium text-ink-2 transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-alt hover:text-alert active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                   >
                     Supprimer
                   </button>
