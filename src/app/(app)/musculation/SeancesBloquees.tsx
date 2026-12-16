@@ -81,7 +81,8 @@ export function SeancesBloquees() {
         {seances.length > 1 ? "Séances non enregistrées" : "Séance non enregistrée"}
       </h2>
       {seances.map((seance) => (
-        <div key={seance.id} className="flex flex-col gap-2">
+        // Séparateur fin entre deux séances bloquées : chacune garde ses propres boutons sous son nom.
+        <div key={seance.id} className="flex flex-col gap-2 border-line [&:not(:first-of-type)]:border-t [&:not(:first-of-type)]:pt-3">
           <div className="flex flex-col gap-0.5">
             <span className="text-body font-medium text-ink break-words">{seance.nom}</span>
             <span className={metaText}>

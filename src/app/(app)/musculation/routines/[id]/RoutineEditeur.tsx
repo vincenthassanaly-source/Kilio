@@ -55,7 +55,7 @@ const OPTIONS_TYPE: SegmentOption<TypeSeance | typeof AUCUN>[] = [
 const boutonRetirer =
   "relative flex min-h-11 items-center rounded-xl px-2.5 text-label font-medium text-ink-2 transition-[color,background-color,transform] hover:bg-surface-alt hover:text-alert focus-visible:text-alert active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
-const serieVide =(): RoutineSerie => ({ type: "normale", poids: null, reps: null, duree: null, distance: null, vitesse: null });
+const serieVide = (): RoutineSerie => ({ type: "normale", poids: null, reps: null, duree: null, distance: null, vitesse: null });
 
 /** Flèche tracée (même trait que le menu de l'exercice en séance) : remplace les glyphes ↑ ↓ du texte. */
 function FlecheIcone({ d }: { d: string }) {
@@ -72,6 +72,19 @@ function enteteChamp(champ: ChampSerie, mode: ModeSaisie): string {
   if (champ === "duree_s") return mode === "duree_vitesse" ? "min" : "sec";
   if (champ === "vitesse_kmh") return "km/h";
   return "m";
+}
+
+/** Nom accessible d'un champ cible, au même format que la saisie en séance (unité écrite en toutes lettres). */
+function libelleCible(champ: ChampSerie, rang: number, mode: ModeSaisie): string {
+  if (champ === "poids_kg") {
+    return mode === "poids_corps_reps"
+      ? `Poids ajouté cible (négatif si assisté) de la série ${rang}, en kilos`
+      : `Poids cible de la série ${rang}, en kilos`;
+  }
+  if (champ === "reps") return `Répétitions cibles de la série ${rang}`;
+  if (champ === "duree_s") return `Durée cible de la série ${rang}, en ${mode === "duree_vitesse" ? "minutes" : "secondes"}`;
+  if (champ === "vitesse_kmh") return `Vitesse cible de la série ${rang}, en kilomètres par heure`;
+  return `Distance cible de la série ${rang}, en mètres`;
 }
 
 function exerciceDepuisCatalogue(e: ExerciceCatalogue): RoutineExerciceDetail {
@@ -321,7 +334,7 @@ function Formulaire({ initial }: { initial: RoutineDetail | null }) {
                             valeur={enMinutes ? secondesVersMinutes(valeurSerie) : valeurSerie}
                             entier={champ === "reps" || (champ === "duree_s" && !enMinutes)}
                             signe={champ === "poids_kg" && exercice.mode === "poids_corps_reps"}
-                            libelle={`${enteteChamp(champ, exercice.mode)} cible de la série ${rang + 1}`}
+                            libelle={libelleCible(champ, rang + 1, exercice.mode)}
                             onChange={(valeur) => surSerie(index, rang, { [cle]: enMinutes ? minutesVersSecondes(valeur) : valeur })}
                           />
                         );
@@ -390,8 +403,8 @@ function Formulaire({ initial }: { initial: RoutineDetail | null }) {
       )}
 
       <div className="flex flex-col gap-2">
-        <button type="button" className={`${primaryButton} h-12`} onClick={() => void enregistrer()} disabled={enCours}>
-          Enregistrer
+        <button type="button" className={`${primaryButton} h-12`} onClick={() => void enregistrer()} disabled={enCours} aria-busy={enCours}>
+          {enCours ? "Enregistrement…" : "Enregistrer"}
         </button>
         {initial && (
           <button type="button" className={dangerButton} onClick={supprimer} disabled={enCours}>
