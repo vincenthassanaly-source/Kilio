@@ -31,19 +31,22 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
   const [saisie, setSaisie] = useState(initialSaisie);
   // Dernier état enregistré : référence pour le retour arrière après un échec.
   const [saisieEnregistree, setSaisieEnregistree] = useState(initialSaisie);
-  const [error, setError] = useState<string | null>(null);
+  // Une erreur par ligne : l'échec de l'alerte kcal s'affiche sous l'alerte,
+  // pas sous le rappel de saisie.
+  const [erreurKcal, setErreurKcal] = useState<string | null>(null);
+  const [erreurSaisie, setErreurSaisie] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   function basculerAlerteKcal() {
     const suivant = !alerteKcal;
-    setError(null);
+    setErreurKcal(null);
     setAlerteKcal(suivant);
     startTransition(async () => {
       await runAction(() => updateReglageAlerteKcal(suivant), {
         silencieux: true,
         erreur: "Le réglage n'a pas pu être enregistré. Réessaie.",
         onError: (message) => {
-          setError(message);
+          setErreurKcal(message);
           setAlerteKcal(!suivant);
         },
       });
@@ -57,7 +60,7 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
     }
     if (suivant.actif === saisieEnregistree.actif && suivant.heure === saisieEnregistree.heure) return;
     const precedent = saisieEnregistree;
-    setError(null);
+    setErreurSaisie(null);
     setSaisie(suivant);
     setSaisieEnregistree(suivant);
     startTransition(async () => {
@@ -65,7 +68,7 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
         silencieux: true,
         erreur: "Le réglage n'a pas pu être enregistré. Réessaie.",
         onError: (message) => {
-          setError(message);
+          setErreurSaisie(message);
           setSaisie(precedent);
           setSaisieEnregistree(precedent);
         },
@@ -96,6 +99,11 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
               ? "Une notification (une par jour) quand tu atteins 85 % de ta limite kcal. Pas d'alerte un jour libre."
               : "Désactivée : aucune alerte quand tu approches de ta limite kcal."}
           </p>
+          {erreurKcal && (
+            <p role="alert" className={errorText}>
+              {erreurKcal}
+            </p>
+          )}
         </ReglageDetail>
       </div>
 
@@ -138,9 +146,9 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
               />
             </div>
           )}
-          {error && (
+          {erreurSaisie && (
             <p role="alert" className={errorText}>
-              {error}
+              {erreurSaisie}
             </p>
           )}
         </ReglageDetail>
