@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { changerDecisions, forkerPartie, renommerPartie, revenirSemaine, supprimerPartie } from "@/app/actions/officine";
-import { CheckIcon } from "@/components/icons";
 import { runAction } from "@/lib/actions/runAction";
 import type { Centimes } from "@/lib/officine/argent";
 import type { PartieDetail } from "@/lib/officine/dto";
@@ -452,7 +451,7 @@ export function Reglages({
                       "Enregistrement…"
                     ) : statut === "enregistre" ? (
                       <>
-                        <CheckIcon size={13} className="inline-block align-[-2px]" />
+                        <span aria-hidden>✓</span>
                         <span className="sr-only">Enregistré.</span>
                       </>
                     ) : statut === "echec" ? (
