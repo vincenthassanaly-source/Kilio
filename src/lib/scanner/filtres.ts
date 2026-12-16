@@ -202,6 +202,12 @@ const COULEUR_MAX = 70;
 /** Netteté (masque flou) sur le rapport au fond : rayon du flou (pixels pour 1000 px de côté) et gain. */
 const RAYON_NETTETE = 1.2;
 const GAIN_NETTETE = 1.1;
+/** Rayon qui rebouche les trous d'une zone colorée, en fraction du plus grand côté de la grille. */
+const RAYON_ZONE_COULEUR = 0.02;
+/** Part de la netteté retirée aux pixels colorés : sur un trait fin, elle vire la couleur au noir. */
+const PART_NETTETE_RETIREE = 1;
+/** Écart max-min minimal (niveaux 0-255) d'une demi-teinte rattachée à une zone colorée voisine. */
+const SATURATION_ZONE_MIN = 4;
 /** Rayon de la fermeture morphologique, en fraction du plus grand côté de la grille. */
 const RAYON_FOND = 0.05;
 /** Gain de saturation (légèrement > 1 : compense l'éclaircissement du fond). */
@@ -287,6 +293,32 @@ export function magicColor(img: ImageDataLike): ImageDataLike {
   // Le liseré flou qui entoure la zone (ni papier ni couleur franche) est masqué avec elle : la
   // diffusion repart du papier propre, pas d'un bord à demi sombre.
   remplirParLesVoisins(grille, dilaterMasque(protege, grille.w, grille.h, MARGE_PROTECTION));
+  // Zone colorée : les mêmes cellules, trous rebouchés (le milieu peu saturé d'un logo en dégradé
+  // n'est pas de l'encre noire). Elle reçoit la courbe douce, sans le renforcement de netteté.
+  const rayonZone = Math.max(1, Math.round(RAYON_ZONE_COULEUR * Math.max(grille.w, grille.h)));
+  const zone = extremum(extremum({ p: Float32Array.from(protege), w: grille.w, h: grille.h }, rayonZone, true), rayonZone, false);
+  // Les bords d'un aplat en dégradé restent hors de la zone : on l'étend, de proche en proche, aux
+  // cellules à demi-teinte encore un peu colorées (ni papier, ni encre noire, ni gris neutre).
+  const demiTeinte = (i: number) => {
+    const rr = gr.p[i] * wbR, gg2 = gg.p[i] * wbG, bb = gb.p[i] * wbB;
+    const yy = luma(rr, gg2, bb);
+    return yy > 0.25 * niveauPapier && yy < 0.8 * niveauPapier && Math.max(rr, gg2, bb) - Math.min(rr, gg2, bb) > SATURATION_ZONE_MIN;
+  };
+  let front: number[] = [];
+  for (let i = 0; i < zone.p.length; i++) if (zone.p[i]) front.push(i);
+  for (let pas = 0; pas < 2 * rayonZone && front.length; pas++) {
+    const suivant: number[] = [];
+    for (const i of front) {
+      const x = i % grille.w, y = (i - x) / grille.w;
+      for (let vy = Math.max(0, y - 1); vy <= Math.min(grille.h - 1, y + 1); vy++) {
+        for (let vx = Math.max(0, x - 1); vx <= Math.min(grille.w - 1, x + 1); vx++) {
+          const j = vy * grille.w + vx;
+          if (!zone.p[j] && demiTeinte(j)) { zone.p[j] = 1; suivant.push(j); }
+        }
+      }
+    }
+    front = suivant;
+  }
   const rayon = Math.max(2, Math.round(RAYON_FOND * Math.max(grille.w, grille.h)));
   const fond = flouBoite(extremum(extremum(grille, rayon, true), rayon, false), Math.max(1, Math.round(rayon / 2)));
 
@@ -312,8 +344,8 @@ export function magicColor(img: ImageDataLike): ImageDataLike {
       const rr = r[i] * wbR, gg2 = g[i] * wbG, bb = b[i] * wbB;
       const yy = luma(rr, gg2, bb);
       const rapportBrut = rapports.p[i];
-      const rapport = rapportBrut + GAIN_NETTETE * (rapportBrut - flou.p[i]);
-      const couleur = lisser(COULEUR_MIN, COULEUR_MAX, Math.max(rr, gg2, bb) - Math.min(rr, gg2, bb));
+      const couleur = Math.max(lisser(COULEUR_MIN, COULEUR_MAX, Math.max(rr, gg2, bb) - Math.min(rr, gg2, bb)), lire(zone, s, px, py));
+      const rapport = rapportBrut + GAIN_NETTETE * (1 - PART_NETTETE_RETIREE * couleur) * (rapportBrut - flou.p[i]);
       const cibleY = courbeMagic(rapport, couleur) * 255;
       let nr = cibleY, ng = cibleY, nb = cibleY;
       if (yy > 1) {
