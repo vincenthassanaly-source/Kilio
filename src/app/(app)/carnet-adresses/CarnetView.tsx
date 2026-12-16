@@ -115,7 +115,7 @@ export function CarnetView() {
               type="search"
               value={recherche}
               onChange={(e) => setRecherche(e.target.value)}
-              placeholder="Chercher un nom, un rôle, une ville…"
+              placeholder="Nom, rôle ou ville…"
               aria-label="Chercher un contact"
               autoComplete="off"
               enterKeyHint="search"
@@ -159,9 +159,11 @@ export function CarnetView() {
               </button>
             </div>
           ) : rechercheActive ? (
+            // Liste à plat : la pastille de rôle remplace le titre de groupe,
+            // sauf sous un filtre de rôle où elle répéterait la pastille active.
             <ul className="flex flex-col gap-2.5">
               {visibles.map((c) => (
-                <ContactLigne key={c.id} contact={c} afficherRole onModifier={() => setFeuille(c)} />
+                <ContactLigne key={c.id} contact={c} afficherRole={roleActif === ""} onModifier={() => setFeuille(c)} />
               ))}
             </ul>
           ) : (
