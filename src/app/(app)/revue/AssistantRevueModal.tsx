@@ -85,7 +85,7 @@ function ListeReplanification({
             <li key={p.id}>
               <label
                 htmlFor={id}
-                className="flex min-h-11 cursor-pointer items-start gap-3 rounded-2xl border border-line bg-surface p-3 transition-colors has-[:checked]:border-kcal/40 has-[:checked]:bg-kcal-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kcal has-[:disabled]:cursor-default"
+                className="flex min-h-11 cursor-pointer items-start gap-3 rounded-2xl border border-line bg-surface p-3 transition-[background-color,border-color] duration-150 ease-[var(--ease-out)] has-[:checked]:border-kcal/40 has-[:checked]:bg-kcal-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kcal has-[:disabled]:cursor-default"
               >
                 <input
                   id={id}
