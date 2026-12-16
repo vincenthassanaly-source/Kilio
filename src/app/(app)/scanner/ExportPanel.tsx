@@ -162,13 +162,14 @@ export function ExportPanel({ pages, onVider }: { pages: PageBrouillon[]; onVide
         </div>
       )}
 
+      {/* L'erreur de génération ou de partage reste collée aux actions qui l'ont produite, au-dessus de « Vider ». */}
+      {erreur && <p role="alert" className={errorText}>{erreur}</p>}
+
       {/* Toujours accessible, fichier généré ou non : repartir de zéro ne doit
           pas exiger de créer un export d'abord. */}
       <button type="button" className={dangerButton} onClick={() => setConfirmerVidage(true)} disabled={enCours}>
         Vider le brouillon
       </button>
-
-      {erreur && <p role="alert" className={errorText}>{erreur}</p>}
 
       <ConfirmDialog
         open={confirmerVidage}

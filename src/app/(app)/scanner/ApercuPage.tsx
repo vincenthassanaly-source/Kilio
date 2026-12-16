@@ -264,8 +264,10 @@ export function ApercuPage({
                   type="button"
                   aria-pressed={versionAffichee === valeur}
                   onClick={() => setVersion(valeur)}
-                  className={`min-h-11 rounded-xl px-4 text-sm font-semibold transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-                    versionAffichee === valeur ? "bg-white text-black" : "text-white/80"
+                  // Anneau détaché du segment (offset noir) : sur le segment actif, un anneau blanc collé au fond
+                  // blanc était invisible au clavier.
+                  className={`min-h-11 rounded-xl px-4 text-sm font-semibold transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black ${
+                    versionAffichee === valeur ? "bg-white text-black" : "text-white/80 hover:text-white"
                   }`}
                 >
                   {texte}
