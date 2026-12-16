@@ -15,6 +15,7 @@ import {
   type Verdict,
 } from "@/lib/officine/pedagogie/indicateurs";
 import type { Confiance, Source } from "@/lib/officine/regles/types";
+import { ChevronIcon } from "@/components/icons";
 import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
 import { requeteCompta } from "./requeteCompta";
 import { emptyState, input, label, metaText, pillTag, textButton } from "@/lib/ui";
@@ -53,20 +54,7 @@ function focaliser(cible: HTMLElement) {
 /** Chevron des dépliants ; sans `ouvert`, il suit l'état d'un `<details>` parent (classe `group`). */
 function Chevron({ ouvert }: { ouvert?: boolean }) {
   const rotation = ouvert === undefined ? "group-open:rotate-180" : ouvert ? "rotate-180" : "";
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 20 20"
-      className={`h-4 w-4 shrink-0 text-ink-3 transition-transform duration-150 ease-[var(--ease-out)] ${rotation}`}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="m5 8 5 5 5-5" />
-    </svg>
-  );
+  return <ChevronIcon sens="bas" size={18} className={`shrink-0 text-ink-3 transition-transform duration-150 ease-[var(--ease-out)] ${rotation}`} />;
 }
 
 function BadgeConfiance({ confiance }: { confiance: Confiance }) {
@@ -319,123 +307,123 @@ export function Comprendre({ detail, termeInitial }: { detail: PartieDetail; ter
       {rapport ? <SegmentedControl options={VUES} value={vue} onChange={setVue} ariaLabel="Contenu de Savoir" taille="sm" glissant /> : null}
       {/* Les deux vues restent montées (notions ouvertes, recherche, règles dépliées) : l'autre est seulement masquée. */}
       <div className={RYTHME_ONGLET} hidden={rapport !== null && vue !== "semaine"}>
-      {rapport && debrief ? (
-        <Panneau titre={debrief.titre} className="gap-3">
-          <div className="flex flex-col gap-2">
-            {debrief.phrases.map((phrase) => (
-              <p key={phrase} className="text-body text-ink">
-                {insecables(phrase)}
-              </p>
+        {rapport && debrief ? (
+          <Panneau titre={debrief.titre} className="gap-3">
+            <div className="flex flex-col gap-2">
+              {debrief.phrases.map((phrase) => (
+                <p key={phrase} className="text-body text-ink">
+                  {insecables(phrase)}
+                </p>
+              ))}
+            </div>
+          </Panneau>
+        ) : (
+          <section id="comprendre-debut-carte" tabIndex={-1} className={`${MARGE_SAUT} ${FOCUS} flex flex-col gap-2`} aria-labelledby="comprendre-debut">
+            <h2 id="comprendre-debut" className={TITRE_SECTION}>
+              Rien à expliquer pour l&apos;instant
+            </h2>
+            <p className="text-body text-ink-2">
+              Joue ta première semaine : le débrief et l&apos;explication de chaque indicateur (règle, source, comparaison au secteur) apparaîtront ici. Le glossaire est déjà disponible plus bas.
+            </p>
+          </section>
+        )}
+
+        {/* Même dépliant que les autres (chevron à droite, 44 px de haut) ; la zone touchable est tout le `summary`. */}
+        <details className="group border-y border-line">
+          <summary className={`${BOUTON_DEPLIANT} cursor-pointer list-none py-2 [&::-webkit-details-marker]:hidden`}>
+            <span>D&apos;où viennent les chiffres et les règles ?</span>
+            <Chevron />
+          </summary>
+          <ul className="flex flex-col gap-1 pb-4 text-small">
+            {Object.entries(LIBELLES_CONFIANCE).map(([niveau, texte]) => (
+              <li key={niveau} className="text-ink-2">
+                <strong className="text-ink">{NIVEAUX_CONFIANCE[niveau as keyof typeof NIVEAUX_CONFIANCE]}</strong> ({niveau}) : {texte}
+              </li>
             ))}
-          </div>
-        </Panneau>
-      ) : (
-        <section id="comprendre-debut-carte" tabIndex={-1} className={`${MARGE_SAUT} ${FOCUS} flex flex-col gap-2`} aria-labelledby="comprendre-debut">
-          <h2 id="comprendre-debut" className={TITRE_SECTION}>
-            Rien à expliquer pour l&apos;instant
-          </h2>
-          <p className="text-body text-ink-2">
-            Joue ta première semaine : le débrief et l&apos;explication de chaque indicateur (règle, source, comparaison au secteur) apparaîtront ici. Le glossaire est déjà disponible plus bas.
-          </p>
-        </section>
-      )}
+          </ul>
+        </details>
 
-      {/* Même dépliant que les autres (chevron à droite, 44 px de haut) ; la zone touchable est tout le `summary`. */}
-      <details className="group border-y border-line">
-        <summary className={`${BOUTON_DEPLIANT} cursor-pointer list-none py-2 [&::-webkit-details-marker]:hidden`}>
-          <span>D&apos;où viennent les chiffres et les règles ?</span>
-          <Chevron />
-        </summary>
-        <ul className="flex flex-col gap-1 pb-4 text-small">
-          {Object.entries(LIBELLES_CONFIANCE).map(([niveau, texte]) => (
-            <li key={niveau} className="text-ink-2">
-              <strong className="text-ink">{NIVEAUX_CONFIANCE[niveau as keyof typeof NIVEAUX_CONFIANCE]}</strong> ({niveau}) : {texte}
-            </li>
-          ))}
-        </ul>
-      </details>
-
-      {rapport ? (
-        <Section titre="Indicateurs clés" filet={false}>
-          <p className={metaText}>Chaque chiffre vient d&apos;une règle datée et sourcée. La fiabilité affichée est celle de la règle la moins sûre.</p>
-          <div className="flex flex-col">
-            {explications.map((explication) => (
-              <CarteIndicateur key={explication.cle} explication={explication} ouvrirNotion={ouvrirNotion} />
-            ))}
-          </div>
-          {ebeAbsent ? (
-            compta.isError ? (
-              <p className={metaText}>
-                L&apos;EBE n&apos;a pas pu être calculé.{" "}
-                <button type="button" className={textButton} onClick={() => void compta.refetch()}>
-                  Réessayer
-                </button>
-              </p>
-            ) : (
-              <p className={metaText}>{raisonEbeAbsent}</p>
-            )
-          ) : null}
-        </Section>
-      ) : null}
-
+        {rapport ? (
+          <Section titre="Indicateurs clés" filet={false}>
+            <p className={metaText}>Chaque chiffre vient d&apos;une règle datée et sourcée. La fiabilité affichée est celle de la règle la moins sûre.</p>
+            <div className="flex flex-col">
+              {explications.map((explication) => (
+                <CarteIndicateur key={explication.cle} explication={explication} ouvrirNotion={ouvrirNotion} />
+              ))}
+            </div>
+            {ebeAbsent ? (
+              compta.isError ? (
+                // Le lien sur sa propre ligne : posé dans la phrase, sa zone de 44 px creusait un trou dans l'interligne.
+                <div className="flex flex-col items-start">
+                  <p className={metaText}>L&apos;EBE n&apos;a pas pu être calculé.</p>
+                  <button type="button" className={textButton} onClick={() => void compta.refetch()}>
+                    Réessayer
+                  </button>
+                </div>
+              ) : (
+                <p className={metaText}>{raisonEbeAbsent}</p>
+              )
+            ) : null}
+          </Section>
+        ) : null}
       </div>
 
       <div hidden={rapport !== null && vue !== "glossaire"}>
-      <Section titre="Glossaire" filet={!rapport}>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={idRecherche} className={label}>
-            Rechercher une notion
-          </label>
-          <input id={idRecherche} type="search" className={`${input} scroll-mt-[calc(env(safe-area-inset-top)+4.5rem)]`} value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="TFR, marge, stock…" autoComplete="off" />
-        </div>
-        {/* Le repli (notions voisines) est dit dans la région annoncée, avec le compte. */}
-        <div role="status" className={`${metaText} flex flex-col gap-0.5`}>
-          <p>
-            {termes.length} notion{termes.length > 1 ? "s" : ""} sur {GLOSSAIRE.length}
-          </p>
-          {parContexte && termes.length > 0 ? <p>Aucune notion ne porte ce nom. Celles qui en parlent :</p> : null}
-        </div>
-        {termes.length === 0 ? (
-          <div className="flex flex-col items-center gap-1">
-            <p className={`${emptyState} self-stretch`}>Aucune notion ne correspond à cette recherche.</p>
-            <button
-              type="button"
-              className={textButton}
-              onClick={() => {
-                setRecherche("");
-                // Le bouton disparaît avec le message : le focus revient au champ plutôt que de tomber sur la page.
-                document.getElementById(idRecherche)?.focus();
-              }}
-            >
-              Tout afficher
-            </button>
+        <Section titre="Glossaire" filet={!rapport}>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={idRecherche} className={label}>
+              Rechercher une notion
+            </label>
+            <input id={idRecherche} type="search" className={`${input} scroll-mt-[calc(env(safe-area-inset-top)+4.5rem)]`} value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="TFR, marge, stock…" autoComplete="off" />
           </div>
-        ) : (
-          <ul className="flex flex-col">
-            {termes.map((terme) => (
-              <ItemGlossaire
-                key={terme.id}
-                terme={terme}
-                ouvert={ouverts.has(terme.id)}
-                basculer={() => basculer(terme.id)}
-                voirChiffre={(cle) => aller(`indicateur-${cle}`)}
-                indicateurLie={
-                  terme.indicateur && notionDe.has(terme.indicateur) && notionDe.get(terme.indicateur) !== terme.id
-                    ? LIBELLES_INDICATEURS[terme.indicateur]
-                    : undefined
-                }
-                chiffreAbsent={
-                  !rapport
-                    ? "Le chiffre apparaîtra après ta première semaine jouée."
-                    : terme.indicateur === "ebe" && ebeAbsent
-                      ? raisonEbeAbsent
+          {/* Le repli (notions voisines) est dit dans la région annoncée, avec le compte. */}
+          <div role="status" className={`${metaText} flex flex-col gap-0.5`}>
+            <p>
+              {termes.length} notion{termes.length > 1 ? "s" : ""} sur {GLOSSAIRE.length}
+            </p>
+            {parContexte && termes.length > 0 ? <p>Aucune notion ne porte ce nom. Celles qui en parlent :</p> : null}
+          </div>
+          {termes.length === 0 ? (
+            <div className="flex flex-col items-center gap-1">
+              <p className={`${emptyState} self-stretch`}>Aucune notion ne correspond à cette recherche.</p>
+              <button
+                type="button"
+                className={textButton}
+                onClick={() => {
+                  setRecherche("");
+                  // Le bouton disparaît avec le message : le focus revient au champ plutôt que de tomber sur la page.
+                  document.getElementById(idRecherche)?.focus();
+                }}
+              >
+                Tout afficher
+              </button>
+            </div>
+          ) : (
+            <ul className="flex flex-col">
+              {termes.map((terme) => (
+                <ItemGlossaire
+                  key={terme.id}
+                  terme={terme}
+                  ouvert={ouverts.has(terme.id)}
+                  basculer={() => basculer(terme.id)}
+                  voirChiffre={(cle) => aller(`indicateur-${cle}`)}
+                  indicateurLie={
+                    terme.indicateur && notionDe.has(terme.indicateur) && notionDe.get(terme.indicateur) !== terme.id
+                      ? LIBELLES_INDICATEURS[terme.indicateur]
                       : undefined
-                }
-              />
-            ))}
-          </ul>
-        )}
-      </Section>
+                  }
+                  chiffreAbsent={
+                    !rapport
+                      ? "Le chiffre apparaîtra après ta première semaine jouée."
+                      : terme.indicateur === "ebe" && ebeAbsent
+                        ? raisonEbeAbsent
+                        : undefined
+                  }
+                />
+              ))}
+            </ul>
+          )}
+        </Section>
       </div>
     </div>
   );

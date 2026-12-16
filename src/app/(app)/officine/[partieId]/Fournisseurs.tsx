@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { negocier } from "@/app/actions/officine";
+import { ChevronIcon } from "@/components/icons";
 import { runAction } from "@/lib/actions/runAction";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { eurosEntiers, periodeDeJeu, pourcentage } from "@/lib/officine/format";
@@ -306,8 +307,8 @@ export function Fournisseurs({
       <Section titre="Achats directs de génériques" filet={false} className="gap-2">
         {/* L'essentiel en deux phrases : les laboratoires, sur lesquels on agit, viennent aussitôt après. */}
         <p className="text-body text-ink-2">
-          Remise moyenne obtenue : <strong className="text-ink">{pc(remiseMoyenne(etat.fournisseurs))}</strong> du prix fabricant (plafond légal&nbsp;:{" "}
-          {pc(plafond, 0)}). Part des génériques achetée en direct en ce moment : {pc(etat.decisions.partDirectGeneriques, 0)}.
+          Remise moyenne obtenue&nbsp;: <strong className="text-ink">{pc(remiseMoyenne(etat.fournisseurs))}</strong> du prix fabricant (plafond légal&nbsp;:{" "}
+          {pc(plafond, 0)}). Part des génériques achetée en direct en ce moment&nbsp;: {pc(etat.decisions.partDirectGeneriques, 0)}.
           {onOuvrirReglages ? null : " (réglable dans Réglages)"}
         </p>
         {onOuvrirReglages ? <LienReglages onClick={onOuvrirReglages} libelle="Modifier dans Réglages" /> : null}
@@ -317,11 +318,9 @@ export function Fournisseurs({
       ))}
       {/* La règle complète, repliée après les laboratoires : elle se consulte, elle ne se relit pas à chaque visite. */}
       <details className="group border-y border-line">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded py-2 text-label font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded py-2 text-label font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden">
           <span>Engagement de volume : la règle et la sanction</span>
-          <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-ink-3 transition-transform group-open:rotate-180">
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+          <ChevronIcon sens="bas" size={18} className="shrink-0 text-ink-3 transition-transform duration-150 ease-[var(--ease-out)] group-open:rotate-180" />
         </summary>
         <div className="flex flex-col gap-2 pb-4">
           <div className="flex flex-col gap-1.5 text-body text-ink-2">
@@ -342,14 +341,18 @@ export function Fournisseurs({
             La relation (0 à 100) mesure la confiance du laboratoire : +3 à chaque accord, +5 quand tu tiens ton engagement au bilan annuel, −15 quand tu
             le manques. Plus elle est haute, plus il cède.
           </p>
-          {onComprendre
-            ? notions.map((notion) => (
+          {onComprendre ? (
+            // `gap-y-6` : la zone de toucher de chaque lien déborde de 12 px en haut et en bas ; à 8 px d'écart, les deux liens
+            // empilés se recouvraient et le tap allait à celui du dessous (même règle qu'au Bord).
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-6">
+              {notions.map((notion) => (
                 <button key={notion.id} type="button" className={LIEN_COMPRENDRE} onClick={() => onComprendre(notion.id)}>
                   {/* Deux liens côte à côte : le texte visible nomme la notion (et sert de nom accessible). */}
                   Comprendre : {notion.terme}
                 </button>
-              ))
-            : null}
+              ))}
+            </div>
+          ) : null}
         </div>
       </details>
     </div>

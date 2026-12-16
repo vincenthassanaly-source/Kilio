@@ -120,9 +120,7 @@ function NouvellePartie({ onClose }: { onClose: () => void }) {
               if (erreur) e.preventDefault();
             }}
             className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-xl text-label font-semibold text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden">
-            <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">
-              ›
-            </span>
+            <ChevronIcon sens="droite" size={16} className="shrink-0 text-ink-3 transition-transform duration-150 ease-[var(--ease-out)] group-open:rotate-90" />
             Options avancées
           </summary>
           <div className="flex flex-col gap-1.5 pt-1">

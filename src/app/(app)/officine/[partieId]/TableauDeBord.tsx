@@ -9,9 +9,6 @@ import { dangerPleinButton, LIEN_COMPRENDRE, metaText, secondaryButton, textButt
 import { LIGNE, Lignes, Panneau, RYTHME_ONGLET, Section } from "../editorial";
 import { Sparkline, VentesParJour } from "./Graphiques";
 
-// Ré-export : le style vit dans `@/lib/ui` ; d'autres écrans de l'officine l'importaient d'ici.
-export { LIEN_COMPRENDRE };
-
 type Notions = { onComprendre?: (termeId: string) => void };
 
 /**
@@ -96,26 +93,26 @@ function Depart({ detail, onComprendre }: { detail: PartieDetail } & Notions) {
           puis joue ta première semaine.
         </p>
         <Lignes className="border-t border-line">
-              <Indicateur grand libelle="Chiffre d'affaires annuel" valeur={eurosEntiers(etat.chiffreAffaires)} aide="Hors taxes" />
-              <Indicateur
-                grand
-                libelle="EBE de référence"
-                valeur={eurosEntiers(etat.profil.ebe)}
-                aide={`${pourcentage(etat.profil.ebe / etat.chiffreAffaires)} du CA`}
-                notions={["ebe"]}
-                onComprendre={onComprendre}
-              />
-              <Indicateur libelle="Emprunt" valeur={eurosEntiers(etat.pret.capital)} aide={`${pourcentage(etat.pret.tauxAnnuel)} sur ${etat.pret.dureeMois / 12} ans`} />
-              <Indicateur libelle="Mensualité" valeur={eurosEntiers(etat.pret.mensualite)} aide="Prélevée chaque fin de mois" />
-              <Indicateur grand libelle="Trésorerie" valeur={eurosEntiers(etat.soldes["512"] ?? 0)} notions={["fonds-de-roulement"]} onComprendre={onComprendre} />
-              {/* Au départ, le stock est une valeur en euros ; ensuite le Bord le dit en jours : deux libellés distincts. */}
-              <Indicateur
-                libelle="Stock (valeur)"
-                valeur={eurosEntiers(etat.stockCout)}
-                aide={`Visé : ${etat.decisions.joursStockCible} jours de ventes`}
-                notions={["rotation-jours-de-stock"]}
-                onComprendre={onComprendre}
-              />
+          <Indicateur grand libelle="Chiffre d'affaires annuel" valeur={eurosEntiers(etat.chiffreAffaires)} aide="Hors taxes" />
+          <Indicateur
+            grand
+            libelle="EBE de référence"
+            valeur={eurosEntiers(etat.profil.ebe)}
+            aide={`${pourcentage(etat.profil.ebe / etat.chiffreAffaires)} du CA`}
+            notions={["ebe"]}
+            onComprendre={onComprendre}
+          />
+          <Indicateur libelle="Emprunt" valeur={eurosEntiers(etat.pret.capital)} aide={`${pourcentage(etat.pret.tauxAnnuel)} sur ${etat.pret.dureeMois / 12} ans`} />
+          <Indicateur libelle="Mensualité" valeur={eurosEntiers(etat.pret.mensualite)} aide="Prélevée chaque fin de mois" />
+          <Indicateur grand libelle="Trésorerie" valeur={eurosEntiers(etat.soldes["512"] ?? 0)} notions={["fonds-de-roulement"]} onComprendre={onComprendre} />
+          {/* Au départ, le stock est une valeur en euros ; ensuite le Bord le dit en jours : deux libellés distincts. */}
+          <Indicateur
+            libelle="Stock (valeur)"
+            valeur={eurosEntiers(etat.stockCout)}
+            aide={`Visé : ${etat.decisions.joursStockCible} jours de ventes`}
+            notions={["rotation-jours-de-stock"]}
+            onComprendre={onComprendre}
+          />
         </Lignes>
       </Panneau>
     </div>
@@ -133,9 +130,20 @@ function ResumePeriode({ detail, periode, onAnnuler, occupe }: { detail: PartieD
   const { profil } = detail.etat;
   const [confirmer, setConfirmer] = useState(false);
   const confirmation = useRef<HTMLDivElement>(null);
-  // La confirmation s'ouvre près de la barre de jeu : on l'amène entière à l'écran.
+  const garder = useRef<HTMLButtonElement>(null);
+  const declencheur = useRef<HTMLButtonElement>(null);
+  // Le bouton touché disparaît à l'ouverture comme à la fermeture : le focus va sur « Garder ces semaines », puis revient
+  // au lien (il tombait sur la page). Rien au premier rendu.
+  const ouverte = useRef(false);
   useEffect(() => {
-    if (confirmer) amenerAuDessusDeLaBarre(confirmation.current);
+    if (confirmer) {
+      ouverte.current = true;
+      garder.current?.focus({ preventScroll: true });
+      // La confirmation s'ouvre près de la barre de jeu : on l'amène entière à l'écran.
+      amenerAuDessusDeLaBarre(confirmation.current);
+    } else if (ouverte.current) {
+      declencheur.current?.focus();
+    }
   }, [confirmer]);
   // Série jouée depuis la reprise : on compare à la situation de départ (trésorerie d'ouverture, CA et marge de référence ÷ 52).
   const resume = resumerPeriode(detail.historique, periode.depuis, detail.partie.semaine, {
@@ -203,7 +211,7 @@ function ResumePeriode({ detail, periode, onAnnuler, occupe }: { detail: PartieD
                 enregistrés depuis. Cette action ne peut pas être annulée.
               </p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={secondaryButton} onClick={() => setConfirmer(false)}>
+                <button ref={garder} type="button" className={secondaryButton} onClick={() => setConfirmer(false)}>
                   Garder ces semaines
                 </button>
                 <button type="button" className={dangerPleinButton} aria-disabled={occupe} onClick={() => onAnnuler(periode.depuis)}>
@@ -212,7 +220,7 @@ function ResumePeriode({ detail, periode, onAnnuler, occupe }: { detail: PartieD
               </div>
             </div>
           ) : (
-            <button type="button" className={`${textButton} self-start`} onClick={() => setConfirmer(true)}>
+            <button ref={declencheur} type="button" className={`${textButton} self-start`} onClick={() => setConfirmer(true)}>
               Annuler ces {jouees} semaines…
             </button>
           )}
@@ -308,27 +316,27 @@ export function TableauDeBord({
     flux && Math.abs(variationTresorerie(flux)) >= (SEUIL_ECART_TRESORERIE * detail.etat.profil.chiffreAffaires) / 52 ? flux : null;
   const aRetenir = (
     <Bloc
-        premier={alertes.length > 0 && !periodeJouee}
-        titre="À retenir"
-        enfants={
-          alertes.length === 0 && !ecartAExpliquer ? (
-            <p className={metaText}>
-              {detail.fluxTresorerieIndisponible
-                ? "Le détail de la trésorerie n'a pas pu être chargé : recharge la page pour savoir d'où vient son écart."
-                : "Rien à signaler cette semaine."}
-            </p>
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {ecartAExpliquer ? <EcartTresorerie flux={ecartAExpliquer} onComprendre={onComprendre} /> : null}
-              {alertes.map((alerte) => (
-                <li key={alerte} className="text-body text-ink">
-                  {alerte}
-                </li>
-              ))}
-            </ul>
-          )
-        }
-      />
+      premier={alertes.length > 0 && !periodeJouee}
+      titre="À retenir"
+      enfants={
+        alertes.length === 0 && !ecartAExpliquer ? (
+          <p className={metaText}>
+            {detail.fluxTresorerieIndisponible
+              ? "Le détail de la trésorerie n'a pas pu être chargé : recharge la page pour savoir d'où vient son écart."
+              : "Rien à signaler cette semaine."}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {ecartAExpliquer ? <EcartTresorerie flux={ecartAExpliquer} onComprendre={onComprendre} /> : null}
+            {alertes.map((alerte) => (
+              <li key={alerte} className="text-body text-ink">
+                {alerte}
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    />
   );
   return (
     <div className={RYTHME_ONGLET}>
@@ -339,34 +347,38 @@ export function TableauDeBord({
       {alertes.length > 0 ? aRetenir : null}
       <Panneau titre={`Semaine du ${dateCourte(rapport.debut)} au ${dateCourte(rapport.fin)}`}>
         <Lignes className="mt-1 border-t border-line">
-            <Indicateur grand libelle="Chiffre d'affaires" valeur={eurosEntiers(rapport.chiffreAffaires)} aide={`${rapport.joursOuvres} jours d'ouverture${precedente ? ` · ${ecart(precedente.chiffreAffaires, rapport.chiffreAffaires)} vs semaine précédente` : ""}`}
-            />
-            <Indicateur
-              grand
-              libelle="Marge brute globale"
-              valeur={eurosEntiers(rapport.margeBruteGlobale)}
-              aide={`${pourcentage(partMarge)} du CA`}
-              notions={["mbg"]}
-              onComprendre={onComprendre}
-            />
-            <Indicateur
-              grand
-              libelle="Trésorerie"
-              valeur={eurosEntiers(rapport.tresorerie)}
-              alerte={rapport.tresorerie < 0}
-              aide={aideTresorerie}
-              notions={["fonds-de-roulement"]}
-              onComprendre={onComprendre}
-            />
-            <Indicateur
-              libelle="Couverture du stock"
-              valeur={`${Math.round(rapport.joursDeStock)} jours`}
-              aide={`Visé : ${detail.etat.decisions.joursStockCible} jours · taux de service ${pourcentage(rapport.tauxDeService)}`}
-              notions={["rotation-jours-de-stock", "taux-de-service"]}
-              onComprendre={onComprendre}
-            />
-            <Indicateur libelle="À encaisser (tiers payant)" valeur={eurosEntiers(rapport.creancesTiersPayant)} notions={["tiers-payant"]} onComprendre={onComprendre} />
-            <Indicateur libelle="À payer (fournisseurs)" valeur={eurosEntiers(rapport.dettesFournisseurs)} notions={["bfr"]} onComprendre={onComprendre} />
+          <Indicateur
+            grand
+            libelle="Chiffre d'affaires"
+            valeur={eurosEntiers(rapport.chiffreAffaires)}
+            aide={`${rapport.joursOuvres} jours d'ouverture${precedente ? ` · ${ecart(precedente.chiffreAffaires, rapport.chiffreAffaires)} vs semaine précédente` : ""}`}
+          />
+          <Indicateur
+            grand
+            libelle="Marge brute globale"
+            valeur={eurosEntiers(rapport.margeBruteGlobale)}
+            aide={`${pourcentage(partMarge)} du CA`}
+            notions={["mbg"]}
+            onComprendre={onComprendre}
+          />
+          <Indicateur
+            grand
+            libelle="Trésorerie"
+            valeur={eurosEntiers(rapport.tresorerie)}
+            alerte={rapport.tresorerie < 0}
+            aide={aideTresorerie}
+            notions={["fonds-de-roulement"]}
+            onComprendre={onComprendre}
+          />
+          <Indicateur
+            libelle="Couverture du stock"
+            valeur={`${Math.round(rapport.joursDeStock)} jours`}
+            aide={`Visé : ${detail.etat.decisions.joursStockCible} jours · taux de service ${pourcentage(rapport.tauxDeService)}`}
+            notions={["rotation-jours-de-stock", "taux-de-service"]}
+            onComprendre={onComprendre}
+          />
+          <Indicateur libelle="À encaisser (tiers payant)" valeur={eurosEntiers(rapport.creancesTiersPayant)} notions={["tiers-payant"]} onComprendre={onComprendre} />
+          <Indicateur libelle="À payer (fournisseurs)" valeur={eurosEntiers(rapport.dettesFournisseurs)} notions={["bfr"]} onComprendre={onComprendre} />
         </Lignes>
       </Panneau>
 
