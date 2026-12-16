@@ -165,7 +165,7 @@ export function CalendrierView({ aujourdhui }: { aujourdhui: string }) {
                   )}
                   <span className={feuille?.apercuUrl ? "relative min-w-5 rounded-lg bg-surface/90 px-1 text-center" : "relative"}>{numero}</span>
                   {feuille && !feuille.apercuUrl && (
-                    <span className="absolute bottom-1.5 right-1.5 h-2 w-2 rounded-full" style={{ background: "var(--accent-vidage)" }} aria-hidden="true" />
+                    <span className="absolute bottom-1.5 right-1.5 h-2 w-2 rounded-full bg-vidage" aria-hidden="true" />
                   )}
                 </TransitionLink>
               </li>
