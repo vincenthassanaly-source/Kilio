@@ -90,7 +90,7 @@ describe("createEvenement", () => {
 
   it("renvoie l'erreur Supabase sans revalider", async () => {
     brancher(() => ({ error: { message: "ko" } }));
-    expect(await createEvenement(base)).toEqual({ ok: false, error: "ko" });
+    expect(await createEvenement(base)).toEqual({ ok: false, error: "Impossible de créer l'événement. Réessaie." });
     expect(etat.revalidatePath).not.toHaveBeenCalled();
   });
 });
@@ -113,7 +113,7 @@ describe("updateEvenement", () => {
 
   it("renvoie l'erreur Supabase", async () => {
     brancher(() => ({ error: { message: "ko" } }));
-    expect(await updateEvenement(ID, base)).toEqual({ ok: false, error: "ko" });
+    expect(await updateEvenement(ID, base)).toEqual({ ok: false, error: "Impossible de modifier l'événement. Réessaie." });
   });
 });
 
@@ -125,7 +125,7 @@ describe("deleteEvenement", () => {
     expect(ecritures(fake.appels, "evenements", "delete")[0].filtres).toContainEqual(["eq", "id", ID]);
 
     brancher(() => ({ error: { message: "ko" } }));
-    expect(await deleteEvenement(ID)).toEqual({ ok: false, error: "ko" });
+    expect(await deleteEvenement(ID)).toEqual({ ok: false, error: "Impossible de supprimer l'événement. Réessaie." });
   });
 });
 

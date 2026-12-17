@@ -8,6 +8,7 @@ import { fetchAllRows } from "@/lib/supabase/pagination";
 import { NOTES_TAG } from "@/lib/notes/tags";
 import { TACHES_TAG } from "@/lib/taches/tags";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
+import { failServeur } from "@/lib/actions/erreur-serveur";
 import { aujourdhuiISO } from "@/lib/date/recurrence";
 import { estUuid } from "@/lib/uuid";
 import type { Enums, Tables } from "@/lib/supabase/types";
@@ -636,7 +637,7 @@ export async function annulerCochage(
     .from("taches")
     .update({ fait, ...(echeance !== undefined ? { echeance, rappel_envoye_le: null, rappel_reporte_jusqua: null } : {}) })
     .eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return failServeur("annulerCochage", error, "Impossible de mettre à jour la tâche. Réessaie.");
   revalidateTachesPaths();
   return ok();
 }
@@ -670,7 +671,7 @@ export async function reporterTaches(ids: string[], echeance: string): Promise<A
     .from("taches")
     .update({ echeance, rappel_envoye_le: null, rappel_reporte_jusqua: null })
     .in("id", valides);
-  if (error) return fail(error.message);
+  if (error) return failServeur("reporterTaches", error, "Impossible de reporter les tâches. Réessaie.");
   revalidateTachesPaths();
   return ok();
 }
@@ -693,7 +694,7 @@ export async function deplacerTaches(ids: string[], listeId: string): Promise<Ac
       .maybeSingle(),
     supabase.from("taches").select("id, ordre").in("id", valides).order("ordre", { ascending: true }),
   ]);
-  if (lectureError) return fail(lectureError.message);
+  if (lectureError) return failServeur("deplacerTaches", lectureError, "Impossible de déplacer les tâches. Réessaie.");
 
   const debut = (derniere?.ordre ?? -1) + 1;
   const resultats = await Promise.all(
@@ -702,7 +703,7 @@ export async function deplacerTaches(ids: string[], listeId: string): Promise<Ac
     )
   );
   const echec = resultats.find((r) => r.error);
-  if (echec?.error) return fail(echec.error.message);
+  if (echec?.error) return failServeur("deplacerTaches", echec.error, "Impossible de déplacer les tâches. Réessaie.");
   revalidateTachesPaths();
   return ok();
 }
@@ -723,7 +724,7 @@ export async function restaurerTaches(etats: EtatTacheRestaurable[]): Promise<Ac
     )
   );
   const echec = resultats.find((r) => r.error);
-  if (echec?.error) return fail(echec.error.message);
+  if (echec?.error) return failServeur("restaurerTaches", echec.error, "Impossible de rétablir les tâches. Réessaie.");
   revalidateTachesPaths();
   return ok();
 }
@@ -769,7 +770,7 @@ export async function planifierTache(
       ...(ecrireDuree ? { duree_minutes: dureeMinutes } : {}),
     })
     .eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return failServeur("planifierTache", error, "Impossible de planifier la tâche. Réessaie.");
 
   revalidateTachesPaths();
   return ok();
@@ -791,7 +792,7 @@ export async function restaurerPlanification(id: string, etat: EtatPlanification
       ...(etat.duree_minutes !== undefined ? { duree_minutes: etat.duree_minutes } : {}),
     })
     .eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return failServeur("restaurerPlanification", error, "Impossible de rétablir la planification. Réessaie.");
 
   revalidateTachesPaths();
   return ok();
@@ -808,7 +809,7 @@ export async function supprimerTaches(ids: string[]): Promise<ActionResult> {
     return fail("La suppression des images a échoué : rien n'a été supprimé. Réessaie.");
   }
   const { error } = await supabase.from("taches").delete().in("id", valides);
-  if (error) return fail(error.message);
+  if (error) return failServeur("supprimerTaches", error, "Impossible de supprimer les tâches. Réessaie.");
   revalidateTachesPaths();
   return ok();
 }

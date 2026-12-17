@@ -34,6 +34,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // Étend la page sous les encoches : la safe-area (env(safe-area-inset-*)) est utilisée dans le CSS.
+  viewportFit: "cover",
   // Chrome Android : le clavier redimensionne la page (dvh compris) au lieu de
   // se superposer, donc les feuilles et formulaires restent entièrement visibles.
   // Sans effet sur iOS Safari, qui garde son comportement natif.

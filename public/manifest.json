@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "Kilio",
   "short_name": "Kilio",
   "description": "Suivi calorique et recettes",
@@ -7,7 +8,6 @@
   "display": "standalone",
   "background_color": "#f7f5ec",
   "theme_color": "#f7f5ec",
-  "orientation": "portrait",
   "icons": [
     {
       "src": "/icons/icon-192.png",

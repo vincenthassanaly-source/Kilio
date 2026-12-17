@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAllRows } from "@/lib/supabase/pagination";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
+import { failServeur } from "@/lib/actions/erreur-serveur";
 import { genererCartesHuile, validerHuile, type CarteHuile, type HuileChamps, type HuilesSnapshot, type PharmaHuile } from "@/lib/pharmacie/huiles";
 
 type Supabase = ReturnType<typeof createAdminClient>;
@@ -20,13 +21,18 @@ export async function getHuilesSnapshot(): Promise<HuilesSnapshot> {
 // Les cartes d'une huile sont dérivées de sa fiche : on les resynchronise à
 // chaque enregistrement. Une carte dont le texte change garde son état de
 // répétition (échéance, facilité…) ; celle qui n'a plus lieu d'être disparaît.
-// Retourne le message d'erreur, ou null.
-async function synchroniserCartes(supabase: Supabase, huileId: string, voulues: CarteHuile[]): Promise<string | null> {
+function journaliserCartes(error: { message: string; code?: string }): true {
+  console.error(`[synchroniserCartes] ${error.code ?? ""} ${error.message}`);
+  return true;
+}
+
+// Retourne true en cas d'échec (détail journalisé côté serveur).
+async function synchroniserCartes(supabase: Supabase, huileId: string, voulues: CarteHuile[]): Promise<boolean> {
   const { data, error } = await supabase
     .from("pharma_cartes")
     .select("id, he_type, question, reponse")
     .eq("huile_id", huileId);
-  if (error) return error.message;
+  if (error) return journaliserCartes(error);
 
   const existantes = data ?? [];
   const parType = new Map(existantes.map((c) => [c.he_type, c]));
@@ -35,13 +41,13 @@ async function synchroniserCartes(supabase: Supabase, huileId: string, voulues: 
   const aSupprimer = existantes.filter((c) => !c.he_type || !typesVoulus.has(c.he_type)).map((c) => c.id);
   if (aSupprimer.length > 0) {
     const { error: errSuppr } = await supabase.from("pharma_cartes").delete().in("id", aSupprimer);
-    if (errSuppr) return errSuppr.message;
+    if (errSuppr) return journaliserCartes(errSuppr);
   }
 
   const nouvelles = voulues.filter((c) => !parType.has(c.he_type)).map((c) => ({ ...c, huile_id: huileId }));
   if (nouvelles.length > 0) {
     const { error: errInsert } = await supabase.from("pharma_cartes").insert(nouvelles);
-    if (errInsert) return errInsert.message;
+    if (errInsert) return journaliserCartes(errInsert);
   }
 
   for (const carte of voulues) {
@@ -51,9 +57,9 @@ async function synchroniserCartes(supabase: Supabase, huileId: string, voulues: 
       .from("pharma_cartes")
       .update({ question: carte.question, reponse: carte.reponse })
       .eq("id", courante.id);
-    if (errUpdate) return errUpdate.message;
+    if (errUpdate) return journaliserCartes(errUpdate);
   }
-  return null;
+  return false;
 }
 
 function rafraichir() {
@@ -67,12 +73,12 @@ export async function creerHuile(champs: HuileChamps): Promise<ActionResult<{ id
 
   const supabase = createAdminClient();
   const { data, error } = await supabase.from("pharma_he_huiles").insert(validation.huile).select("id").single();
-  if (error) return fail(error.message);
+  if (error) return failServeur("creerHuile", error, "Impossible de créer la fiche. Réessaie.");
 
   const erreurCartes = await synchroniserCartes(supabase, data.id, genererCartesHuile(validation.huile));
   rafraichir();
   // La fiche est créée même si les cartes ont échoué : un nouvel enregistrement les recrée.
-  if (erreurCartes) return fail(`Fiche créée, mais les cartes de révision ont échoué : ${erreurCartes}`);
+  if (erreurCartes) return fail(`Fiche créée, mais les cartes de révision ont échoué. Réessaie.`);
   return ok({ id: data.id });
 }
 
@@ -85,11 +91,11 @@ export async function modifierHuile(id: string, champs: HuileChamps): Promise<Ac
     .from("pharma_he_huiles")
     .update({ ...validation.huile, updated_at: new Date().toISOString() })
     .eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return failServeur("modifierHuile", error, "Impossible d'enregistrer la fiche. Réessaie.");
 
   const erreurCartes = await synchroniserCartes(supabase, id, genererCartesHuile(validation.huile));
   rafraichir();
-  if (erreurCartes) return fail(`Fiche enregistrée, mais les cartes de révision ont échoué : ${erreurCartes}`);
+  if (erreurCartes) return fail(`Fiche enregistrée, mais les cartes de révision ont échoué. Réessaie.`);
   return ok();
 }
 
@@ -97,7 +103,7 @@ export async function modifierHuile(id: string, champs: HuileChamps): Promise<Ac
 export async function supprimerHuile(id: string): Promise<ActionResult> {
   const supabase = createAdminClient();
   const { error } = await supabase.from("pharma_he_huiles").delete().eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return failServeur("supprimerHuile", error, "Impossible de supprimer la fiche. Réessaie.");
 
   rafraichir();
   return ok();
