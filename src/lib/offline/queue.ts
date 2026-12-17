@@ -3,7 +3,7 @@
 import { argumentsAExecuter, decisionApresEchec, decisionAvantExecution, idsActionsRemplacees } from "./flush-policy";
 import { showToast } from "@/components/toast/toast-store";
 import { setTacheFait, deleteTache } from "@/app/actions/taches";
-import { toggleNoteItem, deleteNote } from "@/app/actions/notes";
+import { toggleNoteItem, deleteNote, toggleEpingle } from "@/app/actions/notes";
 import {
   createCourseItem,
   toggleCourseItem,
@@ -25,7 +25,7 @@ type ActionFn = (...args: any[]) => Promise<unknown>;
 // session) : Recettes n'est volontairement pas couverts.
 const ACTIONS: Record<string, Record<string, ActionFn>> = {
   taches: { setTacheFait, deleteTache },
-  notes: { toggleNoteItem, deleteNote },
+  notes: { toggleNoteItem, deleteNote, toggleEpingle },
   courses: {
     createCourseItem,
     toggleCourseItem,

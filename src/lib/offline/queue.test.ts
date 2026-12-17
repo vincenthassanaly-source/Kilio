@@ -31,7 +31,7 @@ vi.mock("./db", () => {
 
 vi.mock("@/components/toast/toast-store", () => ({ showToast: vi.fn() }));
 vi.mock("@/app/actions/taches", () => ({ setTacheFait: vi.fn(), deleteTache: vi.fn() }));
-vi.mock("@/app/actions/notes", () => ({ toggleNoteItem: vi.fn(), deleteNote: vi.fn() }));
+vi.mock("@/app/actions/notes", () => ({ toggleNoteItem: vi.fn(), deleteNote: vi.fn(), toggleEpingle: vi.fn() }));
 vi.mock("@/app/actions/courses", () => ({
   createCourseItem: vi.fn(),
   toggleCourseItem: vi.fn(),
@@ -46,7 +46,7 @@ vi.mock("@/app/actions/pharmacie", () => ({ noterCarte: vi.fn() }));
 
 import { showToast } from "@/components/toast/toast-store";
 import { setTacheFait, deleteTache } from "@/app/actions/taches";
-import { toggleNoteItem } from "@/app/actions/notes";
+import { toggleNoteItem, toggleEpingle } from "@/app/actions/notes";
 import { toggleCourseItem } from "@/app/actions/courses";
 import { enqueueAction, EVENEMENT_FILE_AJOUT, flushQueue } from "./queue";
 
@@ -145,6 +145,18 @@ describe("flushQueue", () => {
     expect(await flushQueue()).toEqual({ synced: 0, abandoned: 0, restantes: 2 });
     expect(etat.lignes[0].tentatives).toBe(1);
     expect(deleteTache).not.toHaveBeenCalled();
+  });
+
+  it("rejoue notes.toggleEpingle et ne garde que la dernière intention par note", async () => {
+    await enqueueAction("notes", "toggleEpingle", ["n1", true]);
+    await enqueueAction("notes", "toggleEpingle", ["n1", false]);
+    await enqueueAction("notes", "toggleEpingle", ["n2", true]);
+    expect(etat.lignes.map((l) => l.payload)).toEqual([["n1", false], ["n2", true]]);
+
+    expect(await flushQueue()).toEqual({ synced: 2, abandoned: 0, restantes: 0 });
+    expect(toggleEpingle).toHaveBeenCalledWith("n1", false);
+    expect(toggleEpingle).toHaveBeenCalledWith("n2", true);
+    expect(toggleEpingle).toHaveBeenCalledTimes(2);
   });
 
   it("abandonne l'action au 3e échec non réseau et continue avec les suivantes", async () => {

@@ -178,23 +178,10 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
       animate={{ opacity: 1, y: 0 }}
       exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -8 }}
       transition={reduceMotion ? { duration: 0 } : { duration: 0.18 }}
-      // Habitude à cocher : toute la ligne coche (le bouton de l'anneau reste
-      // la commande accessible au clavier). Les autres commandes de la carte
-      // (menu « … », champ) gardent leur propre geste.
-      onClick={
-        cochable
-          ? (e: React.MouseEvent) => {
-              if ((e.target as HTMLElement).closest("button, input, a, [role='menu']")) return;
-              if (!toggleMutation.isPending) toggleMutation.mutate(fait ? 0 : 1);
-            }
-          : undefined
-      }
       // Carte qui porte ses propres commandes (coche, menu « … », champ) :
       // retour en teinte plutôt qu'en échelle, pour que presser le menu ne
       // fasse pas trembler toute la carte (DESIGN.md, Cards).
-      className={`${listCard} active:scale-100! ${
-        cochable ? "cursor-pointer [@media(hover:hover)]:hover:bg-surface-alt/60 active:bg-surface-alt" : ""
-      }`}
+      className={`${listCard} active:scale-100!`}
     >
       <div className="flex items-start gap-3">
         <ProgressRing
@@ -241,7 +228,17 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
           <div className="flex min-w-0 items-center justify-between gap-2">
             {/* flex-1 : la pastille de série se range contre le menu « … »
                 au lieu de flotter au milieu de la ligne. */}
-            <p className={`min-w-0 flex-1 ${nameTextComplet}`}>{habitude.nom}</p>
+            {/* Seuls l'anneau et le titre cochent : un tap perdu en défilant sur
+                le reste de la carte ne doit pas fausser la série. Le titre est
+                un raccourci tactile ; la commande clavier / lecteur d'écran
+                reste le bouton de l'anneau. */}
+            <p
+              data-testid="habitude-titre"
+              onClick={cochable && !toggleMutation.isPending ? () => toggleMutation.mutate(fait ? 0 : 1) : undefined}
+              className={`min-w-0 flex-1 ${nameTextComplet} ${cochable ? "cursor-pointer" : ""}`}
+            >
+              {habitude.nom}
+            </p>
             {habitude.streak > 0 && (habitude.type === "streak" || habitude.frequence_hebdo != null) && (
               <span className={`${pillTag} inline-flex items-center gap-1 tabular-nums`}>
                 <FlameIcon size={12} />

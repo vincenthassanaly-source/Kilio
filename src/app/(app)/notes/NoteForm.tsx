@@ -16,6 +16,7 @@ import {
 import { queryKeys } from "@/lib/query/keys";
 import { isNetworkError } from "@/lib/network";
 import { runAction } from "@/lib/actions/runAction";
+import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { showToast } from "@/components/toast/toast-store";
 import { vibrate } from "@/lib/haptics";
 import type { Enums, Tables } from "@/lib/supabase/types";
@@ -82,8 +83,19 @@ const initialState: NoteFormState = { error: null };
 // chaque action (toggle/renommer/réordonner/supprimer) part immédiatement
 // via startTransition, indépendamment du bouton "Enregistrer" du formulaire
 // — même pattern que SousTachesList dans src/app/(app)/taches/TasksList.tsx.
-function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"note_items">[] }) {
+function NoteItemsEditor({ noteId, items: tousItems }: { noteId: string; items: Tables<"note_items">[] }) {
   const [nouvelItem, setNouvelItem] = useState("");
+  // Items retirés en attente de suppression (toast « Annuler » en cours).
+  const [masques, setMasques] = useState<ReadonlySet<string>>(new Set());
+  const items = tousItems.filter((i) => !masques.has(i.id));
+  function basculerMasque(id: string, masque: boolean) {
+    setMasques((prev) => {
+      const next = new Set(prev);
+      if (masque) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
   const champRef = useRef<HTMLInputElement>(null);
   const [isPending, startTransition] = useTransition();
   const queryClient = useQueryClient();
@@ -204,9 +216,20 @@ function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"not
             type="button"
             disabled={isPending}
             onClick={() =>
-              executer(() => deleteNoteItem(item.id), `Impossible de supprimer « ${item.libelle} ». Réessaie.`)
+              // Suppression différée : l'item disparaît, « Annuler » le ramène
+              // pendant le délai ; deleteNoteItem ne part qu'ensuite.
+              supprimerAvecAnnulation({
+                texte: `« ${item.libelle} » supprimé`,
+                ariaLabel: `Annuler la suppression de « ${item.libelle} »`,
+                masquer: () => basculerMasque(item.id, true),
+                restaurer: () => basculerMasque(item.id, false),
+                supprimer: () => deleteNoteItem(item.id),
+                erreur: `Impossible de supprimer « ${item.libelle} ». Réessaie.`,
+                onSupprime: invalidate,
+              })
             }
-            className={BOUTON_RETIRER}
+            // Écarté du groupe ↑ ↓ : un tap approximatif ne supprime plus.
+            className={`${BOUTON_RETIRER} ml-3`}
             aria-label={`Supprimer « ${item.libelle} »`}
           >
             <IconeRetirer />

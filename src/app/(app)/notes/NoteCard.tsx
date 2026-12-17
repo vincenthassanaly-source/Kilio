@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -119,7 +119,7 @@ function PinIcon({ filled }: { filled: boolean }) {
   );
 }
 
-export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables<"tags">[] }) {
+function NoteCardImpl({ note, tags }: { note: NoteAvecRelations; tags: Tables<"tags">[] }) {
   // Lecture et édition s'ouvrent dans une feuille plein largeur (Modal) : la
   // tuile est une colonne de ~half-écran, trop étroite pour lire ou éditer.
   const [mode, setMode] = useState<"closed" | "view" | "edit">("closed");
@@ -136,9 +136,19 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
   // fréquentes sur une note existante : mise à jour optimiste du cache,
   // rollback silencieux + toast discret en cas d'échec serveur.
   const pinMutation = useMutation({
-    mutationFn: () => {
+    // Hors ligne : la mutation doit s'exécuter pour atteindre la file Dexie
+    // (sinon TanStack la met en pause, bouton grisé, épingle perdue à la fermeture).
+    networkMode: "always",
+    mutationFn: async () => {
       vibrate();
-      return toggleEpingle(note.id, !note.epingle);
+      const epingle = !note.epingle;
+      try {
+        await toggleEpingle(note.id, epingle);
+      } catch (err) {
+        if (!isNetworkError(err)) throw err;
+        await enqueueAction("notes", "toggleEpingle", [note.id, epingle]);
+        showToast("Enregistré, sera synchronisé à la reconnexion");
+      }
     },
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: queryKeys.notes });
@@ -345,9 +355,11 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
                 onToggle={() => itemMutation.mutate({ itemId: item.id, coche: !item.coche })}
                 label={item.coche ? `Décocher « ${item.libelle} »` : `Cocher « ${item.libelle} »`}
                 size={18}
-                // `flex flex-col gap-1.5` (6px) entre lignes : hitSlop réduit, voir
-                // reports/2026-09-16-fix-dashboard-audit-constats-1-2.md.
-                hitSlop={2}
+                // `flex flex-col gap-1.5` (6px) entre lignes : l'extension verticale est
+                // plafonnée à 3 px (pas de chevauchement), l'horizontale va à 13 px
+                // (cible 44 px de large, la colonne de gauche est libre).
+                hitSlop={0}
+                className="after:absolute after:-inset-x-[13px] after:-inset-y-[3px]"
               />
               {/* Le libellé ouvre la note (comme le corps d'une note texte) :
                   seule la case coche. Pas annoncé (le titre ouvre déjà). */}
@@ -496,3 +508,7 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
     </motion.li>
   );
 }
+
+// memo : la grille re-rend à chaque frappe de recherche ; `note` garde sa
+// référence tant que le cache TanStack ne change pas, `tags` aussi.
+export const NoteCard = memo(NoteCardImpl);
