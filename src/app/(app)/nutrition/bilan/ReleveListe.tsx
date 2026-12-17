@@ -60,7 +60,7 @@ export function ReleveListe({ mesures }: { mesures: Mesure[] }) {
       {visibles.map((mesure) => (
         <li key={mesure.date} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
           <div className="min-w-0">
-            <p className="text-label font-medium capitalize text-ink">{libelleDate(mesure.date)}</p>
+            <p className="text-label font-medium text-ink first-letter:uppercase">{libelleDate(mesure.date)}</p>
             <p className="text-small tabular-nums text-ink-2">{resume(mesure)}</p>
           </div>
           <button

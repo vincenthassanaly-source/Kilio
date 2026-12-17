@@ -51,7 +51,7 @@ export function vueRepas(entree: EntreeRepas): VueRepas | null {
     const detail =
       piecesEquivalent !== null
         ? `${quantite} g (≈ ${
-            Number.isInteger(piecesEquivalent) ? piecesEquivalent : piecesEquivalent.toFixed(1)
+            Number.isInteger(piecesEquivalent) ? piecesEquivalent : piecesEquivalent.toFixed(1).replace(".", ",")
           } pièce${piecesEquivalent > 1 ? "s" : ""})`
         : `${quantite} ${aliment.unite === "ml" ? "ml" : "g"}`;
     return { label: aliment.nom, detail, nutrition: nutritionAliment(aliment, quantite) };
