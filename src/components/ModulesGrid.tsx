@@ -72,6 +72,7 @@ function ModuleTile({ href, isEditing }: { href: string; isEditing: boolean }) {
       <TransitionLink
         href={mod.href}
         onClick={handleClick}
+        data-nav-edit-tile
         className={`flex w-full rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2${isEditing ? " select-none" : ""}`}
       >
         <span
