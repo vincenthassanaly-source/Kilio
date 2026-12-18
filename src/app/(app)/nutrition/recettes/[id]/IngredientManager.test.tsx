@@ -41,4 +41,14 @@ describe("IngredientManager", () => {
     expect(screen.getByText("1,5 pièce")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retirer « Œuf »" }).textContent).toBe("Retirer");
   });
+
+  it("accepte une quantité à deux décimales (pas de blocage natif au dixième)", async () => {
+    rendre();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Rechercher un ingrédient" }), { target: { value: "pois" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Pois chiches" }));
+    const quantite = screen.getByLabelText("Quantité") as HTMLInputElement;
+    fireEvent.change(quantite, { target: { value: "0.25" } });
+    expect(quantite.validity.stepMismatch).toBe(false);
+    expect(quantite.checkValidity()).toBe(true);
+  });
 });

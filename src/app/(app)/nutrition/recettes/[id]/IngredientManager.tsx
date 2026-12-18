@@ -50,7 +50,7 @@ function IngredientLine({
             <input
               type="number"
               inputMode="decimal"
-              step="0.1"
+              step="any"
               min="0"
               value={quantite}
               onChange={(e) => setQuantite(e.target.value)}
@@ -253,7 +253,7 @@ function AddIngredientForm({
             name="quantite"
             type="number"
             inputMode="decimal"
-            step="0.1"
+            step="any"
             min="0"
             required
             className={`w-24 ${input}`}

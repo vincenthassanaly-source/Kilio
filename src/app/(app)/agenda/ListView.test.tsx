@@ -56,3 +56,11 @@ describe("ListView : événements en chargement", () => {
     expect(screen.getByRole("status", { name: "Chargement des événements" })).toBeTruthy();
   });
 });
+
+describe("ListView : nom accessible d'un événement", () => {
+  it("commence par le texte visible (plage puis titre)", () => {
+    rendre([evenement(aujourdhui)]);
+    const bouton = screen.getByRole("button", { name: /^09:00 – 10:00 Dentiste/ });
+    expect(bouton.getAttribute("aria-label")).toBe("09:00 – 10:00 Dentiste, événement. Modifier");
+  });
+});
