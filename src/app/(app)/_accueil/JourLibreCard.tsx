@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJoursLibresAutour, poserJourLibre, retirerJourLibre } from "@/app/actions/jours-libres";
+import { ErrorInline } from "@/components/ErrorInline";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { showToast } from "@/components/toast/toast-store";
 import { shiftDate } from "@/lib/date/iso";
@@ -24,12 +25,22 @@ export function JourLibreCard({ today }: { today: string }) {
   // semaine), il ne doit pas occuper une carte entière de l'écran chaque jour.
   const [ouvert, setOuvert] = useState(false);
 
-  const { data: joursLibres, isLoading } = useQuery({
+  const { data: joursLibres, isError, refetch } = useQuery({
     queryKey: queryKeys.joursLibresAutour(today),
     queryFn: () => getJoursLibresAutour(today),
   });
 
-  if (isLoading || !joursLibres) {
+  // Sans cette branche, une lecture en échec laissait le squelette à l'écran
+  // indéfiniment, sans message ni moyen de relancer.
+  if (isError && !joursLibres) {
+    return (
+      <div className={card}>
+        <ErrorInline message="Jours libres indisponibles pour le moment." retry={() => void refetch()} />
+      </div>
+    );
+  }
+
+  if (!joursLibres) {
     return (
       <div className={`${card} flex flex-col gap-2`}>
         <Skeleton className="h-3.5 w-1/3" />
