@@ -85,6 +85,13 @@ describe("proposerReorganisationCollections", () => {
     expect(etat.gemini).not.toHaveBeenCalled();
   });
 
+  it("échoue (≠ rien à changer) quand la réponse de Gemini est inexploitable", async () => {
+    brancher(lecture([item(E1, C1, "Gratin"), item(E2, C1, "Tarte")]));
+    etat.gemini.mockResolvedValue({ ok: true, brut: { reponse: "blabla" } });
+
+    expect(await proposerReorganisationCollections()).toMatchObject({ statut: "echec", quota: false });
+  });
+
   it("se rabat sur les titres quand la colonne description n'existe pas encore", async () => {
     let lectures = 0;
     brancher((a) => {

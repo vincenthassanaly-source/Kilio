@@ -12,6 +12,7 @@ import {
   type Terme,
 } from "@/lib/opinions/couleurs";
 import { LIBELLE_THEME, type Theme } from "@/lib/opinions/types";
+import { PastilleCouleur } from "@/components/PastilleCouleur";
 import { label } from "@/lib/ui";
 
 // Les couleurs distinguent, elles ne jugent : elles ne remplacent jamais le texte
@@ -19,13 +20,7 @@ import { label } from "@/lib/ui";
 
 /** Pastille d'identité d'un parti. Décorative : le nom du parti est toujours à côté. */
 export function PastilleParti({ couleur, className = "" }: { couleur: CouleurParti; className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-block h-3 w-3 shrink-0 rounded-full ${className}`}
-      style={{ backgroundColor: varCouleurParti(couleur) }}
-    />
-  );
+  return <PastilleCouleur couleur={varCouleurParti(couleur)} className={`h-3 w-3 ${className}`} />;
 }
 
 /** Étiquette discrète d'un thème : point de couleur + nom, sur un fond léger. */
@@ -36,7 +31,7 @@ export function EtiquetteTheme({ theme }: { theme: Theme }) {
       className="inline-flex items-center gap-1.5 self-start rounded-full px-2.5 py-1 text-small font-semibold uppercase tracking-wide text-ink-2"
       style={{ backgroundColor: fondLeger(teinte, 16) }}
     >
-      <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: teinte }} />
+      <PastilleCouleur couleur={teinte} className="h-2 w-2" />
       {LIBELLE_THEME[theme]}
     </span>
   );

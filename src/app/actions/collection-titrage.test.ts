@@ -125,6 +125,14 @@ describe("analyserElementCollection", () => {
     expect(etat.gemini.mock.calls[0][0].images).toBeUndefined();
   });
 
+  it("échoue quand la réponse de Gemini est inexploitable", async () => {
+    brancher(lireElement({ type: "photo", url: "https://stockage.test/a.jpg", thumbnail_url: null, titre: "Légende" }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 404 })));
+    etat.gemini.mockResolvedValue({ ok: true, brut: "n'importe quoi" });
+
+    expect(await analyserElementCollection(ID)).toMatchObject({ statut: "echec", quota: false });
+  });
+
   it("signale un élément introuvable", async () => {
     brancher(lireElement(null));
     expect(await analyserElementCollection(ID)).toMatchObject({ statut: "echec", erreur: "Élément introuvable." });

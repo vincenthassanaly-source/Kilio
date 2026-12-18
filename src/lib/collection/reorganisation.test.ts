@@ -154,10 +154,14 @@ describe("renommages", () => {
 });
 
 describe("réponse illisible", () => {
-  it("renvoie une proposition vide", () => {
-    for (const brut of [null, "texte", 42, {}, { deplacements: "x", fusions: 1, renommages: null }]) {
-      expect(nbChangements(lire(brut))).toBe(0);
+  it("lève (≠ rangement déjà cohérent) quand la structure est inexploitable", () => {
+    for (const brut of [null, "texte", 42, {}, { deplacements: "x", fusions: 1, renommages: null }, { deplacements: [], fusions: [] }]) {
+      expect(() => lire(brut)).toThrow();
     }
+  });
+
+  it("trois listes vides restent une réponse valide : rien à changer", () => {
+    expect(nbChangements(lire({ deplacements: [], fusions: [], renommages: [] }))).toBe(0);
   });
 });
 

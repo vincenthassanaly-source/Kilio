@@ -63,7 +63,12 @@ function couper(texte: string, max: number): string {
  * actuel (ou « Sans titre »), guillemets et point final retirés, longueurs plafonnées.
  */
 export function lireReponseTitrage(brut: unknown, titreActuel: string | null): PropositionTitrage {
-  const objet = typeof brut === "object" && brut !== null ? (brut as Record<string, unknown>) : {};
+  // Structure inattendue : on lève (« réponse illisible » côté `analyserPaquet`)
+  // plutôt que d'inventer un « Sans titre ». Un titre vide reste valide.
+  const objet = typeof brut === "object" && brut !== null ? (brut as Record<string, unknown>) : null;
+  if (!objet || typeof objet.titre !== "string" || typeof objet.description !== "string") {
+    throw new Error("Réponse de titrage inexploitable");
+  }
   const titreBrut = nettoyerTexte(objet.titre)
     .replace(/^[«"“]\s*|\s*[»"”]$/g, "")
     .replace(/\.$/, "")

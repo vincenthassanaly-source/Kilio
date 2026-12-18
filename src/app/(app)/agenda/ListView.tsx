@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { compareAsc, format, isSameYear, startOfToday } from "date-fns";
 import { fr } from "date-fns/locale";
 import type { TacheAvecRelations } from "@/app/actions/taches";
@@ -11,6 +11,7 @@ import { TaskCard } from "../taches/TaskCard";
 import { FerieBadge } from "@/components/FerieBadge";
 import { sectionTitle } from "@/lib/ui";
 import { ChevronIcon } from "@/components/icons";
+import { Skeleton } from "@/components/skeletons/Skeleton";
 import { ArchivedTasksSection } from "./ArchivedTasksSection";
 import { parseISODate, toISODate } from "@/lib/date/iso";
 import { majusculePremiere, sortByHeure } from "./date-utils";
@@ -31,6 +32,7 @@ export function ListView({
   tags,
   onSelectEvenement,
   fenetreEvenements,
+  evenementsEnChargement = false,
 }: {
   taches: TacheAvecRelations[];
   evenements?: Evenement[];
@@ -40,17 +42,23 @@ export function ListView({
   tags: Tables<"tags">[];
   // Période couverte par `evenements` (dates ISO) : annoncée en bas de liste.
   fenetreEvenements?: { debut: string; fin: string };
+  // Événements pas encore chargés : on ne prétend pas que « rien n'est prévu ».
+  evenementsEnChargement?: boolean;
 }) {
   const [passesOuverts, setPassesOuverts] = useState(false);
   const aujourdhuiIso = toISODate(startOfToday());
-  const actives = taches.filter((t) => !t.fait);
-  const archivees = taches
-    .filter((t) => t.fait)
-    .sort((a, b) => {
-      const dateCompare = (b.echeance ?? "").localeCompare(a.echeance ?? "");
-      if (dateCompare !== 0) return dateCompare;
-      return (b.heure ?? "").localeCompare(a.heure ?? "");
-    });
+  const actives = useMemo(() => taches.filter((t) => !t.fait), [taches]);
+  const archivees = useMemo(
+    () =>
+      taches
+        .filter((t) => t.fait)
+        .sort((a, b) => {
+          const dateCompare = (b.echeance ?? "").localeCompare(a.echeance ?? "");
+          if (dateCompare !== 0) return dateCompare;
+          return (b.heure ?? "").localeCompare(a.heure ?? "");
+        }),
+    [taches]
+  );
 
   const withDate = actives.filter((t) => t.echeance);
   const withoutDate = actives.filter((t) => !t.echeance);
@@ -115,7 +123,7 @@ export function ListView({
     );
   }
 
-  if (sortedDates.length === 0 && withoutDate.length === 0 && archivees.length === 0) {
+  if (!evenementsEnChargement && sortedDates.length === 0 && withoutDate.length === 0 && archivees.length === 0) {
     return (
       <p className="py-8 text-center text-ink-2 text-balance">
         Rien de prévu pour l&apos;instant. Ajoute une tâche ou un événement avec le bouton +.
@@ -152,7 +160,13 @@ export function ListView({
             Aujourd&apos;hui · {titreJour(aujourdhuiIso)}
           </h2>
           {feries?.has(aujourdhuiIso) && <FerieBadge nom={feries.get(aujourdhuiIso)!} className="self-start" />}
-          <p className="text-label text-ink-2">Rien de prévu.</p>
+          {evenementsEnChargement ? (
+            <div role="status" aria-label="Chargement des événements">
+              <Skeleton className="h-11 w-full rounded-xl" />
+            </div>
+          ) : (
+            <p className="text-label text-ink-2">Rien de prévu.</p>
+          )}
         </div>
       )}
       {avenir.map((iso) => rendreJour(iso))}

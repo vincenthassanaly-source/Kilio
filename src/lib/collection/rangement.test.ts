@@ -20,12 +20,12 @@ describe("lireReponseRangement", () => {
     expect(lireReponseRangement({ numero: -1 }, 3)).toBeNull();
   });
 
-  it("renvoie null pour une réponse illisible", () => {
-    expect(lireReponseRangement({ numero: "2" }, 3)).toBeNull();
-    expect(lireReponseRangement({ numero: 1.5 }, 3)).toBeNull();
-    expect(lireReponseRangement({}, 3)).toBeNull();
-    expect(lireReponseRangement(null, 3)).toBeNull();
-    expect(lireReponseRangement("2", 3)).toBeNull();
+  it("lève pour une réponse inexploitable (≠ « aucune »)", () => {
+    expect(() => lireReponseRangement({ numero: "2" }, 3)).toThrow();
+    expect(() => lireReponseRangement({ numero: 1.5 }, 3)).toThrow();
+    expect(() => lireReponseRangement({}, 3)).toThrow();
+    expect(() => lireReponseRangement(null, 3)).toThrow();
+    expect(() => lireReponseRangement("2", 3)).toThrow();
   });
 });
 

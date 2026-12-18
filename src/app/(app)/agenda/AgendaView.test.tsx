@@ -92,4 +92,21 @@ describe("AgendaView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
     await waitFor(() => expect(screen.getByTestId("vue-jour")).toBeTruthy());
   });
+
+  it("affiche une erreur propre aux événements avec « Réessayer », sans masquer l'agenda", async () => {
+    actions.getEvenements.mockRejectedValue(new Error("ko"));
+    rendre();
+    expect(await screen.findByTestId("vue-jour")).toBeTruthy();
+    const alerte = await screen.findByRole("alert");
+    expect(alerte.textContent).toMatch(/Événements indisponibles/);
+    actions.getEvenements.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("n'affiche pas l'erreur des événements quand tout va bien", async () => {
+    rendre();
+    await screen.findByTestId("vue-jour");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });

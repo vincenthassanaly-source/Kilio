@@ -105,14 +105,19 @@ export function construirePromptRecherche(question: string, documents: readonly 
   ].join("\n");
 }
 
-/** Identifiants renvoyés par Gemini, limités aux documents réellement proposés, sans doublon. */
-export function lireReponseRecherche(brut: unknown, connus: readonly string[]): string[] {
+/**
+ * Identifiants renvoyés par Gemini, limités aux documents réellement proposés,
+ * sans doublon. `[]` = réponse valide « aucun document » ; `null` = réponse
+ * inexploitable (structure inattendue, ou uniquement des identifiants inconnus).
+ */
+export function lireReponseRecherche(brut: unknown, connus: readonly string[]): string[] | null {
   const ids = typeof brut === "object" && brut !== null ? (brut as { ids?: unknown }).ids : null;
-  if (!Array.isArray(ids)) return [];
+  if (!Array.isArray(ids)) return null;
   const autorises = new Set(connus);
   const retenus: string[] = [];
   for (const id of ids) {
     if (typeof id === "string" && autorises.has(id) && !retenus.includes(id)) retenus.push(id);
   }
+  if (ids.length > 0 && retenus.length === 0) return null;
   return retenus;
 }
