@@ -31,8 +31,8 @@ export function ReglageEntete({ icone, titre, action }: { icone: ReactNode; titr
 
 /**
  * Détail d'une ligne (explication, heure, erreur) : aligné sous le titre
- * (pastille 32 px + écart 10 px) pour qu'on lise qu'il en dépend.
+ * (pastille 2 rem + écart 0,625 rem : en rem pour suivre le texte agrandi) pour qu'on lise qu'il en dépend.
  */
 export function ReglageDetail({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-2.5 pl-[42px]">{children}</div>;
+  return <div className="flex flex-col gap-2.5 pl-[2.625rem]">{children}</div>;
 }

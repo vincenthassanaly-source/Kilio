@@ -60,7 +60,7 @@ function AjoutCategorie() {
       <label htmlFor="nouvelle-categorie" className={labelClass}>
         Nouvelle catégorie
       </label>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <input
           id="nouvelle-categorie"
           value={nom}
@@ -71,7 +71,7 @@ function AjoutCategorie() {
             if (erreur) setErreur(null);
           }}
           placeholder="Ex. Banque"
-          className={`${input} min-w-0 flex-1`}
+          className={`${input} min-w-[min(12rem,100%)] flex-1`}
         />
         <button type="submit" disabled={enCours || !nom.trim()} aria-busy={enCours} className={primaryButton}>
           Ajouter
