@@ -28,7 +28,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   const body = await request.json().catch(() => null);
-  const delai = typeof body?.delai === "string" ? DELAIS_MS[body.delai] : undefined;
+  const delai = typeof body?.delai === "string" && Object.hasOwn(DELAIS_MS, body.delai) ? DELAIS_MS[body.delai] : undefined;
   if (!delai) {
     return NextResponse.json({ error: "Délai invalide." }, { status: 400 });
   }
