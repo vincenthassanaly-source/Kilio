@@ -8,7 +8,7 @@ import type { Evenement } from "@/app/actions/evenements";
 import type { Tables } from "@/lib/supabase/types";
 import { getCreneauxDuJour } from "@/lib/agenda/planning-travail";
 import { getBlocInterval, layoutChevauchements } from "@/lib/agenda/compute";
-import { TaskCard } from "../taches/TasksList";
+import { TaskCard } from "../taches/TaskCard";
 import { ArchivedTasksSection } from "./ArchivedTasksSection";
 import { FerieBadge } from "@/components/FerieBadge";
 import { PeriodHeader } from "./PeriodHeader";

@@ -19,7 +19,7 @@ export function AfficheFilm({
     >
       {url ? (
         // Affiche TMDB (CDN externe, 185 px de large) : <img> plutôt que next/image, dont l'optimiseur n'apporterait rien ici.
-        // eslint-disable-next-line @next/next/no-img-element
+        // eslint-disable-next-line @next/next/no-img-element -- source CDN/blob hors remotePatterns
         <img src={url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
       ) : (
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

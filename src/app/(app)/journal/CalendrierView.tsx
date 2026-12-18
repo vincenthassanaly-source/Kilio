@@ -160,7 +160,7 @@ export function CalendrierView({ aujourdhui }: { aujourdhui: string }) {
                   {feuille?.apercuUrl && (
                     // Vignette d'un bucket privé (URL signée) : <img> plutôt que next/image, dont
                     // l'optimiseur mettrait en cache une image intime côté serveur.
-                    // eslint-disable-next-line @next/next/no-img-element
+                    // eslint-disable-next-line @next/next/no-img-element -- source CDN/blob hors remotePatterns
                     <img src={feuille.apercuUrl} alt="" className="absolute inset-0 h-full w-full object-cover object-top" loading="lazy" />
                   )}
                   <span className={feuille?.apercuUrl ? "relative min-w-5 rounded-lg bg-surface/90 px-1 text-center" : "relative"}>{numero}</span>

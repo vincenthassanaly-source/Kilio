@@ -10,7 +10,7 @@ import type { Cv } from "./opencv";
 import { detecterDocumentRobuste } from "./opencvScan";
 
 /** Coins bruts : vote OpenCV multi-échelles (avec la détection maison comme voix), sinon la détection maison seule. */
-export async function detecterCoinsPhoto(
+async function detecterCoinsPhoto(
   cv: Cv | null,
   source: ImageDataLike,
   options: { ceder?: () => Promise<void> } = {}

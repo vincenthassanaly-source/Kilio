@@ -96,7 +96,7 @@ function versImage(verite: Quad, u: number, v: number): Point {
 }
 
 /** Rectangle (u0, v0)-(u1, v1) du repère de la feuille, ramené dans l'image. */
-export function rectangleSurLaFeuille(verite: Quad, u0: number, v0: number, u1: number, v1: number): Quad {
+function rectangleSurLaFeuille(verite: Quad, u0: number, v0: number, u1: number, v1: number): Quad {
   return [versImage(verite, u0, v0), versImage(verite, u1, v0), versImage(verite, u1, v1), versImage(verite, u0, v1)];
 }
 

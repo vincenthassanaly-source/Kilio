@@ -1,8 +1,6 @@
 "use client";
 
-import { useId, startTransition, useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
-import { addDays, format, nextMonday, nextSaturday } from "date-fns";
+import { useId, startTransition, useActionState, useCallback, useEffect, useRef, useState } from "react";
 import {
   createTache,
   updateTache,
@@ -10,7 +8,7 @@ import {
   type TacheFormState,
 } from "@/app/actions/taches";
 import type { Enums, Tables } from "@/lib/supabase/types";
-import { FREQUENCE_LABELS, aujourdhuiISO } from "@/lib/date/recurrence";
+import { FREQUENCE_LABELS } from "@/lib/date/recurrence";
 import {
   DUREES_MINUTES,
   champsAvancesRenseignes,
@@ -21,18 +19,14 @@ import {
   type TacheInitiale,
 } from "@/lib/taches/compute";
 import { isNetworkError } from "@/lib/offline/queue";
-import { errorText, input, label as labelClass, primaryButton, secondaryButton } from "@/lib/ui";
+import { errorText, input, label as labelClass, primaryButton } from "@/lib/ui";
 import { SegmentedControl } from "@/components/SegmentedControl";
-
-function ImageIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
-      <circle cx="8.5" cy="9.5" r="1.6" />
-      <path d="M3.8 16.5l5-5a1.8 1.8 0 0 1 2.5 0l3.4 3.4M14.5 12.7l1.4-1.4a1.8 1.8 0 0 1 2.5 0l2.4 2.4" />
-    </svg>
-  );
-}
+import { TacheEcheanceField } from "./TacheEcheanceField";
+import { TacheImagesField } from "./TacheImagesField";
+import { TacheListeField } from "./TacheListeField";
+import { TacheRappelField } from "./TacheRappelField";
+import { TacheTagsFields } from "./TacheTagsFields";
+import { useTacheImages } from "./useTacheImages";
 
 function ChevronIcon() {
   return (
@@ -42,50 +36,7 @@ function ChevronIcon() {
   );
 }
 
-function ImageThumb({
-  src,
-  onRemove,
-  removeLabel,
-  disabled,
-}: {
-  src: string;
-  onRemove: () => void;
-  removeLabel: string;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="relative h-14 w-14 shrink-0">
-      <Image
-        src={src}
-        alt=""
-        width={56}
-        height={56}
-        className="h-14 w-14 rounded-2xl border border-line object-cover"
-      />
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onRemove}
-        aria-label={removeLabel}
-        className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-alert text-on-accent after:absolute after:-inset-3 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
-      >
-        {/* Tracé plutôt que le glyphe × (rendu dépendant de la police). */}
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" aria-hidden="true">
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </button>
-    </div>
-  );
-}
-
 const initialState: TacheFormState = { error: null };
-// Marge sous next.config.ts (serverActions.bodySizeLimit: "4mb") : une
-// requête refusée par cette limite plante toute la page (le fetch de
-// Server Action échoue avant même que createTache/uploadTacheImages ne
-// s'exécute, donc rien ne peut l'intercepter côté serveur). On bloque donc
-// l'envoi en amont, côté client, avec un message clair plutôt que de
-// laisser passer une requête vouée à échouer.
-const MAX_IMAGES_TOTAL_BYTES = 3.8 * 1024 * 1024;
 const FREQUENCES = Object.keys(FREQUENCE_LABELS) as Enums<"frequence_recurrence">[];
 const TITRE_MAX_HEIGHT_PX = 160; // ~8-9 lignes avant de passer en scroll interne
 
@@ -163,7 +114,6 @@ export function AddTaskForm({
   // liste sert alors de repli, y compris si les listes arrivent après l'ouverture).
   const [listeChoisie, setListeChoisie] = useState<string | null>(tache?.liste_id ?? defaultListeId ?? null);
   const titreRef = useRef<HTMLTextAreaElement>(null);
-  const echeanceRef = useRef<HTMLInputElement>(null);
   // Suivent l'état d'envoi hors rendu, pour que l'envoi par la touche Entrée
   // (handlers natifs) ne dépende jamais d'une valeur périmée et ne déclenche
   // jamais une seconde soumission pendant qu'une action est en cours.
@@ -213,24 +163,11 @@ export function AddTaskForm({
         : ""
   );
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [selectedFiles, setSelectedFiles] = useState<File[]>(() => (tache ? [] : (initialFiles ?? [])));
-  const [imagesError, setImagesError] = useState<string | null>(null);
-  // Un FileList ne se fixe que via l'input : on y recopie les images de départ
-  // (le FormData lit l'input, pas l'état).
-  useEffect(() => {
-    if (!initialFiles?.length || !fileInputRef.current) return;
-    const dataTransfer = new DataTransfer();
-    initialFiles.forEach((file) => dataTransfer.items.add(file));
-    fileInputRef.current.files = dataTransfer.files;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const previews = useMemo(() => selectedFiles.map((file) => URL.createObjectURL(file)), [selectedFiles]);
-  const [existingImages, setExistingImages] = useState<Tables<"tache_images">[]>(tache?.images ?? []);
-  // Images retirées de l'affichage mais pas encore supprimées : le serveur
-  // les supprime à « Enregistrer » (champs cachés `delete_image_ids`),
-  // « Annuler » n'a donc rien à annuler. Conservé tel quel si l'envoi échoue.
-  const [imagesASupprimer, setImagesASupprimer] = useState<string[]>([]);
+  const images = useTacheImages({
+    editionImages: tache?.images,
+    initialFiles,
+    enEdition: Boolean(tache),
+  });
 
   useEffect(() => {
     if (prevPending.current && !pending && !state.error) {
@@ -249,10 +186,6 @@ export function AddTaskForm({
     pendingRef.current = pending;
     if (!pending) submitLockRef.current = false;
   }, [pending, state]);
-
-  useEffect(() => {
-    return () => previews.forEach((url) => URL.revokeObjectURL(url));
-  }, [previews]);
 
   useEffect(() => {
     const textarea = titreRef.current;
@@ -312,62 +245,6 @@ export function AddTaskForm({
     setTagIds((ids) => (ids.includes(id) ? ids.filter((t) => t !== id) : [...ids, id]));
   }
 
-  // Le champ date reste non contrôlé (defaultValue) : on écrit directement
-  // dans le DOM, la valeur est lue par FormData à l'envoi comme avant.
-  function definirEcheance(iso: string) {
-    if (echeanceRef.current) echeanceRef.current.value = iso;
-  }
-  // Raccourcis calculés depuis la date de Paris (aujourdhuiISO), comme le reste
-  // de l'écran : « Ce week-end » = le prochain samedi, « Lundi » = le prochain lundi.
-  function raccourcisEcheance(): { label: string; aria: string; iso: string }[] {
-    const base = new Date(`${aujourdhuiISO()}T00:00:00`);
-    const iso = (d: Date) => format(d, "yyyy-MM-dd");
-    return [
-      { label: "Aujourd'hui", aria: "Définir l'échéance à aujourd'hui", iso: iso(base) },
-      { label: "Demain", aria: "Définir l'échéance à demain", iso: iso(addDays(base, 1)) },
-      { label: "Ce week-end", aria: "Définir l'échéance à samedi", iso: iso(nextSaturday(base)) },
-      { label: "Lundi", aria: "Définir l'échéance à lundi", iso: iso(nextMonday(base)) },
-    ];
-  }
-
-  function handleFilesChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-
-    if (totalBytes > MAX_IMAGES_TOTAL_BYTES) {
-      setImagesError("Image trop volumineuse, réessaie avec une photo plus légère.");
-      // Restaure la sélection précédente dans l'input : sinon son FileList
-      // (ce qui est réellement soumis) se viderait alors que les vignettes
-      // affichées (selectedFiles, inchangé) montreraient encore l'ancienne
-      // sélection — même technique DataTransfer que removeSelectedFile.
-      const dataTransfer = new DataTransfer();
-      selectedFiles.forEach((file) => dataTransfer.items.add(file));
-      e.target.files = dataTransfer.files;
-      return;
-    }
-
-    setImagesError(null);
-    setSelectedFiles(files);
-  }
-
-  function removeSelectedFile(index: number) {
-    const next = selectedFiles.filter((_, i) => i !== index);
-    setSelectedFiles(next);
-    // Reconstruit le FileList de l'input à partir du tableau filtré : un
-    // FileList n'est pas modifiable directement, DataTransfer est le
-    // mécanisme standard pour repasser une sélection modifiée à l'input.
-    const dataTransfer = new DataTransfer();
-    next.forEach((file) => dataTransfer.items.add(file));
-    if (fileInputRef.current) fileInputRef.current.files = dataTransfer.files;
-  }
-
-  // Différé : ne fait que retirer la vignette et mémoriser l'id, rien n'est
-  // supprimé côté serveur avant « Enregistrer ».
-  function removeExistingImage(imageId: string) {
-    setExistingImages((imgs) => imgs.filter((img) => img.id !== imageId));
-    setImagesASupprimer((ids) => (ids.includes(imageId) ? ids : [...ids, imageId]));
-  }
-
   // <form onSubmit> plutôt que <form action> : React 19 réinitialise les
   // champs non contrôlés d'un formulaire à action (requestFormReset, appelé
   // avant l'action) même quand elle renvoie une erreur, ce qui effaçait
@@ -400,7 +277,7 @@ export function AddTaskForm({
       {tagIds.map((id) => (
         <input key={id} type="hidden" name="tag_ids" value={id} />
       ))}
-      {imagesASupprimer.map((imageId) => (
+      {images.imagesASupprimer.map((imageId) => (
         <input key={imageId} type="hidden" name="delete_image_ids" value={imageId} />
       ))}
       <input type="hidden" name="priorite" value={priorite} />
@@ -437,64 +314,9 @@ export function AddTaskForm({
         )}
       </div>
 
-      <div className="flex flex-col gap-1">
-        <span id={`${uid}-liste_id`} className={labelClass}>
-          Liste
-        </span>
-        <input type="hidden" name="liste_id" value={listeChoisie ?? listes[0]?.id ?? ""} />
-        <div role="group" aria-labelledby={`${uid}-liste_id`} className="flex flex-wrap gap-2">
-          {listes.map((liste) => {
-            const actif = (listeChoisie ?? listes[0]?.id) === liste.id;
-            return (
-              <button
-                key={liste.id}
-                type="button"
-                aria-pressed={actif}
-                onClick={() => setListeChoisie(liste.id)}
-                className={`relative flex min-h-11 items-center gap-[7px] whitespace-nowrap rounded-2xl border px-3.5 text-label font-semibold text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
-                  actif ? "border-kcal bg-kcal-soft" : "border-control-border bg-surface"
-                }`}
-              >
-                <span
-                  className="h-[9px] w-[9px] rounded-full"
-                  style={{ background: liste.couleur ?? "var(--ink-3)" }}
-                  aria-hidden="true"
-                />
-                {liste.nom}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <TacheListeField uid={uid} listes={listes} listeChoisie={listeChoisie} onChoisir={setListeChoisie} />
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${uid}-echeance`} className={labelClass}>
-          Échéance (optionnel)
-        </label>
-        <div className="flex items-center gap-2">
-          <input
-            id={`${uid}-echeance`}
-            name="echeance"
-            type="date"
-            ref={echeanceRef}
-            defaultValue={tache?.echeance ?? defaultEcheance ?? ""}
-            className={`${input} min-w-0 flex-1`}
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {raccourcisEcheance().map((r) => (
-            <button
-              key={r.label}
-              type="button"
-              onClick={() => definirEcheance(r.iso)}
-              aria-label={r.aria}
-              className={`${secondaryButton} min-h-11 shrink-0 text-label`}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <TacheEcheanceField uid={uid} defaultValue={tache?.echeance ?? defaultEcheance ?? ""} />
 
       {/* Tous les champs ci-dessous restent dans le DOM même repliés (un
           <details> fermé ne démonte rien) : ils sont donc toujours soumis
@@ -554,44 +376,11 @@ export function AddTaskForm({
           )}
 
           {!touteLaJournee && heure && (
-            <div className="flex flex-col gap-1">
-              <label htmlFor={`${uid}-rappel_minutes`} className={labelClass}>
-                Rappel
-              </label>
-              <select
-                id={`${uid}-rappel_minutes`}
-                name="rappel_minutes"
-                value={rappelMinutes}
-                onChange={(e) => setRappelMinutes(e.target.value)}
-                className={input}
-              >
-                <option value="">Aucun</option>
-                <option value="0">À l&apos;heure</option>
-                <option value="5">5 min avant</option>
-                <option value="15">15 min avant</option>
-                <option value="30">30 min avant</option>
-                <option value="60">1h avant</option>
-                <option value="1440">1 jour avant (la veille)</option>
-              </select>
-            </div>
+            <TacheRappelField uid={uid} touteLaJournee={false} value={rappelMinutes} onChange={setRappelMinutes} />
           )}
 
           {touteLaJournee && (
-            <div className="flex flex-col gap-1">
-              <label htmlFor={`${uid}-rappel_minutes`} className={labelClass}>
-                Rappel
-              </label>
-              <select
-                id={`${uid}-rappel_minutes`}
-                name="rappel_minutes"
-                value={rappelMinutes}
-                onChange={(e) => setRappelMinutes(e.target.value)}
-                className={input}
-              >
-                <option value="">Aucun</option>
-                <option value="1440">La veille à 18h</option>
-              </select>
-            </div>
+            <TacheRappelField uid={uid} touteLaJournee value={rappelMinutes} onChange={setRappelMinutes} />
           )}
 
           <div className="flex flex-col gap-1">
@@ -623,58 +412,7 @@ export function AddTaskForm({
             </p>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <span className={labelClass}>Images (optionnel)</span>
-            {/* `relative` : contient le champ masqué (position absolue) dans la
-                zone qui défile ; sans lui, le focus faisait défiler la page entière. */}
-            <div className="relative flex flex-wrap items-center gap-2">
-              {/* Champ visuellement masqué mais focalisable (et non `hidden`) :
-                  la tuile reste atteignable au clavier, anneau de focus compris. */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                id={`${uid}-tache-images`}
-                name="images"
-                accept="image/*"
-                multiple
-                aria-label="Ajouter des images"
-                className="peer sr-only"
-                onChange={handleFilesChange}
-              />
-              <label
-                htmlFor={`${uid}-tache-images`}
-                className="flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-dashed border-control-border text-ink-2 transition-colors hover:bg-surface-alt peer-focus-visible:ring-2 peer-focus-visible:ring-kcal peer-focus-visible:ring-offset-2"
-              >
-                <ImageIcon />
-              </label>
-
-              {existingImages.map((image) => (
-                <ImageThumb
-                  key={image.id}
-                  src={image.url}
-                  onRemove={() => removeExistingImage(image.id)}
-                  removeLabel="Supprimer cette image"
-                />
-              ))}
-
-              {selectedFiles.map(
-                (file, index) =>
-                  previews[index] && (
-                    <ImageThumb
-                      key={`${file.name}-${index}`}
-                      src={previews[index]}
-                      onRemove={() => removeSelectedFile(index)}
-                      removeLabel="Retirer cette image de la sélection"
-                    />
-                  )
-              )}
-            </div>
-            {imagesError && (
-              <p className={errorText} role="alert">
-                {imagesError}
-              </p>
-            )}
-          </div>
+          <TacheImagesField uid={uid} images={images} />
 
           <div className="flex flex-col gap-1">
             <span className={labelClass}>Priorité</span>
@@ -733,39 +471,13 @@ export function AddTaskForm({
             Toute la journée
           </label>
 
-          {tags.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <span className={labelClass}>Tags</span>
-              <div className="flex flex-wrap gap-1.5">
-                {tags.map((tag) => (
-                  <button
-                    key={tag.id}
-                    type="button"
-                    aria-pressed={tagIds.includes(tag.id)}
-                    onClick={() => toggleTag(tag.id)}
-                    className={`relative inline-flex min-h-9 items-center rounded-full px-3 text-caption font-semibold transition-colors after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
-                      tagIds.includes(tag.id) ? "bg-kcal text-on-kcal" : "bg-surface-alt text-ink-2"
-                    }`}
-                  >
-                    #{tag.nom}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="flex flex-col gap-1">
-            <label htmlFor={`${uid}-nouveaux_tags`} className={labelClass}>
-              Nouveaux tags (optionnel, séparés par une virgule)
-            </label>
-            <input
-              id={`${uid}-nouveaux_tags`}
-              name="nouveaux_tags"
-              defaultValue={initial?.nouveauxTags?.join(", ") ?? ""}
-              placeholder="urgent, maison"
-              className={input}
-            />
-          </div>
+          <TacheTagsFields
+            uid={uid}
+            tags={tags}
+            tagIds={tagIds}
+            onToggle={toggleTag}
+            nouveauxTagsParDefaut={initial?.nouveauxTags?.join(", ") ?? ""}
+          />
 
           <div className="flex flex-col gap-1">
             <label htmlFor={`${uid}-recurrence_frequence`} className={labelClass}>

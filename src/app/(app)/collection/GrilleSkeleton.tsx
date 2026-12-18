@@ -21,7 +21,7 @@ export function CollectionsSkeleton({ count = 4 }: { count?: number }) {
 }
 
 /** Grille des éléments d'une collection : vignettes carrées. */
-export function ElementsSkeleton({ count = 6 }: { count?: number }) {
+function ElementsSkeleton({ count = 6 }: { count?: number }) {
   return (
     <ul className="grid grid-cols-2 gap-2" aria-hidden="true">
       {Array.from({ length: count }).map((_, i) => (
@@ -34,7 +34,7 @@ export function ElementsSkeleton({ count = 6 }: { count?: number }) {
 }
 
 /** Boutons d'ajout de la page d'une collection (photo, galerie, lien vidéo). */
-export function AjoutsSkeleton() {
+function AjoutsSkeleton() {
   return (
     <div className="flex flex-col gap-1.5" aria-hidden="true">
       <div className="flex gap-2">

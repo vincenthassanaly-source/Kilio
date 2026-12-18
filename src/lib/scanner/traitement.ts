@@ -88,7 +88,7 @@ const COTE_LIVE_OPENCV_PX = 360;
 const COTE_LIVE_MAISON_PX = 240;
 
 /** Vrai si le navigateur demande d'économiser les données (Chrome Android « Économiseur de données »). */
-export function economieDeDonnees(): boolean {
+function economieDeDonnees(): boolean {
   if (typeof navigator === "undefined") return false;
   const connexion = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
   return connexion?.saveData === true;

@@ -58,8 +58,6 @@ const MODULES: Module[] = [
     exemptions: {
       resolveTagIds: "interne, appelée par createTache / updateTache",
       syncTachesTags: "interne, appelée par createTache / updateTache",
-      supprimerObjetsStorage: "supprime des fichiers de stockage, pas des lignes lues",
-      supprimerImagesDeTache: "interne, appelée par updateTache / deleteTache",
     },
   },
   { fichier: "src/app/actions/recettes.ts", expiration: /updateTag\(RECETTES_TAG\)/ },

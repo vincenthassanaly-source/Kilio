@@ -19,7 +19,7 @@ import { useActionsFilms } from "../useActionsFilms";
 function LogoFournisseur({ fournisseur }: { fournisseur: Fournisseur }) {
   const url = urlLogo(fournisseur.logo);
   return url ? (
-    // eslint-disable-next-line @next/next/no-img-element
+    // eslint-disable-next-line @next/next/no-img-element -- source CDN/blob hors remotePatterns
     <img src={url} alt="" width={36} height={36} loading="lazy" decoding="async" className="h-9 w-9 shrink-0 rounded-xl object-cover ring-1 ring-ink/10" />
   ) : (
     <span aria-hidden="true" className="h-9 w-9 shrink-0 rounded-xl bg-surface-alt" />

@@ -17,7 +17,7 @@ import { compteParNumero } from "./plan";
  * `sousDetail` : décomposition de la ligne de détail qui précède (« dont ») ;
  * `solde` et `total` : solde intermédiaire, égal à la somme des détails depuis le début de la cascade.
  */
-export type NiveauCascade = "detail" | "sousDetail" | "solde" | "total";
+type NiveauCascade = "detail" | "sousDetail" | "solde" | "total";
 
 export type LigneCascade = {
   cle: string;
@@ -137,7 +137,7 @@ const LIBELLES_CLASSES: Record<number, string> = {
   7: "Produits",
 };
 
-export type ClasseBalance = {
+type ClasseBalance = {
   classe: number;
   libelle: string;
   lignes: LigneBalance[];
@@ -181,7 +181,7 @@ export function balanceParClasse(lignes: readonly LigneBalance[]): BalanceParCla
 /** Pièces du journal lues par défaut, puis par tranches de cette taille (« Afficher plus »). */
 export const PIECES_JOURNAL = 20;
 
-export type LignePieceJournal = { compte: string; libelleCompte: string; debit: Centimes; credit: Centimes };
+type LignePieceJournal = { compte: string; libelleCompte: string; debit: Centimes; credit: Centimes };
 
 export type PieceJournal = {
   piece: string;

@@ -17,7 +17,7 @@ import { enregistrerEntreeHabitude, supprimerHabitude } from "@/app/actions/habi
 import { noterCarte } from "@/app/actions/pharmacie";
 import { isNetworkError } from "@/lib/network";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- ActionFn : signatures d'actions hétérogènes
 type ActionFn = (...args: any[]) => Promise<unknown>;
 
 // Mapping module + nom d'action -> Server Action à rejouer. Limité aux

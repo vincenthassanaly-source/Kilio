@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { TacheAvecRelations } from "@/app/actions/taches";
 import type { Tables } from "@/lib/supabase/types";
-import { TaskCard } from "../taches/TasksList";
+import { TaskCard } from "../taches/TaskCard";
 import { card, sectionTitle } from "@/lib/ui";
 import { ChevronIcon } from "@/components/icons";
 

@@ -7,7 +7,7 @@ import type { TacheAvecRelations } from "@/app/actions/taches";
 import type { Tables } from "@/lib/supabase/types";
 import type { Evenement } from "@/app/actions/evenements";
 import { libellePlage } from "@/lib/evenements/compute";
-import { TaskCard } from "../taches/TasksList";
+import { TaskCard } from "../taches/TaskCard";
 import { FerieBadge } from "@/components/FerieBadge";
 import { sectionTitle } from "@/lib/ui";
 import { ChevronIcon } from "@/components/icons";
