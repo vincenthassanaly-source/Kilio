@@ -191,7 +191,7 @@ export function RecetteForm({
                     type="number"
                     inputMode="decimal"
                     min="0"
-                    step="0.1"
+                    step="any"
                     defaultValue={recette ? (recette[field.key] ?? "") : ""}
                     className={input}
                   />
