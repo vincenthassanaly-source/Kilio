@@ -106,7 +106,8 @@ export function ListView({
                   type="button"
                   onClick={() => onSelectEvenement?.(evenement)}
                   disabled={!onSelectEvenement}
-                  aria-label={`Événement ${evenement.titre}, ${plage}. Modifier`}
+                  // Le nom accessible commence par le texte visible (plage puis titre) : WCAG 2.5.3.
+                  aria-label={`${plage} ${evenement.titre}, événement. Modifier`}
                   className="flex min-h-11 w-full items-baseline gap-x-3 rounded-xl bg-agenda px-3 py-2 text-left text-label font-semibold text-on-agenda transition-transform duration-150 ease-[var(--ease-out)] enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
                 >
                   <span className="shrink-0 whitespace-nowrap tabular-nums">{plage}</span>
