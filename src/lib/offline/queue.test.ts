@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Ligne = { id?: number; module: string; action_name: string; payload: unknown[]; created_at: string; tentatives?: number; premier_echec_le?: string };
 
@@ -218,5 +218,47 @@ describe("flushQueue", () => {
 
     liberer();
     expect(await premier).toMatchObject({ synced: 1 });
+  });
+});
+
+describe("flushQueue : verrou inter-onglets (Web Locks)", () => {
+  afterEach(() => {
+    // @ts-expect-error retrait du stub
+    delete navigator.locks;
+  });
+
+  beforeEach(() => {
+    // clearAllMocks ne réinitialise pas l'implémentation laissée par un test précédent.
+    vi.mocked(setTacheFait).mockReset().mockResolvedValue(undefined);
+  });
+
+  function poserVerrou(request: unknown) {
+    Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
+  }
+
+  it("rejoue la file sous le verrou nommé, en mode ifAvailable", async () => {
+    ajouter("taches", "setTacheFait", ["t1", true]);
+    const request = vi.fn(async (_nom: string, _opts: unknown, cb: (v: unknown) => Promise<unknown>) => cb({ name: "v" }));
+    poserVerrou(request);
+
+    expect(await flushQueue()).toMatchObject({ synced: 1, restantes: 0 });
+    expect(request).toHaveBeenCalledWith("kilio-offline-flush", { ifAvailable: true }, expect.any(Function));
+  });
+
+  it("ne rejoue rien si un autre onglet détient le verrou", async () => {
+    ajouter("taches", "setTacheFait", ["t1", true]);
+    poserVerrou(async (_n: string, _o: unknown, cb: (v: unknown) => Promise<unknown>) => cb(null));
+
+    expect(await flushQueue()).toEqual({ synced: 0, abandoned: 0, restantes: 1 });
+    expect(setTacheFait).not.toHaveBeenCalled();
+    expect(etat.lignes).toHaveLength(1);
+  });
+
+  it("libère le drapeau local même si le verrou est refusé : un rejeu ultérieur passe", async () => {
+    ajouter("taches", "setTacheFait", ["t1", true]);
+    poserVerrou(async (_n: string, _o: unknown, cb: (v: unknown) => Promise<unknown>) => cb(null));
+    await flushQueue();
+    poserVerrou(async (_n: string, _o: unknown, cb: (v: unknown) => Promise<unknown>) => cb({}));
+    expect(await flushQueue()).toMatchObject({ synced: 1 });
   });
 });

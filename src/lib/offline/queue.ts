@@ -105,6 +105,26 @@ export async function flushQueue(): Promise<ResultatFlush> {
   if (flushing) return { synced: 0, abandoned: 0, restantes: 1 };
   flushing = true;
   try {
+    // `flushing` ne protège qu'un onglet : la file IndexedDB est partagée par
+    // tous les onglets, qui rejoueraient sinon les mêmes actions en double
+    // (ex. toggleCourseItem exécuté deux fois = coche annulée). Verrou Web
+    // Locks inter-onglets ; `ifAvailable` : si un autre onglet rejoue, on ne
+    // l'attend pas (même réponse que ci-dessus). Sans l'API : repli sans verrou.
+    const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+    if (!locks?.request) return await rejouerFile();
+    const resultat = await locks.request(VERROU_REJEU, { ifAvailable: true }, async (verrou) =>
+      verrou ? rejouerFile() : null
+    );
+    return resultat ?? { synced: 0, abandoned: 0, restantes: 1 };
+  } finally {
+    flushing = false;
+  }
+}
+
+const VERROU_REJEU = "kilio-offline-flush";
+
+async function rejouerFile(): Promise<ResultatFlush> {
+  {
     const db = await preloadOfflineDb();
     const pending = await db.pending_actions.orderBy("created_at").toArray();
     if (pending.length === 0) return { synced: 0, abandoned: 0, restantes: 0 };
@@ -181,7 +201,5 @@ export async function flushQueue(): Promise<ResultatFlush> {
     }
 
     return { synced, abandoned, restantes: await db.pending_actions.count() };
-  } finally {
-    flushing = false;
   }
 }

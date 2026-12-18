@@ -1,0 +1,3 @@
+create index idx_transactions_recurrentes_compte_id on transactions_recurrentes (compte_id);
+create index idx_transactions_recurrentes_compte_destination_id on transactions_recurrentes (compte_destination_id);
+create index idx_transactions_recurrentes_categorie_id on transactions_recurrentes (categorie_id);
