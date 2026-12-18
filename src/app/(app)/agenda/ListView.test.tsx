@@ -48,3 +48,11 @@ describe("ListView : point de départ « Aujourd'hui »", () => {
     expect(screen.queryByText("Rien de prévu.")).toBeNull();
   });
 });
+
+describe("ListView : événements en chargement", () => {
+  it("affiche un état de chargement au lieu de « Rien de prévu » tant que les événements arrivent", () => {
+    render(<ListView taches={[]} evenements={[]} listes={[]} tags={[]} evenementsEnChargement />);
+    expect(screen.queryByText(/Rien de prévu/)).toBeNull();
+    expect(screen.getByRole("status", { name: "Chargement des événements" })).toBeTruthy();
+  });
+});

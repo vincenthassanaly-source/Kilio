@@ -25,6 +25,7 @@ import { queryKeys } from "@/lib/query/keys";
 import { dismissInfoToasts, showToast } from "@/components/toast/toast-store";
 import { DUREE_TOAST_AVERTISSEMENT_MS, actualisationEchouee, etatListeTaches } from "@/lib/taches/compute";
 import { Modal } from "@/components/Modal";
+import { ErrorInline } from "@/components/ErrorInline";
 import { useBackClose } from "@/hooks/useBackClose";
 import { DayView } from "./DayView";
 import { WeekView } from "./WeekView";
@@ -166,6 +167,7 @@ export function AgendaView() {
     isError: evenementsError,
     isPending: evenementsPending,
     isPlaceholderData: evenementsPlaceholder,
+    refetch: refetchEvenements,
   } = useQuery({
     queryKey: queryKeys.evenementsPlage(fenetreDebut, fenetreFin),
     queryFn: () => getEvenements(fenetreDebut, fenetreFin),
@@ -174,6 +176,7 @@ export function AgendaView() {
   // Tant que les événements ne sont pas réellement chargés (ou ont échoué),
   // l'agenda ne doit pas affirmer « journée libre ».
   const evenementsFiables = !evenementsError && !evenementsPending && !evenementsPlaceholder;
+  const evenementsEnChargement = !evenementsError && (evenementsPending || evenementsPlaceholder);
   const evenements = evenementsBruts.filter((e) => !evenementsMasques.has(e.id));
   // Jours fériés de la même fenêtre : informatifs, une panne de l'API ne bloque rien.
   const { data: joursFeries = [] } = useQuery({
@@ -536,9 +539,11 @@ export function AgendaView() {
       />
 
       {evenementsError && (
-        <p role="status" className={errorText}>
-          Événements indisponibles : ceux affichés peuvent être incomplets.
-        </p>
+        <ErrorInline
+          message="Événements indisponibles : ceux affichés peuvent être incomplets."
+          retry={() => refetchEvenements()}
+          niveau={2}
+        />
       )}
       {actualisationKo && (
         <p role="status" className={errorText}>
@@ -599,6 +604,7 @@ export function AgendaView() {
                       handleSelectTache(id);
                     }}
                     evenementsFiables={evenementsFiables}
+                    evenementsEnChargement={evenementsEnChargement}
                   />
                 )}
                 {view === "mois" && (
@@ -612,6 +618,7 @@ export function AgendaView() {
                     onChangeDate={handleChangeDate}
                     onSelectDay={selectDay}
                     evenementsFiables={evenementsFiables}
+                    evenementsEnChargement={evenementsEnChargement}
                   />
                 )}
               </div>
@@ -626,6 +633,7 @@ export function AgendaView() {
               tags={tags}
               onSelectEvenement={(evenement) => setEvenementForm({ evenement })}
               fenetreEvenements={{ debut: fenetreDebut, fin: fenetreFin }}
+              evenementsEnChargement={evenementsEnChargement}
             />
           )}
         </>

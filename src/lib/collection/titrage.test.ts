@@ -23,12 +23,14 @@ describe("lireReponseTitrage", () => {
   });
 
   it("retombe sur « Sans titre » sans titre ni légende", () => {
-    expect(lireReponseTitrage({}, null).titre).toBe("Sans titre");
+    expect(lireReponseTitrage({ titre: "", description: "" }, null).titre).toBe("Sans titre");
   });
 
-  it("ignore une réponse qui n'est pas un objet", () => {
-    expect(lireReponseTitrage("n'importe quoi", null)).toEqual({ titre: "Sans titre", description: "" });
-    expect(lireReponseTitrage(null, null).description).toBe("");
+  it("lève quand la réponse est inexploitable (≠ titre vide)", () => {
+    expect(() => lireReponseTitrage("n'importe quoi", null)).toThrow();
+    expect(() => lireReponseTitrage(null, null)).toThrow();
+    expect(() => lireReponseTitrage({}, null)).toThrow();
+    expect(() => lireReponseTitrage({ titre: 3, description: "x" }, null)).toThrow();
   });
 
   it("plafonne les longueurs", () => {

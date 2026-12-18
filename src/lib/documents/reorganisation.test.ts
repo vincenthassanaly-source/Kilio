@@ -105,10 +105,15 @@ describe("lireReponseReorganisation", () => {
     ]);
   });
 
-  it("ne plante pas sur une réponse qui n'a pas la forme attendue", () => {
-    expect(lireReponseReorganisation(null, DOCUMENTS, CATEGORIES)).toEqual([]);
-    expect(lireReponseReorganisation({ documents: "rien" }, DOCUMENTS, CATEGORIES)).toEqual([]);
-    expect(lireReponseReorganisation("n'importe quoi", DOCUMENTS, CATEGORIES)).toEqual([]);
+  it("lève sur une réponse qui n'a pas la forme attendue (≠ liste vide valide)", () => {
+    expect(() => lireReponseReorganisation(null, DOCUMENTS, CATEGORIES)).toThrow();
+    expect(() => lireReponseReorganisation({}, DOCUMENTS, CATEGORIES)).toThrow();
+    expect(() => lireReponseReorganisation({ documents: "rien" }, DOCUMENTS, CATEGORIES)).toThrow();
+    expect(() => lireReponseReorganisation("n'importe quoi", DOCUMENTS, CATEGORIES)).toThrow();
+  });
+
+  it("renvoie aucun changement pour une liste vide valide", () => {
+    expect(lireReponseReorganisation({ documents: [] }, DOCUMENTS, CATEGORIES)).toEqual([]);
   });
 });
 

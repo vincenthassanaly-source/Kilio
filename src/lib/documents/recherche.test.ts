@@ -75,10 +75,14 @@ describe("lireReponseRecherche", () => {
     expect(lireReponseRecherche({ ids: ["inconnu", 3, null, A] }, [A, B])).toEqual([A]);
   });
 
-  it("renvoie aucun document pour une réponse vide ou illisible", () => {
+  it("renvoie une liste vide pour une réponse valide sans résultat", () => {
     expect(lireReponseRecherche({ ids: [] }, [A])).toEqual([]);
-    expect(lireReponseRecherche({}, [A])).toEqual([]);
-    expect(lireReponseRecherche(null, [A])).toEqual([]);
-    expect(lireReponseRecherche({ ids: "x" }, [A])).toEqual([]);
+  });
+
+  it("renvoie null pour une réponse inexploitable", () => {
+    expect(lireReponseRecherche({}, [A])).toBeNull();
+    expect(lireReponseRecherche(null, [A])).toBeNull();
+    expect(lireReponseRecherche({ ids: "x" }, [A])).toBeNull();
+    expect(lireReponseRecherche({ ids: ["inventé"] }, [A])).toBeNull();
   });
 });

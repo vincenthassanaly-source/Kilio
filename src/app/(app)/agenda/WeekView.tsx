@@ -15,6 +15,7 @@ import {
 } from "date-fns";
 import { fr } from "date-fns/locale";
 import type { Tables } from "@/lib/supabase/types";
+import { Skeleton } from "@/components/skeletons/Skeleton";
 import type { Evenement } from "@/app/actions/evenements";
 import { getCreneauxDuJour } from "@/lib/agenda/planning-travail";
 import { getBlocInterval, layoutChevauchements } from "@/lib/agenda/compute";
@@ -75,10 +76,12 @@ export function WeekView({
   onSelectEvenement,
   onSelectTache,
   evenementsFiables = true,
+  evenementsEnChargement = false,
 }: {
   // false tant que les événements sont en chargement ou en échec : on
   // n'affirme alors pas « rien de prévu cette semaine ».
   evenementsFiables?: boolean;
+  evenementsEnChargement?: boolean;
   taches: Tache[];
   creneaux: Tables<"horaires_travail_creneaux">[];
   exceptions: Tables<"horaires_travail_exceptions">[];
@@ -224,6 +227,11 @@ export function WeekView({
         onToday={() => onChangeDate(startOfToday())}
       />
 
+      {evenementsEnChargement && (
+        <div role="status" aria-label="Chargement des événements" className="flex justify-center">
+          <Skeleton className="h-5 w-40" />
+        </div>
+      )}
       {semaineVide && evenementsFiables && (
         <p className="text-center text-small text-ink-2">Rien de prévu cette semaine.</p>
       )}

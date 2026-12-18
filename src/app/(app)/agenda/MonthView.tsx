@@ -15,6 +15,7 @@ import {
 } from "date-fns";
 import { fr } from "date-fns/locale";
 import type { Tables } from "@/lib/supabase/types";
+import { Skeleton } from "@/components/skeletons/Skeleton";
 import type { Evenement } from "@/app/actions/evenements";
 import { getCreneauxDuJour } from "@/lib/agenda/planning-travail";
 import { PeriodHeader } from "./PeriodHeader";
@@ -52,10 +53,12 @@ export function MonthView({
   onChangeDate,
   onSelectDay,
   evenementsFiables = true,
+  evenementsEnChargement = false,
 }: {
   // false tant que les événements sont en chargement ou en échec : on
   // n'affirme alors pas « rien de prévu ce mois-ci ».
   evenementsFiables?: boolean;
+  evenementsEnChargement?: boolean;
   taches: Tache[];
   evenements?: Evenement[];
   feries?: ReadonlyMap<string, string>;
@@ -153,6 +156,11 @@ export function MonthView({
         })}
       </div>
 
+      {evenementsEnChargement && (
+        <div role="status" aria-label="Chargement des événements" className="flex justify-center">
+          <Skeleton className="h-5 w-40" />
+        </div>
+      )}
       {moisVide && evenementsFiables && (
         <p className="text-center text-small text-ink-2">Rien de prévu ce mois-ci.</p>
       )}

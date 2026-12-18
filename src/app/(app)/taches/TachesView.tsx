@@ -406,7 +406,7 @@ export function TachesView() {
             type="button"
             onClick={() => setRecherche("")}
             aria-label="Effacer la recherche"
-            className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors after:absolute after:-inset-2 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+            className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors after:absolute after:-inset-y-2 after:-left-0.5 after:-right-2.5 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
           >
             {CLEAR_ICON}
           </button>

@@ -69,7 +69,7 @@ describe("rechercherDocuments", () => {
 
     const resultat = await rechercherDocuments("ma facture d'électricité");
 
-    expect(resultat).toEqual({ ok: true, data: { ids: [B], nonLus: 0 } });
+    expect(resultat).toEqual({ ok: true, data: { ids: [B], nonLus: 0, tronque: false } });
     expect(etat.indexer).not.toHaveBeenCalled();
     expect(etat.gemini.mock.calls[0][0].prompt).toContain("ma facture d'électricité");
   });
@@ -77,13 +77,40 @@ describe("rechercherDocuments", () => {
   it("renvoie une liste vide quand rien ne correspond", async () => {
     brancher([ficheA(), ficheB()]);
     etat.gemini.mockResolvedValue({ ok: true, brut: { ids: [] } });
-    expect(await rechercherDocuments("permis bateau")).toEqual({ ok: true, data: { ids: [], nonLus: 0 } });
+    expect(await rechercherDocuments("permis bateau")).toEqual({ ok: true, data: { ids: [], nonLus: 0, tronque: false } });
+  });
+
+  it("échoue (≠ aucun résultat) quand la réponse de Gemini est mal formée", async () => {
+    brancher([ficheA(), ficheB()]);
+    const erreur = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const brut of [{}, null, { ids: "x" }]) {
+      etat.gemini.mockResolvedValue({ ok: true, brut });
+      expect(await rechercherDocuments("passeport")).toEqual({
+        ok: false,
+        error: "La réponse de l'IA est inexploitable. Réessaie.",
+      });
+    }
+    erreur.mockRestore();
+  });
+
+  it("signale tronque quand plus de 150 documents sont classés", async () => {
+    const beaucoup = Array.from({ length: 151 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      nom: `Doc ${i}`,
+      categorie: null,
+      notes: null,
+      document_fichiers: [],
+    }));
+    brancher([], beaucoup);
+    etat.gemini.mockResolvedValue({ ok: true, brut: { ids: [] } });
+    expect(await rechercherDocuments("x")).toEqual({ ok: true, data: { ids: [], nonLus: 0, tronque: true } });
+    expect(etat.gemini.mock.calls[0][0].prompt).not.toContain("Doc 150");
   });
 
   it("écarte les identifiants inventés par Gemini", async () => {
     brancher([ficheA(), ficheB()]);
     etat.gemini.mockResolvedValue({ ok: true, brut: { ids: ["inventé", A] } });
-    expect(await rechercherDocuments("passeport")).toEqual({ ok: true, data: { ids: [A], nonLus: 0 } });
+    expect(await rechercherDocuments("passeport")).toEqual({ ok: true, data: { ids: [A], nonLus: 0, tronque: false } });
   });
 
   it("lit d'abord les documents sans fiche (rattrapage) et utilise leur fiche pour chercher", async () => {
@@ -96,7 +123,7 @@ describe("rechercherDocuments", () => {
     expect(etat.indexer).toHaveBeenCalledTimes(1);
     expect(etat.indexer.mock.calls[0][1]).toBe(B);
     expect(etat.gemini.mock.calls[0][0].prompt).toContain("Type : facture EDF");
-    expect(resultat).toEqual({ ok: true, data: { ids: [B], nonLus: 0 } });
+    expect(resultat).toEqual({ ok: true, data: { ids: [B], nonLus: 0, tronque: false } });
   });
 
   it("cherche quand même par nom et notes si la lecture échoue, et le signale", async () => {
@@ -104,12 +131,12 @@ describe("rechercherDocuments", () => {
     etat.indexer.mockResolvedValue({ statut: "echec", quota: false, detail: "illisible" });
     etat.gemini.mockResolvedValue({ ok: true, brut: { ids: [B] } });
 
-    expect(await rechercherDocuments("edf")).toEqual({ ok: true, data: { ids: [B], nonLus: 1 } });
+    expect(await rechercherDocuments("edf")).toEqual({ ok: true, data: { ids: [B], nonLus: 1, tronque: false } });
   });
 
   it("n'appelle pas Gemini quand il n'y a aucun document classé", async () => {
     brancher([], []);
-    expect(await rechercherDocuments("passeport")).toEqual({ ok: true, data: { ids: [], nonLus: 0 } });
+    expect(await rechercherDocuments("passeport")).toEqual({ ok: true, data: { ids: [], nonLus: 0, tronque: false } });
     expect(etat.gemini).not.toHaveBeenCalled();
   });
 

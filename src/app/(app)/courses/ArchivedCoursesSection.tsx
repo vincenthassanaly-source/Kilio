@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import type { Tables } from "@/lib/supabase/types";
 import { deleteCourseItems, type CourseItemARestaurer } from "@/app/actions/courses";
 import { queryKeys } from "@/lib/query/keys";
@@ -11,9 +10,8 @@ import { trierCommeServeur } from "@/lib/courses/compute";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
 import { restaurerArticlesCourses } from "./undo";
 import { CourseItemRow } from "./CourseItemRow";
-import { card, ghostButton, sectionTitle } from "@/lib/ui";
-import { ChevronIcon } from "@/components/icons";
-import { EASE_OUT } from "./motion";
+import { card, ghostButton } from "@/lib/ui";
+import { SectionRepliable } from "@/components/SectionRepliable";
 
 function versSnapshot(item: Tables<"courses_items">): CourseItemARestaurer {
   return {
@@ -26,8 +24,6 @@ function versSnapshot(item: Tables<"courses_items">): CourseItemARestaurer {
 }
 
 export function ArchivedCoursesSection({ items }: { items: Tables<"courses_items">[] }) {
-  const [open, setOpen] = useState(false);
-  const reduceMotion = useReducedMotion() ?? false;
   const queryClient = useQueryClient();
 
   // Bouton « Supprimer les articles pris » : les ids exacts des articles archivés
@@ -91,52 +87,30 @@ export function ArchivedCoursesSection({ items }: { items: Tables<"courses_items
 
   return (
     <div className={card}>
-      {/* Deux contrôles distincts côte à côte (pas de <button> imbriqué dans
-          un autre) : le dépliage à gauche, « Supprimer les articles pris » à droite —
-          visible même section repliée, pour vider en sortant du magasin
-          sans avoir à déplier. */}
-      <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
-          aria-expanded={open}
-        >
-          <span className={sectionTitle}>Articles pris (<span className="tabular-nums">{items.length}</span>)</span>
-          <ChevronIcon
-            sens="bas"
-            size={18}
-            className={`shrink-0 text-ink-2 transition-transform duration-200 ease-[var(--ease-out)] ${open ? "rotate-180" : ""}`}
-          />
-        </button>
-        <button
-          type="button"
-          onClick={handleVider}
-          disabled={viderMutation.isPending}
-          className={`${ghostButton} flex min-h-11 w-full items-center justify-center disabled:opacity-60`}
-        >
-          Supprimer les articles pris
-        </button>
-      </div>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.2, ease: EASE_OUT }}
-            className="overflow-hidden"
+      {/* « Supprimer les articles pris » reste visible section repliée, pour
+          vider en sortant du magasin sans avoir à déplier. */}
+      <SectionRepliable
+        titre="Articles pris"
+        compteur={items.length}
+        sousEntete={
+          <button
+            type="button"
+            onClick={handleVider}
+            disabled={viderMutation.isPending}
+            className={`${ghostButton} flex min-h-11 w-full items-center justify-center disabled:opacity-60`}
           >
-            <ul className="mt-2.5 flex flex-col gap-2.5">
-              <AnimatePresence initial={false}>
-                {items.map((item) => (
-                  <CourseItemRow key={item.id} item={item} plat />
-                ))}
-              </AnimatePresence>
-            </ul>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            Supprimer les articles pris
+          </button>
+        }
+      >
+        <ul className="mt-2.5 flex flex-col gap-2.5">
+          <AnimatePresence initial={false}>
+            {items.map((item) => (
+              <CourseItemRow key={item.id} item={item} plat />
+            ))}
+          </AnimatePresence>
+        </ul>
+      </SectionRepliable>
     </div>
   );
 }

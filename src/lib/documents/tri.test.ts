@@ -121,8 +121,10 @@ describe("lireReponseTri", () => {
     expect(lireReponseTri({ nom: "x", categorie: "" }, ["Santé"], "scan").categorie).toBeNull();
   });
 
-  it("ignore une réponse qui n'est pas un objet", () => {
-    expect(lireReponseTri("n'importe quoi", CATEGORIES, "scan").nom).toBe("scan");
+  it("lève sur une réponse inexploitable plutôt que de proposer « Autre »", () => {
+    expect(() => lireReponseTri("n'importe quoi", CATEGORIES, "scan")).toThrow();
+    expect(() => lireReponseTri({}, CATEGORIES, "scan")).toThrow();
+    expect(() => lireReponseTri({ nom: "x" }, CATEGORIES, "scan")).toThrow();
   });
 
   it("retire les guillemets autour du nom et le tronque", () => {

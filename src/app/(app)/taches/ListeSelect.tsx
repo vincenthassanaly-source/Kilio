@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { PastilleCouleur } from "@/components/PastilleCouleur";
 
 type ListeChoix = { id: string; nom: string; couleur: string | null };
 
@@ -20,13 +21,7 @@ const item =
   "flex min-h-11 w-full items-center gap-2.5 px-3.5 text-left text-body font-medium transition-colors hover:bg-surface-alt active:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none";
 
 function Pastille({ couleur }: { couleur: string | null }) {
-  return (
-    <span
-      className="h-[9px] w-[9px] shrink-0 rounded-full"
-      style={{ background: couleur ?? "var(--ink-3)" }}
-      aria-hidden="true"
-    />
-  );
+  return <PastilleCouleur couleur={couleur ?? "var(--ink-3)"} className="h-[9px] w-[9px]" />;
 }
 
 /**
