@@ -177,11 +177,12 @@ export function OpinionsView() {
               <label htmlFor="opinions-saisie" className={label}>
                 Nouvelle idée
               </label>
-              <div className="flex gap-2">
+              {/* flex-wrap + min-w-[min(12rem,100%)] : en texte agrandi, le bouton passe sous le champ au lieu de l'écraser. */}
+              <div className="flex flex-wrap gap-2">
                 <input
                   id="opinions-saisie"
                   ref={champRef}
-                  className={`${input} min-w-0 flex-1`}
+                  className={`${input} min-w-[min(12rem,100%)] flex-1`}
                   value={saisie}
                   onChange={(e) => setSaisie(e.target.value)}
                   maxLength={POSITION_MAX}

@@ -34,7 +34,7 @@ export function useSetNotificationsActives(): (actives: boolean) => void {
 export function BandeauNotificationsEteintes() {
   if (useNotificationsActives() !== false) return null;
   return (
-    <p role="status" className="-mt-1.5 pb-3.5 pl-[42px] text-small leading-snug text-ink-2">
+    <p role="status" className="-mt-1.5 pb-3.5 pl-[2.625rem] text-small leading-snug text-ink-2">
       Active d&apos;abord les notifications : les rappels ci-dessous ne peuvent pas t&apos;être envoyés sans elles.
     </p>
   );

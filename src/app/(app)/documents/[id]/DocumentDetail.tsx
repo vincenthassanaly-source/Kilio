@@ -222,14 +222,15 @@ export function DocumentDetail({
         </ul>
       )}
 
+      {/* flex-wrap + basis-40 : en texte agrandi, « Télécharger » passe à la ligne au lieu de déborder. */}
       {document.fichiers.length > 0 && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             disabled={diffusion !== null}
             aria-busy={diffusion === "partage"}
             onClick={() => void diffuser("partage")}
-            className={`${primaryButton} flex-1`}
+            className={`${primaryButton} flex-1 basis-40`}
           >
             {diffusion === "partage" ? "Préparation…" : "Partager"}
           </button>
@@ -238,7 +239,7 @@ export function DocumentDetail({
             disabled={diffusion !== null}
             aria-busy={diffusion === "telechargement"}
             onClick={() => void diffuser("telechargement")}
-            className={`${secondaryButton} flex-1`}
+            className={`${secondaryButton} flex-1 basis-40`}
           >
             {diffusion === "telechargement" ? "Préparation…" : "Télécharger"}
           </button>
