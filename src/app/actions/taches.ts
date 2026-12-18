@@ -4,42 +4,50 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import sharp from "sharp";
 import { LIMITE_PIXELS_ENTREE } from "@/lib/storage/objets";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { fetchAllRows } from "@/lib/supabase/pagination";
 import { NOTES_TAG } from "@/lib/notes/tags";
 import { TACHES_TAG } from "@/lib/taches/tags";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { failServeur } from "@/lib/actions/erreur-serveur";
 import { aujourdhuiISO } from "@/lib/date/recurrence";
 import { estUuid } from "@/lib/uuid";
-import type { Enums, Tables } from "@/lib/supabase/types";
+import type { Tables } from "@/lib/supabase/types";
 import {
-  RAPPEL_MINUTES_VALEURS,
   appliquerCochage,
   cochageDejaApplique,
   messageAvertissementCreation,
-  nomListeDejaPris,
-  parseDureeMinutes,
 } from "@/lib/taches/compute";
 import { calculerHeureFin } from "@/lib/evenements/compute";
+import {
+  DATE_REGEX,
+  champDuree,
+  parseTacheInput,
+  parseTagFields,
+  type TacheFormState,
+} from "@/lib/taches/formulaire";
+import {
+  lireComptesTachesParListe,
+  lireTachesAvecRelations,
+  verifierNomListeLibre,
+  type ComptesParListe,
+  type TacheAvecRelations,
+} from "@/lib/taches/lecture";
+import { idsValides } from "@/lib/taches/selection";
+import {
+  TACHE_IMAGES_BUCKET,
+  TACHE_IMAGE_JPEG_QUALITY,
+  TACHE_IMAGE_MAX_DIMENSION,
+  enLots,
+  extraireCheminStorage,
+  supprimerImagesDeTache,
+  supprimerImagesStorageDeTaches,
+  supprimerObjetsStorage,
+  type SupabaseClient,
+} from "@/lib/taches/stockage";
 
-// `id` : renseigné par createTache en cas de succès (id de la tâche créée,
-// pour que l'UI puisse la mettre en évidence) ; absent pour updateTache et
-// pour tout état d'erreur.
-// `avertissement` : la tâche a bien été créée (`error` est null) mais une
-// étape secondaire (tags, images) a échoué ; à afficher à l'utilisateur sans
-// le laisser recréer la tâche.
-export type TacheFormState = { error: string | null; id?: string; avertissement?: string };
-
-const PRIORITES: readonly Enums<"priorite_tache">[] = ["aucune", "basse", "moyenne", "haute"];
-const FREQUENCES: readonly Enums<"frequence_recurrence">[] = [
-  "quotidien",
-  "hebdomadaire",
-  "mensuel",
-  "annuel",
-];
-
-const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const HEURE_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+// Types réexportés : les importeurs historiques lisent tout depuis
+// "@/app/actions/taches" (un fichier "use server" ne peut exporter que des
+// fonctions async et des types, effacés à la compilation).
+export type { TacheFormState, TacheAvecRelations };
 
 // `expire: 0` : le prochain rendu relit la base, jamais de donnée périmée
 // (setTacheFait est aussi appelée depuis une route API, où updateTag est
@@ -54,136 +62,6 @@ function revalidateTachesPaths() {
   revalidatePath("/agenda");
   revalidatePath("/");
 }
-
-type TacheInput = {
-  titre: string;
-  echeance: string | null;
-  heure: string | null;
-  heure_fin: string | null;
-  liste_id: string;
-  notes: string | null;
-  priorite: Enums<"priorite_tache">;
-  programme_jour: boolean;
-  recurrence_frequence: Enums<"frequence_recurrence"> | null;
-  recurrence_fin: string | null;
-  toute_la_journee: boolean;
-  rappel_minutes: number | null;
-};
-
-// `duree` est séparée de `value` : la colonne `duree_minutes` n'est envoyée
-// que si elle change réellement (voir `champDuree`), pour qu'une base sans la
-// migration continue d'accepter toutes les autres écritures.
-type DureeSaisie = { valeur: number | null; initiale: boolean };
-
-type ParseResult =
-  | { ok: true; value: TacheInput; duree: DureeSaisie }
-  | { ok: false; error: string };
-
-function champDuree({ valeur, initiale }: DureeSaisie): { duree_minutes?: number | null } {
-  return valeur !== null || initiale ? { duree_minutes: valeur } : {};
-}
-
-function parseTacheInput(formData: FormData): ParseResult {
-  const titre = String(formData.get("titre") ?? "").trim();
-  const echeance = String(formData.get("echeance") ?? "").trim();
-  const heure = String(formData.get("heure") ?? "").trim();
-  const heure_fin = String(formData.get("heure_fin") ?? "").trim();
-  const liste_id = String(formData.get("liste_id") ?? "").trim();
-  const notes = String(formData.get("notes") ?? "").trim();
-  const priorite = String(formData.get("priorite") ?? "aucune");
-  const programme_jour = formData.get("programme_jour") === "on";
-  const recurrence_frequence = String(formData.get("recurrence_frequence") ?? "").trim();
-  const recurrence_fin = String(formData.get("recurrence_fin") ?? "").trim();
-  const toute_la_journee = formData.get("toute_la_journee") === "on";
-  const rappel_minutes_brut = String(formData.get("rappel_minutes") ?? "").trim();
-  const dureeBrute = String(formData.get("duree_minutes") ?? "").trim();
-  const duree_minutes = parseDureeMinutes(dureeBrute);
-
-  if (!titre) return { ok: false, error: "Le titre est requis." };
-  if (!liste_id) return { ok: false, error: "La liste est requise." };
-  if (!estUuid(liste_id)) return { ok: false, error: "Liste introuvable." };
-  if (echeance && !DATE_REGEX.test(echeance)) return { ok: false, error: "Date d'échéance invalide." };
-  if (recurrence_fin && !DATE_REGEX.test(recurrence_fin)) {
-    return { ok: false, error: "Date de fin de récurrence invalide." };
-  }
-  if (heure && !HEURE_REGEX.test(heure)) {
-    return { ok: false, error: "Heure invalide (format HH:MM)." };
-  }
-  if (heure_fin && !HEURE_REGEX.test(heure_fin)) {
-    return { ok: false, error: "Heure de fin invalide (format HH:MM)." };
-  }
-  if (heure && heure_fin && heure_fin <= heure) {
-    return { ok: false, error: "L'heure de fin doit être après l'heure de début." };
-  }
-  if (dureeBrute && duree_minutes === null) {
-    return { ok: false, error: "Durée invalide (entre 1 minute et 24 h)." };
-  }
-  if (!PRIORITES.includes(priorite as Enums<"priorite_tache">)) {
-    return { ok: false, error: "Priorité invalide." };
-  }
-  if (recurrence_frequence && !FREQUENCES.includes(recurrence_frequence as Enums<"frequence_recurrence">)) {
-    return { ok: false, error: "Fréquence de récurrence invalide." };
-  }
-
-  const frequence = recurrence_frequence
-    ? (recurrence_frequence as Enums<"frequence_recurrence">)
-    : null;
-
-  // Un rappel n'a de sens qu'avec une heure précise (ou, pour une tâche
-  // toute la journée, avec la valeur 1440 ancrée sur 18h la veille) : toute
-  // autre valeur (y compris vide) est silencieusement ramenée à null,
-  // plutôt que rejetée comme une erreur de formulaire.
-  const rappel_minutes_parse = Number(rappel_minutes_brut);
-  const rappel_minutes_valide =
-    rappel_minutes_brut &&
-    RAPPEL_MINUTES_VALEURS.includes(rappel_minutes_parse as (typeof RAPPEL_MINUTES_VALEURS)[number])
-      ? rappel_minutes_parse
-      : null;
-  // Toute la journée : seule 1440 (la veille) a un sens sans heure précise —
-  // jamais de défaut automatique, Vincent la sélectionne manuellement.
-  // Avec heure précise : rappel n'a de sens que si heure est renseignée,
-  // même si le client envoyait une valeur (défensif, la même règle que
-  // toute_la_journee ci-dessous pour heure/heure_fin).
-  const rappel_minutes = toute_la_journee
-    ? rappel_minutes_valide === 1440
-      ? 1440
-      : null
-    : heure
-      ? rappel_minutes_valide
-      : null;
-
-  return {
-    ok: true,
-    duree: {
-      valeur: duree_minutes,
-      initiale: String(formData.get("duree_initiale") ?? "").trim() !== "",
-    },
-    value: {
-      titre,
-      // "Toute la journée" et une heure précise sont mutuellement
-      // exclusives : le serveur force heure/rappel_minutes à null plutôt que
-      // de faire confiance au client, qui masque déjà ces champs.
-      // Une tâche "du jour" sans échéance n'aurait jamais de date à laquelle
-      // le cron de suppression pourrait s'appliquer : le serveur force donc
-      // l'échéance à aujourd'hui plutôt que de faire confiance au client.
-      echeance: echeance || (programme_jour ? aujourdhuiISO() : null),
-      heure: toute_la_journee ? null : heure || null,
-      heure_fin: toute_la_journee ? null : heure_fin || null,
-      liste_id,
-      notes: notes || null,
-      priorite: priorite as Enums<"priorite_tache">,
-      programme_jour,
-      recurrence_frequence: frequence,
-      // La date de fin de récurrence n'a de sens qu'accompagnée d'une
-      // fréquence : silencieusement ignorée sinon.
-      recurrence_fin: frequence && recurrence_fin ? recurrence_fin : null,
-      toute_la_journee,
-      rappel_minutes,
-    },
-  };
-}
-
-type SupabaseClient = ReturnType<typeof createAdminClient>;
 
 async function resolveTagIds(
   supabase: SupabaseClient,
@@ -209,19 +87,6 @@ async function resolveTagIds(
   }
 
   return [...ids];
-}
-
-function parseTagFields(formData: FormData): { tagIds: string[]; nouveauxNoms: string[] } {
-  const tagIds = formData.getAll("tag_ids").map(String).filter(Boolean);
-  const nouveauxNoms = [
-    ...new Set(
-      String(formData.get("nouveaux_tags") ?? "")
-        .split(",")
-        .map((n) => n.trim())
-        .filter(Boolean)
-    ),
-  ];
-  return { tagIds, nouveauxNoms };
 }
 
 async function syncTachesTags(supabase: SupabaseClient, tacheId: string, tagIds: string[]) {
@@ -400,21 +265,6 @@ export async function updateTache(
 
 // --- Images ---
 
-const TACHE_IMAGES_BUCKET = "tache-images";
-const TACHE_IMAGE_MAX_DIMENSION = 1600;
-const TACHE_IMAGE_JPEG_QUALITY = 75;
-
-// Chemin de stockage attendu : `${tacheId}/${uuid}.jpg`, sous
-// `/storage/v1/object/public/tache-images/`. On extrait ce chemin depuis
-// l'URL publique stockée en base pour pouvoir supprimer l'objet Storage
-// correspondant (le chemin lui-même n'est pas persisté séparément).
-function extraireCheminStorage(url: string): string | null {
-  const marqueur = `/${TACHE_IMAGES_BUCKET}/`;
-  const index = url.indexOf(marqueur);
-  if (index === -1) return null;
-  return url.slice(index + marqueur.length);
-}
-
 // Compresse et upload chaque fichier envoyé sous la clé "images" du
 // formData, puis insère une ligne tache_images par fichier. Ne fait rien si
 // aucun fichier n'est fourni (cas normal : la plupart des soumissions du
@@ -479,73 +329,6 @@ async function uploadTacheImages(tacheId: string, formData: FormData) {
   }
 
   revalidateTachesPaths();
-}
-
-// Taille des lots pour les requêtes `in (...)` et les suppressions Storage :
-// évite des URL de requête démesurées quand une liste compte beaucoup de
-// tâches.
-const TAILLE_LOT = 100;
-
-function enLots<T>(elements: T[], taille = TAILLE_LOT): T[][] {
-  const lots: T[][] = [];
-  for (let i = 0; i < elements.length; i += taille) lots.push(elements.slice(i, i + taille));
-  return lots;
-}
-
-// Supprime des objets du bucket par lots. Lève à la première erreur : les
-// lots déjà traités restent supprimés (la suppression d'un objet absent est
-// sans effet, l'opération est donc rejouable).
-async function supprimerObjetsStorage(supabase: SupabaseClient, chemins: string[]) {
-  for (const lot of enLots(chemins)) {
-    const { error } = await supabase.storage.from(TACHE_IMAGES_BUCKET).remove(lot);
-    if (error) throw new Error(error.message);
-  }
-}
-
-// Supprime du Storage toutes les images rattachées à ces tâches (avant leur
-// suppression en base, qui n'emporte que les lignes par cascade). Lève en cas
-// d'échec : l'appelant s'arrête alors AVANT toute suppression en base.
-async function supprimerImagesStorageDeTaches(supabase: SupabaseClient, tacheIds: string[]) {
-  const chemins: string[] = [];
-  for (const lot of enLots(tacheIds)) {
-    const { data: images, error } = await supabase.from("tache_images").select("url").in("tache_id", lot);
-    if (error) throw new Error(error.message);
-    for (const image of images ?? []) {
-      const chemin = extraireCheminStorage(image.url);
-      if (chemin) chemins.push(chemin);
-    }
-  }
-  await supprimerObjetsStorage(supabase, chemins);
-}
-
-// Supprime des images d'UNE tâche (fichier Storage puis ligne). Seules les
-// images réellement rattachées à `tacheId` sont concernées : un id qui
-// appartient à une autre tâche, ou qui n'existe plus, est ignoré. Le fichier
-// est supprimé avant la ligne : en cas d'échec Storage la ligne reste et
-// l'opération peut être rejouée.
-async function supprimerImagesDeTache(supabase: SupabaseClient, tacheId: string, imageIds: string[]) {
-  if (imageIds.length === 0) return;
-
-  const { data: images, error: fetchError } = await supabase
-    .from("tache_images")
-    .select("id, url")
-    .eq("tache_id", tacheId)
-    .in("id", imageIds);
-  if (fetchError) throw new Error(fetchError.message);
-  if (!images || images.length === 0) return;
-
-  const chemins = images.map((i) => extraireCheminStorage(i.url)).filter((c): c is string => c !== null);
-  await supprimerObjetsStorage(supabase, chemins);
-
-  const { error } = await supabase
-    .from("tache_images")
-    .delete()
-    .eq("tache_id", tacheId)
-    .in(
-      "id",
-      images.map((i) => i.id)
-    );
-  if (error) throw new Error(error.message);
 }
 
 // Option A (validée) : quand une tâche récurrente est cochée, elle repart
@@ -644,14 +427,6 @@ export async function annulerCochage(
 
 // --- Actions groupées (sélection multiple de /taches) ---
 
-const MAX_TACHES_GROUPEES = 200;
-
-function idsValides(ids: string[]): string[] | null {
-  const uniques = [...new Set(ids)];
-  if (uniques.length === 0 || uniques.length > MAX_TACHES_GROUPEES) return null;
-  return uniques.every(estUuid) ? uniques : null;
-}
-
 export type EtatTacheRestaurable = {
   id: string;
   echeance: string | null;
@@ -665,7 +440,7 @@ export type EtatTacheRestaurable = {
 export async function reporterTaches(ids: string[], echeance: string): Promise<ActionResult> {
   const valides = idsValides(ids);
   if (!valides) return fail("Sélection invalide.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(echeance)) return fail("Date invalide.");
+  if (!DATE_REGEX.test(echeance)) return fail("Date invalide.");
   const supabase = createAdminClient();
   const { error } = await supabase
     .from("taches")
@@ -754,7 +529,7 @@ export async function planifierTache(
   ecrireDuree: boolean
 ): Promise<ActionResult> {
   if (!estUuid(id)) return fail("Tâche introuvable.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(echeance)) return fail("Date invalide.");
+  if (!DATE_REGEX.test(echeance)) return fail("Date invalide.");
   const heureFin = calculerHeureFin(heure, dureeMinutes);
   if (!heureFin) return fail("Ce créneau ne tient pas dans la journée.");
 
@@ -836,62 +611,13 @@ export async function enregistrerOrdreTaches(updates: { id: string; ordre: numbe
   revalidateTachesPaths();
 }
 
-export type TacheAvecRelations = Tables<"taches"> & {
-  liste: Pick<Tables<"listes_taches">, "id" | "nom" | "couleur"> | null;
-  sous_taches: Tables<"sous_taches">[];
-  tags: Tables<"tags">[];
-  images: Tables<"tache_images">[];
-};
-
 export async function getTachesAvecRelations(): Promise<TacheAvecRelations[]> {
-  const supabase = createAdminClient();
-
-  // PostgREST plafonne à 1000 lignes : pagination, avec `id` en dernier critère
-  // pour un ordre stable d'une page à l'autre.
-  const data = await fetchAllRows((from, to) =>
-    supabase
-      .from("taches")
-      .select(
-        "*, liste:listes_taches(id, nom, couleur), sous_taches(id, tache_id, titre, fait, termine_le, ordre, created_at), taches_tags(tag:tags(id, nom, couleur)), tache_images(id, tache_id, url, ordre, created_at)"
-      )
-      .order("fait", { ascending: true })
-      .order("ordre", { ascending: true })
-      .order("echeance", { ascending: true, nullsFirst: false })
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: true })
-      .order("ordre", { referencedTable: "sous_taches", ascending: true })
-      .order("ordre", { referencedTable: "tache_images", ascending: true })
-      .range(from, to)
-  );
-
-  return data.map(({ taches_tags, tache_images, ...tache }) => ({
-    ...tache,
-    tags: taches_tags.map((tt) => tt.tag).filter((tag): tag is Tables<"tags"> => tag !== null),
-    images: tache_images,
-  }));
+  return lireTachesAvecRelations(createAdminClient());
 }
 
 // --- Listes ---
 
 export type ListeFormState = { error: string | null };
-
-// Deux listes du même nom seraient indiscernables dans les sélecteurs : refus
-// en français (jamais le message Postgres brut). Renvoie le message d'erreur,
-// ou `null` si le nom est libre.
-async function verifierNomListeLibre(
-  supabase: ReturnType<typeof createAdminClient>,
-  nom: string,
-  idExclu?: string
-): Promise<string | null> {
-  const { data, error } = await supabase.from("listes_taches").select("id, nom");
-  if (error) {
-    console.error(`[listes] lecture des noms impossible : ${error.message}`);
-    return "Impossible de vérifier le nom de la liste. Réessaie.";
-  }
-  return nomListeDejaPris(data ?? [], nom, idExclu)
-    ? `Une liste « ${nom} » existe déjà. Choisis un autre nom.`
-    : null;
-}
 
 export async function createListe(
   _prevState: ListeFormState,
@@ -1088,21 +814,8 @@ export async function deleteListe(
 
 // Nombre de tâches (total et faites) par liste, pour afficher le compte dans
 // /taches/listes et annoncer ce qu'une suppression de liste emporterait.
-export async function getComptesTachesParListe(): Promise<
-  Record<string, { total: number; faites: number }>
-> {
-  const supabase = createAdminClient();
-  const data = await fetchAllRows((from, to) =>
-    supabase.from("taches").select("liste_id, fait").order("id", { ascending: true }).range(from, to)
-  );
-
-  const comptes: Record<string, { total: number; faites: number }> = {};
-  for (const { liste_id, fait } of data) {
-    const compte = (comptes[liste_id] ??= { total: 0, faites: 0 });
-    compte.total++;
-    if (fait) compte.faites++;
-  }
-  return comptes;
+export async function getComptesTachesParListe(): Promise<ComptesParListe> {
+  return lireComptesTachesParListe(createAdminClient());
 }
 
 export async function reordonnerListes(id: string, direction: "haut" | "bas") {

@@ -99,9 +99,9 @@ export const DECENNIES: readonly { value: Decennie; label: string; de: number; a
 ];
 
 export const NOTES_MIN: readonly number[] = [5, 6, 7, 8];
-export const DUREES_MAX: readonly number[] = [90, 120, 150];
+const DUREES_MAX: readonly number[] = [90, 120, 150];
 /** Durée d'un épisode pour une série. */
-export const DUREES_EPISODE_MAX: readonly number[] = [30, 45, 60];
+const DUREES_EPISODE_MAX: readonly number[] = [30, 45, 60];
 
 export function dureesMax(media: Media): readonly number[] {
   return media === "serie" ? DUREES_EPISODE_MAX : DUREES_MAX;

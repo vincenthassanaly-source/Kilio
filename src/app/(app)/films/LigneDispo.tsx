@@ -26,7 +26,7 @@ export function LigneDispo({
       {logos.length > 0 && (
         <span aria-hidden="true" className="flex shrink-0 -space-x-1.5">
           {logos.map((f) => (
-            // eslint-disable-next-line @next/next/no-img-element
+            // eslint-disable-next-line @next/next/no-img-element -- source CDN/blob hors remotePatterns
             <img
               key={f.id}
               src={urlLogo(f.logo) ?? undefined}

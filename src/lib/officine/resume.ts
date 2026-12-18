@@ -10,7 +10,7 @@ const SEMAINES_DE_REFERENCE = 4;
 /** Une semaine normale compte six jours d'ouverture (du lundi au samedi). */
 const JOURS_OUVRES_PLEINS = 6;
 
-export type EvolutionPeriode = {
+type EvolutionPeriode = {
   libelle: string;
   /** Valeur de référence avant la série (null si on ne la connaît pas). */
   avant: Centimes | null;

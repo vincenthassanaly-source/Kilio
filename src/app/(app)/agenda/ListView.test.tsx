@@ -5,7 +5,7 @@ import { toISODate } from "@/lib/date/iso";
 import type { Evenement } from "@/app/actions/evenements";
 import { ListView } from "./ListView";
 
-vi.mock("../taches/TasksList", () => ({ TaskCard: () => null }));
+vi.mock("../taches/TaskCard", () => ({ TaskCard: () => null }));
 
 afterEach(cleanup);
 

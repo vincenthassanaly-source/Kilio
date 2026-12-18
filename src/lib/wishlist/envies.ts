@@ -19,12 +19,12 @@ export const MAX_ETIQUETTES = 6;
 export const PRIX_MAX = 1_000_000;
 
 /** L'étiquette qui ouvre le champ « Pour » (reconnue sans tenir compte de la casse ni des accents). */
-export const ETIQUETTE_CADEAUX = "Cadeaux";
+const ETIQUETTE_CADEAUX = "Cadeaux";
 
 export type Tri = "recents" | "prix";
 
 /** Ce qui est écrit en base. */
-export type EnvieEnregistree = {
+type EnvieEnregistree = {
   nom: string;
   prix_estime: number | null;
   etiquettes: string[];

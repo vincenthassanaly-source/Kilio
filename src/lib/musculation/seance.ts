@@ -502,7 +502,7 @@ export function libellePrecedent(mode: ModeSaisie, p: SeriePrecedente | undefine
 
 const NB_EXERCICES_MAX = 60;
 const NB_SERIES_MAX = 400;
-export const DUREE_SEANCE_MAX_MS = 24 * 3600 * 1000;
+const DUREE_SEANCE_MAX_MS = 24 * 3600 * 1000;
 
 /** `true` si la séance a démarré il y a plus de 24 h : le serveur refuserait sa durée. */
 export function dureeTropLongue(debutA: string, maintenantMs: number): boolean {

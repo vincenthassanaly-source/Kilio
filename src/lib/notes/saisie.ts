@@ -1,7 +1,7 @@
 import { estCouleurValide } from "@/lib/notes/palette";
 import type { Enums } from "@/lib/supabase/types";
 
-export type NoteInput = {
+type NoteInput = {
   titre: string;
   contenu: string;
   type: Enums<"note_type">;

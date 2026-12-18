@@ -129,7 +129,7 @@ const scalaire = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  * l'image), on prend une focale par défaut. Renvoie null si le quadrilatère n'est pas projectif
  * (focale estimée aberrante, coins dégénérés) : l'appelant garde alors l'ancien calcul.
  */
-export function rapportReel(quad: Quad, largeurImage: number, hauteurImage: number): number | null {
+function rapportReel(quad: Quad, largeurImage: number, hauteurImage: number): number | null {
   const [hg, hd, bd, bg] = quad;
   const u0 = largeurImage / 2;
   const v0 = hauteurImage / 2;
@@ -173,7 +173,7 @@ export function rapportReel(quad: Quad, largeurImage: number, hauteurImage: numb
 }
 
 /** Aimante un rapport largeur/hauteur au format connu le plus proche (portrait ou paysage), à 3 % près. */
-export function aimanterRapport(rapport: number): number {
+function aimanterRapport(rapport: number): number {
   for (const f of FORMATS) {
     for (const cible of [f, 1 / f]) if (Math.abs(rapport / cible - 1) <= AIMANTATION) return cible;
   }

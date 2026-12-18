@@ -186,7 +186,7 @@ function EnvoiVersCollection({
           {(etat.phase === "envoi" ? etat.apercus : Array.from({ length: nb }, () => "")).map((src, i) =>
             src ? (
               // Aperçu local (object URL) : next/image n'apporte rien ici.
-              // eslint-disable-next-line @next/next/no-img-element
+              // eslint-disable-next-line @next/next/no-img-element -- source CDN/blob hors remotePatterns
               <img key={src} src={src} alt="" width={96} height={96} className="h-24 w-24 shrink-0 rounded-2xl object-cover opacity-70" />
             ) : (
               <div key={i} className="h-24 w-24 shrink-0 animate-pulse rounded-2xl bg-surface-alt" />
