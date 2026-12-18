@@ -11,3 +11,17 @@ export function repartirEnColonnes<T>(elements: readonly T[], n = 2): T[][] {
   elements.forEach((element, index) => colonnes[index % colonnes.length].push(element));
   return colonnes;
 }
+
+/** En dessous de cette largeur de grille (en rem), deux colonnes de notes deviennent trop étroites. */
+export const LARGEUR_MIN_DEUX_COLONNES_REM = 18;
+
+/**
+ * Nombre de colonnes de la grille de notes. La largeur est comparée en rem :
+ * quand le texte est agrandi (réglage système ou navigateur), la même largeur
+ * d'écran vaut moins de rem et la grille passe à une colonne, au lieu de
+ * couper les titres au milieu d'un mot dans deux colonnes trop étroites.
+ */
+export function nombreDeColonnes(largeurPx: number, remPx: number): 1 | 2 {
+  if (!(largeurPx > 0) || !(remPx > 0)) return 2;
+  return largeurPx / remPx < LARGEUR_MIN_DEUX_COLONNES_REM ? 1 : 2;
+}

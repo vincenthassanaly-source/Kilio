@@ -291,7 +291,7 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
                 className={`${classeBouton(note)} flex min-h-14 w-full flex-col items-center justify-center px-1 py-2 text-small leading-tight`}
               >
                 <span>{LIBELLES[note]}</span>
-                <span className={`text-micro font-medium ${classeDelai(note)}`}>
+                <span className={`whitespace-nowrap text-micro font-medium ${classeDelai(note)}`}>
                   {formaterDelai(prochainEtatCarte(carteCourante, note, new Date()))}
                 </span>
               </button>

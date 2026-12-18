@@ -1,10 +1,10 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getNotesAvecRelations, type NoteAvecRelations } from "@/app/actions/notes";
-import { repartirEnColonnes } from "@/lib/notes/colonnes";
+import { nombreDeColonnes, repartirEnColonnes } from "@/lib/notes/colonnes";
 import type { Tables } from "@/lib/supabase/types";
 import { getTags } from "@/app/actions/taches";
 import { normalizeSearch } from "@/lib/normalize";
@@ -26,11 +26,28 @@ const PASTILLE_FILTRE_ACTIVE = "shrink-0 rounded-full bg-kcal-soft px-2.5 py-1 t
 
 // Deux colonnes remplies ligne par ligne (voir repartirEnColonnes) : la
 // deuxième note est à droite de la première, plus sous toute la colonne
-// de gauche comme avec `columns-2`.
+// de gauche comme avec `columns-2`. Une seule colonne quand le texte est
+// agrandi et que la grille devient trop étroite (voir nombreDeColonnes).
 function GrilleNotes({ notes, tags }: { notes: NoteAvecRelations[]; tags: Tables<"tags">[] }) {
+  const grilleRef = useRef<HTMLDivElement>(null);
+  const [colonnes, setColonnes] = useState<1 | 2>(2);
+
+  useEffect(() => {
+    const grille = grilleRef.current;
+    if (!grille || typeof ResizeObserver === "undefined") return;
+    const mesurer = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      setColonnes(nombreDeColonnes(grille.clientWidth, rem));
+    };
+    mesurer();
+    const observateur = new ResizeObserver(mesurer);
+    observateur.observe(grille);
+    return () => observateur.disconnect();
+  }, []);
+
   return (
-    <div className="grid grid-cols-2 items-start gap-3">
-      {repartirEnColonnes(notes).map((colonne, index) => (
+    <div ref={grilleRef} className={`grid items-start gap-3 ${colonnes === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
+      {repartirEnColonnes(notes, colonnes).map((colonne, index) => (
         <ul key={index} className="flex min-w-0 flex-col gap-3">
           <AnimatePresence initial={false}>
             {colonne.map((note) => (
