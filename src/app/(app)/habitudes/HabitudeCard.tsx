@@ -225,7 +225,7 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
           )}
         </ProgressRing>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
             {/* flex-1 : la pastille de série se range contre le menu « … »
                 au lieu de flotter au milieu de la ligne. */}
             {/* Seuls l'anneau et le titre cochent : un tap perdu en défilant sur
@@ -235,24 +235,28 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
             <p
               data-testid="habitude-titre"
               onClick={cochable && !toggleMutation.isPending ? () => toggleMutation.mutate(fait ? 0 : 1) : undefined}
-              className={`min-w-0 flex-1 ${nameTextComplet} ${cochable ? "cursor-pointer" : ""}`}
+              className={`min-w-[8ch] flex-1 ${nameTextComplet} ${cochable ? "cursor-pointer" : ""}`}
             >
               {habitude.nom}
             </p>
-            {habitude.streak > 0 && (habitude.type === "streak" || habitude.frequence_hebdo != null) && (
-              <span className={`${pillTag} inline-flex items-center gap-1 tabular-nums`}>
-                <FlameIcon size={12} />
-                <span className="sr-only">Série : </span>
-                {habitude.streak}
-                {habitude.frequence_hebdo != null ? " sem." : " j"}
-              </span>
-            )}
-            <MenuHabitude
-              nom={habitude.nom}
-              disabled={isPending}
-              onModifier={() => setEditing(true)}
-              onArchiver={supprimer}
-            />
+            {/* Série et menu restent groupés : en texte agrandi, le groupe passe
+                sous le titre au lieu de l'écraser colonne par colonne. */}
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {habitude.streak > 0 && (habitude.type === "streak" || habitude.frequence_hebdo != null) && (
+                <span className={`${pillTag} inline-flex items-center gap-1 tabular-nums`}>
+                  <FlameIcon size={12} />
+                  <span className="sr-only">Série : </span>
+                  {habitude.streak}
+                  {habitude.frequence_hebdo != null ? " sem." : " j"}
+                </span>
+              )}
+              <MenuHabitude
+                nom={habitude.nom}
+                disabled={isPending}
+                onModifier={() => setEditing(true)}
+                onArchiver={supprimer}
+              />
+            </div>
           </div>
 
           {habitude.frequence_hebdo != null && (
