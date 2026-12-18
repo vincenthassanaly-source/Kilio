@@ -16,6 +16,10 @@ vi.mock("@/app/actions/notes", () => ({
   noteVersTache: vi.fn(),
   noteItemVersTache: vi.fn(),
 }));
+vi.mock("@/lib/offline/queue", () => ({
+  enqueueAction: vi.fn().mockResolvedValue(undefined),
+  isNetworkError: (e: unknown) => e instanceof TypeError,
+}));
 vi.mock("@/app/actions/taches", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/actions/taches")>()),
   supprimerTaches: vi.fn(),
@@ -26,6 +30,7 @@ vi.mock("@/components/toast/toast-store", async (importOriginal) => ({
 }));
 
 import { noteVersTache, toggleEpingle, toggleNoteItem } from "@/app/actions/notes";
+import { enqueueAction } from "@/lib/offline/queue";
 import { supprimerTaches } from "@/app/actions/taches";
 import { showActionToast } from "@/components/toast/toast-store";
 
@@ -103,6 +108,35 @@ describe("NoteCard - rollback scopé des mutations optimistes (CLICK-PATH-603)",
 
     const notes = client.getQueryData<NoteAvecRelations[]>(queryKeys.notes)!;
     expect(notes.find((n) => n.id === "note-b")!.epingle).toBe(true);
+  });
+
+  it("épingle hors ligne : mise en file Dexie, bouton jamais bloqué, cache optimiste conservé", async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const note = makeNote({ id: "note-o", epingle: false });
+    client.setQueryData(queryKeys.notes, [note]);
+    vi.mocked(toggleEpingle).mockRejectedValue(new TypeError("Failed to fetch"));
+    renderWithClient(client, note);
+
+    await user.click(screen.getByRole("button", { name: /Épingler la note/ }));
+
+    await waitFor(() => expect(enqueueAction).toHaveBeenCalledWith("notes", "toggleEpingle", ["note-o", true]));
+    expect(client.getQueryData<NoteAvecRelations[]>(queryKeys.notes)![0].epingle).toBe(true);
+  });
+
+  it("épingle : une erreur serveur (non réseau) n'est pas mise en file", async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const note = makeNote({ id: "note-e", epingle: false });
+    client.setQueryData(queryKeys.notes, [note]);
+    vi.mocked(toggleEpingle).mockRejectedValue(new Error("boom"));
+    vi.mocked(enqueueAction).mockClear();
+    renderWithClient(client, note);
+
+    await user.click(screen.getByRole("button", { name: /Épingler la note/ }));
+
+    await waitFor(() => expect(client.getQueryData<NoteAvecRelations[]>(queryKeys.notes)![0].epingle).toBe(false));
+    expect(enqueueAction).not.toHaveBeenCalled();
   });
 
   it("épingle : libellé fixe et état annoncé par aria-pressed", () => {

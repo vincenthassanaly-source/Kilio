@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getNotesAvecRelations, type NoteAvecRelations } from "@/app/actions/notes";
@@ -80,9 +80,12 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
   // Filtrage 100% côté client : titre + contenu + libellés des items
   // checklist + noms de tags. Pas de recherche full-text Postgres, le
   // volume de données mono-utilisateur ne le justifie pas (cf. prompt).
+  // Valeur différée : la frappe reste fluide, le filtrage et le re-rendu des
+  // tuiles passent en priorité basse.
+  const searchDiffere = useDeferredValue(search);
   const filtered = useMemo(() => {
     if (!notes) return [];
-    const term = normalizeSearch(search);
+    const term = normalizeSearch(searchDiffere);
     return notes.filter((note) => {
       const matchesSearch =
         term === "" ||
@@ -94,7 +97,7 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
         tagFilter.length === 0 || tagFilter.every((id) => note.tags.some((tag) => tag.id === id));
       return matchesSearch && matchesTags;
     });
-  }, [notes, search, tagFilter]);
+  }, [notes, searchDiffere, tagFilter]);
 
   const epinglees = filtered.filter((n) => n.epingle);
   const autres = filtered.filter((n) => !n.epingle);

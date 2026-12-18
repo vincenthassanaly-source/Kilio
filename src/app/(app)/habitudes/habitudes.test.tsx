@@ -1,4 +1,4 @@
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -13,6 +13,7 @@ vi.mock("@/app/actions/habitudes", () => ({
 vi.mock("@/lib/actions/suppressionDifferee", () => ({ supprimerAvecAnnulation: vi.fn() }));
 vi.mock("@/lib/haptics", () => ({ vibrate: vi.fn() }));
 
+import { enregistrerEntreeHabitude } from "@/app/actions/habitudes";
 import { HabitudeCard } from "./HabitudeCard";
 import { HistoriqueView } from "./HistoriqueView";
 
@@ -41,6 +42,15 @@ describe("HabitudeCard", () => {
     wrap(<ul><HabitudeCard habitude={base as never} date="2026-11-12" /></ul>);
     const bouton = screen.getByRole("button", { name: "Boire de l'eau" });
     expect(bouton).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("seuls l'anneau et le titre cochent, pas le reste de la carte", async () => {
+    wrap(<ul><HabitudeCard habitude={base as never} date="2026-11-12" /></ul>);
+    const li = screen.getByRole("listitem");
+    fireEvent.click(li);
+    expect(enregistrerEntreeHabitude).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("habitude-titre"));
+    await waitFor(() => expect(enregistrerEntreeHabitude).toHaveBeenCalledWith("h1", "2026-11-12", 1));
   });
 
   it("valide la saisie quantifiée avec Entrée (blur)", () => {
