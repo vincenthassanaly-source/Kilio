@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { addDays, endOfMonth, startOfMonth } from "date-fns";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
@@ -10,6 +11,7 @@ import { getJoursFeries } from "@/app/actions/jours-feries";
 import { aujourdhuiParis } from "@/lib/date/paris";
 import { parseISODate, toISODate } from "@/lib/date/iso";
 import { AgendaView } from "./AgendaView";
+import { AgendaSkeleton } from "./AgendaSkeleton";
 import { screenTitle } from "@/lib/ui";
 
 // Shell serveur : tâches/listes/tags/planning sont préchargés ici côté
@@ -20,7 +22,7 @@ import { screenTitle } from "@/lib/ui";
 // le dashboard) : cocher une tâche depuis l'agenda met donc à jour /taches
 // instantanément et inversement, sans wiring supplémentaire.
 
-export default async function AgendaPage() {
+async function AgendaPrechargee() {
   await connection();
   const queryClient = makeServerQueryClient();
   // Même fenêtre que AgendaView (mois courant ± 1 semaine) : les événements
@@ -48,11 +50,21 @@ export default async function AgendaPage() {
   ]);
 
   return (
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <AgendaView />
+    </HydrationBoundary>
+  );
+}
+
+// Le titre reste dans la coquille statique ; la date du jour et le préchargement
+// sont lus après connection(), sous <Suspense>.
+export default function AgendaPage() {
+  return (
     <div className="flex flex-col gap-4">
       <h1 className={screenTitle}>Agenda</h1>
-      <HydrationBoundary state={dehydrate(queryClient)}>
-        <AgendaView />
-      </HydrationBoundary>
+      <Suspense fallback={<AgendaSkeleton />}>
+        <AgendaPrechargee />
+      </Suspense>
     </div>
   );
 }
