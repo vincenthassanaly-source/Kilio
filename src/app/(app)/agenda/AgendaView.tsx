@@ -40,6 +40,9 @@ const AddTaskForm = dynamic(() => import("../taches/AddTaskForm").then((m) => m.
   ssr: false,
 });
 
+// Fraîcheur du planning de travail (voir le commentaire de la requête).
+const STALE_PLANNING_MS = 30_000;
+
 type ViewKey = "jour" | "semaine" | "mois" | "liste";
 
 const VIEWS: { key: ViewKey; label: string }[] = [
@@ -88,20 +91,19 @@ export function AgendaView() {
   const { data: listes = [] } = useQuery({ queryKey: queryKeys.listes, queryFn: getListes });
   const { data: tags = [] } = useQuery({ queryKey: queryKeys.tags, queryFn: getTags });
   // Aucune mutation côté app sur ces deux tables (écrites uniquement hors
-  // Server Action, via le skill kilio-planning-travail) : `staleTime: 0`
-  // pour ne jamais rester en cache, contrairement à `taches` (dont les
-  // mutations in-app invalident déjà correctement le cache, cf. TaskCard) —
-  // reproduit la garantie de l'ancien `export const dynamic =
-  // "force-dynamic"` de cette route pour ces deux lectures précises.
+  // Server Action, via le skill kilio-planning-travail) : `staleTime` court
+  // plutôt que 0. La page les précharge et les hydrate : avec 0, chaque visite
+  // relançait aussitôt la même requête. 30 s (comme le défaut du dépôt) garde
+  // le planning frais d'une visite à l'autre sans double lecture.
   const { data: creneaux = [] } = useQuery({
     queryKey: queryKeys.planningTravail,
     queryFn: getPlanningTravail,
-    staleTime: 0,
+    staleTime: STALE_PLANNING_MS,
   });
   const { data: exceptions = [] } = useQuery({
     queryKey: queryKeys.planningTravailExceptions,
     queryFn: getPlanningTravailExceptions,
-    staleTime: 0,
+    staleTime: STALE_PLANNING_MS,
   });
 
   // Une actualisation ratée laisse les données en cache : on garde l'agenda

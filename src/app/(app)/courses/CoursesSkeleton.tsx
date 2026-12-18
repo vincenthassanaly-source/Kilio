@@ -26,3 +26,13 @@ export function CoursesListSkeleton({ lignes = 4 }: { lignes?: number }) {
     </div>
   );
 }
+
+// Corps de page (hors titre) : partagé entre loading.tsx et le fallback <Suspense>.
+export function CoursesPageSkeleton() {
+  return (
+    <>
+      <Skeleton className="h-[92px] w-full rounded-card" />
+      <CoursesListSkeleton lignes={5} />
+    </>
+  );
+}

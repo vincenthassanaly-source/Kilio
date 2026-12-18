@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AnimatePresence } from "framer-motion";
@@ -37,7 +37,23 @@ import { SeancesCard } from "./SeancesCard";
 import { TachesDuJour } from "./TachesDuJour";
 import { useHeureCourante } from "./useHeureCourante";
 
+// L'heure change chaque minute et re-rend cette vue : les cartes dont les props
+// restent identiques (valeurs mémoïsées ci-dessous) ne sont pas re-rendues.
+const DayTimelineMemo = memo(DayTimeline);
+const ScoreDuJourCardMemo = memo(ScoreDuJourCard);
+const TachesDuJourMemo = memo(TachesDuJour);
+const EnRetardSectionMemo = memo(EnRetardSection);
+const DashboardHabitudesSectionMemo = memo(DashboardHabitudesSection);
+const RepasRestantsCardMemo = memo(RepasRestantsCard);
+const SeancesCardMemo = memo(SeancesCard);
+const PeseeCardMemo = memo(PeseeCard);
+const PlanDuJourCardMemo = memo(PlanDuJourCard);
+const JourLibreCardMemo = memo(JourLibreCard);
+
+const AUCUNE_TACHE: TacheAvecRelations[] = [];
+
 const DUREE_SURBRILLANCE_MS = 2600;
+const STALE_PLANNING_MS = 30_000;
 
 // Formulaire de tâche (modification depuis Aujourd'hui) : chargé à la demande.
 const AddTaskForm = dynamic(() => import("../taches/AddTaskForm").then((m) => m.AddTaskForm), {
@@ -89,17 +105,17 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
     queryKey: queryKeys.evenementsDuJour(today),
     queryFn: () => getEvenements(today, today),
   });
-  // Planning de travail : sans mutation côté app, donc relu à chaque visite
-  // (même choix que l'Agenda).
+  // Planning de travail : sans mutation côté app ; préchargé par le serveur,
+  // donc relu seulement s'il a plus de 30 s (même choix que l'Agenda).
   const { data: creneaux = [] } = useQuery({
     queryKey: queryKeys.planningTravail,
     queryFn: getPlanningTravail,
-    staleTime: 0,
+    staleTime: STALE_PLANNING_MS,
   });
   const { data: exceptions = [] } = useQuery({
     queryKey: queryKeys.planningTravailExceptions,
     queryFn: getPlanningTravailExceptions,
-    staleTime: 0,
+    staleTime: STALE_PLANNING_MS,
   });
 
   // Jour férié FR du jour : informatif, absent si l'API n'a rien renvoyé.
@@ -119,14 +135,14 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
   const horodatees = useMemo(() => duJour.filter((t) => !t.fait && t.heure), [duJour]);
   // Lue dans le cache à chaque rendu : la feuille montre toujours l'état à jour.
   const tacheOuverte = tacheOuverteId ? taches?.find((t) => t.id === tacheOuverteId) : undefined;
-  const ouvrirTache = (tache: TacheAvecRelations) => setTacheOuverteId(tache.id);
+  const ouvrirTache = useCallback((tache: TacheAvecRelations) => setTacheOuverteId(tache.id), []);
   const evenementsVisibles = useMemo(() => evenements.filter((e) => !masques.has(e.id)), [evenements, masques]);
   const evenementsHorairesVisibles = useMemo(() => evenementsHoraires(evenementsVisibles), [evenementsVisibles]);
   const evenementsJournee = useMemo(() => evenementsJourneeEntiere(evenementsVisibles), [evenementsVisibles]);
   const maintenant = useHeureCourante();
   // Trous libres du jour : partagés par la frise (affichage) et par « Planifier »
   // (créneaux proposés), pour que les deux ne se contredisent jamais.
-  const libres = useMemo(
+  const libresCalculees = useMemo(
     () =>
       plagesLibresDuJour({
         maintenant,
@@ -138,6 +154,11 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
       }),
     [maintenant, creneauxDuJour, horodatees, evenementsHorairesVisibles]
   );
+  // Les trous ne changent que rarement d'une minute à l'autre : on garde la
+  // même référence tant que leur contenu est identique, pour ne pas re-rendre
+  // les cartes qui les reçoivent.
+  const [libres, setLibres] = useState(libresCalculees);
+  if (JSON.stringify(libres) !== JSON.stringify(libresCalculees)) setLibres(libresCalculees);
 
   // Retire la surbrillance une fois jouée : le scroll de la ligne ne doit pas
   // se rejouer aux rendus suivants.
@@ -209,9 +230,9 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
     <div className="flex flex-col gap-4 pb-10">
       {ferieDuJour && <FerieBadge nom={ferieDuJour} className="self-start" />}
 
-      <ScoreDuJourCard today={today} tachesDuJour={duJour} tachesChargent={tachesChargent} />
+      <ScoreDuJourCardMemo today={today} tachesDuJour={duJour} tachesChargent={tachesChargent} />
 
-      <DayTimeline
+      <DayTimelineMemo
         taches={horodatees}
         evenements={evenementsHorairesVisibles}
         evenementsJournee={evenementsJournee}
@@ -235,7 +256,7 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
           <ErrorInline message="Tâches indisponibles pour le moment." retry={() => void relancerTaches()} />
         </div>
       ) : (
-        <TachesDuJour
+        <TachesDuJourMemo
           taches={duJour}
           today={today}
           libres={libres}
@@ -249,17 +270,17 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
       {tachesChargent ? (
         <Skeleton className="h-24 w-full rounded-card" />
       ) : tachesKo && !taches ? null : (
-        <EnRetardSection taches={enRetard} today={today} compact onOuvrir={ouvrirTache} />
+        <EnRetardSectionMemo taches={enRetard} today={today} compact onOuvrir={ouvrirTache} />
       )}
 
-      <DashboardHabitudesSection today={today} className={card} />
+      <DashboardHabitudesSectionMemo today={today} className={card} />
 
-      <RepasRestantsCard today={today} />
+      <RepasRestantsCardMemo today={today} />
 
-      <SeancesCard today={today} />
+      <SeancesCardMemo today={today} />
 
       {/* La pesée n'apparaît que lorsqu'elle est due (7 jours sans relevé). */}
-      <PeseeCard today={today} />
+      <PeseeCardMemo today={today} />
 
       {jourDeRevue && revueCarte}
 
@@ -274,9 +295,9 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
         </summary>
 
         <div className="flex flex-col gap-4">
-          {!tachesChargent && <PlanDuJourCard taches={taches ?? []} libres={libres} today={today} />}
+          {!tachesChargent && <PlanDuJourCardMemo taches={taches ?? AUCUNE_TACHE} libres={libres} today={today} />}
 
-          <JourLibreCard today={today} />
+          <JourLibreCardMemo today={today} />
 
           {!jourDeRevue && revueCarte}
         </div>
