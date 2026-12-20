@@ -6,7 +6,7 @@ Application personnelle de Vincent : collection, documents, notes, agenda, tâch
 
 **Suggestion**:
 Ce que Gemini renvoie pour un élément (un titre, un rangement, une réorganisation, un résumé) avant que Vincent la valide. Elle est ensuite appliquée ou rejetée ; tant qu'elle n'est pas validée, rien n'est écrit en base.
-_Avoid_: Proposition seule (ambiguë avec les propositions de partis dans Opinions), brouillon (réservé au scanner et à la musculation)
+_Avoid_: Proposition seule (ambiguë avec les propositions de partis dans Opinions), brouillon (réservé à la musculation)
 
 **Proposition (de parti)**:
 Une mesure d'un programme de parti, lue puis marquée `lu` ou `favori` dans Opinions → Partis.
@@ -87,7 +87,7 @@ _Avoid_: Score de fiabilité
 Charte des libellés visibles (boutons, aria-labels, toasts, messages). Un verbe par geste, partout.
 
 **Ajouter**:
-Créer un élément. Boutons d'entrée « Ajouter un/une X » (sous-titre : une courte description) et bouton de validation d'un formulaire de création « Ajouter ». Le titre du formulaire reste « Nouveau/Nouvelle X ». « Créer » n'apparaît plus dans un libellé de création (« Créer le PDF » du Scanner génère un fichier : hors charte).
+Créer un élément. Boutons d'entrée « Ajouter un/une X » (sous-titre : une courte description) et bouton de validation d'un formulaire de création « Ajouter ». Le titre du formulaire reste « Nouveau/Nouvelle X ». « Créer » n'apparaît plus dans un libellé de création.
 _Avoid_: Créer, Nouveau X (comme bouton d'entrée), « + X »
 
 **Enregistrer**:
@@ -167,7 +167,7 @@ Les deux états d'un article de Courses : « à prendre » (pas encore dans le c
 _Avoid_: coché, archivé, actif (dans les textes visibles)
 
 **Vrac**:
-L'état des documents pas encore rangés (`en_vrac`), avec son onglet « Vrac » dans Documents. Les documents partagés depuis Android ou envoyés par « Enregistrer dans Documents » du Scanner y arrivent. Ce n'est pas un dossier : on en sort en choisissant une catégorie, et « Remettre en vrac » les y replace.
+L'état des documents pas encore rangés (`en_vrac`), avec son onglet « Vrac » dans Documents. Les documents partagés depuis Android y arrivent. Ce n'est pas un dossier : on en sort en choisissant une catégorie, et « Remettre en vrac » les y replace.
 _Avoid_: dossier, boîte de réception
 
 **Catégorie (de document)**:
