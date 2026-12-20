@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { obtenirDescriptionDocument, type DescriptionAffichee } from "@/app/actions/documents-description";
 import { Modal } from "@/components/Modal";
+import { Skeleton } from "@/components/skeletons/Skeleton";
 import { runAction } from "@/lib/actions/runAction";
 import { errorText, secondaryButton } from "@/lib/ui";
 
@@ -11,17 +12,19 @@ type Etat =
   | { phase: "ok"; description: DescriptionAffichee }
   | { phase: "erreur"; message: string };
 
+// Primitif partagé `Skeleton` (même pulsation et même rayon que les autres
+// écrans en chargement) plutôt que des barres recopiées à coins presque vifs.
 function Squelette() {
   return (
     <div className="flex flex-col gap-3" aria-hidden="true">
       <div className="flex flex-col gap-2">
-        <div className="h-3.5 w-full rounded bg-surface-alt motion-safe:animate-pulse" />
-        <div className="h-3.5 w-4/5 rounded bg-surface-alt motion-safe:animate-pulse" />
+        <Skeleton className="h-3.5 w-full" />
+        <Skeleton className="h-3.5 w-4/5" />
       </div>
       <div className="flex flex-col gap-2 pt-1">
-        <div className="h-3 w-3/4 rounded bg-surface-alt motion-safe:animate-pulse" />
-        <div className="h-3 w-2/3 rounded bg-surface-alt motion-safe:animate-pulse" />
-        <div className="h-3 w-4/5 rounded bg-surface-alt motion-safe:animate-pulse" />
+        <Skeleton className="h-3 w-3/4" />
+        <Skeleton className="h-3 w-2/3" />
+        <Skeleton className="h-3 w-4/5" />
       </div>
     </div>
   );
@@ -77,7 +80,9 @@ export function DescriptionModal({
   return (
     <Modal title="Description" onClose={onClose}>
       <div className="flex flex-col gap-4">
-        <p className="truncate text-sm font-medium text-ink-2">{nom}</p>
+        {/* Nom complet, sur plusieurs lignes si besoin : deux documents qui ne
+            diffèrent qu'à la fin (« …habitation », « …véhicule ») restaient identiques. */}
+        <p className="break-words text-sm font-medium text-ink-2">{nom}</p>
 
         <div aria-live="polite" aria-busy={enCours}>
           {etat.phase === "chargement" && (

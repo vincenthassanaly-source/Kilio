@@ -29,7 +29,7 @@ const POSITIONS_MAX = 8;
 const BILANS_MAX = 200;
 
 /** Joue `HORIZON_EFFET_SEMAINES` semaines à partir de l'état de la partie à cette position, avec ces réglages. */
-export function bilanSimule(position: PositionPartie, etat: EtatOfficine, decisions: Decisions): Bilan {
+function bilanSimule(position: PositionPartie, etat: EtatOfficine, decisions: Decisions): Bilan {
   // La date de mise à jour distingue deux passages par la même semaine (retour arrière puis nouvelles semaines jouées).
   const clePosition = `${position.id}:${position.semaine}:${position.majLe ?? ""}`;
   let parReglages = cache.get(clePosition);

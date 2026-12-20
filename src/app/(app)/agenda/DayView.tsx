@@ -8,7 +8,7 @@ import type { Evenement } from "@/app/actions/evenements";
 import type { Tables } from "@/lib/supabase/types";
 import { getCreneauxDuJour } from "@/lib/agenda/planning-travail";
 import { getBlocInterval, layoutChevauchements } from "@/lib/agenda/compute";
-import { TaskCard } from "../taches/TasksList";
+import { TaskCard } from "../taches/TaskCard";
 import { ArchivedTasksSection } from "./ArchivedTasksSection";
 import { FerieBadge } from "@/components/FerieBadge";
 import { PeriodHeader } from "./PeriodHeader";
@@ -36,7 +36,7 @@ const DUREE_APPUI_LONG_MS = 450;
 const DEPLACEMENT_ANNULE_APPUI_PX = 10;
 
 const PUCE_BASE =
-  "relative min-h-9 truncate rounded-lg px-3 py-1.5 text-caption after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2";
+  "relative min-h-9 truncate rounded-lg px-3 py-1.5 text-caption transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.97] after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2";
 
 function PuceEvenement({
   evenement,
@@ -52,10 +52,11 @@ function PuceEvenement({
     <button
       type="button"
       onClick={() => onSelect?.(evenement)}
+      // Le nom accessible commence par le texte visible (WCAG 2.5.3), comme EvenementBlock.
       aria-label={
         avantGrille
-          ? `Événement ${evenement.titre} à ${heure}, avant le début de la grille. Modifier`
-          : `Événement journée entière ${evenement.titre}. Modifier`
+          ? `${heure} ${evenement.titre}, événement avant le début de la grille. Modifier`
+          : `${evenement.titre}, événement journée entière. Modifier`
       }
       className={`${PUCE_BASE} max-w-[260px] bg-agenda font-semibold text-on-agenda focus-visible:ring-kcal focus-visible:ring-offset-2`}
     >
@@ -71,7 +72,8 @@ function PuceTache({ tache, onSelect }: { tache: TacheAvecRelations; onSelect: (
     <button
       type="button"
       onClick={() => onSelect(tache.id)}
-      aria-label={`${heure ? `Tâche à ${heure}, avant le début de la grille` : "Tâche sans heure"} ${tache.titre}. Voir la tâche`}
+      // Le nom accessible commence par le texte visible (« 05:00 Titre ») : WCAG 2.5.3.
+      aria-label={`${heure ? `${heure} ${tache.titre}, tâche avant le début de la grille` : `${tache.titre}, tâche sans heure`}. Voir la tâche`}
       className={`${PUCE_BASE} flex max-w-[220px] items-center gap-1.5 border border-line bg-surface-alt text-ink-2 focus-visible:ring-kcal focus-visible:ring-offset-2`}
     >
       {/* Cercle de coche décoratif : même repère visuel que la carte de tâche

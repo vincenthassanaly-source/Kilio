@@ -213,7 +213,7 @@ export function QuickAddFab({ directTask }: { directTask?: DirectTaskOptions }) 
       {/* Voile : l'éventail ouvert recouvre la page, il doit se lire comme un
           calque au premier plan (et un tap n'importe où le referme). */}
       <div
-        className={`fixed inset-0 z-40 transition-colors duration-200 ${dialInteractive ? "bg-background/70" : "bg-transparent"}`}
+        className={`fixed inset-0 z-40 transition-colors duration-200 ease-[var(--ease-out)] ${dialInteractive ? "bg-background/70" : "bg-transparent"}`}
         style={{ pointerEvents: dialInteractive ? "auto" : "none" }}
         onClick={() => history.back()}
       />
@@ -286,7 +286,9 @@ export function QuickAddFab({ directTask }: { directTask?: DirectTaskOptions }) 
                 pointerEvents: dialInteractive ? "auto" : "none",
               }}
             >
-              <span className="rounded-full border border-line bg-surface px-3 py-1.5 text-small font-medium text-ink shadow-card">
+              {/* Libellé et pastille réagissent ensemble au survol : tout le
+                  bouton est cliquable, pas seulement le cercle. */}
+              <span className="rounded-full border border-line bg-surface px-3 py-1.5 text-small font-medium text-ink shadow-card transition-colors duration-150 ease-[var(--ease-out)] group-hover:bg-surface-alt">
                 {entree.libelle}
               </span>
               <span className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-card transition-[background-color,transform] duration-150 ease-[var(--ease-out)] group-hover:bg-surface-alt group-active:scale-[0.94] group-focus-visible:ring-2 group-focus-visible:ring-kcal group-focus-visible:ring-offset-2">

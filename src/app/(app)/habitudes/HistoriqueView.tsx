@@ -20,6 +20,7 @@ import { queryKeys } from "@/lib/query/keys";
 import type { Tables } from "@/lib/supabase/types";
 import { input, navArrowButton } from "@/lib/ui";
 import { HabitudesVides } from "./HabitudesVides";
+import { HistoriqueSkeleton } from "./HabitudesSkeleton";
 import { useSwipeHorizontal, type SensSwipe } from "@/hooks/useSwipeHorizontal";
 import { toISODate } from "@/lib/date/iso";
 import { ChevronIcon } from "@/components/icons";
@@ -37,9 +38,14 @@ function intensite(habitude: Tables<"habitudes">, valeur: number | undefined): n
 export function HistoriqueView({
   habitudes,
   isError = false,
+  isLoading = false,
+  onRetry,
 }: {
   habitudes: Tables<"habitudes">[];
   isError?: boolean;
+  /** Liste encore en chargement : silhouette plutôt qu'un faux état vide. */
+  isLoading?: boolean;
+  onRetry?: () => void;
 }) {
   const [choixId, setHabitudeId] = useState("");
   // Id effectif : retombe sur la première habitude tant que le choix est vide
@@ -69,8 +75,11 @@ export function HistoriqueView({
     enabled: !!habitudeId,
   });
 
+  if (isLoading && habitudes.length === 0) {
+    return <HistoriqueSkeleton />;
+  }
   if (isError && habitudes.length === 0) {
-    return <ErrorInline message="Impossible de charger les habitudes." />;
+    return <ErrorInline message="Impossible de charger les habitudes." retry={onRetry} />;
   }
   if (habitudes.length === 0) {
     return <HabitudesVides depuisHistorique />;
@@ -104,12 +113,10 @@ export function HistoriqueView({
           onTouchMove={swipeHandlers.onTouchMove}
           onTouchEnd={swipeHandlers.onTouchEnd}
         >
-          <div
-            key={format(mois, "yyyy-MM")}
-            className={`flex flex-col gap-3 ${
-              sens === "suivant" ? "agenda-glisse-suivant" : "agenda-glisse-precedent"
-            }`}
-          >
+          {/* L'en-tête (flèches et mois) reste hors du bloc animé : rejoué à
+              chaque mois via `key`, il démonterait le bouton pressé et le
+              focus clavier retomberait sur la page. */}
+          <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -138,66 +145,73 @@ export function HistoriqueView({
               </button>
             </div>
 
-            <div aria-hidden="true" className="grid grid-cols-7 gap-1 text-center text-micro font-semibold text-ink-2">
-              {WEEKDAY_LABELS.map((label, i) => (
-                <span key={i}>{label}</span>
-              ))}
-            </div>
-
-            {historiqueEnErreur && (
-              <ErrorInline message="Impossible de charger l'historique." retry={() => refetch()} />
-            )}
-
-            <div className={`grid grid-cols-7 gap-1 transition-opacity duration-150 ease-[var(--ease-out)] ${isFetching && !historiqueEnErreur ? "opacity-60" : ""}`}>
-              {Array.from({ length: decalage }).map((_, i) => (
-                <span key={`vide-${i}`} />
-              ))}
-              {days.map((day) => {
-                const iso = toISODate(day);
-                const ratio = intensite(habitude, valeurParDate.get(iso));
-                const inMonth = isSameMonth(day, mois);
-                const aVenir = isAfter(day, new Date());
-                const valeur = valeurParDate.get(iso);
-                const etat =
-                  ratio === 0
-                    ? "non fait"
-                    : habitude.type === "quantifiee" && habitude.valeur_cible
-                      ? ratio >= 1
-                        ? `fait, ${valeur} sur ${habitude.valeur_cible}`
-                        : `${valeur} sur ${habitude.valeur_cible}`
-                      : "fait";
-
-                return (
-                  <div
-                    key={iso}
-                    aria-current={isToday(day) ? "date" : undefined}
-                    className={`flex aspect-square flex-col items-center justify-center rounded-xl border text-small tabular-nums ${
-                      // Aujourd'hui : bordure de module doublée d'une graisse,
-                      // lisible même sur une case déjà teintée.
-                      isToday(day) ? "border-habitudes font-bold" : "border-line"
-                    } ${inMonth && !aVenir ? "text-ink" : "text-ink-3"} ${
-                      ratio > 0
-                        ? "bg-[color-mix(in_oklch,var(--accent-habitudes)_var(--mix),transparent)] dark:bg-[color-mix(in_oklch,var(--accent-habitudes)_var(--mix-sombre),transparent)]"
-                        : ""
-                    }`}
-                    style={
-                      ratio > 0
-                        ? ({
-                            "--mix": `${15 + ratio * 70}%`,
-                            // Thème sombre : opacité plafonnée à 40 % pour garder
-                            // le texte `ink` clair à plus de 4,5:1.
-                            "--mix-sombre": `${15 + ratio * 25}%`,
-                          } as CSSProperties)
-                        : undefined
-                    }
-                  >
-                    {format(day, "d")}
-                    <span className="sr-only">
-                      {format(day, "EEEE d MMMM", { locale: fr })} : {etat}
-                    </span>
-                  </div>
-                );
-              })}
+            <div
+              key={format(mois, "yyyy-MM")}
+              className={`flex flex-col gap-3 ${
+                sens === "suivant" ? "agenda-glisse-suivant" : "agenda-glisse-precedent"
+              }`}
+            >
+              <div aria-hidden="true" className="grid grid-cols-7 gap-1 text-center text-micro font-semibold text-ink-2">
+                {WEEKDAY_LABELS.map((label, i) => (
+                  <span key={i}>{label}</span>
+                ))}
+              </div>
+  
+              {historiqueEnErreur && (
+                <ErrorInline message="Impossible de charger l'historique." retry={() => refetch()} />
+              )}
+  
+              <div className={`grid grid-cols-7 gap-1 transition-opacity duration-150 ease-[var(--ease-out)] ${isFetching && !historiqueEnErreur ? "opacity-60" : ""}`}>
+                {Array.from({ length: decalage }).map((_, i) => (
+                  <span key={`vide-${i}`} />
+                ))}
+                {days.map((day) => {
+                  const iso = toISODate(day);
+                  const ratio = intensite(habitude, valeurParDate.get(iso));
+                  const inMonth = isSameMonth(day, mois);
+                  const aVenir = isAfter(day, new Date());
+                  const valeur = valeurParDate.get(iso);
+                  const etat =
+                    ratio === 0
+                      ? "non fait"
+                      : habitude.type === "quantifiee" && habitude.valeur_cible
+                        ? ratio >= 1
+                          ? `fait, ${valeur} sur ${habitude.valeur_cible}`
+                          : `${valeur} sur ${habitude.valeur_cible}`
+                        : "fait";
+  
+                  return (
+                    <div
+                      key={iso}
+                      aria-current={isToday(day) ? "date" : undefined}
+                      className={`flex aspect-square flex-col items-center justify-center rounded-xl border text-small tabular-nums ${
+                        // Aujourd'hui : bordure de module doublée d'une graisse,
+                        // lisible même sur une case déjà teintée.
+                        isToday(day) ? "border-habitudes font-bold" : "border-line"
+                      } ${inMonth && !aVenir ? "text-ink" : "text-ink-3"} ${
+                        ratio > 0
+                          ? "bg-[color-mix(in_oklch,var(--accent-habitudes)_var(--mix),transparent)] dark:bg-[color-mix(in_oklch,var(--accent-habitudes)_var(--mix-sombre),transparent)]"
+                          : ""
+                      }`}
+                      style={
+                        ratio > 0
+                          ? ({
+                              "--mix": `${15 + ratio * 70}%`,
+                              // Thème sombre : opacité plafonnée à 40 % pour garder
+                              // le texte `ink` clair à plus de 4,5:1.
+                              "--mix-sombre": `${15 + ratio * 25}%`,
+                            } as CSSProperties)
+                          : undefined
+                      }
+                    >
+                      {format(day, "d")}
+                      <span className="sr-only">
+                        {format(day, "EEEE d MMMM", { locale: fr })} : {etat}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

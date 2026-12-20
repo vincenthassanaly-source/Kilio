@@ -1,5 +1,6 @@
 import { severiteDepassement, type SeveriteDepassement } from "@/lib/nutrition/bilan";
 import type { Nutrition } from "@/lib/nutrition/compute";
+import { pillTag } from "@/lib/ui";
 
 const COULEUR_BARRE: Record<SeveriteDepassement, string> = {
   ok: "var(--accent-kcal)",
@@ -35,7 +36,7 @@ export function ComparaisonObjectif({
   if (libre) {
     return (
       <p className="text-caption text-ink-2">
-        <span className="mr-2 rounded-full bg-surface-alt px-2.5 py-1 text-micro font-semibold text-ink-2">
+        <span className={`${pillTag} mr-2`}>
           Jour libre
         </span>
         <span className="tabular-nums">{fr(prevu.kcal)} kcal prévues</span>
@@ -67,7 +68,7 @@ export function ComparaisonObjectif({
         <span className={`text-small font-semibold tabular-nums ${CLASSE_TEXTE[severite]}`}>{resume}</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-surface-alt" aria-hidden="true">
-        <div className="h-full rounded-full" style={{ width: `${pct}%`, background: COULEUR_BARRE[severite] }} />
+        <div className="h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]" style={{ width: `${pct}%`, background: COULEUR_BARRE[severite] }} />
       </div>
       <p className="flex flex-wrap gap-x-3 text-caption font-semibold tabular-nums">
         <span style={{ color: "var(--accent-protein)" }}>

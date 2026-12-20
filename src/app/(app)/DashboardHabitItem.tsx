@@ -97,8 +97,10 @@ export const DashboardHabitItem = memo(function DashboardHabitItem({
         className={classeTuile}
       >
         <span className="relative">
+          {/* Sans icône, l'anneau reste vide : une coche dirait « à cocher »
+              (même choix que la carte du module Habitudes). */}
           <ProgressRing size={50} strokeWidth={5} pct={pct} color="var(--accent-habitudes)">
-            <span className="text-base leading-none">{habitude.icone || <CheckIcon size={16} />}</span>
+            {habitude.icone && <span className="text-base leading-none">{habitude.icone}</span>}
           </ProgressRing>
           {/* Contour pointillé : se lit « à saisir » plutôt que « à cocher ». */}
           <span aria-hidden className="pointer-events-none absolute -inset-1 rounded-full border border-dashed border-control-border" />
@@ -121,7 +123,16 @@ export const DashboardHabitItem = memo(function DashboardHabitItem({
       className={classeTuile}
     >
       <ProgressRing size={50} strokeWidth={5} pct={pct} color="var(--accent-habitudes)" trackColor="var(--control-border)">
-        <span className="text-base leading-none">{habitude.icone || <CheckIcon size={16} />}</span>
+        {habitude.icone ? (
+          <span className="text-base leading-none">{habitude.icone}</span>
+        ) : (
+          // Sans icône : coche estompée à faire, coche orange une fois faite
+          // (même lecture que la carte du module Habitudes), jamais une coche
+          // pleine sur une habitude pas encore faite.
+          <span className={`leading-none ${fait ? "text-habitudes" : "text-ink-3"}`}>
+            <CheckIcon size={16} />
+          </span>
+        )}
       </ProgressRing>
       {nom}
       {(habitude.type === "streak" || habitude.frequence_hebdo != null) && habitude.streak > 0 && (

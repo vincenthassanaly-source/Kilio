@@ -2,11 +2,12 @@
 
 import { use } from "react";
 import { TransitionLink } from "@/components/TransitionLink";
-import { cardTight, eyebrow, screenTitle } from "@/lib/ui";
+import { eyebrow, screenTitle } from "@/lib/ui";
 import { chapitresDeMatiere, notionsDeChapitre } from "@/lib/pharmacie/selecteurs";
 import { pluriel } from "@/lib/pharmacie/format";
 import { AvecSnapshot, IntrouvableCarte } from "../EtatSnapshot";
 import { BackLink } from "@/components/BackLink";
+import { carteLien } from "../styles";
 
 export default function MatierePage({ params }: { params: Promise<{ matiereId: string }> }) {
   const { matiereId } = use(params);
@@ -41,10 +42,10 @@ export default function MatierePage({ params }: { params: Promise<{ matiereId: s
                       <li key={chapitre.id}>
                         <TransitionLink
                           href={`/pharmacie/${matiere.id}/${chapitre.id}`}
-                          className={`${cardTight} flex items-baseline justify-between gap-3`}
+                          className={`${carteLien} flex items-baseline justify-between gap-3`}
                         >
                           <span className="line-clamp-2 min-w-0 text-body font-semibold text-ink [overflow-wrap:anywhere]">{chapitre.nom}</span>
-                          <span className={`${eyebrow} shrink-0 font-normal`}>{pluriel(notions.length, "notion")}</span>
+                          <span className={`${eyebrow} shrink-0 font-normal tabular-nums`}>{pluriel(notions.length, "notion")}</span>
                         </TransitionLink>
                       </li>
                     );

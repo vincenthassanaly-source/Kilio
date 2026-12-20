@@ -91,6 +91,15 @@ describe("SaisieNaturelle", () => {
     expect(screen.getByLabelText(/Ajouter une tâche ou un événement/)).toHaveValue("dentiste jeudi");
   });
 
+  it("efface l'erreur dès que la phrase est modifiée", async () => {
+    vi.mocked(interpreterSaisie).mockResolvedValue({ ok: false, error: "Le quota gratuit de Gemini est atteint." });
+    rendre();
+    const user = await saisir("dentiste jeudi");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Ajouter une tâche ou un événement/), " 10h");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("aperçu : rien n'est créé avant Valider, puis une tâche avec sous-tâche et un événement sont créés", async () => {
     vi.mocked(interpreterSaisie).mockResolvedValue({
       ok: true,

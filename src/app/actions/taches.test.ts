@@ -156,7 +156,7 @@ describe("annulerCochage", () => {
 
   it("renvoie l'erreur Supabase au lieu de lever", async () => {
     brancher(() => ({ error: { message: "ko" } }));
-    expect(await annulerCochage(ID1, true)).toEqual({ ok: false, error: "ko" });
+    expect(await annulerCochage(ID1, true)).toEqual({ ok: false, error: "Impossible de mettre à jour la tâche. Réessaie." });
   });
 });
 
@@ -188,7 +188,7 @@ describe("actions groupées", () => {
     expect(ecritures(fake.appels, "taches", "delete")[0].filtres).toContainEqual(["in", "id", [ID1, ID2]]);
 
     brancher((a) => (a.table === "taches" ? { error: { message: "ko" } } : undefined));
-    expect(await supprimerTaches([ID1])).toEqual({ ok: false, error: "ko" });
+    expect(await supprimerTaches([ID1])).toEqual({ ok: false, error: "Impossible de supprimer les tâches. Réessaie." });
   });
 
   it("supprimerTaches retire d'abord les images du Storage, et s'arrête si cela échoue", async () => {
@@ -236,13 +236,13 @@ describe("actions groupées", () => {
 
   it("deplacerTaches remonte l'erreur de lecture et celle d'une mise à jour", async () => {
     brancher((a) => (a.action === "select" && a.terminal !== "maybeSingle" ? { error: { message: "lecture ko" } } : undefined));
-    expect(await deplacerTaches([ID1], LISTE)).toEqual({ ok: false, error: "lecture ko" });
+    expect(await deplacerTaches([ID1], LISTE)).toEqual({ ok: false, error: "Impossible de déplacer les tâches. Réessaie." });
 
     brancher((a) => {
       if (a.action === "select") return a.terminal === "maybeSingle" ? undefined : { data: [{ id: ID1, ordre: 0 }] };
       return { error: { message: "maj ko" } };
     });
-    expect(await deplacerTaches([ID1], LISTE)).toEqual({ ok: false, error: "maj ko" });
+    expect(await deplacerTaches([ID1], LISTE)).toEqual({ ok: false, error: "Impossible de déplacer les tâches. Réessaie." });
   });
 
   it("restaurerTaches rétablit échéance, liste et ordre pour chaque tâche", async () => {
@@ -266,7 +266,7 @@ describe("actions groupées", () => {
     brancher(() => ({ error: { message: "ko" } }));
     expect(await restaurerTaches([{ id: ID1, echeance: null, liste_id: LISTE, ordre: 0 }])).toEqual({
       ok: false,
-      error: "ko",
+      error: "Impossible de rétablir les tâches. Réessaie.",
     });
   });
 });

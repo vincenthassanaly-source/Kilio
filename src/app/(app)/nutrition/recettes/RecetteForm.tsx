@@ -107,7 +107,7 @@ export function RecetteForm({
             id={`${uid}-temps_prepa_min`}
             name="temps_prepa_min"
             type="number"
-            inputMode="decimal"
+            inputMode="numeric"
             min="0"
             step="1"
             defaultValue={recette?.temps_prepa_min ?? ""}
@@ -122,7 +122,7 @@ export function RecetteForm({
             id={`${uid}-portions`}
             name="portions"
             type="number"
-            inputMode="decimal"
+            inputMode="numeric"
             min="1"
             step="1"
             required
@@ -191,7 +191,7 @@ export function RecetteForm({
                     type="number"
                     inputMode="decimal"
                     min="0"
-                    step="0.1"
+                    step="any"
                     defaultValue={recette ? (recette[field.key] ?? "") : ""}
                     className={input}
                   />

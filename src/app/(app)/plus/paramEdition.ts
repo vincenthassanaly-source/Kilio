@@ -1,5 +1,5 @@
 /** Paramètre d'URL qui ouvre Plus directement en mode édition (lien de Réglages). */
-export const PARAM_EDITION = "edition";
+const PARAM_EDITION = "edition";
 
 /** Lien « Personnaliser la navigation » : Plus, déjà en mode édition. */
 export const HREF_PLUS_EDITION = `/plus?${PARAM_EDITION}=1`;

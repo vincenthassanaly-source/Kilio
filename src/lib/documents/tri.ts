@@ -95,11 +95,15 @@ export function construirePromptTri(categories: readonly string[], nomActuel: st
 
 /**
  * Lit la réponse brute de Gemini sans lui faire confiance : nom vide → nom
- * actuel, catégorie reconnue (casse/accents ignorés) → nom exact de la liste,
+ * actuel (lève si `nom` ou `categorie` n'est pas un texte), catégorie reconnue (casse/accents ignorés) → nom exact de la liste,
  * catégorie inconnue → proposée comme nouvelle, catégorie vide → « Autre ».
  */
 export function lireReponseTri(brut: unknown, categories: readonly string[], nomActuel: string): PropositionTri {
-  const objet = typeof brut === "object" && brut !== null ? (brut as Record<string, unknown>) : {};
+  const objet = typeof brut === "object" && brut !== null ? (brut as Record<string, unknown>) : null;
+  // Ni nom ni catégorie sous forme de texte : réponse inexploitable (lève), pas un « Autre » silencieux.
+  if (!objet || typeof objet.nom !== "string" || typeof objet.categorie !== "string") {
+    throw new Error("Réponse de tri inexploitable");
+  }
   const nom = nettoyerTexte(objet.nom).replace(/^[«"“]\s*|\s*[»"”]$/g, "").slice(0, NOM_MAX).trim() || nomActuel;
 
   const categorieBrute = nettoyerTexte(objet.categorie).slice(0, CATEGORIE_MAX).trim();

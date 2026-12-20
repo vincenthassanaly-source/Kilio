@@ -36,6 +36,7 @@ export async function createCourseItem(libelle: string) {
 }
 
 export async function toggleCourseItem(id: string, coche: boolean) {
+  if (!estUuid(id)) throw new Error("Identifiant d'article invalide.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("courses_items").update({ coche }).eq("id", id);
 
@@ -46,6 +47,7 @@ export async function toggleCourseItem(id: string, coche: boolean) {
 }
 
 export async function deleteCourseItem(id: string) {
+  if (!estUuid(id)) throw new Error("Identifiant d'article invalide.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("courses_items").delete().eq("id", id);
 
@@ -56,6 +58,7 @@ export async function deleteCourseItem(id: string) {
 }
 
 export async function updateCourseItem(id: string, libelle: string) {
+  if (!estUuid(id)) throw new Error("Identifiant d'article invalide.");
   const trimmed = libelle.trim();
   if (!trimmed) throw new Error("Le libellé est requis.");
   if (trimmed.length > LONGUEUR_MAX_LIBELLE_COURSE) {
@@ -77,6 +80,7 @@ export async function updateCourseItem(id: string, libelle: string) {
 // autre article a été coché entre-temps.
 export async function deleteCourseItems(ids: string[]) {
   if (ids.length === 0) return;
+  if (ids.some((id) => !estUuid(id))) throw new Error("Identifiant d'article invalide.");
 
   const supabase = createAdminClient();
   const { error } = await supabase.from("courses_items").delete().in("id", ids);

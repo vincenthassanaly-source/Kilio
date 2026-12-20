@@ -6,13 +6,14 @@ import { ProgressRing } from "@/components/ProgressRing";
 import { TransitionLink } from "@/components/TransitionLink";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query/keys";
-import { card, cardTight, eyebrow, input, primaryButton, sectionTitle } from "@/lib/ui";
+import { card, eyebrow, input, primaryButton, sectionTitle } from "@/lib/ui";
 import { estAcquise } from "@/lib/pharmacie/srs";
 import { cartesARevoir, cheminDeNotion, dernieresNotions, statsMatiere } from "@/lib/pharmacie/selecteurs";
 import { pluriel, pourcentage } from "@/lib/pharmacie/format";
 import type { PharmaSnapshot } from "@/lib/pharmacie/types";
 import { AvecSnapshot, IntrouvableCarte } from "./EtatSnapshot";
 import { ResultatsRecherche } from "./ResultatsRecherche";
+import { carteLien } from "./styles";
 
 export function PharmacieAccueil() {
   const queryClient = useQueryClient();
@@ -76,12 +77,12 @@ function Accueil({ snapshot }: { snapshot: PharmaSnapshot }) {
     <>
       <section className={`${card} flex items-center gap-4 rounded-hero p-[18px]`} aria-label="Révision du jour">
         <ProgressRing size={72} strokeWidth={7} pct={maitrise / 100} color="var(--accent-pharmacie)">
-          <span className="font-display text-heading-sm font-bold leading-none text-ink">{maitrise}%</span>
+          <span className="font-display text-heading-sm font-bold leading-none tabular-nums text-ink">{maitrise}%</span>
           <span className="mt-0.5 text-micro font-semibold text-ink-3">acquis</span>
         </ProgressRing>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div>
-            <p className="font-display text-heading font-bold leading-tight text-ink">
+            <p className="font-display text-heading font-bold leading-tight tabular-nums text-ink">
               {aRevoir === 0 ? "Rien à réviser" : pluriel(aRevoir, "carte")}
             </p>
             <p className="text-small text-ink-2">
@@ -106,10 +107,10 @@ function Accueil({ snapshot }: { snapshot: PharmaSnapshot }) {
             const pct = pourcentage(stats.acquises, stats.cartes);
             return (
               <li key={matiere.id}>
-                <TransitionLink href={`/pharmacie/${matiere.id}`} className={`${cardTight} flex flex-col gap-2`}>
+                <TransitionLink href={`/pharmacie/${matiere.id}`} className={`${carteLien} flex flex-col gap-2`}>
                   <span className="flex items-baseline justify-between gap-3">
                     <span className="line-clamp-2 min-w-0 text-body font-semibold text-ink [overflow-wrap:anywhere]">{matiere.nom}</span>
-                    <span className="shrink-0 text-caption text-ink-2">
+                    <span className="shrink-0 text-caption tabular-nums text-ink-2">
                       {pluriel(stats.chapitres, "chapitre")} · {pluriel(stats.notions, "notion")}
                     </span>
                   </span>
@@ -145,9 +146,9 @@ function Accueil({ snapshot }: { snapshot: PharmaSnapshot }) {
                 <li key={notion.id}>
                   <TransitionLink
                     href={`/pharmacie/${chemin.matiere.id}/${chemin.chapitre.id}#notion-${notion.id}`}
-                    className={`${cardTight} flex flex-col gap-0.5`}
+                    className={`${carteLien} flex flex-col gap-0.5`}
                   >
-                    <span className={eyebrow}>
+                    <span className={`${eyebrow} [overflow-wrap:anywhere]`}>
                       {chemin.matiere.nom} › {chemin.chapitre.nom}
                     </span>
                     <span className="line-clamp-2 text-body font-semibold text-ink [overflow-wrap:anywhere]">{notion.titre}</span>

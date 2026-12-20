@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { estUuid } from "@/lib/uuid";
 
 export type EtapeFormState = { error: string | null };
 
@@ -20,7 +21,8 @@ export async function addEtape(
   const consigne = String(formData.get("consigne") ?? "").trim();
   const astuce = String(formData.get("astuce") ?? "").trim();
 
-  if (!recette_id || !consigne) {
+  if (!estUuid(recette_id)) return { error: "Recette introuvable." };
+  if (!consigne) {
     return { error: "La consigne est requise." };
   }
 
@@ -44,7 +46,7 @@ export async function addEtape(
     ordre,
   });
 
-  if (error) return { error: error.message };
+  if (error) return { error: "L'étape n'a pas pu être ajoutée. Réessaie." };
 
   revalidateRecette(recette_id);
   return { error: null };
@@ -58,6 +60,7 @@ export async function updateEtape(
   consigne: string,
   astuce: string
 ): Promise<ActionResult> {
+  if (!estUuid(id) || !estUuid(recette_id)) return fail("Étape introuvable.");
   const trimmedConsigne = consigne.trim();
   if (!trimmedConsigne) {
     return fail("La consigne est requise.");
@@ -89,6 +92,7 @@ export async function updateEtape(
 }
 
 export async function removeEtape(id: string, recette_id: string): Promise<ActionResult> {
+  if (!estUuid(id) || !estUuid(recette_id)) return fail("Étape introuvable.");
   const supabase = createAdminClient();
   const { error, count } = await supabase
     .from("recette_etapes")

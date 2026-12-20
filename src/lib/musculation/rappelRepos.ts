@@ -32,7 +32,7 @@ function notificationsAutorisees(): boolean {
 
 /** Retire du tiroir la notification de fin de repos (tag `repos`, voir public/sw.js) : une fois vue
  *  ou périmée (séance finie, nouvelle série), elle ne doit pas rester jusqu'à un balayage manuel. */
-export function fermerNotificationsRepos(): void {
+function fermerNotificationsRepos(): void {
   if (typeof navigator === "undefined" || !navigator.serviceWorker) return;
   void navigator.serviceWorker.ready
     .then((registration) => registration.getNotifications({ tag: "repos" }))

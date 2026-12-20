@@ -12,7 +12,7 @@ import type { Tables } from "@/lib/supabase/types";
 import { ErrorInline } from "@/components/ErrorInline";
 import { showToast } from "@/components/toast/toast-store";
 import { cardTight, ghostButton, metaText } from "@/lib/ui";
-import { HabitudesListeSkeleton } from "./HabitudesSkeleton";
+import { ArchivesSkeleton } from "./HabitudesSkeleton";
 
 /**
  * Habitudes archivées, avec « Désarchiver » pour les remettre dans Aujourd'hui. « Archiver » retire une habitude
@@ -43,7 +43,7 @@ export function ArchivesView() {
     void queryClient.invalidateQueries({ queryKey: ["habitudes"] });
   }
 
-  if (isLoading) return <HabitudesListeSkeleton />;
+  if (isLoading) return <ArchivesSkeleton />;
   if (isError) {
     return <ErrorInline message="Impossible de charger les archives." retry={() => void refetch()} />;
   }
@@ -70,10 +70,11 @@ export function ArchivesView() {
               <button
                 type="button"
                 disabled={enCours === habitude.id}
+                aria-busy={enCours === habitude.id}
                 onClick={() => desarchiver(habitude)}
-                className={`${ghostButton} shrink-0`}
+                className={`${ghostButton} shrink-0 disabled:opacity-60 disabled:hover:bg-transparent disabled:active:scale-100`}
               >
-                Désarchiver
+                {enCours === habitude.id ? "Désarchivage…" : "Désarchiver"}
               </button>
             </li>
           ))}

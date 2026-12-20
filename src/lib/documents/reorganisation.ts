@@ -101,14 +101,18 @@ export function construirePromptReorganisation(
  * ignorés, catégorie vide ignorée (le document ne bouge pas), catégorie
  * reconnue malgré la casse et les accents, deux nouvelles catégories de même
  * sens unifiées, et seuls les documents qui CHANGENT de catégorie sont rendus.
+ * Lève si la structure est inexploitable (≠ liste vide valide).
  */
 export function lireReponseReorganisation(
   brut: unknown,
   documents: readonly DocumentPourReorganisation[],
   categories: readonly string[]
 ): Changement[] {
-  const objet = typeof brut === "object" && brut !== null ? (brut as Record<string, unknown>) : {};
-  const lignes = Array.isArray(objet.documents) ? objet.documents : [];
+  // Structure inattendue : on lève (« réponse illisible » côté `analyserPaquet`)
+  // plutôt que de la faire passer pour un classement déjà cohérent.
+  const objet = typeof brut === "object" && brut !== null ? (brut as Record<string, unknown>) : null;
+  if (!objet || !Array.isArray(objet.documents)) throw new Error("Réponse de réorganisation inexploitable");
+  const lignes = objet.documents;
 
   const nouvelles: string[] = [];
   const vus = new Set<number>();

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { getTachesAvecRelations } from "@/app/actions/taches";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RevueView } from "./RevueView";
 import { queryKeys } from "@/lib/query/keys";
@@ -113,5 +114,21 @@ describe("RevueView", () => {
   it("signale un jour chargé par un libellé neutre", () => {
     monter([makeTache({ id: "t1", echeance: "2026-10-12", duree_minutes: 400 })]);
     expect(screen.getByText("Journée chargée")).toBeTruthy();
+  });
+
+  it("dit que la revue n'a pas pu se charger au lieu d'afficher des zéros", async () => {
+    vi.mocked(getTachesAvecRelations).mockRejectedValueOnce(new Error("réseau"));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(queryKeys.evenementsPlage("2026-10-05", TODAY), []);
+    client.setQueryData(queryKeys.evenementsPlage("2026-10-12", "2026-10-18"), []);
+    client.setQueryData(queryKeys.syntheseSemaine(TODAY), null);
+    render(
+      <QueryClientProvider client={client}>
+        <RevueView today={TODAY} />
+      </QueryClientProvider>
+    );
+    expect(await screen.findByText("Impossible de charger la revue.")).toBeTruthy();
+    expect(screen.queryByText("Rien en retard. Tout est à jour.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Réessayer" })).toBeTruthy();
   });
 });

@@ -5,6 +5,7 @@ import { updateReglagesNettoyage } from "@/app/actions/nettoyage";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Switch } from "@/components/Switch";
 import { useBackClose } from "@/hooks/useBackClose";
+import { showToast } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
 import { errorText, input } from "@/lib/ui";
 import type { Tables } from "@/lib/supabase/types";
@@ -40,13 +41,17 @@ function formatDerniereExecution(iso: string) {
 export function NettoyageAutoRow({ reglages }: { reglages: Tables<"reglages_nettoyage"> }) {
   const [actif, setActif] = useState(reglages.actif);
   const [delaiJours, setDelaiJours] = useState(String(reglages.delai_jours));
+  // Dernier délai enregistré (et non celui reçu au chargement) : référence pour
+  // ignorer un blur sans changement, rétablir une saisie invalide et revenir en
+  // arrière après un échec, même après une première modification.
+  const [delaiEnregistre, setDelaiEnregistre] = useState(reglages.delai_jours);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   // Confirmation avant activation (constat T2 : le réglage s'activait en un
   // tap sans dire qu'il supprime des données chaque jour).
   const [confirmationOuverte, setConfirmationOuverte] = useState(false);
   useBackClose(confirmationOuverte, () => setConfirmationOuverte(false));
-  const delaiAffiche = Number(delaiJours) || reglages.delai_jours;
+  const delaiAffiche = Number(delaiJours) || delaiEnregistre;
 
   // Contrat T1 : l'échec revient en message lisible et l'interrupteur (et le
   // délai, CLICK-PATH-704) reprennent leur position précédente.
@@ -57,16 +62,21 @@ export function NettoyageAutoRow({ reglages }: { reglages: Tables<"reglages_nett
     precedentDelaiJours: number
   ) {
     setError(null);
+    setDelaiEnregistre(nextDelaiJours);
     startTransition(async () => {
-      await runAction(() => updateReglagesNettoyage(nextActif, nextDelaiJours), {
+      const resultat = await runAction(() => updateReglagesNettoyage(nextActif, nextDelaiJours), {
         silencieux: true,
         erreur: "Le réglage n'a pas pu être enregistré. Réessaie.",
         onError: (message) => {
           setError(message);
           setActif(precedentActif);
           setDelaiJours(String(precedentDelaiJours));
+          setDelaiEnregistre(precedentDelaiJours);
         },
       });
+      // Même retour que les heures de rappel : le délai s'enregistre au blur,
+      // sans bouton, rien ne confirmait sinon la prise en compte.
+      if (resultat.ok && nextDelaiJours !== precedentDelaiJours) showToast("Délai enregistré");
     });
   }
 
@@ -76,22 +86,25 @@ export function NettoyageAutoRow({ reglages }: { reglages: Tables<"reglages_nett
       return;
     }
     setActif(false);
-    persister(false, delaiAffiche, true, delaiAffiche);
+    persister(false, delaiEnregistre, true, delaiEnregistre);
   }
 
   function confirmerActivation() {
     setActif(true);
-    persister(true, delaiAffiche, false, delaiAffiche);
+    persister(true, delaiEnregistre, false, delaiEnregistre);
     history.back();
   }
 
   function validerDelai() {
     const parsed = Number(delaiJours);
     if (!Number.isInteger(parsed) || parsed < 1) {
-      setDelaiJours(String(reglages.delai_jours));
+      setDelaiJours(String(delaiEnregistre));
       return;
     }
-    persister(actif, parsed, actif, reglages.delai_jours);
+    // « 07 » devient « 7 » ; un blur sans changement n'envoie rien.
+    setDelaiJours(String(parsed));
+    if (parsed === delaiEnregistre) return;
+    persister(actif, parsed, actif, delaiEnregistre);
   }
 
   return (

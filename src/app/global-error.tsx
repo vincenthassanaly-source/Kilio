@@ -20,19 +20,21 @@ export default function GlobalError({
 
   return (
     <html lang="fr">
-      <body className="flex min-h-full flex-col items-center justify-center gap-4 bg-background px-4 text-center text-ink">
+      <body className="flex min-h-full flex-col bg-background text-ink">
         <title>Kilio — erreur</title>
-        <p className="text-lg font-semibold">Une erreur est survenue</p>
-        <p className="max-w-sm text-sm text-ink-3">
-          Quelque chose s&apos;est mal passé de notre côté. Tu peux réessayer.
-        </p>
-        <button
-          type="button"
-          onClick={retry}
-          className="rounded-2xl bg-kcal px-4 py-2.5 font-semibold text-on-kcal"
-        >
-          Réessayer
-        </button>
+        <main className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
+          <h1 className="text-lg font-semibold">Une erreur est survenue</h1>
+          <p className="max-w-sm text-sm text-ink-3">
+            Quelque chose s&apos;est mal passé de notre côté. Tu peux réessayer.
+          </p>
+          <button
+            type="button"
+            onClick={retry}
+            className="rounded-2xl bg-kcal px-4 py-2.5 font-semibold text-on-kcal"
+          >
+            Réessayer
+          </button>
+        </main>
       </body>
     </html>
   );

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Ligne = { id?: number; module: string; action_name: string; payload: unknown[]; created_at: string; tentatives?: number; premier_echec_le?: string };
 
@@ -31,7 +31,7 @@ vi.mock("./db", () => {
 
 vi.mock("@/components/toast/toast-store", () => ({ showToast: vi.fn() }));
 vi.mock("@/app/actions/taches", () => ({ setTacheFait: vi.fn(), deleteTache: vi.fn() }));
-vi.mock("@/app/actions/notes", () => ({ toggleNoteItem: vi.fn(), deleteNote: vi.fn() }));
+vi.mock("@/app/actions/notes", () => ({ toggleNoteItem: vi.fn(), deleteNote: vi.fn(), toggleEpingle: vi.fn() }));
 vi.mock("@/app/actions/courses", () => ({
   createCourseItem: vi.fn(),
   toggleCourseItem: vi.fn(),
@@ -46,7 +46,7 @@ vi.mock("@/app/actions/pharmacie", () => ({ noterCarte: vi.fn() }));
 
 import { showToast } from "@/components/toast/toast-store";
 import { setTacheFait, deleteTache } from "@/app/actions/taches";
-import { toggleNoteItem } from "@/app/actions/notes";
+import { toggleNoteItem, toggleEpingle } from "@/app/actions/notes";
 import { toggleCourseItem } from "@/app/actions/courses";
 import { enqueueAction, EVENEMENT_FILE_AJOUT, flushQueue } from "./queue";
 
@@ -147,6 +147,18 @@ describe("flushQueue", () => {
     expect(deleteTache).not.toHaveBeenCalled();
   });
 
+  it("rejoue notes.toggleEpingle et ne garde que la dernière intention par note", async () => {
+    await enqueueAction("notes", "toggleEpingle", ["n1", true]);
+    await enqueueAction("notes", "toggleEpingle", ["n1", false]);
+    await enqueueAction("notes", "toggleEpingle", ["n2", true]);
+    expect(etat.lignes.map((l) => l.payload)).toEqual([["n1", false], ["n2", true]]);
+
+    expect(await flushQueue()).toEqual({ synced: 2, abandoned: 0, restantes: 0 });
+    expect(toggleEpingle).toHaveBeenCalledWith("n1", false);
+    expect(toggleEpingle).toHaveBeenCalledWith("n2", true);
+    expect(toggleEpingle).toHaveBeenCalledTimes(2);
+  });
+
   it("abandonne l'action au 3e échec non réseau et continue avec les suivantes", async () => {
     ajouter("taches", "setTacheFait", ["t1", true], 2);
     ajouter("notes", "toggleNoteItem", ["n1", true]);
@@ -206,5 +218,47 @@ describe("flushQueue", () => {
 
     liberer();
     expect(await premier).toMatchObject({ synced: 1 });
+  });
+});
+
+describe("flushQueue : verrou inter-onglets (Web Locks)", () => {
+  afterEach(() => {
+    // @ts-expect-error retrait du stub
+    delete navigator.locks;
+  });
+
+  beforeEach(() => {
+    // clearAllMocks ne réinitialise pas l'implémentation laissée par un test précédent.
+    vi.mocked(setTacheFait).mockReset().mockResolvedValue(undefined);
+  });
+
+  function poserVerrou(request: unknown) {
+    Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
+  }
+
+  it("rejoue la file sous le verrou nommé, en mode ifAvailable", async () => {
+    ajouter("taches", "setTacheFait", ["t1", true]);
+    const request = vi.fn(async (_nom: string, _opts: unknown, cb: (v: unknown) => Promise<unknown>) => cb({ name: "v" }));
+    poserVerrou(request);
+
+    expect(await flushQueue()).toMatchObject({ synced: 1, restantes: 0 });
+    expect(request).toHaveBeenCalledWith("kilio-offline-flush", { ifAvailable: true }, expect.any(Function));
+  });
+
+  it("ne rejoue rien si un autre onglet détient le verrou", async () => {
+    ajouter("taches", "setTacheFait", ["t1", true]);
+    poserVerrou(async (_n: string, _o: unknown, cb: (v: unknown) => Promise<unknown>) => cb(null));
+
+    expect(await flushQueue()).toEqual({ synced: 0, abandoned: 0, restantes: 1 });
+    expect(setTacheFait).not.toHaveBeenCalled();
+    expect(etat.lignes).toHaveLength(1);
+  });
+
+  it("libère le drapeau local même si le verrou est refusé : un rejeu ultérieur passe", async () => {
+    ajouter("taches", "setTacheFait", ["t1", true]);
+    poserVerrou(async (_n: string, _o: unknown, cb: (v: unknown) => Promise<unknown>) => cb(null));
+    await flushQueue();
+    poserVerrou(async (_n: string, _o: unknown, cb: (v: unknown) => Promise<unknown>) => cb({}));
+    expect(await flushQueue()).toMatchObject({ synced: 1 });
   });
 });

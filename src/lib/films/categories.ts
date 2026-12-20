@@ -6,7 +6,7 @@ import type { Genre } from "./types";
 export type GenresTitre = number[] | null;
 
 /** Section de la vue groupée pour les titres sans genre connu. */
-export const SANS_CATEGORIE = 0;
+const SANS_CATEGORIE = 0;
 
 /** Ramène une valeur venue de la base ou de TMDB à une liste d'ids de genre valides, sans doublon. */
 export function nettoyerGenres(brut: unknown): number[] {

@@ -32,12 +32,13 @@ import {
 } from "@/lib/opinions/url";
 import { queryKeys } from "@/lib/query/keys";
 import { useMasques } from "@/lib/actions/elementsMasques";
-import { cardTight, emptyState, errorText, input, label, metaText, pillTag, primaryButton, textButton } from "@/lib/ui";
+import { emptyState, errorText, input, label, metaText, pillTag, primaryButton, textButton } from "@/lib/ui";
 import { PartisView } from "./PartisView";
 import { PrioritesEditor } from "./PrioritesEditor";
 import { ProfilView } from "./ProfilView";
 import { StatutPill } from "./StatutPill";
 import { ErrorInline } from "@/components/ErrorInline";
+import { carteLien, desactiveFige } from "./styles";
 
 const ONGLETS: { value: OngletOpinions; label: string }[] = [
   { value: "idees", label: "Idées" },
@@ -62,12 +63,12 @@ function LigneIdee({ idee, index }: { idee: Idee; index: number }) {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: Math.min(index * 0.03, 0.3) }}
     >
-      <TransitionLink href={`/opinions/${idee.id}`} className={`${cardTight} flex flex-col gap-2`}>
+      <TransitionLink href={`/opinions/${idee.id}`} className={`${carteLien} flex flex-col gap-2`}>
         <div className="flex items-start justify-between gap-3">
-          <p className="line-clamp-3 min-w-0 text-pretty break-words text-body font-medium text-ink">{idee.position}</p>
+          <p className="line-clamp-3 min-w-0 text-pretty text-body [overflow-wrap:anywhere] font-medium text-ink">{idee.position}</p>
           <StatutPill statut={idee.statut} />
         </div>
-        <p className={metaText}>
+        <p className={`${metaText} [overflow-wrap:anywhere]`}>
           {idee.theme ? LIBELLE_THEME[idee.theme] : "Sans thème"} · {LIBELLE_CONVICTION[idee.conviction]}
         </p>
         {scores.length > 0 && (
@@ -176,11 +177,12 @@ export function OpinionsView() {
               <label htmlFor="opinions-saisie" className={label}>
                 Nouvelle idée
               </label>
-              <div className="flex gap-2">
+              {/* flex-wrap + min-w-[min(12rem,100%)] : en texte agrandi, le bouton passe sous le champ au lieu de l'écraser. */}
+              <div className="flex flex-wrap gap-2">
                 <input
                   id="opinions-saisie"
                   ref={champRef}
-                  className={`${input} min-w-0 flex-1`}
+                  className={`${input} min-w-[min(12rem,100%)] flex-1`}
                   value={saisie}
                   onChange={(e) => setSaisie(e.target.value)}
                   maxLength={POSITION_MAX}
@@ -188,7 +190,12 @@ export function OpinionsView() {
                   enterKeyHint="done"
                   autoComplete="off"
                 />
-                <button type="submit" className={primaryButton} disabled={ajoutEnCours || !saisie.trim()}>
+                <button
+                  type="submit"
+                  className={`${primaryButton} shrink-0 ${desactiveFige}`}
+                  disabled={ajoutEnCours || !saisie.trim()}
+                  aria-busy={ajoutEnCours}
+                >
                   {ajoutEnCours ? "Ajout…" : "Ajouter"}
                 </button>
               </div>

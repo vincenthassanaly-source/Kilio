@@ -163,7 +163,7 @@ function LecteurTiktok({ idTiktok, url }: { idTiktok: string; url: string }) {
           <button
             type="button"
             onClick={reessayer}
-            className="rounded-full bg-white px-4 py-2 text-xs font-bold text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="inline-flex min-h-11 items-center rounded-full bg-white px-4 text-xs font-bold text-black transition-[background-color,transform] hover:bg-white/85 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
           >
             Réessayer
           </button>
@@ -173,7 +173,7 @@ function LecteurTiktok({ idTiktok, url }: { idTiktok: string; url: string }) {
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded-full bg-black/60 px-4 py-2 text-xs font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="inline-flex min-h-11 items-center rounded-full bg-black/60 px-4 text-xs font-bold text-white transition-[background-color,transform] hover:bg-black/75 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           Ouvrir dans TikTok
         </a>
@@ -193,7 +193,7 @@ function Fleche({ sens, onClick, desactive }: { sens: -1 | 1; onClick: () => voi
       onClick={onClick}
       disabled={desactive}
       aria-label={sens === -1 ? "Vidéo précédente" : "Vidéo suivante"}
-      className="flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-30"
+      className="flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white transition-[background-color,opacity,transform] enabled:hover:bg-black/60 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-30"
     >
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d={sens === -1 ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
@@ -394,7 +394,7 @@ export function VideoFeed({
           type="button"
           onClick={onClose}
           aria-label="Fermer"
-          className="absolute right-4 top-[calc(env(safe-area-inset-top)+16px)] z-10 flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="absolute right-4 top-[calc(env(safe-area-inset-top)+16px)] z-10 flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white transition-[background-color,opacity,transform] enabled:hover:bg-black/60 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
@@ -407,7 +407,7 @@ export function VideoFeed({
             type="button"
             onClick={basculerSon}
             aria-label={muetEffectif ? "Activer le son" : "Couper le son"}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white transition-[background-color,opacity,transform] enabled:hover:bg-black/60 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M11 5L6 9H3v6h3l5 4V5z" />
@@ -420,7 +420,7 @@ export function VideoFeed({
             type="button"
             onClick={supprimerCourante}
             aria-label="Supprimer la vidéo"
-            className="mt-6 flex h-11 w-11 items-center justify-center rounded-full bg-red-600/80 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="mt-6 flex h-11 w-11 items-center justify-center rounded-full bg-red-600/80 text-white transition-[background-color,transform] hover:bg-red-600 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />

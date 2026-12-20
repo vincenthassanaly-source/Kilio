@@ -111,7 +111,7 @@ export function decisionApresEchec(
  * rejouerait dans l'ordre, ce qui n'est pas neutre pour une tâche récurrente
  * (cocher avance l'échéance) : coche puis décoche hors ligne devait laisser la
  * tâche intacte, pas avancée d'une occurrence. */
-const ACTIONS_ETAT_ABSOLU = new Set(["taches.setTacheFait"]);
+const ACTIONS_ETAT_ABSOLU = new Set(["taches.setTacheFait", "notes.toggleEpingle"]);
 
 /** Ids des actions déjà en file rendues caduques par `nouvelle` (même action,
  * même cible) : à retirer avant d'ajouter `nouvelle`. */

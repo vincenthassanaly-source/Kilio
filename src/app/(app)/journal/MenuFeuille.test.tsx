@@ -96,4 +96,13 @@ describe("MenuFeuille", () => {
     rendre({ aTexte: false, peutEffacer: false });
     expect(screen.getByRole("button", { name: "Plus d'actions" })).toBeDisabled();
   });
+
+  it("va au premier choix avec Début et au dernier avec Fin", async () => {
+    rendre({ aTexte: true, doigt: { actif: false, onBasculer: vi.fn() } });
+    await ouvrir();
+    await userEvent.keyboard("{End}");
+    expect(screen.getByRole("menuitem", { name: "Effacer la feuille" })).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    expect(screen.getByRole("menuitem", { name: "Voir le texte" })).toHaveFocus();
+  });
 });

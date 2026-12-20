@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { EPAISSEURS, type Epaisseur } from "@/lib/vidage/traits";
 import type { Outil } from "./FeuilleCanvas";
 
@@ -30,8 +31,12 @@ export function epaisseurSuivante(e: Epaisseur): Epaisseur {
 // Boutons de 40 px collés (sans écart ni pseudo-élément débordant) : chaque
 // zone de tap est exactement le bouton visible, jamais à cheval sur sa
 // voisine. 44 px dès que la barre a la place.
+// Survol en `surface-alt` (sauf l'outil actif, déjà teinté) ; un bouton désactivé ne
+// réagit plus ni au survol ni au tap.
 const bouton =
-  "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink transition-[color,background-color,opacity,transform] min-[26rem]:h-11 min-[26rem]:w-11 active:scale-[0.94] disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal";
+  "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink transition-[color,background-color,opacity,transform] duration-150 ease-[var(--ease-out)] min-[26rem]:h-11 min-[26rem]:w-11 active:scale-[0.94] disabled:opacity-35 disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal";
+const boutonRepos = `${bouton} hover:bg-surface-alt disabled:hover:bg-transparent`;
+const boutonActif = `${bouton} bg-kcal-soft text-kcal`;
 
 const separateur = "mx-0.5 h-6 w-px shrink-0 bg-line min-[26rem]:mx-1";
 
@@ -70,6 +75,21 @@ export function BarreOutils({
   onTranscrire,
 }: Props) {
   const libelleTranscrire = enTranscription ? "Transcription en cours…" : "Transcrire";
+  const annulerRef = useRef<HTMLButtonElement>(null);
+  const retablirRef = useRef<HTMLButtonElement>(null);
+  // Bouton qui avait le focus au moment du clic : s'il devient désactivé (plus rien à
+  // annuler / rétablir), le focus clavier passe à son voisin au lieu de tomber sur la page.
+  const focusARendre = useRef<"annuler" | "retablir" | null>(null);
+
+  useEffect(() => {
+    const quitte = focusARendre.current;
+    focusARendre.current = null;
+    const actif = document.activeElement;
+    const perdu = (bouton: HTMLButtonElement | null) => !actif || actif === document.body || actif === bouton;
+    if (quitte === "annuler" && !peutAnnuler && peutRetablir && perdu(annulerRef.current)) retablirRef.current?.focus();
+    if (quitte === "retablir" && !peutRetablir && peutAnnuler && perdu(retablirRef.current)) annulerRef.current?.focus();
+  }, [peutAnnuler, peutRetablir]);
+
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-2 pb-[calc(env(safe-area-inset-bottom)+14px)] min-[26rem]:px-3">
       <div
@@ -82,7 +102,7 @@ export function BarreOutils({
           aria-label="Stylo"
           aria-pressed={outil === "stylo"}
           onClick={() => onOutil("stylo")}
-          className={`${bouton} ${outil === "stylo" ? "bg-kcal-soft text-kcal" : ""}`}
+          className={outil === "stylo" ? boutonActif : boutonRepos}
         >
           <Icone>
             <path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z" />
@@ -94,7 +114,7 @@ export function BarreOutils({
           aria-label="Gomme"
           aria-pressed={outil === "gomme"}
           onClick={() => onOutil("gomme")}
-          className={`${bouton} ${outil === "gomme" ? "bg-kcal-soft text-kcal" : ""}`}
+          className={outil === "gomme" ? boutonActif : boutonRepos}
         >
           <Icone>
             <path d="M19 20H9L4.3 15.3a1.4 1.4 0 0 1 0-2l8.9-8.9a1.4 1.4 0 0 1 2 0l4.5 4.5a1.4 1.4 0 0 1 0 2L12 18" />
@@ -105,20 +125,40 @@ export function BarreOutils({
           type="button"
           aria-label={`Épaisseur : ${LIBELLE_EPAISSEUR[epaisseur].toLowerCase()}`}
           onClick={() => onEpaisseur(epaisseurSuivante(epaisseur))}
-          className={bouton}
+          className={boutonRepos}
         >
-          <span className="rounded-full bg-ink" style={{ width: DIAMETRE[epaisseur], height: DIAMETRE[epaisseur] }} />
+          <span className="rounded-full bg-ink transition-[width,height] duration-150 ease-[var(--ease-out)]" style={{ width: DIAMETRE[epaisseur], height: DIAMETRE[epaisseur] }} />
         </button>
 
         <span className={separateur} aria-hidden="true" />
 
-        <button type="button" aria-label="Annuler" disabled={!peutAnnuler} onClick={onAnnuler} className={bouton}>
+        <button
+          ref={annulerRef}
+          type="button"
+          aria-label="Annuler"
+          disabled={!peutAnnuler}
+          onClick={(e) => {
+            focusARendre.current = document.activeElement === e.currentTarget ? "annuler" : null;
+            onAnnuler();
+          }}
+          className={boutonRepos}
+        >
           <Icone>
             <path d="M9 14L4 9l5-5" />
             <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
           </Icone>
         </button>
-        <button type="button" aria-label="Rétablir" disabled={!peutRetablir} onClick={onRetablir} className={bouton}>
+        <button
+          ref={retablirRef}
+          type="button"
+          aria-label="Rétablir"
+          disabled={!peutRetablir}
+          onClick={(e) => {
+            focusARendre.current = document.activeElement === e.currentTarget ? "retablir" : null;
+            onRetablir();
+          }}
+          className={boutonRepos}
+        >
           <Icone>
             <path d="M15 14l5-5-5-5" />
             <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
@@ -134,7 +174,7 @@ export function BarreOutils({
           disabled={!peutTranscrire || enTranscription}
           onClick={onTranscrire}
           // Largeur minimale du mot : la barre ne rétrécit pas quand la rotation le remplace.
-          className="relative flex h-10 min-w-[6.25rem] shrink-0 items-center justify-center gap-1.5 rounded-full bg-kcal px-3.5 text-label font-semibold text-on-kcal transition-[opacity,transform] active:scale-[0.96] disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 min-[26rem]:h-11 min-[26rem]:px-4"
+          className="relative flex h-10 min-w-[6.25rem] shrink-0 items-center justify-center gap-1.5 rounded-full bg-kcal px-3.5 text-label font-semibold text-on-kcal transition-[opacity,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] disabled:opacity-35 disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 min-[26rem]:h-11 min-[26rem]:px-4"
         >
           {enTranscription && <Rotation />}
           <span className={enTranscription ? "sr-only" : undefined}>{libelleTranscrire}</span>

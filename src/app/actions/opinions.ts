@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { echecBase } from "@/lib/actions/echec-base";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import {
   POSITION_MAX,
@@ -88,13 +89,13 @@ export async function getIdee(id: string): Promise<IdeeAvecVersions | null> {
 
 /** Saisie rapide : une phrase, rangée en brouillon ; le reste se complète ensuite. */
 export async function creerIdee(position: string): Promise<ActionResult<{ id: string }>> {
-  const texte = position.trim();
+  const texte = typeof position === "string" ? position.trim() : "";
   if (!texte) return fail("La position est requise.");
   if (texte.length > POSITION_MAX) return fail(`La position dépasse ${POSITION_MAX} caractères.`);
 
   const supabase = createAdminClient();
   const { data, error } = await supabase.from("opinions_idees").insert({ position: texte }).select("id").single();
-  if (error) return fail(error.message);
+  if (error) return echecBase("creerIdee", error);
 
   revalider();
   return ok({ id: data.id });
@@ -111,7 +112,7 @@ export async function modifierIdee(id: string, champs: ChampsIdee): Promise<Acti
 
   const supabase = createAdminClient();
   const { data: ligne, error } = await supabase.from("opinions_idees").select("*").eq("id", id).maybeSingle();
-  if (error) return fail(error.message);
+  if (error) return echecBase("modifierIdee", error);
   if (!ligne) return fail("Idée introuvable.");
 
   if (ligne.statut === "validee" && propres.theme === null) return fail("Une idée validée a besoin d'un thème.");
@@ -124,7 +125,7 @@ export async function modifierIdee(id: string, champs: ChampsIdee): Promise<Acti
     .insert({ idee_id: id, ...colonnesDepuisChamps(avant) })
     .select("id")
     .single();
-  if (erreurVersion) return fail(erreurVersion.message);
+  if (erreurVersion) return echecBase("modifierIdee", erreurVersion);
 
   const { error: erreurMaj } = await supabase
     .from("opinions_idees")
@@ -133,7 +134,7 @@ export async function modifierIdee(id: string, champs: ChampsIdee): Promise<Acti
   if (erreurMaj) {
     // Sans mise à jour, l'instantané ferait doublon avec la version courante.
     await supabase.from("opinions_versions").delete().eq("id", version.id);
-    return fail(erreurMaj.message);
+    return echecBase("modifierIdee", erreurMaj);
   }
 
   revalider(id);
@@ -146,7 +147,7 @@ export async function changerStatutIdee(id: string, statut: Statut): Promise<Act
 
   const supabase = createAdminClient();
   const { data: ligne, error } = await supabase.from("opinions_idees").select("*").eq("id", id).maybeSingle();
-  if (error) return fail(error.message);
+  if (error) return echecBase("changerStatutIdee", error);
   if (!ligne) return fail("Idée introuvable.");
 
   // Une idée validée entre dans le profil et dans la couverture des thèmes.
@@ -158,7 +159,7 @@ export async function changerStatutIdee(id: string, statut: Statut): Promise<Act
     .from("opinions_idees")
     .update({ statut, updated_at: new Date().toISOString() })
     .eq("id", id);
-  if (erreurMaj) return fail(erreurMaj.message);
+  if (erreurMaj) return echecBase("changerStatutIdee", erreurMaj);
 
   revalider(id);
   return ok();
@@ -169,7 +170,7 @@ export async function supprimerIdee(id: string): Promise<ActionResult> {
 
   const supabase = createAdminClient();
   const { error } = await supabase.from("opinions_idees").delete().eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return echecBase("supprimerIdee", error);
 
   revalider();
   return ok();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -43,6 +43,10 @@ const AssistantNoteModal = dynamic(() => import("./AssistantNoteModal").then((m)
 });
 
 const ITEMS_PREVIEW_LIMIT = 6;
+
+// Courbe `--ease-out` de globals.css, pour framer-motion qui ne lit pas les
+// variables CSS : entrée et sortie des tuiles décélèrent comme les cartes de Tâches.
+const TUILE_TRANSITION = { duration: 0.18, ease: [0.22, 1, 0.36, 1] as const };
 
 function couleurTagStyle(couleur: string | null) {
   if (!couleur) return undefined;
@@ -115,7 +119,7 @@ function PinIcon({ filled }: { filled: boolean }) {
   );
 }
 
-export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables<"tags">[] }) {
+function NoteCardImpl({ note, tags }: { note: NoteAvecRelations; tags: Tables<"tags">[] }) {
   // Lecture et édition s'ouvrent dans une feuille plein largeur (Modal) : la
   // tuile est une colonne de ~half-écran, trop étroite pour lire ou éditer.
   const [mode, setMode] = useState<"closed" | "view" | "edit">("closed");
@@ -132,9 +136,19 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
   // fréquentes sur une note existante : mise à jour optimiste du cache,
   // rollback silencieux + toast discret en cas d'échec serveur.
   const pinMutation = useMutation({
-    mutationFn: () => {
+    // Hors ligne : la mutation doit s'exécuter pour atteindre la file Dexie
+    // (sinon TanStack la met en pause, bouton grisé, épingle perdue à la fermeture).
+    networkMode: "always",
+    mutationFn: async () => {
       vibrate();
-      return toggleEpingle(note.id, !note.epingle);
+      const epingle = !note.epingle;
+      try {
+        await toggleEpingle(note.id, epingle);
+      } catch (err) {
+        if (!isNetworkError(err)) throw err;
+        await enqueueAction("notes", "toggleEpingle", [note.id, epingle]);
+        showToast("Enregistré, sera synchronisé à la reconnexion");
+      }
     },
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: queryKeys.notes });
@@ -288,7 +302,7 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
       initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -10 }}
-      transition={reduceMotion ? { duration: 0 } : { duration: 0.18 }}
+      transition={reduceMotion ? { duration: 0 } : TUILE_TRANSITION}
       className={`${card} flex flex-col gap-2 !p-3.5`}
       style={noteBackgroundStyle(note.couleur)}
     >
@@ -309,8 +323,9 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
           onClick={() => pinMutation.mutate()}
           aria-label={`Épingler la note « ${titre} »`}
           aria-pressed={note.epingle}
-          // Épingle de 18 px : zone de tap étendue à 44 px (T6) et focus visible.
-          className={`relative -m-1 shrink-0 rounded-lg p-1 transition-colors after:absolute after:-inset-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${note.epingle ? "text-kcal" : "text-ink-3"}`}
+          // Épingle de 18 px : zone de tap étendue à 44 px (T6), focus visible,
+          // retour au survol et au tap.
+          className={`relative -m-1 shrink-0 rounded-lg p-1 transition-[color,transform] duration-150 ease-[var(--ease-out)] after:absolute after:-inset-2.5 active:scale-[0.9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${note.epingle ? "text-kcal" : "text-ink-3 hover:text-ink-2"}`}
         >
           <PinIcon filled={note.epingle} />
         </button>
@@ -340,9 +355,11 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
                 onToggle={() => itemMutation.mutate({ itemId: item.id, coche: !item.coche })}
                 label={item.coche ? `Décocher « ${item.libelle} »` : `Cocher « ${item.libelle} »`}
                 size={18}
-                // `flex flex-col gap-1.5` (6px) entre lignes : hitSlop réduit, voir
-                // reports/2026-09-16-fix-dashboard-audit-constats-1-2.md.
-                hitSlop={2}
+                // `flex flex-col gap-1.5` (6px) entre lignes : l'extension verticale est
+                // plafonnée à 3 px (pas de chevauchement), l'horizontale va à 13 px
+                // (cible 44 px de large, la colonne de gauche est libre).
+                hitSlop={0}
+                className="after:absolute after:-inset-x-[13px] after:-inset-y-[3px]"
               />
               {/* Le libellé ouvre la note (comme le corps d'une note texte) :
                   seule la case coche. Pas annoncé (le titre ouvre déjà). */}
@@ -358,7 +375,7 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
             </div>
           ))}
           {itemsRestants > 0 && (
-            <button type="button" onClick={ouvrir} className={`${linkButton} self-start`}>
+            <button type="button" onClick={ouvrir} className={`${linkButton} self-start tabular-nums`}>
               +{itemsRestants} autres
             </button>
           )}
@@ -399,7 +416,7 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
                         size={22}
                         hitSlop={6}
                       />
-                      <span className={`min-w-0 flex-1 text-base ${item.coche ? "text-ink-2 line-through" : "text-ink"}`}>
+                      <span className={`min-w-0 flex-1 break-words text-base ${item.coche ? "text-ink-2 line-through" : "text-ink"}`}>
                         {item.libelle}
                       </span>
                       <button
@@ -407,7 +424,7 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
                         disabled={creationEnCours}
                         onClick={() => creerTache(() => noteItemVersTache(item.id))}
                         aria-label={`Ajouter une tâche : ${item.libelle}`}
-                        className={`${linkButton} inline-flex shrink-0 items-center gap-1`}
+                        className={`${linkButton} inline-flex shrink-0 items-center gap-1 transition-opacity disabled:opacity-60`}
                       >
                         <FlecheIcon />
                         Tâche
@@ -419,7 +436,7 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
               {note.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {note.tags.map((tag) => (
-                    <span key={tag.id} className={pillTag} style={couleurTagStyle(tag.couleur)}>
+                    <span key={tag.id} className={`${pillTag} max-w-full truncate`} style={couleurTagStyle(tag.couleur)}>
                       #{tag.nom}
                     </span>
                   ))}
@@ -428,8 +445,11 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
               <button
                 type="button"
                 disabled={creationEnCours}
+                aria-busy={creationEnCours}
                 onClick={() => creerTache(() => noteVersTache(note.id))}
-                className={ghostButton}
+                // `ghostButton` n'a pas d'état désactivé : pendant la création,
+                // le bouton s'estompe au lieu de sembler ignorer le tap.
+                className={`${ghostButton} disabled:opacity-60 disabled:hover:bg-transparent`}
               >
                 Ajouter une tâche depuis cette note
               </button>
@@ -488,3 +508,7 @@ export function NoteCard({ note, tags }: { note: NoteAvecRelations; tags: Tables
     </motion.li>
   );
 }
+
+// memo : la grille re-rend à chaque frappe de recherche ; `note` garde sa
+// référence tant que le cache TanStack ne change pas, `tags` aussi.
+export const NoteCard = memo(NoteCardImpl);

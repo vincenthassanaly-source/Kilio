@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { creerHuile, modifierHuile } from "@/app/actions/huiles";
@@ -19,6 +19,7 @@ import {
   type PharmaHuile,
 } from "@/lib/pharmacie/huiles";
 import { TagsInput } from "./TagsInput";
+import { useRendreFocus } from "../useRendreFocus";
 
 function champsDe(huile?: PharmaHuile): HuileChamps {
   return {
@@ -52,14 +53,14 @@ function Groupe({ titre, children }: { titre: string; children: ReactNode }) {
 
 function Case({ libelle, detail, cochee, onChange }: { libelle: string; detail?: string; cochee: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 py-2 has-[:checked]:border-kcal/50 has-[:checked]:bg-kcal-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kcal">
+    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 py-2 transition-colors duration-150 ease-[var(--ease-out)] not-has-[:checked]:hover:bg-surface-alt has-[:checked]:border-kcal/50 has-[:checked]:bg-kcal-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kcal has-[:focus-visible]:ring-offset-2">
       <input
         type="checkbox"
         checked={cochee}
         onChange={(e) => onChange(e.target.checked)}
         className="size-5 shrink-0 accent-[var(--accent-kcal)]"
       />
-      <span className="flex flex-col">
+      <span className="flex min-w-0 flex-col">
         <span className="text-body font-medium text-ink">{libelle}</span>
         {detail && <span className="text-small text-ink-2">{detail}</span>}
       </span>
@@ -90,7 +91,10 @@ export function HuileEditeur({ huile, huiles, onClose }: { huile?: PharmaHuile; 
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
 
+  const enregistrerRef = useRef<HTMLButtonElement>(null);
+
   useBackClose(true, onClose);
+  useRendreFocus(enCours, enregistrerRef);
 
   function maj<K extends keyof HuileChamps>(cle: K, valeur: HuileChamps[K]) {
     setChamps((c) => ({ ...c, [cle]: valeur }));
@@ -260,7 +264,7 @@ export function HuileEditeur({ huile, huiles, onClose }: { huile?: PharmaHuile; 
             {erreur}
           </p>
         )}
-        <button type="submit" disabled={enCours} className={`${primaryButton} min-h-11 self-end`}>
+        <button ref={enregistrerRef} type="submit" disabled={enCours} aria-busy={enCours} className={`${primaryButton} min-h-11 self-end disabled:active:scale-100`}>
           {enCours ? "Enregistrement…" : huile ? "Enregistrer" : "Ajouter l'huile"}
         </button>
       </form>

@@ -4,7 +4,7 @@
 
 import { estStatut, estTheme, type Statut, type Theme } from "./types";
 
-export const ONGLETS_OPINIONS = ["idees", "partis", "profil"] as const;
+const ONGLETS_OPINIONS = ["idees", "partis", "profil"] as const;
 export type OngletOpinions = (typeof ONGLETS_OPINIONS)[number];
 
 export type EtatOpinions = {

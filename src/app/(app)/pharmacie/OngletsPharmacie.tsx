@@ -30,10 +30,10 @@ export function OngletsPharmacie({ actif }: { actif: (typeof ONGLETS)[number]["c
             href={onglet.href}
             aria-current={estActif ? "page" : undefined}
             aria-label={"nom" in onglet ? onglet.nom : undefined}
-            className={segmentClasseGlissant()}
+            className={`group ${segmentClasseGlissant()}`}
           >
             {estActif && <SegmentedPill layoutId={pastilleId} />}
-            <span className={`relative transition-colors ${estActif ? "text-on-kcal" : "text-ink-2"}`}>
+            <span className={`relative transition-colors ${estActif ? "text-on-kcal" : "text-ink-2 group-hover:text-ink"}`}>
               {onglet.libelle}
             </span>
           </TransitionLink>

@@ -134,7 +134,12 @@ describe("createCollection et renameCollection", () => {
 
   it("createCollection renvoie l'erreur Supabase", async () => {
     brancher((a) => (a.action === "insert" ? { error: { message: "ko" } } : undefined));
-    expect(await createCollection({ error: null }, form({ nom: "x" }))).toEqual({ error: "ko" });
+    const erreur = vi.spyOn(console, "error").mockImplementation(() => {});
+    // Le message Postgres brut ne doit jamais atteindre l'écran.
+    expect(await createCollection({ error: null }, form({ nom: "x" }))).toEqual({
+      error: "La collection n'a pas pu être créée. Réessaie.",
+    });
+    erreur.mockRestore();
   });
 
   it("renameCollection nettoie, refuse le vide et revalide le détail", async () => {

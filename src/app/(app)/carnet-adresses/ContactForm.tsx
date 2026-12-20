@@ -164,7 +164,7 @@ export function ContactForm({
           <label htmlFor={`${uid}-phrase`} className={label}>
             Décris le contact en une phrase
           </label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <input
               id={`${uid}-phrase`}
               value={phrase}
@@ -182,7 +182,7 @@ export function ContactForm({
               enterKeyHint="go"
               aria-invalid={erreurPhrase ? true : undefined}
               aria-describedby={erreurPhrase ? `${uid}-phrase-erreur` : undefined}
-              className={`${input} min-w-0 flex-1`}
+              className={`${input} min-w-[min(12rem,100%)] flex-1`}
             />
             <button
               type="button"

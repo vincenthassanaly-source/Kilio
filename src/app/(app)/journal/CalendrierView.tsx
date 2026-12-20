@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { listerJoursEcrits, type JourEcrit } from "@/app/actions/vidage";
 import { Skeleton } from "@/components/skeletons/Skeleton";
@@ -40,7 +40,8 @@ export function CalendrierView({ aujourdhui }: { aujourdhui: string }) {
   const moisCourant = aujourdhui.slice(0, 7);
   const [mois, setMois] = useState(moisCourant);
 
-  const { data, isLoading, isError, isPlaceholderData, refetch } = useQuery({
+  const precedent = useRef<HTMLButtonElement>(null);
+  const { data, isLoading, isError, isFetching, isPlaceholderData, refetch } = useQuery({
     queryKey: queryKeys.vidageMois(mois),
     queryFn: async (): Promise<JourEcrit[]> => {
       const resultat = await listerJoursEcrits(mois);
@@ -68,18 +69,24 @@ export function CalendrierView({ aujourdhui }: { aujourdhui: string }) {
       <h1 className={screenTitle}>Calendrier</h1>
 
       <div className="flex items-center justify-between gap-3">
-        <button type="button" aria-label="Mois précédent" className={navArrowButton} onClick={() => setMois((m) => decaler(m, -1))}>
+        <button ref={precedent} type="button" aria-label="Mois précédent" className={navArrowButton} onClick={() => setMois((m) => decaler(m, -1))}>
           <ChevronIcon sens="gauche" size={20} />
         </button>
-        <p className="text-heading-sm font-semibold text-ink" aria-live="polite">
+        <p className="text-heading-sm font-semibold tabular-nums text-ink" aria-live="polite">
           {libelleMois(mois)}
         </p>
         <button
           type="button"
           aria-label="Mois suivant"
           disabled={mois >= moisCourant}
-          className={`${navArrowButton} disabled:opacity-35`}
-          onClick={() => setMois((m) => decaler(m, 1))}
+          className={`${navArrowButton} disabled:opacity-35 disabled:hover:bg-transparent disabled:active:scale-100`}
+          onClick={() => {
+            const suivant = decaler(mois, 1);
+            setMois(suivant);
+            // Arrivé au mois courant, « Mois suivant » se désactive : le focus clavier passe à
+            // « Mois précédent » au lieu de tomber sur la page.
+            if (suivant >= moisCourant) precedent.current?.focus();
+          }}
         >
           <ChevronIcon sens="droite" size={20} />
         </button>
@@ -94,25 +101,42 @@ export function CalendrierView({ aujourdhui }: { aujourdhui: string }) {
       </div>
 
       {isLoading ? (
-        <Skeleton className="aspect-[7/8] w-full rounded-card" />
+        <div aria-busy="true">
+          <span className="sr-only" role="status">
+            Chargement du calendrier…
+          </span>
+          <Skeleton className="aspect-[7/8] w-full rounded-card" />
+        </div>
       ) : isError ? (
         <div className="flex flex-col items-start gap-2">
           <p className={errorText} role="alert">Le calendrier n&apos;a pas pu être chargé.</p>
-          <button type="button" className={linkButton} onClick={() => void refetch()}>
-            Réessayer
+          {/* Jamais désactivé (le focus resterait en place) : le libellé dit que l'essai est parti. */}
+          <button
+            type="button"
+            aria-busy={isFetching}
+            className={`${linkButton} min-h-11`}
+            onClick={() => {
+              if (!isFetching) void refetch();
+            }}
+          >
+            {isFetching ? "Nouvel essai…" : "Réessayer"}
           </button>
         </div>
       ) : (
-        <ul className={`grid grid-cols-7 gap-1.5 transition-opacity ${isPlaceholderData ? "opacity-50" : ""}`} aria-busy={isPlaceholderData}>
+        <ul
+          className={`grid grid-cols-7 gap-1.5 transition-opacity duration-150 ease-[var(--ease-out)] ${isPlaceholderData ? "opacity-50" : ""}`}
+          aria-busy={isPlaceholderData}
+        >
           {cases.map((numero, i) => {
             if (numero === null) return <li key={`vide-${i}`} aria-hidden="true" />;
             const jour = `${mois}-${String(numero).padStart(2, "0")}`;
             const feuille = ecrits.get(jour);
             const futur = jour > aujourdhui;
-            const base = "relative flex aspect-[3/4] items-start justify-start overflow-hidden rounded-xl border p-1 text-caption font-medium tabular-nums";
+            const base = "relative flex aspect-[3/4] items-start justify-start overflow-hidden rounded-xl border p-1 text-caption tabular-nums";
+            const estAujourdhui = jour === aujourdhui;
             if (futur) {
               return (
-                <li key={jour} className={`${base} border-transparent text-ink-3`}>
+                <li key={jour} className={`${base} border-transparent font-medium text-ink-3`}>
                   {numero}
                 </li>
               );
@@ -120,20 +144,28 @@ export function CalendrierView({ aujourdhui }: { aujourdhui: string }) {
             return (
               <li key={jour}>
                 <TransitionLink
-                  href={jour === aujourdhui ? "/journal" : `/journal/${jour}`}
-                  aria-current={jour === aujourdhui ? "date" : undefined}
+                  href={estAujourdhui ? "/journal" : `/journal/${jour}`}
+                  aria-current={estAujourdhui ? "date" : undefined}
                   aria-label={feuille ? `Voir le soir du ${libelleJourDuMois(jour)}` : `Écrire le soir du ${libelleJourDuMois(jour)}`}
-                  className={`${base} h-full w-full ${feuille ? "border-line bg-surface text-ink" : "border-line/60 text-ink-2"} ${jour === aujourdhui ? "border-kcal font-semibold ring-1 ring-kcal" : ""}`}
+                  // Classes exclusives (bordure, graisse) : deux bordures concurrentes dépendaient
+                  // de l'ordre du CSS généré. Survol et tap en retour de teinte et d'échelle.
+                  className={`${base} h-full w-full transition-[background-color,border-color] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
+                    feuille ? "bg-surface text-ink hover:bg-surface-alt" : "text-ink-2 hover:bg-surface-alt hover:text-ink"
+                  } ${
+                    estAujourdhui
+                      ? "border-kcal font-semibold ring-1 ring-kcal"
+                      : `font-medium ${feuille ? "border-line hover:border-control-border" : "border-line/60 hover:border-line"}`
+                  }`}
                 >
                   {feuille?.apercuUrl && (
                     // Vignette d'un bucket privé (URL signée) : <img> plutôt que next/image, dont
                     // l'optimiseur mettrait en cache une image intime côté serveur.
-                    // eslint-disable-next-line @next/next/no-img-element
+                    // eslint-disable-next-line @next/next/no-img-element -- source CDN/blob hors remotePatterns
                     <img src={feuille.apercuUrl} alt="" className="absolute inset-0 h-full w-full object-cover object-top" loading="lazy" />
                   )}
                   <span className={feuille?.apercuUrl ? "relative min-w-5 rounded-lg bg-surface/90 px-1 text-center" : "relative"}>{numero}</span>
                   {feuille && !feuille.apercuUrl && (
-                    <span className="absolute bottom-1.5 right-1.5 h-2 w-2 rounded-full" style={{ background: "var(--accent-vidage)" }} aria-hidden="true" />
+                    <span className="absolute bottom-1.5 right-1.5 h-2 w-2 rounded-full bg-vidage" aria-hidden="true" />
                   )}
                 </TransitionLink>
               </li>
@@ -142,10 +174,9 @@ export function CalendrierView({ aujourdhui }: { aujourdhui: string }) {
         </ul>
       )}
 
-      {data && !isPlaceholderData && (
-        <p className={`${eyebrow} text-center`}>
-          {bilanMois(data.length)}
-        </p>
+      {/* Ligne réservée : le bas de l'écran ne saute pas pendant le changement de mois. */}
+      {!isError && (
+        <p className={`${eyebrow} min-h-5 text-center tabular-nums`}>{data && !isPlaceholderData ? bilanMois(data.length) : ""}</p>
       )}
     </div>
   );

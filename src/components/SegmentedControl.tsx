@@ -86,10 +86,10 @@ export function SegmentedControl<T extends string>({
             aria-pressed={actif}
             aria-label={option.ariaLabel}
             onClick={() => onChange(option.value)}
-            className={segmentClasseGlissant(taille)}
+            className={`group ${segmentClasseGlissant(taille)}`}
           >
             {actif && <SegmentedPill layoutId={pastilleId} />}
-            <span className={`relative transition-colors ${actif ? "text-on-kcal" : "text-ink-2"}`}>
+            <span className={`relative transition-colors ${actif ? "text-on-kcal" : "text-ink-2 group-hover:text-ink"}`}>
               {option.label}
             </span>
           </button>

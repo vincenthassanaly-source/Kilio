@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { TachesView } from "./TachesView";
@@ -112,5 +112,26 @@ describe("TachesView : vue « À faire » et compteur de retard", () => {
     monter(false);
     expect(await screen.findByText(/Tâche en retard/)).toBeTruthy();
     expect(screen.queryByText("Rien à faire pour l’instant.")).toBeNull();
+  });
+});
+
+describe("TachesView : cible du bouton « Effacer la recherche »", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getListes).mockResolvedValue([]);
+    vi.mocked(getTags).mockResolvedValue([]);
+    vi.mocked(getTachesAvecRelations).mockResolvedValue([]);
+  });
+
+  it("étend la zone tactile à 44 px sans empiéter sur les voisins (gauche 2 px, droite 10 px)", async () => {
+    monter(true);
+    const champ = (await screen.findByLabelText("Rechercher une tâche")) as HTMLInputElement;
+    fireEvent.change(champ, { target: { value: "loyer" } });
+    const bouton = screen.getByRole("button", { name: "Effacer la recherche" });
+    // 32 px visuels + 2 + 10 = 44 px de large ; ±8 px en hauteur (barre de 48 px).
+    expect(bouton.className).toContain("after:-inset-y-2");
+    expect(bouton.className).toContain("after:-left-0.5");
+    expect(bouton.className).toContain("after:-right-2.5");
+    expect(bouton.className).not.toContain("after:-inset-2");
   });
 });

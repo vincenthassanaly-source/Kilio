@@ -7,6 +7,7 @@ import { getExercicesPratiques, getResumePeriode } from "@/app/actions/musculati
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { MUSCLE_LABELS } from "@/lib/musculation/constantes";
+import { aujourdhuiParis } from "@/lib/date/paris";
 import { formaterDateLongue, formaterDureeS } from "@/lib/musculation/historique";
 import { formaterPoids } from "@/lib/musculation/seance";
 import { joursDePeriode, type TypePeriode } from "@/lib/musculation/stats";
@@ -48,9 +49,13 @@ function Tuile({ libelle, valeur }: { libelle: string; valeur: string }) {
   );
 }
 
-/** Jours de la période, une pastille pleine les jours où l'on s'est entraîné (lundi en premier). */
+/**
+ * Jours de la période, une pastille pleine les jours où l'on s'est entraîné (lundi en premier).
+ * Les jours à venir restent en creux (contour seul) (pas encore joués, ce n'est pas du repos) et aujourd'hui est cerné.
+ */
 function Calendrier({ debut, fin, jours }: { debut: string; fin: string; jours: string[] }) {
   const tous = joursDePeriode(debut, fin);
+  const aujourdhui = aujourdhuiParis();
   const entraines = new Set(jours);
   // Décalage du premier jour par rapport au lundi (0 = lundi).
   const vide = (enDate(debut).getUTCDay() + 6) % 7;
@@ -67,12 +72,14 @@ function Calendrier({ debut, fin, jours }: { debut: string; fin: string; jours: 
       ))}
       {tous.map((jour) => {
         const fait = entraines.has(jour);
+        const aVenir = jour > aujourdhui;
+        const fond = fait ? "bg-kcal font-semibold text-on-kcal" : aVenir ? "border border-line text-ink-3" : "bg-surface-alt text-ink-2";
         return (
           <span
             key={jour}
             title={fait ? `Séance le ${formaterDateLongue(jour)}` : undefined}
-            className={`flex h-9 items-center justify-center rounded-xl text-small tabular-nums ${
-              fait ? "bg-kcal font-semibold text-on-kcal" : "bg-surface-alt text-ink-2"
+            className={`flex h-9 items-center justify-center rounded-xl text-small tabular-nums ${fond} ${
+              jour === aujourdhui ? "ring-2 ring-inset ring-ink-3" : ""
             }`}
           >
             {Number(jour.slice(8))}

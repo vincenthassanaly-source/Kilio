@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
+import { failServeur } from "@/lib/actions/erreur-serveur";
 import {
   calculerHeureFin,
   etendreOccurrences,
@@ -125,7 +126,7 @@ export async function createEvenement(input: EvenementInput): Promise<ActionResu
 
   const supabase = createAdminClient();
   const { data, error } = await supabase.from("evenements").insert(parsed.value).select("id").single();
-  if (error) return fail(error.message);
+  if (error) return failServeur("createEvenement", error, "Impossible de créer l'événement. Réessaie.");
 
   revalidateEvenements();
   return ok({ id: data.id });
@@ -141,7 +142,7 @@ export async function updateEvenement(id: string, input: EvenementInput): Promis
     .from("evenements")
     .update({ ...parsed.value, updated_at: new Date().toISOString() })
     .eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return failServeur("updateEvenement", error, "Impossible de modifier l'événement. Réessaie.");
 
   revalidateEvenements();
   return ok();
@@ -151,7 +152,7 @@ export async function deleteEvenement(id: string): Promise<ActionResult> {
   if (!estUuid(id)) return fail("Événement introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("evenements").delete().eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return failServeur("deleteEvenement", error, "Impossible de supprimer l'événement. Réessaie.");
 
   revalidateEvenements();
   return ok();

@@ -31,6 +31,8 @@ export type ResultatRecherche = {
   ids: string[];
   /** Documents que Gemini n'a pas pu lire : cherchés par leur nom et leurs notes seulement. */
   nonLus: number;
+  /** Plus de `DOCUMENTS_MAX_RECHERCHE` documents classés : les plus anciens n'ont pas été cherchés. */
+  tronque: boolean;
 };
 
 type LigneDocument = {
@@ -52,10 +54,12 @@ export async function rechercherDocuments(question: string): Promise<ActionResul
     .eq("en_vrac", false)
     .order("created_at", { ascending: false })
     .order("ordre", { referencedTable: "document_fichiers", ascending: true })
-    .limit(DOCUMENTS_MAX_RECHERCHE);
+    .limit(DOCUMENTS_MAX_RECHERCHE + 1);
   if (error) return fail("Les documents n'ont pas pu être lus. Réessaie.");
-  const documents = (data ?? []) as unknown as LigneDocument[];
-  if (documents.length === 0) return ok({ ids: [], nonLus: 0 });
+  const lignes = (data ?? []) as unknown as LigneDocument[];
+  const tronque = lignes.length > DOCUMENTS_MAX_RECHERCHE;
+  const documents = lignes.slice(0, DOCUMENTS_MAX_RECHERCHE);
+  if (documents.length === 0) return ok({ ids: [], nonLus: 0, tronque: false });
 
   const { data: lignesFiches, error: fichesError } = await supabase
     .from("documents_fiches")
@@ -101,11 +105,13 @@ export async function rechercherDocuments(question: string): Promise<ActionResul
   });
   if (!resultat.ok) return fail(messageEchec(resultat, "La recherche par l'IA n'a pas abouti"));
 
-  return ok({
-    ids: lireReponseRecherche(
-      resultat.brut,
-      documents.map((d) => d.id)
-    ),
-    nonLus,
-  });
+  const ids = lireReponseRecherche(
+    resultat.brut,
+    documents.map((d) => d.id)
+  );
+  if (ids === null) {
+    console.error("rechercherDocuments: réponse Gemini inexploitable");
+    return fail("La réponse de l'IA est inexploitable. Réessaie.");
+  }
+  return ok({ ids, nonLus, tronque });
 }

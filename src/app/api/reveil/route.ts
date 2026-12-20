@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { requeteInterSites } from "@/lib/api/requete";
 import { appelerGemini, MESSAGE_QUOTA_GEMINI } from "@/lib/gemini/appel";
 import {
   CYCLES_RECOMMANDES,
@@ -74,7 +75,7 @@ function limiteAtteinte(maintenant: number): boolean {
 }
 
 export async function POST(request: NextRequest) {
-  if (request.headers.get("sec-fetch-site") === "cross-site") {
+  if (requeteInterSites(request)) {
     return NextResponse.json({ ok: false, message: "Requête refusée." }, { status: 403 });
   }
   if (limiteAtteinte(Date.now())) {

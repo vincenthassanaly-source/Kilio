@@ -24,7 +24,7 @@ export function CadeauIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" className="shrink-0 text-wishlist" {...PROPS}>
       <path d="M4 9h16v3H4zM5.5 12v7.5h13V12M12 9v10.5" />
-      <path d="M12 9S10.5 4.5 8.500 5.2 9 9 12 9zm0 0s1.500-4.500 3.500-3.800S15 9 12 9z" />
+      <path d="M12 9S10.5 4.5 8.5 5.2 9 9 12 9zm0 0s1.5-4.5 3.5-3.8S15 9 12 9z" />
     </svg>
   );
 }

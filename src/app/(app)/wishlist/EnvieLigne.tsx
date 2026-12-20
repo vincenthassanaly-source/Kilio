@@ -10,8 +10,9 @@ import { ArticleIcon, CadeauIcon } from "./icones";
  * prix reste au même endroit d'une ligne à l'autre : avec le tri « Prix », la
  * colonne se lit de haut en bas. La framboise du module ne marque que des
  * indicateurs (prix, cadeau, vignette sans photo), jamais un contrôle (One Accent
- * Rule, DESIGN.md). Le nom accessible est le contenu visible suivi de
- * « modifier », pour que le lecteur d'écran annonce aussi le prix.
+ * Rule, DESIGN.md). La vignette suit le rayon de la ligne moins son retrait
+ * (20 - 10 px), pour des coins concentriques. Le nom accessible est le contenu
+ * visible suivi de « modifier », pour que le lecteur d'écran annonce aussi le prix.
  */
 export function EnvieLigne({ envie, onOuvrir }: { envie: Envie; onOuvrir: () => void }) {
   return (
@@ -22,7 +23,7 @@ export function EnvieLigne({ envie, onOuvrir }: { envie: Envie; onOuvrir: () => 
         className="flex min-h-[116px] w-full items-center gap-3.5 rounded-row border border-line bg-surface p-2.5 text-left shadow-card transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
       >
         <span
-          className={`relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl ${
+          className={`relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-[10px] ${
             envie.image_url ? "bg-surface-alt outline outline-1 -outline-offset-1 outline-ink/10" : "bg-wishlist/12 text-wishlist"
           }`}
         >

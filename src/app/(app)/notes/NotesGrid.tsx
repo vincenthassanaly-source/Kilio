@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getNotesAvecRelations, type NoteAvecRelations } from "@/app/actions/notes";
-import { repartirEnColonnes } from "@/lib/notes/colonnes";
+import { nombreDeColonnes, repartirEnColonnes } from "@/lib/notes/colonnes";
 import type { Tables } from "@/lib/supabase/types";
 import { getTags } from "@/app/actions/taches";
 import { normalizeSearch } from "@/lib/normalize";
@@ -26,11 +26,28 @@ const PASTILLE_FILTRE_ACTIVE = "shrink-0 rounded-full bg-kcal-soft px-2.5 py-1 t
 
 // Deux colonnes remplies ligne par ligne (voir repartirEnColonnes) : la
 // deuxième note est à droite de la première, plus sous toute la colonne
-// de gauche comme avec `columns-2`.
+// de gauche comme avec `columns-2`. Une seule colonne quand le texte est
+// agrandi et que la grille devient trop étroite (voir nombreDeColonnes).
 function GrilleNotes({ notes, tags }: { notes: NoteAvecRelations[]; tags: Tables<"tags">[] }) {
+  const grilleRef = useRef<HTMLDivElement>(null);
+  const [colonnes, setColonnes] = useState<1 | 2>(2);
+
+  useEffect(() => {
+    const grille = grilleRef.current;
+    if (!grille || typeof ResizeObserver === "undefined") return;
+    const mesurer = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      setColonnes(nombreDeColonnes(grille.clientWidth, rem));
+    };
+    mesurer();
+    const observateur = new ResizeObserver(mesurer);
+    observateur.observe(grille);
+    return () => observateur.disconnect();
+  }, []);
+
   return (
-    <div className="grid grid-cols-2 items-start gap-3">
-      {repartirEnColonnes(notes).map((colonne, index) => (
+    <div ref={grilleRef} className={`grid items-start gap-3 ${colonnes === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
+      {repartirEnColonnes(notes, colonnes).map((colonne, index) => (
         <ul key={index} className="flex min-w-0 flex-col gap-3">
           <AnimatePresence initial={false}>
             {colonne.map((note) => (
@@ -80,9 +97,12 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
   // Filtrage 100% côté client : titre + contenu + libellés des items
   // checklist + noms de tags. Pas de recherche full-text Postgres, le
   // volume de données mono-utilisateur ne le justifie pas (cf. prompt).
+  // Valeur différée : la frappe reste fluide, le filtrage et le re-rendu des
+  // tuiles passent en priorité basse.
+  const searchDiffere = useDeferredValue(search);
   const filtered = useMemo(() => {
     if (!notes) return [];
-    const term = normalizeSearch(search);
+    const term = normalizeSearch(searchDiffere);
     return notes.filter((note) => {
       const matchesSearch =
         term === "" ||
@@ -94,7 +114,7 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
         tagFilter.length === 0 || tagFilter.every((id) => note.tags.some((tag) => tag.id === id));
       return matchesSearch && matchesTags;
     });
-  }, [notes, search, tagFilter]);
+  }, [notes, searchDiffere, tagFilter]);
 
   const epinglees = filtered.filter((n) => n.epingle);
   const autres = filtered.filter((n) => !n.epingle);
@@ -147,11 +167,13 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
                   type="button"
                   onClick={() => toggleTagFilter(tag.id)}
                   aria-pressed={tagFilter.includes(tag.id)}
-                  className={`${zoneTapPill} max-w-full truncate transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${
-                    tagFilter.includes(tag.id) ? PASTILLE_FILTRE_ACTIVE : pillTag
+                  // `truncate` sur le texte, pas sur le bouton : son `overflow:
+                  // hidden` rognait la zone de tap étendue (`zoneTapPill`).
+                  className={`${zoneTapPill} max-w-full transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
+                    tagFilter.includes(tag.id) ? PASTILLE_FILTRE_ACTIVE : `${pillTag} hover:text-ink`
                   }`}
                 >
-                  #{tag.nom}
+                  <span className="block truncate">#{tag.nom}</span>
                 </button>
               ))}
             </div>

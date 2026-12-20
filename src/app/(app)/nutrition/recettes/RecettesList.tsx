@@ -5,13 +5,8 @@ import type { Tables } from "@/lib/supabase/types";
 import { TransitionLink } from "@/components/TransitionLink";
 import { normalizeSearch } from "@/lib/normalize";
 import { useMasques } from "@/lib/actions/elementsMasques";
-import { card, input, kcalPillTag, listCard, metaText, nameTextComplet, pillTag, zoneTapPill } from "@/lib/ui";
-
-// Classes d'état exclusives : `pillTag` porte déjà bg-surface-alt/text-ink-2,
-// on retire donc ces trois classes de la base plutôt que d'en empiler d'autres.
-const chipBase = pillTag.replace("bg-surface-alt", "").replace("text-ink-2", "").replace("font-semibold", "");
-const CHIP_ACTIF = "bg-kcal-soft text-kcal font-bold";
-const CHIP_INACTIF = "bg-surface-alt text-ink-2 font-semibold";
+import { card, input, kcalPillTag, listCard, metaText, nameTextComplet } from "@/lib/ui";
+import { classePuce } from "../styles";
 
 const SOURCE_LABEL: Record<string, string> = {
   manuel: "Manuel",
@@ -100,32 +95,34 @@ export function RecettesList({
         onChange={(e) => setSearch(e.target.value)}
         className={input}
       />
-      <div className="flex flex-wrap gap-x-2 gap-y-4">
-        <div role="group" aria-label="Temps de préparation" className="contents">
-        {TEMPS_CHIPS.map((chip) => (
-          <button
-            key={chip.value}
-            type="button"
-            onClick={() => setTempsFilter((prev) => (prev === chip.value ? null : chip.value))}
-            aria-pressed={tempsFilter === chip.value}
-            className={`${chipBase} ${zoneTapPill} ${tempsFilter === chip.value ? CHIP_ACTIF : CHIP_INACTIF}`}
-          >
-            {chip.label}
-          </button>
-        ))}
+      {/* Une rangée par critère : pastilles de 44 px, même grammaire que les
+          filtres des Tâches et de la Pharmacie. */}
+      <div className="flex flex-col gap-2">
+        <div role="group" aria-label="Temps de préparation" className="flex flex-wrap gap-2">
+          {TEMPS_CHIPS.map((chip) => (
+            <button
+              key={chip.value}
+              type="button"
+              onClick={() => setTempsFilter((prev) => (prev === chip.value ? null : chip.value))}
+              aria-pressed={tempsFilter === chip.value}
+              className={classePuce(tempsFilter === chip.value)}
+            >
+              {chip.label}
+            </button>
+          ))}
         </div>
-        <div role="group" aria-label="Calories par portion" className="contents">
-        {KCAL_CHIPS.map((chip) => (
-          <button
-            key={chip.value}
-            type="button"
-            onClick={() => setKcalFilter((prev) => (prev === chip.value ? null : chip.value))}
-            aria-pressed={kcalFilter === chip.value}
-            className={`${chipBase} ${zoneTapPill} ${kcalFilter === chip.value ? CHIP_ACTIF : CHIP_INACTIF}`}
-          >
-            {chip.label}
-          </button>
-        ))}
+        <div role="group" aria-label="Calories par portion" className="flex flex-wrap gap-2">
+          {KCAL_CHIPS.map((chip) => (
+            <button
+              key={chip.value}
+              type="button"
+              onClick={() => setKcalFilter((prev) => (prev === chip.value ? null : chip.value))}
+              aria-pressed={kcalFilter === chip.value}
+              className={classePuce(kcalFilter === chip.value)}
+            >
+              {chip.label}
+            </button>
+          ))}
         </div>
       </div>
       {filtered.length === 0 ? (

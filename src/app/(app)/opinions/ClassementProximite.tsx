@@ -29,7 +29,7 @@ export function ClassementProximite({ classement, aDesIdees }: { classement: rea
             return (
               <li key={parti.id} className={LIGNE}>
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="flex min-w-0 items-center gap-2 text-body font-semibold text-ink">
+                  <span className="flex min-w-0 items-center gap-2 text-body font-semibold text-ink [overflow-wrap:anywhere]">
                     <span className="tabular-nums text-ink-3">{index + 1}.</span>
                     <PastilleParti couleur={parti.couleur} />
                     {libelleParti(parti)}
@@ -55,7 +55,7 @@ export function ClassementProximite({ classement, aDesIdees }: { classement: rea
       )}
 
       {sansDonnees.length > 0 && (
-        <p className="text-caption text-ink-3">
+        <p className="text-caption text-ink-3 [overflow-wrap:anywhere]">
           Pas assez de données pour comparer : {sansDonnees.map((c) => libelleParti(c.parti)).join(", ")}.
         </p>
       )}

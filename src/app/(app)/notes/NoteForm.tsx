@@ -16,6 +16,7 @@ import {
 import { queryKeys } from "@/lib/query/keys";
 import { isNetworkError } from "@/lib/network";
 import { runAction } from "@/lib/actions/runAction";
+import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { showToast } from "@/components/toast/toast-store";
 import { vibrate } from "@/lib/haptics";
 import type { Enums, Tables } from "@/lib/supabase/types";
@@ -23,6 +24,7 @@ import { NOTE_PALETTE, estCouleurValide, type NoteCouleur } from "@/lib/notes/pa
 import { CheckToggle } from "@/components/CheckToggle";
 import { errorText, ghostButton, ghostButtonIcone, input, label as labelClass, primaryButton, zoneTapPill } from "@/lib/ui";
 import { SegmentedControl } from "@/components/SegmentedControl";
+import { LONGUEURS_NOTE } from "@/lib/notes/saisie";
 
 // Pictogrammes des boutons de ligne (monter, descendre, retirer) : tracé
 // unique, à la place des glyphes ↑ ↓ × qui dépendent de la police (le ×
@@ -54,15 +56,26 @@ const IconeRetirer = () => (
   </svg>
 );
 
-// Bouton icône d'une ligne d'item : 44 px de large (`ghostButtonIcone`),
-// neutre au repos ; le retrait passe au rouge au survol seulement.
-const BOUTON_LIGNE = `${ghostButtonIcone} shrink-0 text-ink-2 disabled:opacity-30`;
-const BOUTON_RETIRER = `${BOUTON_LIGNE} hover:text-alert`;
+// Ligne d'item : champ et boutons à la même hauteur de 44 px. Le `py-1.5`
+// ajouté au champ perdait contre le `py-2.5` de `input` (46 px) et les
+// boutons icône restaient à 32 px : les contrôles d'une même ligne ne
+// s'alignaient pas.
+const CHAMP_ITEM = `${input} h-11 min-w-0 flex-1 !py-0`;
+// Bouton icône d'une ligne d'item : carré de 44 px (`ghostButtonIcone` + h-11),
+// neutre au repos ; le retrait passe au rouge au survol ou au focus clavier.
+const BOUTON_LIGNE = `${ghostButtonIcone} h-11 shrink-0 !py-0 text-ink-2 disabled:opacity-30 disabled:hover:bg-transparent`;
+const BOUTON_RETIRER = `${BOUTON_LIGNE} hover:text-alert focus-visible:text-alert`;
+// « Ajouter » un item : désactivé tant que le champ est vide (le tap ne
+// faisait rien, sans le montrer).
+const BOUTON_AJOUTER_ITEM = `${ghostButton} h-11 shrink-0 !py-0 disabled:opacity-60 disabled:hover:bg-transparent`;
 
 // Pastille de couleur : 36 px visibles, zone de tap portée à 44 px, anneau de
-// focus clavier (ces boutons n'en avaient aucun).
+// focus clavier (ces boutons n'en avaient aucun), retour au tap.
 const PASTILLE_COULEUR =
-  "relative h-9 w-9 rounded-full border-2 transition-colors after:absolute after:-inset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "relative h-9 w-9 rounded-full border-2 transition-transform duration-150 ease-[var(--ease-out)] after:absolute after:-inset-1 active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+// Pastille choisie : anneau d'encre détaché, comme CouleurPicker (Tâches) ;
+// la bordure verte collée se perdait sur les teintes pastel.
+const PASTILLE_CHOISIE = "ring-2 ring-ink ring-offset-2 ring-offset-surface";
 
 const initialState: NoteFormState = { error: null };
 
@@ -70,8 +83,20 @@ const initialState: NoteFormState = { error: null };
 // chaque action (toggle/renommer/réordonner/supprimer) part immédiatement
 // via startTransition, indépendamment du bouton "Enregistrer" du formulaire
 // — même pattern que SousTachesList dans src/app/(app)/taches/TasksList.tsx.
-function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"note_items">[] }) {
+function NoteItemsEditor({ noteId, items: tousItems }: { noteId: string; items: Tables<"note_items">[] }) {
   const [nouvelItem, setNouvelItem] = useState("");
+  // Items retirés en attente de suppression (toast « Annuler » en cours).
+  const [masques, setMasques] = useState<ReadonlySet<string>>(new Set());
+  const items = tousItems.filter((i) => !masques.has(i.id));
+  function basculerMasque(id: string, masque: boolean) {
+    setMasques((prev) => {
+      const next = new Set(prev);
+      if (masque) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+  const champRef = useRef<HTMLInputElement>(null);
   const [isPending, startTransition] = useTransition();
   const queryClient = useQueryClient();
 
@@ -124,9 +149,10 @@ function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"not
     const trimmed = nouvelItem.trim();
     if (!trimmed) return;
     // Champ vidé seulement après succès : un échec garde la saisie.
-    executer(() => addNoteItem(noteId, trimmed), "L'item n'a pas pu être ajouté. Réessaie.", () =>
-      setNouvelItem("")
-    );
+    executer(() => addNoteItem(noteId, trimmed), "L'item n'a pas pu être ajouté. Réessaie.", () => {
+      setNouvelItem("");
+      champRef.current?.focus();
+    });
   }
 
   return (
@@ -144,6 +170,7 @@ function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"not
           />
           <input
             defaultValue={item.libelle}
+            maxLength={LONGUEURS_NOTE.item}
             aria-label={`Libellé de l'item « ${item.libelle} »`}
             onKeyDown={(e) => {
               // Entrée valide le champ (via blur) sans soumettre ni fermer le formulaire.
@@ -161,7 +188,7 @@ function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"not
                 );
               }
             }}
-            className={`${input} min-w-0 flex-1 py-1.5 ${item.coche ? "text-ink-2 line-through" : ""}`}
+            className={`${CHAMP_ITEM} ${item.coche ? "text-ink-2 line-through" : ""}`}
           />
           <button
             type="button"
@@ -189,9 +216,20 @@ function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"not
             type="button"
             disabled={isPending}
             onClick={() =>
-              executer(() => deleteNoteItem(item.id), `Impossible de supprimer « ${item.libelle} ». Réessaie.`)
+              // Suppression différée : l'item disparaît, « Annuler » le ramène
+              // pendant le délai ; deleteNoteItem ne part qu'ensuite.
+              supprimerAvecAnnulation({
+                texte: `« ${item.libelle} » supprimé`,
+                ariaLabel: `Annuler la suppression de « ${item.libelle} »`,
+                masquer: () => basculerMasque(item.id, true),
+                restaurer: () => basculerMasque(item.id, false),
+                supprimer: () => deleteNoteItem(item.id),
+                erreur: `Impossible de supprimer « ${item.libelle} ». Réessaie.`,
+                onSupprime: invalidate,
+              })
             }
-            className={BOUTON_RETIRER}
+            // Écarté du groupe ↑ ↓ : un tap approximatif ne supprime plus.
+            className={`${BOUTON_RETIRER} ml-3`}
             aria-label={`Supprimer « ${item.libelle} »`}
           >
             <IconeRetirer />
@@ -200,6 +238,7 @@ function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"not
       ))}
       <div className="flex items-center gap-2">
         <input
+          ref={champRef}
           value={nouvelItem}
           onChange={(e) => setNouvelItem(e.target.value)}
           onKeyDown={(e) => {
@@ -209,10 +248,17 @@ function NoteItemsEditor({ noteId, items }: { noteId: string; items: Tables<"not
             }
           }}
           aria-label="Ajouter un item"
+          maxLength={LONGUEURS_NOTE.item}
           placeholder="Ajouter un item…"
-          className={`${input} min-w-0 flex-1 py-1.5`}
+          className={CHAMP_ITEM}
         />
-        <button type="button" onClick={ajouter} aria-label="Ajouter l'item" className={`${ghostButton} shrink-0`}>
+        <button
+          type="button"
+          onClick={ajouter}
+          disabled={isPending || !nouvelItem.trim()}
+          aria-label="Ajouter l'item"
+          className={BOUTON_AJOUTER_ITEM}
+        >
           Ajouter
         </button>
       </div>
@@ -231,12 +277,14 @@ function NoteItemsDraft({
   onChange: (items: string[]) => void;
 }) {
   const [nouvelItem, setNouvelItem] = useState("");
+  const champRef = useRef<HTMLInputElement>(null);
 
   function ajouter() {
     const trimmed = nouvelItem.trim();
     if (!trimmed) return;
     onChange([...items, trimmed]);
     setNouvelItem("");
+    champRef.current?.focus();
   }
 
   return (
@@ -260,6 +308,7 @@ function NoteItemsDraft({
       {nouvelItem.trim() && <input type="hidden" name="item_libelle" value={nouvelItem.trim()} />}
       <div className="flex items-center gap-2">
         <input
+          ref={champRef}
           value={nouvelItem}
           onChange={(e) => setNouvelItem(e.target.value)}
           onKeyDown={(e) => {
@@ -269,10 +318,17 @@ function NoteItemsDraft({
             }
           }}
           aria-label="Ajouter un item"
+          maxLength={LONGUEURS_NOTE.item}
           placeholder="Ajouter un item…"
-          className={`${input} min-w-0 flex-1 py-1.5`}
+          className={CHAMP_ITEM}
         />
-        <button type="button" onClick={ajouter} aria-label="Ajouter l'item" className={`${ghostButton} shrink-0`}>
+        <button
+          type="button"
+          onClick={ajouter}
+          disabled={!nouvelItem.trim()}
+          aria-label="Ajouter l'item"
+          className={BOUTON_AJOUTER_ITEM}
+        >
           Ajouter
         </button>
       </div>
@@ -384,6 +440,7 @@ export function NoteForm({
         <input
           id={`${uid}-titre`}
           name="titre"
+          maxLength={LONGUEURS_NOTE.titre}
           required={type === "texte"}
           defaultValue={note?.titre ?? initial?.titre}
           className={input}
@@ -398,6 +455,7 @@ export function NoteForm({
           <textarea
             id={`${uid}-contenu`}
             name="contenu"
+            maxLength={LONGUEURS_NOTE.contenu}
             rows={note ? 12 : 5}
             value={contenu}
             onChange={(e) => setContenu(e.target.value)}
@@ -426,7 +484,7 @@ export function NoteForm({
             onClick={() => setCouleur(null)}
             aria-label="Aucune couleur"
             aria-pressed={couleur === null}
-            className={`${PASTILLE_COULEUR} bg-surface ${couleur === null ? "border-kcal" : "border-control-border"}`}
+            className={`${PASTILLE_COULEUR} border-control-border bg-surface ${couleur === null ? PASTILLE_CHOISIE : ""}`}
           />
           {NOTE_PALETTE.map((c) => (
             <button
@@ -435,7 +493,7 @@ export function NoteForm({
               onClick={() => setCouleur(c.cle)}
               aria-label={c.label}
               aria-pressed={couleur === c.cle}
-              className={`${PASTILLE_COULEUR} ${couleur === c.cle ? "border-kcal" : "border-line"}`}
+              className={`${PASTILLE_COULEUR} border-line ${couleur === c.cle ? PASTILLE_CHOISIE : ""}`}
               style={{ backgroundColor: `var(--note-${c.cle})` }}
             />
           ))}
@@ -452,11 +510,13 @@ export function NoteForm({
                 type="button"
                 onClick={() => toggleTag(tag.id)}
                 aria-pressed={tagIds.includes(tag.id)}
-                className={`${zoneTapPill} max-w-full truncate rounded-full px-2.5 py-1 text-caption font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${
-                  tagIds.includes(tag.id) ? "bg-kcal text-on-kcal" : "bg-surface-alt text-ink-2"
+                // `truncate` sur le texte : sur le bouton, son `overflow: hidden`
+                // rognait la zone de tap étendue (`zoneTapPill`).
+                className={`${zoneTapPill} max-w-full rounded-full px-2.5 py-1 text-caption font-semibold transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
+                  tagIds.includes(tag.id) ? "bg-kcal text-on-kcal" : "bg-surface-alt text-ink-2 hover:text-ink"
                 }`}
               >
-                #{tag.nom}
+                <span className="block truncate">#{tag.nom}</span>
               </button>
             ))}
           </div>
@@ -482,7 +542,7 @@ export function NoteForm({
         </p>
       )}
 
-      <button type="submit" disabled={pending} className={primaryButton}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={primaryButton}>
         {pending ? "Enregistrement…" : note ? "Enregistrer" : "Ajouter"}
       </button>
     </form>

@@ -342,6 +342,25 @@ textarea::placeholder {
   color: var(--ink-3);
 }
 
+/* Surfaces du navigateur aux couleurs de l'app : sélection de texte, curseur de
+   saisie et contrôles natifs (cases, radios, curseurs) prennent le vert Kcal au
+   lieu du bleu système (The One Accent Rule). Un `accent-*` local (Officine)
+   reste prioritaire. La sélection mélange le vert au fond plutôt qu'un aplat :
+   le texte sélectionné garde sa couleur et son contraste, en clair comme en sombre. */
+:root {
+  accent-color: var(--accent-kcal);
+  -webkit-tap-highlight-color: transparent;
+}
+::selection {
+  background: color-mix(in oklch, var(--accent-kcal) 26%, transparent);
+  color: inherit;
+}
+input,
+textarea,
+[contenteditable] {
+  caret-color: var(--accent-kcal);
+}
+
 /* Clavier virtuel ouvert (MasquageSaisie pose data-saisie sur <html>) : la barre
    du bas et les boutons flottants s'effacent pour ne pas couvrir la saisie. */
 html[data-saisie] [data-masquer-saisie] {

@@ -61,7 +61,9 @@ function GrilleJournee({
   );
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+    // Rayon et ombre des cartes voisines (`card`) : la frise est un conteneur
+    // de même rang que Tâches ou Repas (DESIGN.md, Escalating Round Rule).
+    <div className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
       {evenementsJournee.length > 0 && (
         <div className="flex flex-wrap gap-2 border-b border-line/60 px-3 py-2">
           {evenementsJournee.map((e) => (
@@ -218,20 +220,15 @@ export function DayTimeline({
       aria-labelledby="aujourdhui-frise"
       className="flex flex-col gap-2.5"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2
-            id="aujourdhui-frise"
-            className={sectionTitle}
-          >
-            Journée
-          </h2>
-          {resume && <p className="truncate text-small text-ink-2">{resume}</p>}
-        </div>
+      <div className="min-w-0">
+        <h2 id="aujourdhui-frise" className={sectionTitle}>
+          Journée
+        </h2>
+        {resume && <p className="truncate text-small tabular-nums text-ink-2">{resume}</p>}
       </div>
 
       {replie ? (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
+        <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-card">
           <p className="min-w-0 text-label text-ink-2">
             {libres[0]
               ? `Plus rien de prévu aujourd'hui · libre jusqu'à ${libres[libres.length - 1]?.fin ?? libres[0].fin}`

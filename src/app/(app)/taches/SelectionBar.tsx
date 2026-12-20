@@ -23,6 +23,10 @@ import { LIBELLES_REPORT, useReporterTaches } from "./useReporterTaches";
 const linkButtonSel =
   "relative inline-flex min-h-11 items-center rounded-xl px-2 text-label font-semibold text-kcal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
+// Bouton qui ouvre un panneau (Reporter, Changer de liste) : l'état ouvert se
+// voit aussi, pas seulement via `aria-expanded`.
+const PANNEAU_OUVERT = "aria-expanded:bg-surface-alt";
+
 const REPORTS = (Object.keys(LIBELLES_REPORT) as CibleReport[]).map((cible) => ({
   cible,
   label: LIBELLES_REPORT[cible],
@@ -189,19 +193,17 @@ export function SelectionBar({
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={vide}
           aria-expanded={panneau === "reporter"}
           onClick={() => setPanneau((p) => (p === "reporter" ? null : "reporter"))}
-          className={`${ghostButton} disabled:opacity-40`}
+          className={`${ghostButton} ${PANNEAU_OUVERT}`}
         >
           Reporter
         </button>
         <button
           type="button"
-          disabled={vide}
           aria-expanded={panneau === "liste"}
           onClick={() => setPanneau((p) => (p === "liste" ? null : "liste"))}
-          className={`${ghostButton} disabled:opacity-40`}
+          className={`${ghostButton} ${PANNEAU_OUVERT}`}
         >
           Changer de liste
         </button>

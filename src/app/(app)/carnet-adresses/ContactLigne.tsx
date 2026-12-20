@@ -9,7 +9,18 @@ import { EmailIcon, ItineraireIcon, ModifierIcon, TelephoneIcon } from "./icones
 // « Appeler » est la seule en vert plein : c'est le geste pour lequel on ouvre
 // un carnet d'adresses (One Accent Rule : les actions secondaires restent
 // bordées, aucune autre teinte).
-const ACTION = "inline-flex min-h-11 min-w-[6.5rem] flex-1 items-center justify-center gap-2 !px-3 text-label";
+const ACTION = "inline-flex min-h-11 min-w-0 items-center justify-center gap-2 !px-3 text-label";
+
+// Grille des actions selon leur nombre. Trois actions ne tiennent pas sur une
+// ligne de téléphone (≈ 313 px utiles à 375 px) : « Appeler » prend alors toute
+// la première ligne et les deux actions bordées se partagent la seconde, au lieu
+// de laisser « Itinéraire » seul en bas. Sur une fiche assez large (conteneur
+// ≥ 26rem), les trois reviennent sur une seule ligne.
+const GRILLE_ACTIONS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-2",
+  3: "grid-cols-2 @min-[26rem]:grid-cols-3 [&>:first-child]:col-span-2 @min-[26rem]:[&>:first-child]:col-span-1",
+};
 
 export function ContactLigne({
   contact,
@@ -23,14 +34,14 @@ export function ContactLigne({
 }) {
   const itineraire = lienItineraire(contact);
   const lieu = [contact.adresse, contact.ville].filter(Boolean).join(", ");
-  const aDesActions = Boolean(contact.telephone || contact.email || itineraire);
+  const nbActions = [contact.telephone, contact.email, itineraire].filter(Boolean).length;
   // Le nom accessible du bouton reste « Modifier X » ; le détail (numéro,
   // adresse, note) est relu en description au lieu d'être masqué par l'aria-label.
   const idDetail = useId();
   const aDuDetail = Boolean(contact.telephone || lieu || contact.note);
 
   return (
-    <li className="flex flex-col gap-3 rounded-row border border-line bg-surface p-3.5 shadow-card">
+    <li className="@container flex flex-col gap-3 rounded-row border border-line bg-surface p-3.5 shadow-card">
       <button
         type="button"
         onClick={onModifier}
@@ -56,8 +67,8 @@ export function ContactLigne({
         )}
       </button>
 
-      {aDesActions && (
-        <div className="flex flex-wrap gap-2">
+      {nbActions > 0 && (
+        <div className={`grid gap-2 ${GRILLE_ACTIONS[nbActions]}`}>
           {contact.telephone && (
             <a href={lienTel(contact.telephone)} aria-label={`Appeler ${contact.nom}`} className={`${primaryButton} ${ACTION}`}>
               <TelephoneIcon />

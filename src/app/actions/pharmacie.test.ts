@@ -150,7 +150,19 @@ describe("modifierNotion", () => {
 
   it("renvoie l'erreur Supabase", async () => {
     brancher(() => ({ error: { message: "ko" } }));
-    expect(await modifierNotion(ID, { titre: "x", contenu: "y", tags: [] })).toEqual({ ok: false, error: "ko" });
+    expect(await modifierNotion(ID, { titre: "x", contenu: "y", tags: [] })).toEqual({
+      ok: false,
+      error: "Impossible d'enregistrer la notion. Réessaie.",
+    });
+  });
+
+  it("refuse un id invalide ou un texte démesuré sans toucher la base", async () => {
+    const fake = brancher();
+    expect(await modifierNotion("pas-un-uuid", { titre: "x", contenu: "y", tags: [] })).toEqual({ ok: false, error: "Notion introuvable." });
+    expect(await modifierNotion(ID, { titre: "x".repeat(201), contenu: "y", tags: [] })).toMatchObject({ ok: false });
+    expect(await modifierNotion(ID, { titre: "x", contenu: "y".repeat(20001), tags: [] })).toMatchObject({ ok: false });
+    expect(await supprimerNotion("pas-un-uuid")).toEqual({ ok: false, error: "Notion introuvable." });
+    expect(fake.appels).toHaveLength(0);
   });
 });
 
@@ -162,7 +174,7 @@ describe("supprimerNotion", () => {
     expect(etat.revalidatePath).toHaveBeenCalledWith("/pharmacie");
 
     brancher(() => ({ error: { message: "ko" } }));
-    expect(await supprimerNotion(ID)).toEqual({ ok: false, error: "ko" });
+    expect(await supprimerNotion(ID)).toEqual({ ok: false, error: "Impossible de supprimer la notion. Réessaie." });
   });
 });
 
@@ -210,6 +222,10 @@ describe("référentiel", () => {
     expect(ecritures(fake.appels, "pharma_ref_molecules", "update")[0].payload).toMatchObject({ particularites: "Prendre le matin" });
 
     brancher(() => ({ error: { message: "ko" } }));
-    expect(await modifierMolecule(ID, { indications: ["HTA"], particularites: "" })).toEqual({ ok: false, error: "ko" });
+    expect(await modifierMolecule(ID, { indications: ["HTA"], particularites: "" })).toEqual({
+      ok: false,
+      error: "Impossible d'enregistrer le médicament. Réessaie.",
+    });
+    expect(await modifierMolecule("x", { indications: ["HTA"], particularites: "" })).toEqual({ ok: false, error: "Médicament introuvable." });
   });
 });

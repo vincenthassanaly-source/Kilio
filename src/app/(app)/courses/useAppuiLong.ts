@@ -8,7 +8,7 @@ import { vibrate } from "@/lib/haptics";
 // 8 px de glisser, donc par un défilement). Le clic qui suit un appui long
 // réussi est avalé pour ne pas cocher l'article en plus. Le clic droit (souris)
 // ouvre aussi le renommage.
-export const DELAI_APPUI_LONG_MS = 450;
+const DELAI_APPUI_LONG_MS = 450;
 const TOLERANCE_APPUI_LONG_PX = 8;
 
 export function useAppuiLong(onAppuiLong: () => void) {

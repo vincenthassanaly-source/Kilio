@@ -15,6 +15,7 @@ import {
 } from "date-fns";
 import { fr } from "date-fns/locale";
 import type { Tables } from "@/lib/supabase/types";
+import { Skeleton } from "@/components/skeletons/Skeleton";
 import type { Evenement } from "@/app/actions/evenements";
 import { getCreneauxDuJour } from "@/lib/agenda/planning-travail";
 import { getBlocInterval, layoutChevauchements } from "@/lib/agenda/compute";
@@ -75,10 +76,12 @@ export function WeekView({
   onSelectEvenement,
   onSelectTache,
   evenementsFiables = true,
+  evenementsEnChargement = false,
 }: {
   // false tant que les événements sont en chargement ou en échec : on
   // n'affirme alors pas « rien de prévu cette semaine ».
   evenementsFiables?: boolean;
+  evenementsEnChargement?: boolean;
   taches: Tache[];
   creneaux: Tables<"horaires_travail_creneaux">[];
   exceptions: Tables<"horaires_travail_exceptions">[];
@@ -208,7 +211,6 @@ export function WeekView({
     el.scrollLeft = indexAujourdhui * largeurColonne;
   }, [containerWidth]);
 
-
   const semaineVide = [...parJour.values()].every(
     (j) => j.dayTachesAvecHeure.length + j.bandeTaches.length + j.dayEvenements.length + j.bandeEvenements.length === 0
   );
@@ -225,6 +227,11 @@ export function WeekView({
         onToday={() => onChangeDate(startOfToday())}
       />
 
+      {evenementsEnChargement && (
+        <div role="status" aria-label="Chargement des événements" className="flex justify-center">
+          <Skeleton className="h-5 w-40" />
+        </div>
+      )}
       {semaineVide && evenementsFiables && (
         <p className="text-center text-small text-ink-2">Rien de prévu cette semaine.</p>
       )}
@@ -288,11 +295,11 @@ export function WeekView({
                       dayEvenements.length + bandeEvenements.length,
                       [...bandeEvenements.map((e) => e.titre), ...bandeTaches.map((t) => t.titre)].slice(0, 3)
                     )}
-                    className="sticky top-0 z-10 flex h-11 flex-col items-center justify-center gap-0 border-b border-line bg-surface text-center text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kcal focus-visible:ring-offset-2"
+                    className="sticky top-0 z-10 flex h-11 flex-col items-center justify-center gap-0 border-b border-line bg-surface text-center text-ink transition-colors duration-150 ease-[var(--ease-out)] hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kcal focus-visible:ring-offset-2"
                   >
                     <span className="text-micro font-semibold">{format(day, "EEE", { locale: fr })}</span>
                     <span
-                      className={`text-micro ${
+                      className={`text-micro tabular-nums ${
                         isToday(day) ? "rounded-full bg-agenda px-1.5 font-bold text-on-agenda" : "text-ink-2"
                       } ${feries?.has(toISODate(day)) ? "font-semibold underline decoration-2 underline-offset-2" : ""}`}
                     >

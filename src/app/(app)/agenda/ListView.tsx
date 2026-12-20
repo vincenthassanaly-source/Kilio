@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { compareAsc, format, isSameYear, startOfToday } from "date-fns";
 import { fr } from "date-fns/locale";
 import type { TacheAvecRelations } from "@/app/actions/taches";
 import type { Tables } from "@/lib/supabase/types";
 import type { Evenement } from "@/app/actions/evenements";
 import { libellePlage } from "@/lib/evenements/compute";
-import { TaskCard } from "../taches/TasksList";
+import { TaskCard } from "../taches/TaskCard";
 import { FerieBadge } from "@/components/FerieBadge";
 import { sectionTitle } from "@/lib/ui";
+import { ChevronIcon } from "@/components/icons";
+import { Skeleton } from "@/components/skeletons/Skeleton";
 import { ArchivedTasksSection } from "./ArchivedTasksSection";
 import { parseISODate, toISODate } from "@/lib/date/iso";
 import { majusculePremiere, sortByHeure } from "./date-utils";
@@ -30,6 +32,7 @@ export function ListView({
   tags,
   onSelectEvenement,
   fenetreEvenements,
+  evenementsEnChargement = false,
 }: {
   taches: TacheAvecRelations[];
   evenements?: Evenement[];
@@ -39,17 +42,23 @@ export function ListView({
   tags: Tables<"tags">[];
   // Période couverte par `evenements` (dates ISO) : annoncée en bas de liste.
   fenetreEvenements?: { debut: string; fin: string };
+  // Événements pas encore chargés : on ne prétend pas que « rien n'est prévu ».
+  evenementsEnChargement?: boolean;
 }) {
   const [passesOuverts, setPassesOuverts] = useState(false);
   const aujourdhuiIso = toISODate(startOfToday());
-  const actives = taches.filter((t) => !t.fait);
-  const archivees = taches
-    .filter((t) => t.fait)
-    .sort((a, b) => {
-      const dateCompare = (b.echeance ?? "").localeCompare(a.echeance ?? "");
-      if (dateCompare !== 0) return dateCompare;
-      return (b.heure ?? "").localeCompare(a.heure ?? "");
-    });
+  const actives = useMemo(() => taches.filter((t) => !t.fait), [taches]);
+  const archivees = useMemo(
+    () =>
+      taches
+        .filter((t) => t.fait)
+        .sort((a, b) => {
+          const dateCompare = (b.echeance ?? "").localeCompare(a.echeance ?? "");
+          if (dateCompare !== 0) return dateCompare;
+          return (b.heure ?? "").localeCompare(a.heure ?? "");
+        }),
+    [taches]
+  );
 
   const withDate = actives.filter((t) => t.echeance);
   const withoutDate = actives.filter((t) => !t.echeance);
@@ -97,8 +106,9 @@ export function ListView({
                   type="button"
                   onClick={() => onSelectEvenement?.(evenement)}
                   disabled={!onSelectEvenement}
-                  aria-label={`Événement ${evenement.titre}, ${plage}. Modifier`}
-                  className="flex min-h-11 w-full items-baseline gap-x-3 rounded-xl bg-agenda px-3 py-2 text-left text-label font-semibold text-on-agenda focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+                  // Le nom accessible commence par le texte visible (plage puis titre) : WCAG 2.5.3.
+                  aria-label={`${plage} ${evenement.titre}, événement. Modifier`}
+                  className="flex min-h-11 w-full items-baseline gap-x-3 rounded-xl bg-agenda px-3 py-2 text-left text-label font-semibold text-on-agenda transition-transform duration-150 ease-[var(--ease-out)] enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
                 >
                   <span className="shrink-0 whitespace-nowrap tabular-nums">{plage}</span>
                   <span className="min-w-0 break-words [overflow-wrap:anywhere]">{evenement.titre}</span>
@@ -114,7 +124,7 @@ export function ListView({
     );
   }
 
-  if (sortedDates.length === 0 && withoutDate.length === 0 && archivees.length === 0) {
+  if (!evenementsEnChargement && sortedDates.length === 0 && withoutDate.length === 0 && archivees.length === 0) {
     return (
       <p className="py-8 text-center text-ink-2 text-balance">
         Rien de prévu pour l&apos;instant. Ajoute une tâche ou un événement avec le bouton +.
@@ -133,20 +143,12 @@ export function ListView({
             className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
           >
             <span className={sectionTitle}>Jours passés ({passes.length})</span>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+            <span
+              aria-hidden
               className={`text-ink-2 transition-transform duration-200 ease-[var(--ease-out)] ${passesOuverts ? "rotate-180" : ""}`}
             >
-              <path d="M6 9l6 6 6-6" />
-            </svg>
+              <ChevronIcon sens="bas" size={16} />
+            </span>
           </button>
           {passesOuverts && passes.map((iso) => rendreJour(iso))}
         </div>
@@ -159,7 +161,13 @@ export function ListView({
             Aujourd&apos;hui · {titreJour(aujourdhuiIso)}
           </h2>
           {feries?.has(aujourdhuiIso) && <FerieBadge nom={feries.get(aujourdhuiIso)!} className="self-start" />}
-          <p className="text-label text-ink-2">Rien de prévu.</p>
+          {evenementsEnChargement ? (
+            <div role="status" aria-label="Chargement des événements">
+              <Skeleton className="h-11 w-full rounded-xl" />
+            </div>
+          ) : (
+            <p className="text-label text-ink-2">Rien de prévu.</p>
+          )}
         </div>
       )}
       {avenir.map((iso) => rendreJour(iso))}

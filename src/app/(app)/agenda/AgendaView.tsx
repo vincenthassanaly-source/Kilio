@@ -25,6 +25,7 @@ import { queryKeys } from "@/lib/query/keys";
 import { dismissInfoToasts, showToast } from "@/components/toast/toast-store";
 import { DUREE_TOAST_AVERTISSEMENT_MS, actualisationEchouee, etatListeTaches } from "@/lib/taches/compute";
 import { Modal } from "@/components/Modal";
+import { ErrorInline } from "@/components/ErrorInline";
 import { useBackClose } from "@/hooks/useBackClose";
 import { DayView } from "./DayView";
 import { WeekView } from "./WeekView";
@@ -39,6 +40,9 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 const AddTaskForm = dynamic(() => import("../taches/AddTaskForm").then((m) => m.AddTaskForm), {
   ssr: false,
 });
+
+// Fraîcheur du planning de travail (voir le commentaire de la requête).
+const STALE_PLANNING_MS = 30_000;
 
 type ViewKey = "jour" | "semaine" | "mois" | "liste";
 
@@ -88,20 +92,19 @@ export function AgendaView() {
   const { data: listes = [] } = useQuery({ queryKey: queryKeys.listes, queryFn: getListes });
   const { data: tags = [] } = useQuery({ queryKey: queryKeys.tags, queryFn: getTags });
   // Aucune mutation côté app sur ces deux tables (écrites uniquement hors
-  // Server Action, via le skill kilio-planning-travail) : `staleTime: 0`
-  // pour ne jamais rester en cache, contrairement à `taches` (dont les
-  // mutations in-app invalident déjà correctement le cache, cf. TaskCard) —
-  // reproduit la garantie de l'ancien `export const dynamic =
-  // "force-dynamic"` de cette route pour ces deux lectures précises.
+  // Server Action, via le skill kilio-planning-travail) : `staleTime` court
+  // plutôt que 0. La page les précharge et les hydrate : avec 0, chaque visite
+  // relançait aussitôt la même requête. 30 s (comme le défaut du dépôt) garde
+  // le planning frais d'une visite à l'autre sans double lecture.
   const { data: creneaux = [] } = useQuery({
     queryKey: queryKeys.planningTravail,
     queryFn: getPlanningTravail,
-    staleTime: 0,
+    staleTime: STALE_PLANNING_MS,
   });
   const { data: exceptions = [] } = useQuery({
     queryKey: queryKeys.planningTravailExceptions,
     queryFn: getPlanningTravailExceptions,
-    staleTime: 0,
+    staleTime: STALE_PLANNING_MS,
   });
 
   // Une actualisation ratée laisse les données en cache : on garde l'agenda
@@ -164,6 +167,7 @@ export function AgendaView() {
     isError: evenementsError,
     isPending: evenementsPending,
     isPlaceholderData: evenementsPlaceholder,
+    refetch: refetchEvenements,
   } = useQuery({
     queryKey: queryKeys.evenementsPlage(fenetreDebut, fenetreFin),
     queryFn: () => getEvenements(fenetreDebut, fenetreFin),
@@ -172,6 +176,7 @@ export function AgendaView() {
   // Tant que les événements ne sont pas réellement chargés (ou ont échoué),
   // l'agenda ne doit pas affirmer « journée libre ».
   const evenementsFiables = !evenementsError && !evenementsPending && !evenementsPlaceholder;
+  const evenementsEnChargement = !evenementsError && (evenementsPending || evenementsPlaceholder);
   const evenements = evenementsBruts.filter((e) => !evenementsMasques.has(e.id));
   // Jours fériés de la même fenêtre : informatifs, une panne de l'API ne bloque rien.
   const { data: joursFeries = [] } = useQuery({
@@ -347,8 +352,7 @@ export function AgendaView() {
       } else if (e.key === "e") {
         setMenuAjoutOpen(false);
         setEvenementForm({});
-      }
-      else return;
+      } else return;
       e.preventDefault();
     }
     window.addEventListener("keydown", surTouche);
@@ -535,9 +539,11 @@ export function AgendaView() {
       />
 
       {evenementsError && (
-        <p role="status" className={errorText}>
-          Événements indisponibles : ceux affichés peuvent être incomplets.
-        </p>
+        <ErrorInline
+          message="Événements indisponibles : ceux affichés peuvent être incomplets."
+          retry={() => refetchEvenements()}
+          niveau={2}
+        />
       )}
       {actualisationKo && (
         <p role="status" className={errorText}>
@@ -598,6 +604,7 @@ export function AgendaView() {
                       handleSelectTache(id);
                     }}
                     evenementsFiables={evenementsFiables}
+                    evenementsEnChargement={evenementsEnChargement}
                   />
                 )}
                 {view === "mois" && (
@@ -611,12 +618,14 @@ export function AgendaView() {
                     onChangeDate={handleChangeDate}
                     onSelectDay={selectDay}
                     evenementsFiables={evenementsFiables}
+                    evenementsEnChargement={evenementsEnChargement}
                   />
                 )}
               </div>
             </div>
           )}
-          {view === "liste" && <ListView
+          {view === "liste" && (
+            <ListView
               taches={taches}
               evenements={evenements}
               feries={feries}
@@ -624,7 +633,9 @@ export function AgendaView() {
               tags={tags}
               onSelectEvenement={(evenement) => setEvenementForm({ evenement })}
               fenetreEvenements={{ debut: fenetreDebut, fin: fenetreFin }}
-            />}
+              evenementsEnChargement={evenementsEnChargement}
+            />
+          )}
         </>
       )}
     </div>

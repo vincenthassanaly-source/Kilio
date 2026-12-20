@@ -18,6 +18,8 @@ import { jourTypePourDate, type JourType } from "@/lib/nutrition/planning";
 import { lireSaisieRepas } from "@/lib/nutrition/saisie-repas";
 import { estUuid } from "@/lib/uuid";
 
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
 export type JournalFormState = { error: string | null; ok?: boolean };
 
 // Résumé nutritionnel du jour (consommé + objectif), utilisé par la carte
@@ -39,6 +41,7 @@ export type ResumeNutritionJour = {
 // Dates (YYYY-MM-DD) marquées « entraînement » entre `debut` et `fin`
 // incluses (table jours_entrainement) ; toute autre date est un jour de repos.
 export async function getDatesEntrainement(debut: string, fin: string): Promise<string[]> {
+  if (!DATE_REGEX.test(debut) || !DATE_REGEX.test(fin)) throw new Error("Date invalide.");
   const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("jours_entrainement")
@@ -51,6 +54,7 @@ export async function getDatesEntrainement(debut: string, fin: string): Promise<
 }
 
 export async function getResumeNutritionJour(date: string): Promise<ResumeNutritionJour> {
+  if (!DATE_REGEX.test(date)) throw new Error("Date invalide.");
   const supabase = createAdminClient();
   const jourType = jourTypePourDate(date, await getDatesEntrainement(date, date));
 
@@ -208,6 +212,7 @@ export async function updateJournalEntry(
 }
 
 export async function removeJournalEntry(id: string) {
+  if (!estUuid(id)) throw new Error("Identifiant de repas invalide.");
   const supabase = createAdminClient();
   // Un repas de Menu validé pointe vers cette entrée (clé étrangère `on delete
   // set null`) : sans ceci il resterait « mangé » alors que le Journal n'a plus

@@ -72,7 +72,7 @@ export function TagsManager({ tags }: { tags: Tables<"tags">[] }) {
   const masques = useMasques("tag");
   const visibles = tags.filter((t) => !masques.has(t.id));
   if (visibles.length === 0) {
-    return <p className="text-ink-2">Aucun tag pour l&apos;instant.</p>;
+    return <p className="text-label text-ink-2">Aucun tag pour l&apos;instant.</p>;
   }
 
   return (

@@ -42,6 +42,7 @@ export type SyntheseSemaine = SyntheseHebdo & {
 
 /** Derniers relevés du corps, les plus récents d'abord. */
 export async function getMesuresRecentes(nb = 8): Promise<Mesure[]> {
+  if (!Number.isInteger(nb) || nb < 1 || nb > 200) nb = 8;
   const { data, error } = await createAdminClient()
     .from("mesures_corps")
     .select(COLONNES_MESURE)

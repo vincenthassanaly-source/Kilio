@@ -26,9 +26,7 @@ import { errorText, input, nameTextComplet, navArrowButton, primaryButton } from
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { ChevronIcon, PlusIcon } from "@/components/icons";
 import { MoinsIcon } from "../MoinsIcon";
-
-const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+import { anneauFocus as focusRing, boutonReessayer } from "../styles";
 
 /** Enregistre la saisie : `addJournalEntry` (Journal) ou `addMenuEntry` (Menus). */
 export type ActionSaisieRepas = (precedent: JournalFormState, formData: FormData) => Promise<JournalFormState>;
@@ -100,7 +98,7 @@ function LigneCatalogue({
       <button
         type="button"
         onClick={onChoisir}
-        className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl px-3 py-2 text-left transition-colors hover:bg-surface-alt active:bg-surface-alt ${focusRing}`}
+        className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl px-3 py-2 text-left transition-colors duration-150 ease-[var(--ease-out)] hover:bg-surface-alt active:bg-surface-alt ${focusRing}`}
       >
         <span className="min-w-0">
           <span className={`block ${nameTextComplet} font-semibold`}>{item.nom}</span>
@@ -185,7 +183,7 @@ function EtapeChoix({
             type="button"
             onClick={() => refetch()}
             disabled={isFetching}
-            className={`min-h-11 rounded-xl border border-line px-3 text-small font-semibold text-ink ${focusRing}`}
+            className={boutonReessayer}
           >
             {isFetching ? "Nouvel essai…" : "Réessayer"}
           </button>
@@ -331,7 +329,7 @@ function EtapeQuantite({
           <ChevronIcon sens="gauche" size={18} />
         </button>
         <div className="min-w-0">
-          <p className="truncate text-body font-bold text-ink">{item.nom}</p>
+          <p className="truncate text-body font-semibold text-ink">{item.nom}</p>
           <p className="truncate text-caption text-ink-2">{referenceKcal(item)}</p>
         </div>
       </div>
@@ -387,8 +385,10 @@ function EtapeQuantite({
               type="button"
               onClick={() => setTexte(String(r).replace(".", ","))}
               aria-pressed={valide && valeur === r}
-              className={`min-h-11 flex-1 rounded-xl border text-small font-semibold tabular-nums transition-colors ${focusRing} ${
-                valide && valeur === r ? "border-kcal/60 bg-kcal-soft text-kcal" : "border-line text-ink-2"
+              className={`min-h-11 flex-1 rounded-xl border text-small font-semibold tabular-nums transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] ${focusRing} ${
+                valide && valeur === r
+                  ? "border-kcal bg-kcal text-on-kcal"
+                  : "border-control-border bg-surface text-ink hover:bg-surface-alt"
               }`}
             >
               {formatNombre(r)}
@@ -461,7 +461,7 @@ function EtapeEdition({
           type="button"
           onClick={() => refetch()}
           disabled={isFetching}
-          className={`min-h-11 rounded-xl border border-line px-3 text-small font-semibold text-ink ${focusRing}`}
+          className={boutonReessayer}
         >
           {isFetching ? "Nouvel essai…" : "Réessayer"}
         </button>

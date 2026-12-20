@@ -13,7 +13,7 @@ import {
 } from "@/app/actions/verrou";
 import { BackLink } from "@/components/BackLink";
 import { Skeleton } from "@/components/skeletons/Skeleton";
-import { errorText, input, primaryButton, screenTitle } from "@/lib/ui";
+import { errorText, input, label, primaryButton, screenTitle } from "@/lib/ui";
 
 // Le module n'affiche rien (pas même un titre) tant que le serveur n'a pas ouvert la session de
 // 15 minutes : l'écran ci-dessous la demande avec l'empreinte du téléphone. Le vrai verrou est
@@ -62,6 +62,20 @@ export function VerrouGate({ children }: { children: ReactNode }) {
   // Code d'enregistrement du premier appareil : jamais gardé au-delà de l'écran.
   const [code, setCode] = useState("");
   const dernierePing = useRef(0);
+  // « Réessayer » (serveur injoignable) : jamais désactivé, pour garder le focus ; le libellé le dit.
+  const [reessai, setReessai] = useState(false);
+  const boutonRef = useRef<HTMLButtonElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  // Le bouton (et le champ du code) se désactivent pendant la lecture : après un échec, le focus
+  // clavier revient au champ du code, ou au bouton, au lieu de rester perdu sur la page.
+  const rendreFocus = useRef(false);
+  useEffect(() => {
+    if (enCours || !rendreFocus.current) return;
+    rendreFocus.current = false;
+    const actif = document.activeElement;
+    if (actif && actif !== document.body && actif !== boutonRef.current && actif !== codeRef.current) return;
+    (codeRef.current ?? boutonRef.current)?.focus();
+  }, [enCours]);
 
   // Une session déjà ouverte ou un écran de verrouillage déjà affiché ne sont pas remplacés par
   // une erreur passagère : seul le premier chargement montre l'erreur.
@@ -162,6 +176,9 @@ export function VerrouGate({ children }: { children: ReactNode }) {
   if (phase.nom === "chargement") {
     return (
       <div className="flex flex-col gap-4" aria-busy="true">
+        <span className="sr-only" role="status">
+          Ouverture du Journal…
+        </span>
         <div className="h-5" aria-hidden="true" />
         <Skeleton className="h-[1.925rem] w-36 rounded-xl" />
         <Skeleton className="h-[60vh] w-full rounded-card" />
@@ -173,11 +190,21 @@ export function VerrouGate({ children }: { children: ReactNode }) {
     return (
       <div className="flex flex-col items-start gap-4">
         <BackLink href="/plus">Plus</BackLink>
+        <h1 className={screenTitle}>Journal</h1>
         <p className={errorText} role="alert">
           {phase.message}
         </p>
-        <button type="button" className={`${primaryButton} min-h-11`} onClick={() => void verifier()}>
-          Réessayer
+        <button
+          type="button"
+          aria-busy={reessai}
+          className={`${primaryButton} min-h-11`}
+          onClick={() => {
+            if (reessai) return;
+            setReessai(true);
+            void verifier().finally(() => setReessai(false));
+          }}
+        >
+          {reessai ? "Nouvel essai…" : "Réessayer"}
         </button>
       </div>
     );
@@ -204,22 +231,41 @@ export function VerrouGate({ children }: { children: ReactNode }) {
               : "Entre ton code d'enregistrement, puis enregistre l'empreinte ou le visage de ce téléphone. Seul cet appareil pourra ouvrir le module."}
       </p>
       {codeRequis && inscriptionOuverte && (
-        <input
-          type="password"
-          className={`${input} w-full max-w-xs text-center`}
-          aria-label="Code d'enregistrement"
-          autoComplete="off"
-          value={code}
-          disabled={enCours}
-          onChange={(e) => setCode(e.target.value)}
-        />
+        <div className="flex w-full max-w-xs flex-col gap-1.5">
+          <label htmlFor="verrou-code" className={label}>
+            Code d&apos;enregistrement
+          </label>
+          <input
+            ref={codeRef}
+            id="verrou-code"
+            type="password"
+            className={`${input} w-full text-center`}
+            autoComplete="off"
+            enterKeyHint="go"
+            value={code}
+            disabled={enCours}
+            onChange={(e) => setCode(e.target.value)}
+            // Entrée lance l'enregistrement, comme le bouton (clavier physique et touche « OK » du téléphone).
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || enCours || code.trim() === "") return;
+              e.preventDefault();
+              rendreFocus.current = true;
+              void deverrouiller(false);
+            }}
+          />
+        </div>
       )}
       {configure && (codeRequis ? inscriptionOuverte : true) && (
         <button
+          ref={boutonRef}
           type="button"
           className={`${primaryButton} min-h-11 px-6`}
           disabled={enCours || (codeRequis && code.trim() === "")}
-          onClick={() => void deverrouiller(inscrit)}
+          aria-busy={enCours}
+          onClick={() => {
+            rendreFocus.current = true;
+            void deverrouiller(inscrit);
+          }}
         >
           {enCours ? "Lecture en cours…" : inscrit ? "Déverrouiller" : "Enregistrer mon empreinte"}
         </button>

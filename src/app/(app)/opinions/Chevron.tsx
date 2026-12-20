@@ -16,7 +16,7 @@ export function Chevron({ ouvert, taille = 18 }: { ouvert?: boolean; taille?: nu
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className={`shrink-0 text-ink-3 transition-transform duration-200 motion-reduce:transition-none ${rotation}`}
+      className={`shrink-0 text-ink-3 transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none ${rotation}`}
     >
       <path d="m6 9 6 6 6-6" />
     </svg>

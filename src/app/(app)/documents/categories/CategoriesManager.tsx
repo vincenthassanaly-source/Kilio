@@ -31,6 +31,10 @@ import {
 // elle porte plusieurs cibles (lien, menu « … ») ou un formulaire.
 const LIGNE = "flex flex-col gap-2 rounded-row border border-line bg-surface p-3.5 shadow-card";
 
+// `ghostButton` n'a pas d'état désactivé : pendant l'envoi (ou nom vide), le
+// bouton s'estompe au lieu de sembler ignorer le tap.
+const GHOST_DESACTIVABLE = `${ghostButton} disabled:opacity-60 disabled:hover:bg-transparent`;
+
 function libelleNombre(nb: number) {
   return nb === 0 ? "Aucun document" : `${nb} document${nb > 1 ? "s" : ""}`;
 }
@@ -56,16 +60,20 @@ function AjoutCategorie() {
       <label htmlFor="nouvelle-categorie" className={labelClass}>
         Nouvelle catégorie
       </label>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <input
           id="nouvelle-categorie"
           value={nom}
           maxLength={CATEGORIE_MAX}
-          onChange={(e) => setNom(e.target.value)}
+          onChange={(e) => {
+            setNom(e.target.value);
+            // L'erreur portait sur le nom précédent : elle s'efface dès qu'on le corrige.
+            if (erreur) setErreur(null);
+          }}
           placeholder="Ex. Banque"
-          className={`${input} min-w-0 flex-1`}
+          className={`${input} min-w-[min(12rem,100%)] flex-1`}
         />
-        <button type="submit" disabled={enCours || !nom.trim()} className={primaryButton}>
+        <button type="submit" disabled={enCours || !nom.trim()} aria-busy={enCours} className={primaryButton}>
           Ajouter
         </button>
       </div>
@@ -132,7 +140,7 @@ function LigneCategorie({ categorie, autres }: { categorie: CategorieAvecCompte;
             className={`${input} py-1.5`}
           />
           <div className="flex items-center gap-2">
-            <button type="submit" disabled={enCours || !nom.trim()} className={ghostButton}>
+            <button type="submit" disabled={enCours || !nom.trim()} aria-busy={enCours} className={GHOST_DESACTIVABLE}>
               Enregistrer
             </button>
             <button
@@ -190,7 +198,7 @@ function LigneCategorie({ categorie, autres }: { categorie: CategorieAvecCompte;
             «&nbsp;{categorie.nom}&nbsp;» sera supprimée.
           </p>
           <div className="flex items-center gap-2">
-            <button type="submit" disabled={enCours || !cible} className={ghostButton}>
+            <button type="submit" disabled={enCours || !cible} aria-busy={enCours} className={GHOST_DESACTIVABLE}>
               Fusionner
             </button>
             <button
@@ -232,7 +240,7 @@ function LigneCategorie({ categorie, autres }: { categorie: CategorieAvecCompte;
         <Link
           href={`/documents?categorie=${encodeURIComponent(nom)}`}
           aria-label={`Voir les documents de la catégorie ${nom} (${libelleNombre(categorie.nb).toLowerCase()})`}
-          className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+          className="group flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
         >
           <div className="flex min-w-0 flex-col">
             <p className={nameTextComplet}>{nom}</p>
@@ -247,7 +255,8 @@ function LigneCategorie({ categorie, autres }: { categorie: CategorieAvecCompte;
             strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className="shrink-0 text-ink-3"
+            // Le chevron suit le survol : la ligne se lit comme un lien.
+            className="shrink-0 text-ink-3 transition-[color,transform] duration-150 ease-[var(--ease-out)] group-hover:translate-x-0.5 group-hover:text-ink-2"
             aria-hidden="true"
           >
             <path d="M9 6l6 6-6 6" />

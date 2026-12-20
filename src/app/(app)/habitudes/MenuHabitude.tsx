@@ -46,6 +46,11 @@ export function MenuHabitude({
   }
 
   function auClavier(e: React.KeyboardEvent) {
+    // Tab quitte le menu : il se referme au lieu de rester ouvert derrière le focus (comme <MenuActions>).
+    if (e.key === "Tab" && ouvert) {
+      setOuvert(false);
+      return;
+    }
     if (e.key === "Escape" && ouvert) {
       e.preventDefault();
       setOuvert(false);
@@ -71,7 +76,7 @@ export function MenuHabitude({
         aria-expanded={ouvert}
         disabled={disabled}
         onClick={() => setOuvert((o) => !o)}
-        className="relative -my-1.5 -mr-1.5 flex h-11 w-11 items-center justify-center rounded-xl text-ink-2 transition-[color,background-color,opacity,transform] hover:bg-surface-alt active:scale-[0.97] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+        className="relative -my-1.5 -mr-1.5 flex h-11 w-11 items-center justify-center rounded-xl text-ink-2 transition-[color,background-color,opacity,transform] hover:bg-surface-alt active:scale-[0.97] aria-expanded:bg-surface-alt disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <circle cx="5" cy="12" r="1.8" />

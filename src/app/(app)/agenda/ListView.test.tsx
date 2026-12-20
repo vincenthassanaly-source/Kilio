@@ -5,7 +5,7 @@ import { toISODate } from "@/lib/date/iso";
 import type { Evenement } from "@/app/actions/evenements";
 import { ListView } from "./ListView";
 
-vi.mock("../taches/TasksList", () => ({ TaskCard: () => null }));
+vi.mock("../taches/TaskCard", () => ({ TaskCard: () => null }));
 
 afterEach(cleanup);
 
@@ -46,5 +46,21 @@ describe("ListView : point de départ « Aujourd'hui »", () => {
     const titres = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent ?? "");
     expect(titres.filter((t) => t.startsWith("Aujourd'hui"))).toHaveLength(1);
     expect(screen.queryByText("Rien de prévu.")).toBeNull();
+  });
+});
+
+describe("ListView : événements en chargement", () => {
+  it("affiche un état de chargement au lieu de « Rien de prévu » tant que les événements arrivent", () => {
+    render(<ListView taches={[]} evenements={[]} listes={[]} tags={[]} evenementsEnChargement />);
+    expect(screen.queryByText(/Rien de prévu/)).toBeNull();
+    expect(screen.getByRole("status", { name: "Chargement des événements" })).toBeTruthy();
+  });
+});
+
+describe("ListView : nom accessible d'un événement", () => {
+  it("commence par le texte visible (plage puis titre)", () => {
+    rendre([evenement(aujourdhui)]);
+    const bouton = screen.getByRole("button", { name: /^09:00 – 10:00 Dentiste/ });
+    expect(bouton.getAttribute("aria-label")).toBe("09:00 – 10:00 Dentiste, événement. Modifier");
   });
 });

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAllRows } from "@/lib/supabase/pagination";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
+import { estUuid } from "@/lib/uuid";
 import { estNoteRevision, prochainEtatCarte } from "@/lib/pharmacie/srs";
 import type { PharmaRefSnapshot } from "@/lib/pharmacie/referentiel";
 import type { PharmaCarte, PharmaChapitre, PharmaMatiere, PharmaNotion, PharmaSnapshot } from "@/lib/pharmacie/types";
@@ -41,6 +42,7 @@ export async function getPharmacieSnapshot(): Promise<PharmaSnapshot> {
 // décider d'un rejeu. `quandISO` est l'instant réel de la réponse, pour
 // qu'un rejeu tardif ne décale pas l'échéance.
 export async function noterCarte(carteId: string, note: string, quandISO?: string): Promise<void> {
+  if (!estUuid(carteId)) throw new Error("Carte invalide.");
   if (!estNoteRevision(note)) throw new Error("Note de révision invalide.");
   const quand = quandISO ? new Date(quandISO) : new Date();
   if (Number.isNaN(quand.getTime())) throw new Error("Date invalide.");
@@ -64,6 +66,17 @@ export async function noterCarte(carteId: string, note: string, quandISO?: strin
   if (updateError) throw new Error(updateError.message);
 }
 
+// Bornes de saisie : l'id vient du client (non fiable) et une erreur Postgres brute ne doit jamais lui être renvoyée.
+const TITRE_MAX = 200;
+const CONTENU_MAX = 20000;
+const PARTICULARITES_MAX = 5000;
+const INDICATION_MAX = 300;
+
+function echecEcriture(contexte: string, message: string, texte: string): ActionResult {
+  console.error(`${contexte}:`, message);
+  return fail(texte);
+}
+
 function nettoyerTags(brut: string[]): string[] {
   return [...new Set(brut.map((t) => t.trim().toLowerCase()).filter(Boolean))].slice(0, 12);
 }
@@ -72,26 +85,30 @@ export async function modifierNotion(
   id: string,
   champs: { titre: string; contenu: string; tags: string[] }
 ): Promise<ActionResult> {
+  if (!estUuid(id)) return fail("Notion introuvable.");
   const titre = champs.titre.trim();
   const contenu = champs.contenu.trim();
   if (!titre) return fail("Le titre est requis.");
   if (!contenu) return fail("Le contenu est requis.");
+  if (titre.length > TITRE_MAX) return fail(`Le titre est trop long (${TITRE_MAX} caractères au plus).`);
+  if (contenu.length > CONTENU_MAX) return fail(`Le contenu est trop long (${CONTENU_MAX} caractères au plus).`);
 
   const supabase = createAdminClient();
   const { error } = await supabase
     .from("pharma_notions")
     .update({ titre, contenu, tags: nettoyerTags(champs.tags), updated_at: new Date().toISOString() })
     .eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return echecEcriture("modifierNotion", error.message, "Impossible d'enregistrer la notion. Réessaie.");
 
   revalidatePath("/pharmacie");
   return ok();
 }
 
 export async function supprimerNotion(id: string): Promise<ActionResult> {
+  if (!estUuid(id)) return fail("Notion introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("pharma_notions").delete().eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return echecEcriture("supprimerNotion", error.message, "Impossible de supprimer la notion. Réessaie.");
 
   revalidatePath("/pharmacie");
   return ok();
@@ -131,16 +148,19 @@ export async function modifierMolecule(
   id: string,
   champs: { indications: string[]; particularites: string }
 ): Promise<ActionResult> {
+  if (!estUuid(id)) return fail("Médicament introuvable.");
   const indications = [...new Set(champs.indications.map((i) => i.trim()).filter(Boolean))].slice(0, 20);
   if (indications.length === 0) return fail("Au moins une indication est requise.");
+  if (indications.some((i) => i.length > INDICATION_MAX)) return fail(`Une indication est trop longue (${INDICATION_MAX} caractères au plus).`);
   const particularites = champs.particularites.trim();
+  if (particularites.length > PARTICULARITES_MAX) return fail(`Les particularités sont trop longues (${PARTICULARITES_MAX} caractères au plus).`);
 
   const supabase = createAdminClient();
   const { error } = await supabase
     .from("pharma_ref_molecules")
     .update({ indications, particularites: particularites || null })
     .eq("id", id);
-  if (error) return fail(error.message);
+  if (error) return echecEcriture("modifierMolecule", error.message, "Impossible d'enregistrer le médicament. Réessaie.");
 
   revalidatePath("/pharmacie/referentiel");
   return ok();

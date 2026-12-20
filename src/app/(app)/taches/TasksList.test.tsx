@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TasksList } from "./TasksList";
 import { queryKeys } from "@/lib/query/keys";
@@ -106,7 +106,7 @@ describe("TasksList.SortableTachesList.handleDragEnd (CLICK-PATH-303)", () => {
       </QueryClientProvider>
     );
 
-    expect(capturedOnDragEnd).toBeDefined();
+    await waitFor(() => expect(capturedOnDragEnd).toBeDefined());
     await capturedOnDragEnd!(buildDragEndEvent("a", "b"));
 
     expect(calls).toEqual(["cancelQueries", "setQueryData", "enregistrerOrdreTaches", "invalidateQueries"]);
@@ -128,6 +128,7 @@ describe("TasksList.SortableTachesList.handleDragEnd (CLICK-PATH-303)", () => {
       </QueryClientProvider>
     );
 
+    await waitFor(() => expect(capturedOnDragEnd).toBeDefined());
     await capturedOnDragEnd!(buildDragEndEvent("a", "b"));
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.taches });

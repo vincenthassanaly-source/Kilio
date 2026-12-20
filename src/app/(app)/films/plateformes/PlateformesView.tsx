@@ -96,7 +96,7 @@ export function PlateformesView() {
               {visibles.map((f) => (
                 <li key={f.id} className="flex min-h-16 items-center gap-3 rounded-row border border-line bg-surface px-3 py-2.5 shadow-card">
                   {urlLogo(f.logo) ? (
-                    // eslint-disable-next-line @next/next/no-img-element
+                    // eslint-disable-next-line @next/next/no-img-element -- source CDN/blob hors remotePatterns
                     <img src={urlLogo(f.logo) ?? undefined} alt="" width={40} height={40} loading="lazy" decoding="async" className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-ink/10" />
                   ) : (
                     <span aria-hidden="true" className="h-10 w-10 shrink-0 rounded-xl bg-surface-alt" />

@@ -42,6 +42,17 @@ describe("SaisieClavier : le brouillon survit à un démontage", () => {
     expect(zone().value).toBe("");
   });
 
+  it("rend le focus au champ une fois la note ajoutée (le bouton se désactive)", async () => {
+    const onAjouter = vi.fn().mockResolvedValue(true);
+    render(<SaisieClavier jour="2026-11-12" onAjouter={onAjouter} />);
+    fireEvent.change(zone(), { target: { value: "Note" } });
+    const bouton = screen.getByRole("button", { name: "Ajouter" });
+    bouton.focus();
+    fireEvent.click(bouton);
+    await waitFor(() => expect(zone()).toHaveFocus());
+    expect(bouton).toBeDisabled();
+  });
+
   it("garde le brouillon quand l'ajout échoue", async () => {
     const onAjouter = vi.fn().mockResolvedValue(false);
     const { unmount } = render(<SaisieClavier jour="2026-11-12" onAjouter={onAjouter} />);

@@ -120,6 +120,7 @@ function ApercuResume({
       <button
         type="button"
         disabled={occupe || rien}
+        aria-busy={occupe}
         onClick={() =>
           onAppliquer({
             mode: "resume",
@@ -168,6 +169,7 @@ function ApercuReformulation({
           <button
             type="button"
             disabled={occupe}
+            aria-busy={occupe}
             onClick={() => onAppliquer({ mode: "reformuler", contenu: proposition.contenu })}
             className={primaryButton}
           >
@@ -178,6 +180,11 @@ function ApercuReformulation({
     </div>
   );
 }
+
+// Pastille de tag suggéré : 36 px visibles, zone de tap portée à 44 px,
+// retour au tap et anneau de focus détaché (lisible sur l'aplat vert actif).
+const PASTILLE_TAG =
+  "relative min-h-9 rounded-full px-3 py-1.5 text-label font-semibold transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] after:absolute after:-inset-1 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 function basculer<T>(liste: T[], valeur: T): T[] {
   return liste.includes(valeur) ? liste.filter((v) => v !== valeur) : [...liste, valeur];
@@ -208,9 +215,7 @@ function ApercuTags({
               type="button"
               aria-pressed={actif}
               onClick={() => setIds((l) => basculer(l, tag.id))}
-              className={`relative min-h-9 rounded-full px-3 py-1.5 text-label font-semibold transition-colors after:absolute after:-inset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${
-                actif ? "bg-kcal text-on-kcal" : "bg-surface-alt text-ink-2"
-              }`}
+              className={`${PASTILLE_TAG} ${actif ? "bg-kcal text-on-kcal" : "bg-surface-alt text-ink-2 hover:text-ink"}`}
             >
               #{tag.nom}
             </button>
@@ -224,8 +229,8 @@ function ApercuTags({
               type="button"
               aria-pressed={actif}
               onClick={() => setNouveaux((l) => basculer(l, nom))}
-              className={`relative min-h-9 rounded-full border border-dashed px-3 py-1.5 text-label font-semibold transition-colors after:absolute after:-inset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${
-                actif ? "border-kcal bg-kcal text-on-kcal" : "border-line bg-surface text-ink-2"
+              className={`${PASTILLE_TAG} border border-dashed ${
+                actif ? "border-kcal bg-kcal text-on-kcal" : "border-control-border bg-surface text-ink-2 hover:text-ink"
               }`}
             >
               #{nom} <span className="ml-1 text-micro font-medium">nouveau</span>
@@ -236,6 +241,7 @@ function ApercuTags({
       <button
         type="button"
         disabled={occupe || rien}
+        aria-busy={occupe}
         onClick={() => onAppliquer({ mode: "tags", tagIds: ids, nouveaux })}
         className={primaryButton}
       >
@@ -318,7 +324,7 @@ export function AssistantNoteModal({
                   <button
                     type="button"
                     onClick={() => lancer(a.mode, false)}
-                    className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-line bg-surface p-3.5 text-left transition-[background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.99] hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+                    className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-line bg-surface p-3.5 text-left transition-[background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.99] hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
                   >
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-alt text-kcal">
                       <EtincelleIcon size={18} />

@@ -2,7 +2,7 @@
 
 import { use } from "react";
 import { TransitionLink } from "@/components/TransitionLink";
-import { cardTight, eyebrow, pillClasse, screenTitle, sectionTitle } from "@/lib/ui";
+import { eyebrow, pillClasse, screenTitle, sectionTitle } from "@/lib/ui";
 import { pluriel } from "@/lib/pharmacie/format";
 import { styleClasse } from "@/lib/pharmacie/couleurClasse";
 import {
@@ -17,7 +17,7 @@ import {
 import { IntrouvableCarte } from "../../../EtatSnapshot";
 import { RetourReferentiel } from "../../RetourReferentiel";
 import { AvecReferentiel, BlocInfo } from "../../EtatReferentiel";
-import { carteClasse, pastilleLien } from "../../../styles";
+import { carteClasse, carteLien, pastilleLien } from "../../../styles";
 
 export default function ClassePage({ params }: { params: Promise<{ classeId: string }> }) {
   const { classeId } = use(params);
@@ -47,7 +47,7 @@ export default function ClassePage({ params }: { params: Promise<{ classeId: str
               <div className="flex flex-col gap-1">
                 <RetourReferentiel />
                 {parent && <p className={eyebrow}>{chemin.slice(0, -1).map((c) => c.nom).join(" › ")}</p>}
-                <h1 className={screenTitle}>{classe.nom}</h1>
+                <h1 className={`${screenTitle} [overflow-wrap:anywhere]`}>{classe.nom}</h1>
                 {classe.atc && <span className={`${pillClasse} self-start`}>ATC {classe.atc}</span>}
               </div>
 
@@ -70,10 +70,10 @@ export default function ClassePage({ params }: { params: Promise<{ classeId: str
                       <li key={enfant.id}>
                         <TransitionLink
                           href={`/pharmacie/referentiel/classe/${enfant.id}`}
-                          className={`${cardTight} flex items-baseline justify-between gap-3`}
+                          className={`${carteLien} flex items-baseline justify-between gap-3`}
                         >
-                          <span className="text-body font-semibold text-ink">{enfant.nom}</span>
-                          <span className={`${eyebrow} shrink-0 font-normal`}>
+                          <span className="min-w-0 text-body font-semibold text-ink [overflow-wrap:anywhere]">{enfant.nom}</span>
+                          <span className={`${eyebrow} shrink-0 font-normal tabular-nums`}>
                             {pluriel(nbMoleculesDeClasse(snapshot, enfant.id), "molécule")}
                           </span>
                         </TransitionLink>
@@ -96,9 +96,9 @@ export default function ClassePage({ params }: { params: Promise<{ classeId: str
                         <li key={molecule.id}>
                           <TransitionLink
                             href={`/pharmacie/referentiel/medicament/${molecule.id}`}
-                            className={`${cardTight} flex flex-col gap-0.5`}
+                            className={`${carteLien} flex flex-col gap-0.5`}
                           >
-                            <span className="flex items-center gap-2 text-body font-semibold text-ink">
+                            <span className="flex items-center gap-2 text-body font-semibold text-ink [overflow-wrap:anywhere]">
                               <span aria-hidden className="size-2 shrink-0 rounded-full bg-[var(--classe)]" />
                               {molecule.dci}
                             </span>

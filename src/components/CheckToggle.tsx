@@ -47,7 +47,7 @@ export function CheckToggle({
       aria-label={label}
       aria-describedby={describedBy}
       aria-pressed={checked}
-      className={`relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${className}`}
+      className={`relative shrink-0 rounded-full transition-opacity disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${className}`}
     >
       {hitSlop > 0 && <span aria-hidden="true" className="absolute" style={{ inset: -hitSlop }} />}
       <motion.span

@@ -5,6 +5,7 @@ import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RECETTES_TAG } from "@/lib/nutrition/tags";
 import type { Enums } from "@/lib/supabase/types";
+import { estUuid } from "@/lib/uuid";
 
 export type IngredientFormState = { error: string | null };
 
@@ -17,7 +18,8 @@ export async function addIngredient(
   const unite = String(formData.get("unite") ?? "") as Enums<"unite_mesure">;
   const quantite = Number(formData.get("quantite"));
 
-  if (!recette_id || !aliment_id) {
+  if (!estUuid(recette_id)) return { error: "Recette introuvable." };
+  if (!estUuid(aliment_id)) {
     return { error: "Aliment requis." };
   }
   if (!Number.isFinite(quantite) || quantite <= 0) {
@@ -35,7 +37,7 @@ export async function addIngredient(
         error: "Cet aliment est déjà dans la recette : modifie sa quantité au lieu de le rajouter.",
       };
     }
-    return { error: error.message };
+    return { error: "L'ingrédient n'a pas pu être ajouté. Réessaie." };
   }
 
   revalidatePath(`/nutrition/recettes/${recette_id}`);
@@ -51,6 +53,7 @@ export async function updateIngredient(
   recette_id: string,
   quantite: number
 ): Promise<ActionResult> {
+  if (!estUuid(id) || !estUuid(recette_id)) return fail("Ingrédient introuvable.");
   if (!Number.isFinite(quantite) || quantite <= 0) {
     return fail("La quantité doit être un nombre positif.");
   }
@@ -75,6 +78,7 @@ export async function updateIngredient(
 }
 
 export async function removeIngredient(id: string, recette_id: string): Promise<ActionResult> {
+  if (!estUuid(id) || !estUuid(recette_id)) return fail("Ingrédient introuvable.");
   const supabase = createAdminClient();
   const { error, count } = await supabase
     .from("recette_ingredients")

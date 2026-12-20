@@ -111,6 +111,17 @@ describe("écritures unitaires", () => {
   });
 });
 
+describe("ids d'articles invalides", () => {
+  it("toggle, suppression, renommage et suppression groupée refusent un id mal formé sans écrire", async () => {
+    const fake = brancher();
+    await expect(toggleCourseItem("pas-un-uuid", true)).rejects.toThrow("Identifiant d'article invalide.");
+    await expect(deleteCourseItem("pas-un-uuid")).rejects.toThrow("Identifiant d'article invalide.");
+    await expect(updateCourseItem("pas-un-uuid", "Lait")).rejects.toThrow("Identifiant d'article invalide.");
+    await expect(deleteCourseItems([ID1, "pas-un-uuid"])).rejects.toThrow("Identifiant d'article invalide.");
+    expect(fake.appels).toHaveLength(0);
+  });
+});
+
 describe("deleteCourseItems", () => {
   it("ne fait rien pour une liste vide", async () => {
     const fake = brancher();

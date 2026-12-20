@@ -7,7 +7,7 @@ import { card, linkButton } from "@/lib/ui";
 // overflow-hidden).
 export default function NotFound() {
   return (
-    <div
+    <main
       className="flex-1 overflow-y-auto px-4"
       style={{
         paddingTop: "calc(env(safe-area-inset-top) + 24px)",
@@ -25,6 +25,6 @@ export default function NotFound() {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

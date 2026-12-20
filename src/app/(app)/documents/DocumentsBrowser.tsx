@@ -16,6 +16,7 @@ import { normalizeSearch } from "@/lib/normalize";
 import { card, errorText, input, kcalPillTag, pillTag, primaryButton, screenTitle, secondaryButton, zoneTapPill } from "@/lib/ui";
 import { MenuActions } from "@/components/MenuActions";
 import { EtincelleIcon } from "@/components/EtincelleIcon";
+import { CheckIcon } from "@/components/icons";
 
 const TriVracModal = dynamic(() => import("./TriVracModal").then((m) => m.TriVracModal), { ssr: false });
 const ReorganiserModal = dynamic(() => import("./ReorganiserModal").then((m) => m.ReorganiserModal), { ssr: false });
@@ -34,8 +35,14 @@ const TRI_LABELS: Record<TriCle, string> = {
   categorie: "Catégorie A→Z",
 };
 
+// Contour `control-border` (≥ 3:1, comme les autres boutons icône du module :
+// `--line` est réservé aux séparations), retour au tap et anneau détaché.
 const BOUTON_ICONE =
-  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink-2 transition-colors hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal";
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-control-border bg-surface text-ink-2 transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-alt hover:text-ink active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+
+// Pastille de filtre : `pillTag` n'a ni anneau de focus ni retour au tap.
+const PASTILLE_FILTRE =
+  "inline-flex items-center gap-1 transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 function CategorieIcon() {
   return (
@@ -306,10 +313,11 @@ export function DocumentsBrowser({
                     type="button"
                     aria-pressed={actif}
                     onClick={() => toggleCategorie(nom)}
-                    className={`${actif ? kcalPillTag : pillTag} ${zoneTapPill}`}
+                    className={`${actif ? kcalPillTag : `${pillTag} hover:text-ink`} ${zoneTapPill} ${PASTILLE_FILTRE}`}
                   >
-                    {/* L'état ne tient pas qu'à la couleur : coche + aria-pressed. */}
-                    {actif && <span aria-hidden="true">✓ </span>}
+                    {/* L'état ne tient pas qu'à la couleur : coche + aria-pressed.
+                        Coche tracée plutôt que le glyphe « ✓ », qui dépend de la police. */}
+                    {actif && <CheckIcon size={11} />}
                     {nom} <span className="tabular-nums opacity-70">{nb}</span>
                   </button>
                 );
@@ -368,7 +376,7 @@ export function DocumentsBrowser({
               <button
                 type="button"
                 onClick={() => modifierRecherche("")}
-                className="min-h-11 shrink-0 rounded-xl px-2 text-label font-semibold text-kcal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+                className="min-h-11 shrink-0 rounded-xl px-2 text-label font-semibold text-kcal transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-kcal/10 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
               >
                 Effacer
               </button>

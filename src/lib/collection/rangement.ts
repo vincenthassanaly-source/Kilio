@@ -66,12 +66,12 @@ export function construirePromptRangement(
 
 /**
  * Lit la réponse brute de Gemini sans lui faire confiance : renvoie l'indice
- * (0 = première) de la collection choisie, ou null si « aucune », hors liste
- * ou illisible.
+ * (0 = première) de la collection choisie, ou null si « aucune » (0) ou hors
+ * liste. Lève si la structure est inexploitable (pas de numéro entier).
  */
 export function lireReponseRangement(brut: unknown, nbCollections: number): number | null {
   const numero = typeof brut === "object" && brut !== null ? (brut as Record<string, unknown>).numero : undefined;
-  if (typeof numero !== "number" || !Number.isInteger(numero)) return null;
+  if (typeof numero !== "number" || !Number.isInteger(numero)) throw new Error("Réponse de rangement inexploitable");
   if (numero < 1 || numero > nbCollections) return null;
   return numero - 1;
 }

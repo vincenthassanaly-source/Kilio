@@ -115,6 +115,7 @@ function Formulaire({ detail }: { detail: EntrainementDetail | null }) {
           <span className={label}>Durée (minutes)</span>
           <input
             inputMode="numeric"
+            autoComplete="off"
             value={dureeMin}
             onChange={(e) => /^\d{0,4}$/.test(e.target.value) && setDureeMin(e.target.value)}
             className={input}
@@ -153,8 +154,8 @@ function Formulaire({ detail }: { detail: EntrainementDetail | null }) {
         </p>
       )}
 
-      <button type="button" className={`${primaryButton} h-12`} onClick={() => void enregistrer()} disabled={enCours}>
-        Enregistrer
+      <button type="button" className={`${primaryButton} h-12`} onClick={() => void enregistrer()} disabled={enCours} aria-busy={enCours}>
+        {enCours ? "Enregistrement…" : "Enregistrer"}
       </button>
 
       <SelecteurExercices

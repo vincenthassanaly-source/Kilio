@@ -143,7 +143,8 @@ function lignes(valeur: unknown): Record<string, unknown>[] {
 }
 
 /**
- * Lit la réponse brute sans lui faire confiance :
+ * Lit la réponse brute sans lui faire confiance (lève si la structure est
+ * inexploitable, ≠ trois listes vides valides) :
  * - fusions : numéros valides et distincts, une seule fois par source, jamais en
  *   chaîne (une cible qui est elle-même une source est écartée) ;
  * - renommages : jamais sur une collection fusionnée, nom non vide, qui change
@@ -158,7 +159,13 @@ export function lireReponseReorganisationCollections(
   elements: readonly ElementPourReorganisation[],
   collections: readonly CollectionPourReorganisation[]
 ): PropositionReorganisation {
-  const objet = typeof brut === "object" && brut !== null ? (brut as Record<string, unknown>) : {};
+  const objet = typeof brut === "object" && brut !== null ? (brut as Record<string, unknown>) : null;
+  // Structure inattendue : on lève (« réponse illisible » côté `analyserPaquet`)
+  // plutôt que de la faire passer pour un rangement déjà cohérent. Trois listes
+  // vides restent une réponse valide.
+  if (!objet || !Array.isArray(objet.deplacements) || !Array.isArray(objet.fusions) || !Array.isArray(objet.renommages)) {
+    throw new Error("Réponse de réorganisation inexploitable");
+  }
   const n = collections.length;
 
   // Fusions : la première demande pour une source gagne, puis on écarte les chaînes.

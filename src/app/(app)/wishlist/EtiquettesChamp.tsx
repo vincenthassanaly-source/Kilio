@@ -56,7 +56,7 @@ export function EtiquettesChamp({
           role="group"
           aria-labelledby={`${uid}-titre`}
           aria-describedby={plein ? `${uid}-plein` : undefined}
-          className="flex flex-wrap gap-2"
+          className="flex flex-wrap gap-x-2 gap-y-4"
         >
           {pastilles.map((e) => {
             const actif = cochee(e);
