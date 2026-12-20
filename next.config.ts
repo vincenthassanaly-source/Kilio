@@ -22,6 +22,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/vider-ma-tete", destination: "/journal", permanent: true },
       { source: "/vider-ma-tete/:path*", destination: "/journal/:path*", permanent: true },
+      // Module Scanner retiré : ses pages s'enregistraient dans Documents.
+      { source: "/scanner", destination: "/documents", permanent: true },
+      { source: "/scanner/:path*", destination: "/documents", permanent: true },
     ];
   },
   // En-têtes de durcissement (audit 2026-11-07) : aucun n'altère le rendu.

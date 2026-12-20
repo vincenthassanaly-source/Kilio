@@ -34,7 +34,6 @@ export const ROUTES: RouteContract[] = [
   { path: "/nutrition/menus", title: "Menus" },
   { path: "/nutrition/bilan", title: "Bilan" },
   { path: "/revue", title: "Revue de la semaine" },
-  { path: "/scanner", title: "Scanner" },
   { path: "/wishlist", title: "Wishlist" },
   { path: "/officine", title: "Officine" },
   { path: "/opinions", title: "Opinions" },
