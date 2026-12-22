@@ -11,6 +11,7 @@ const actions = vi.hoisted(() => ({
   getPlanningTravailExceptions: vi.fn(),
   getEvenements: vi.fn(),
   getJoursFeries: vi.fn(),
+  recherche: "",
 }));
 
 vi.mock("@/app/actions/taches", () => ({
@@ -29,16 +30,18 @@ vi.mock("@/app/actions/evenements", () => ({
 vi.mock("@/app/actions/jours-feries", () => ({ getJoursFeries: actions.getJoursFeries }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(actions.recherche),
 }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
 vi.mock("../_accueil/EvenementForm", () => ({ EvenementForm: () => null }));
-vi.mock("./DayView", () => ({ DayView: () => <div data-testid="vue-jour" /> }));
+vi.mock("./DayView", () => ({ DayView: ({ selectedDate }: { selectedDate: Date }) => <div data-testid="vue-jour">{selectedDate.toDateString()}</div> }));
 vi.mock("./WeekView", () => ({ WeekView: () => <div data-testid="vue-semaine" /> }));
 vi.mock("./MonthView", () => ({ MonthView: () => <div data-testid="vue-mois" /> }));
 vi.mock("./ListView", () => ({ ListView: () => <div data-testid="vue-liste" /> }));
 
 import { AgendaView } from "./AgendaView";
+import { memoriserVue } from "./vueMemorisee";
+import { makeTache } from "@/test/fixtures";
 
 function Wrapper({ children, client }: { children: ReactNode; client: QueryClient }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -51,6 +54,7 @@ function rendre() {
 
 beforeEach(() => {
   window.localStorage.clear();
+  actions.recherche = "";
   actions.getTachesAvecRelations.mockResolvedValue([]);
   actions.getListes.mockResolvedValue([]);
   actions.getTags.mockResolvedValue([]);
@@ -108,5 +112,32 @@ describe("AgendaView", () => {
     rendre();
     await screen.findByTestId("vue-jour");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("lien d'une notification : ouvre le jour de la tâche même si la vue mémorisée est Mois", async () => {
+    memoriserVue("mois");
+    actions.recherche = "tache=t1";
+    actions.getTachesAvecRelations.mockResolvedValue([makeTache({ id: "t1", echeance: "2027-03-04" })]);
+    rendre();
+    expect((await screen.findByTestId("vue-jour")).textContent).toBe(new Date(2027, 2, 4).toDateString());
+  });
+
+  it("date impossible dans le lien : ouvre aujourd'hui au lieu de planter", async () => {
+    actions.recherche = "date=2026-13-45";
+    rendre();
+    expect((await screen.findByTestId("vue-jour")).textContent).toBe(new Date().toDateString());
+  });
+
+  it("app laissée ouverte : passe au nouveau jour au retour, sauf si un autre jour est affiché", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 11, 22, 23, 30) });
+    try {
+      rendre();
+      expect((await screen.findByTestId("vue-jour")).textContent).toBe(new Date(2026, 11, 22).toDateString());
+      vi.setSystemTime(new Date(2026, 11, 23, 7, 0));
+      fireEvent(document, new Event("visibilitychange"));
+      expect(screen.getByTestId("vue-jour").textContent).toBe(new Date(2026, 11, 23).toDateString());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
