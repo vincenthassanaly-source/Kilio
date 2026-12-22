@@ -52,7 +52,9 @@ export function GlobalSearchBar({
   const setQuery = onValeur ?? setQueryInterne;
   const [resultats, setResultats] = useState<ResultatRecherche[]>([]);
   const [ouvert, setOuvert] = useState(false);
-  const [aRecherche, setARecherche] = useState(false);
+  // Recherche à laquelle correspondent `resultats` et `erreur` : pendant la
+  // suivante, on affiche « Recherche… », pas « Aucun résultat » de la précédente.
+  const [rechercheFaite, setRechercheFaite] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [erreur, setErreur] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -66,7 +68,7 @@ export function GlobalSearchBar({
       const q = query.trim();
       if (q.length < 2) {
         setResultats([]);
-        setARecherche(false);
+        setRechercheFaite(null);
         setActiveIndex(-1);
         return;
       }
@@ -82,13 +84,13 @@ export function GlobalSearchBar({
         if (!resultat.ok) {
           setErreur(resultat.error);
           setResultats([]);
-          setARecherche(true);
+          setRechercheFaite(q);
           setActiveIndex(-1);
           return;
         }
         setErreur(null);
         setResultats(resultat.data);
-        setARecherche(true);
+        setRechercheFaite(q);
         setActiveIndex(-1);
       });
     }, 300);
@@ -125,6 +127,8 @@ export function GlobalSearchBar({
 
   const flatItems = groupes.flatMap((g) => g.items);
 
+  const aJour = rechercheFaite === query.trim();
+
   function fermer() {
     setOuvert(false);
     setQuery("");
@@ -145,9 +149,10 @@ export function GlobalSearchBar({
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActiveIndex((i) => (i <= 0 ? flatItems.length - 1 : i - 1));
-    } else if (e.key === "Enter" && activeIndex >= 0) {
+    } else if (e.key === "Enter" && (activeIndex >= 0 || aJour)) {
+      // Sans choix aux flèches, Entrée (« Rechercher » du clavier mobile) ouvre le premier résultat.
       e.preventDefault();
-      selectionner(flatItems[activeIndex]);
+      selectionner(flatItems[Math.max(activeIndex, 0)]);
     }
   }
 
@@ -162,7 +167,12 @@ export function GlobalSearchBar({
         <input
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            // Fermée par Échap ou un tap ailleurs : retaper la rouvre.
+            setOuvert(true);
+          }}
+          onClick={() => setOuvert(true)}
           onFocus={() => setOuvert(true)}
           onKeyDown={handleKeyDown}
           placeholder="Rechercher dans Kilio…"
@@ -173,7 +183,8 @@ export function GlobalSearchBar({
           role="combobox"
           aria-autocomplete="list"
           autoComplete="off"
-          className={`${inputAvecIcone} min-h-11 w-full pr-9 ${prefixe ? "pl-[5.5rem]" : ""}`}
+          enterKeyHint="search"
+          className={`${inputAvecIcone} min-h-11 w-full text-ellipsis pr-9 ${prefixe ? "pl-[5.5rem]" : ""}`}
         />
         {isPending && (
           <span
@@ -190,13 +201,13 @@ export function GlobalSearchBar({
           className="absolute inset-x-0 top-[calc(100%+6px)] z-50 max-h-[70vh] overflow-y-auto rounded-row border border-line bg-surface p-2 shadow-float"
         >
           {groupes.length === 0 ? (
-            erreur ? (
+            erreur && aJour ? (
               <p role="alert" className="px-3 py-4 text-center text-label text-alert">
                 {erreur}
               </p>
             ) : (
               <p className="px-3 py-4 text-center text-label text-ink-2">
-                {aRecherche ? "Aucun résultat." : "Recherche…"}
+                {aJour ? "Aucun résultat." : "Recherche…"}
               </p>
             )
           ) : (
@@ -204,7 +215,7 @@ export function GlobalSearchBar({
               {groupes.map(({ module, items }) => (
                 <div key={module} className="flex flex-col gap-1">
                   <span
-                    className="px-2 pt-1 text-micro font-bold uppercase tracking-wide"
+                    className="px-2.5 pt-1 text-micro font-bold uppercase tracking-wide"
                     style={{ color: MODULE_INFO[module].accentVar }}
                   >
                     {MODULE_INFO[module].label}

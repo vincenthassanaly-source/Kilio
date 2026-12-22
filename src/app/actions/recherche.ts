@@ -1,7 +1,10 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { guillemetsPostgrest, motifContient } from "@/lib/supabase/like";
+import { guillemetsPostgrest } from "@/lib/supabase/like";
+import { contient, extraitAutour, motifSansAccents, sansAccents } from "@/lib/recherche/texte";
+import { sousTitreEvenement } from "@/lib/recherche/evenement";
+import { aujourdhuiParis } from "@/lib/date/paris";
 
 export type ModuleRecherche = "notes" | "taches" | "evenements" | "recettes" | "courses";
 
@@ -13,82 +16,76 @@ export type ResultatRecherche = {
   href: string;
 };
 
-const LIMIT_PAR_SOURCE = 5;
-
-function commenceParQuery(champ: string, query: string) {
-  return champ.toLowerCase().startsWith(query.toLowerCase());
-}
+const LIMITE_PAR_MODULE = 5;
+// Le motif `ilike` est volontairement large (une voyelle vaut n'importe quel
+// caractère, pour ignorer les accents) : on relit large, le tri fin se fait ici.
+// 1000 = plafond de lignes de PostgREST.
+const LIGNES_LUES = 1000;
 
 export async function rechercheGlobale(query: string): Promise<ResultatRecherche[]> {
   const q = query.trim();
   if (q.length < 2) return [];
 
   const supabase = createAdminClient();
-  const like = motifContient(q);
+  const like = motifSansAccents(q);
   const likeOr = guillemetsPostgrest(like);
 
-  const [
-    notesResult,
-    tachesResult,
-    recettesResult,
-    coursesResult,
-    evenementsResult,
-    noteItemsResult,
-  ] = await Promise.allSettled([
-      supabase
-        .from("notes")
-        .select("id, titre, contenu")
-        .or(`titre.ilike.${likeOr},contenu.ilike.${likeOr}`)
-        .limit(LIMIT_PAR_SOURCE),
-      supabase
-        .from("taches")
-        .select("id, titre, echeance, liste:listes_taches(nom)")
-        .ilike("titre", like)
-        .limit(LIMIT_PAR_SOURCE),
-      supabase
-        .from("recettes")
-        .select("id, nom")
-        .ilike("nom", like)
-        .limit(LIMIT_PAR_SOURCE),
-      supabase
-        .from("courses_items")
-        .select("id, libelle")
-        .ilike("libelle", like)
-        .limit(LIMIT_PAR_SOURCE),
-      supabase
-        .from("evenements")
-        .select("id, titre, date, heure")
-        .or(`titre.ilike.${likeOr},notes.ilike.${likeOr}`)
-        .order("date", { ascending: false })
-        .limit(LIMIT_PAR_SOURCE),
-      supabase
-        .from("note_items")
-        .select("note_id, libelle, note:notes(titre)")
-        .ilike("libelle", like)
-        .limit(LIMIT_PAR_SOURCE),
-    ]);
+  const sources = await Promise.allSettled([
+    supabase
+      .from("notes")
+      .select("id, titre, contenu")
+      .or(`titre.ilike.${likeOr},contenu.ilike.${likeOr}`)
+      .order("updated_at", { ascending: false })
+      .limit(LIGNES_LUES),
+    supabase
+      .from("taches")
+      .select("id, titre, echeance, fait, liste:listes_taches(nom)")
+      .ilike("titre", like)
+      .order("fait", { ascending: true })
+      .order("created_at", { ascending: false })
+      .limit(LIGNES_LUES),
+    supabase.from("recettes").select("id, nom").ilike("nom", like).order("nom").limit(LIGNES_LUES),
+    supabase
+      .from("courses_items")
+      .select("id, libelle")
+      .ilike("libelle", like)
+      .order("coche", { ascending: true })
+      .order("created_at", { ascending: false })
+      .limit(LIGNES_LUES),
+    supabase
+      .from("evenements")
+      .select("id, titre, notes, date, heure, toute_la_journee, recurrence_frequence, recurrence_fin")
+      .or(`titre.ilike.${likeOr},notes.ilike.${likeOr}`)
+      .order("date", { ascending: false })
+      .limit(LIGNES_LUES),
+    supabase
+      .from("note_items")
+      .select("note_id, libelle, note:notes(titre)")
+      .ilike("libelle", like)
+      .limit(LIGNES_LUES),
+  ]);
+  const [notesResult, tachesResult, recettesResult, coursesResult, evenementsResult, noteItemsResult] = sources;
 
   // Une source en échec (table absente, requête invalide) se traduisait par
   // « aucun résultat » sans aucune trace : on la journalise.
-  const sourcesEnEchec = [
-    notesResult,
-    tachesResult,
-    recettesResult,
-    coursesResult,
-    evenementsResult,
-    noteItemsResult,
-  ].flatMap((r) => (r.status === "rejected" ? [r.reason] : r.value.error ? [r.value.error] : []));
+  const sourcesEnEchec = sources.flatMap((r) =>
+    r.status === "rejected" ? [r.reason] : r.value.error ? [r.value.error] : []
+  );
   if (sourcesEnEchec.length > 0) console.error("rechercheGlobale : sources en échec", sourcesEnEchec);
+  // Tout a échoué (base injoignable) : l'écran doit dire que la recherche a
+  // échoué, pas qu'il n'y a « aucun résultat ».
+  if (sourcesEnEchec.length === sources.length) throw new Error("Recherche indisponible.");
 
   const resultats: ResultatRecherche[] = [];
 
   if (notesResult.status === "fulfilled" && notesResult.value.data) {
     for (const note of notesResult.value.data) {
+      if (!contient(note.titre, q) && !contient(note.contenu, q)) continue;
       resultats.push({
         id: note.id,
         module: "notes",
         titre: note.titre,
-        sousTitre: note.contenu || undefined,
+        sousTitre: extraitAutour(note.contenu, q) || undefined,
         href: "/notes",
       });
     }
@@ -96,11 +93,12 @@ export async function rechercheGlobale(query: string): Promise<ResultatRecherche
 
   if (tachesResult.status === "fulfilled" && tachesResult.value.data) {
     for (const tache of tachesResult.value.data) {
+      if (!contient(tache.titre, q)) continue;
       resultats.push({
         id: tache.id,
         module: "taches",
         titre: tache.titre,
-        sousTitre: tache.liste?.nom,
+        sousTitre: [tache.liste?.nom, tache.fait ? "Terminée" : null].filter(Boolean).join(" · ") || undefined,
         // Une tâche datée s'ouvre dans l'agenda (deep-link ?tache=).
         href: tache.echeance ? `/agenda?tache=${tache.id}` : "/taches",
       });
@@ -108,13 +106,16 @@ export async function rechercheGlobale(query: string): Promise<ResultatRecherche
   }
 
   if (evenementsResult.status === "fulfilled" && evenementsResult.value.data) {
+    const today = aujourdhuiParis();
     for (const evenement of evenementsResult.value.data) {
+      if (!contient(evenement.titre, q) && !contient(evenement.notes, q)) continue;
+      const { date, texte } = sousTitreEvenement(evenement, today);
       resultats.push({
         id: evenement.id,
         module: "evenements",
         titre: evenement.titre,
-        sousTitre: `${evenement.date} ${evenement.heure.slice(0, 5)}`,
-        href: `/agenda?date=${evenement.date}`,
+        sousTitre: texte,
+        href: `/agenda?date=${date}`,
       });
     }
   }
@@ -124,7 +125,7 @@ export async function rechercheGlobale(query: string): Promise<ResultatRecherche
   if (noteItemsResult.status === "fulfilled" && noteItemsResult.value.data) {
     const dejaVues = new Set(resultats.filter((r) => r.module === "notes").map((r) => r.id));
     for (const item of noteItemsResult.value.data) {
-      if (dejaVues.has(item.note_id)) continue;
+      if (dejaVues.has(item.note_id) || !contient(item.libelle, q)) continue;
       dejaVues.add(item.note_id);
       resultats.push({
         id: item.note_id,
@@ -138,6 +139,7 @@ export async function rechercheGlobale(query: string): Promise<ResultatRecherche
 
   if (recettesResult.status === "fulfilled" && recettesResult.value.data) {
     for (const recette of recettesResult.value.data) {
+      if (!contient(recette.nom, q)) continue;
       resultats.push({
         id: recette.id,
         module: "recettes",
@@ -149,6 +151,7 @@ export async function rechercheGlobale(query: string): Promise<ResultatRecherche
 
   if (coursesResult.status === "fulfilled" && coursesResult.value.data) {
     for (const item of coursesResult.value.data) {
+      if (!contient(item.libelle, q)) continue;
       resultats.push({
         id: item.id,
         module: "courses",
@@ -158,10 +161,15 @@ export async function rechercheGlobale(query: string): Promise<ResultatRecherche
     }
   }
 
-  return resultats.sort((a, b) => {
-    const aStart = commenceParQuery(a.titre, q);
-    const bStart = commenceParQuery(b.titre, q);
-    if (aStart === bStart) return 0;
-    return aStart ? -1 : 1;
-  });
+  // Titres qui commencent par la recherche d'abord (tri stable), puis les
+  // premiers de chaque module.
+  const debut = sansAccents(q);
+  const parModule = new Map<ModuleRecherche, number>();
+  return resultats
+    .sort((a, b) => Number(sansAccents(b.titre).startsWith(debut)) - Number(sansAccents(a.titre).startsWith(debut)))
+    .filter((r) => {
+      const n = (parModule.get(r.module) ?? 0) + 1;
+      parModule.set(r.module, n);
+      return n <= LIMITE_PAR_MODULE;
+    });
 }
