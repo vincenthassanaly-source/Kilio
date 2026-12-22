@@ -42,7 +42,7 @@ function payload(extra: Partial<EntrainementPayload> = {}): EntrainementPayload 
 
 describe("enregistrerEntrainement", () => {
   it("remplace l'entraînement, ses exercices et ses séries, et marque le jour d'entraînement", async () => {
-    const fake = fauxSupabase(avecCatalogue());
+    const fake = fauxSupabase(avecCatalogue((a) => (a.table === "entrainements" && a.action === "select" ? { data: { date: "2026-10-12" } } : undefined)));
 
     const resultat = await enregistrerEntrainement(fake.client as never, payload());
 
@@ -61,10 +61,10 @@ describe("enregistrerEntrainement", () => {
       "entrainement_id",
       ID_ENTRAINEMENT,
     ]);
-    expect(ecritures(fake.appels, "entrainement_exercices", "insert")[0].payload).toEqual([
+    expect(ecritures(fake.appels, "entrainement_exercices", "upsert")[0].payload).toEqual([
       { id: CLE, entrainement_id: ID_ENTRAINEMENT, exercice_id: ID_EXERCICE, ordre: 0, repos_s: 90 },
     ]);
-    const series = ecritures(fake.appels, "entrainement_series", "insert")[0].payload as Record<string, unknown>[];
+    const series = ecritures(fake.appels, "entrainement_series", "upsert")[0].payload as Record<string, unknown>[];
     expect(series.map((s) => [s.id, s.ordre, s.type_serie, s.poids_kg])).toEqual([
       [SERIE_1, 0, "echauffement", 40],
       [SERIE_2, 1, "normale", 82.46],
@@ -128,7 +128,7 @@ describe("enregistrerEntrainement", () => {
 
   it("signale un exercice disparu du catalogue", async () => {
     const fake = fauxSupabase(avecCatalogue((a: Appel): Reponse | undefined =>
-      a.table === "entrainement_exercices" && a.action === "insert" ? { error: { message: "fk" } } : undefined,
+      a.table === "entrainement_exercices" && a.action === "upsert" ? { error: { message: "fk" } } : undefined,
     ));
 
     const resultat = await enregistrerEntrainement(fake.client as never, payload());
@@ -151,7 +151,7 @@ describe("enregistrerEntrainement", () => {
 
   it("retire la séance incomplète quand l'écriture des séries échoue", async () => {
     const fake = fauxSupabase(avecCatalogue((a: Appel): Reponse | undefined =>
-      a.table === "entrainement_series" && a.action === "insert" ? { error: { message: "boom" } } : undefined,
+      a.table === "entrainement_series" && a.action === "upsert" ? { error: { message: "boom" } } : undefined,
     ));
 
     const resultat = await enregistrerEntrainement(fake.client as never, payload());
@@ -159,6 +159,33 @@ describe("enregistrerEntrainement", () => {
     expect(resultat.error).not.toBeNull();
     expect(ecritures(fake.appels, "entrainements", "delete")).toHaveLength(1);
     expect(ecritures(fake.appels, "jours_entrainement")).toHaveLength(0);
+  });
+
+  it.each(["entrainement_exercices", "entrainement_series"])(
+    "correction d'une séance de l'historique : un échec sur %s ne supprime rien",
+    async (table) => {
+      const fake = fauxSupabase(avecCatalogue((a) => {
+        if (a.table === "entrainements" && a.action === "select") return { data: { date: "2026-10-12" } };
+        return a.table === table && a.action !== "delete" ? { error: { message: "panne" } } : undefined;
+      }));
+
+      expect((await enregistrerEntrainement(fake.client as never, payload())).error).not.toBeNull();
+      expect(fake.appels.filter((a) => a.action === "delete")).toHaveLength(0);
+    },
+  );
+
+  it("séance déplacée à une autre date : l'ancien jour n'est plus un jour d'entraînement", async () => {
+    const fake = fauxSupabase(avecCatalogue((a) => {
+      if (a.table !== "entrainements" || a.action !== "select") return undefined;
+      return a.filtres.some((f) => f[1] === "date") ? { count: 0 } : { data: { date: "2026-10-10" } };
+    }));
+
+    await enregistrerEntrainement(fake.client as never, payload());
+
+    expect(ecritures(fake.appels, "jours_entrainement", "upsert").map((a) => a.payload)).toEqual([
+      expect.objectContaining({ date: "2026-10-12", entraine: true }),
+      expect.objectContaining({ date: "2026-10-10", entraine: false }),
+    ]);
   });
 
   it("échoue sans rien marquer quand l'écriture de l'entraînement échoue", async () => {

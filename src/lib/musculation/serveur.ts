@@ -130,12 +130,31 @@ export async function dernieresSeries(supabase: Client, exerciceIds: string[]): 
   return resultat;
 }
 
+/**
+ * Un jour où il ne reste aucune séance n'est plus un jour d'entraînement (sinon
+ * la cible kcal « entraînement » du Journal reste appliquée). Meilleur effort.
+ */
+async function libererJourSansSeance(supabase: Client, date: string): Promise<void> {
+  const { count, error } = await supabase
+    .from("entrainements")
+    .select("id", { count: "exact", head: true })
+    .eq("date", date);
+  if (error || count !== 0) return;
+  const { error: erreurJour } = await supabase
+    .from("jours_entrainement")
+    .upsert({ date, entraine: false, updated_at: new Date().toISOString() }, { onConflict: "date" });
+  if (erreurJour) console.error("libererJourSansSeance: jour d'entraînement non réinitialisé", erreurJour);
+}
+
 export type ResultatEnregistrement = { error: string | null };
 
 /**
  * Enregistre une séance terminée. Idempotent : les identifiants viennent du
  * client, donc renvoyer la même séance (reconnexion après un envoi dont la
  * réponse s'est perdue) la remplace sans créer de doublon.
+ * Sert aussi à corriger une séance de l'historique, qui n'a alors AUCUNE copie
+ * sur le téléphone : on écrit la nouvelle version avant de retirer ce qui n'en
+ * fait plus partie, et un échec ne supprime que ce que cet appel a créé.
  * Le jour devient un jour d'entraînement (cible kcal du Journal). Le type
  * (Push / Pull / Legs) est celui de la routine suivie, sinon celui choisi à la
  * fin d'une séance libre : c'est lui qui coche la semaine dans Aujourd'hui.
@@ -165,6 +184,18 @@ export async function enregistrerEntrainement(supabase: Client, payload: Entrain
     }
   }
 
+  const { data: existante, error: erreurLecture } = await supabase
+    .from("entrainements")
+    .select("date")
+    .eq("id", payload.id)
+    .maybeSingle();
+  if (erreurLecture) return echec;
+  // Séance nouvelle et incomplète : on la retire (cascade) plutôt que de la
+  // laisser cocher la semaine ; le client renvoie la séance complète ensuite.
+  const annuler = async () => {
+    if (!existante) await supabase.from("entrainements").delete().eq("id", payload.id);
+  };
+
   const { error: erreurEntrainement } = await supabase.from("entrainements").upsert({
     id: payload.id,
     type_seance: typeSeance,
@@ -177,14 +208,7 @@ export async function enregistrerEntrainement(supabase: Client, payload: Entrain
   });
   if (erreurEntrainement) return echec;
 
-  // Remplacement complet des exercices (les séries partent en cascade).
-  const { error: erreurSuppression } = await supabase
-    .from("entrainement_exercices")
-    .delete()
-    .eq("entrainement_id", payload.id);
-  if (erreurSuppression) return echec;
-
-  const { error: erreurExercices } = await supabase.from("entrainement_exercices").insert(
+  const { error: erreurExercices } = await supabase.from("entrainement_exercices").upsert(
     payload.exercices.map((e, ordre) => ({
       id: e.cle,
       entrainement_id: payload.id,
@@ -194,11 +218,11 @@ export async function enregistrerEntrainement(supabase: Client, payload: Entrain
     })),
   );
   if (erreurExercices) {
-    await supabase.from("entrainements").delete().eq("id", payload.id);
+    await annuler();
     return { error: "Un exercice de la séance n'existe plus dans le catalogue." };
   }
 
-  const { error: erreurSeries } = await supabase.from("entrainement_series").insert(
+  const { error: erreurSeries } = await supabase.from("entrainement_series").upsert(
     payload.exercices.flatMap((e) =>
       e.series.map((s, ordre) => ({
         id: s.id,
@@ -214,10 +238,27 @@ export async function enregistrerEntrainement(supabase: Client, payload: Entrain
     ),
   );
   if (erreurSeries) {
-    // Séance incomplète : on la retire (cascade) plutôt que de la laisser
-    // cocher la semaine ; le client renvoie la séance complète au prochain essai.
-    await supabase.from("entrainements").delete().eq("id", payload.id);
+    await annuler();
     return echec;
+  }
+
+  if (existante) {
+    // Ce que la nouvelle version ne contient plus. En cas d'échec la séance est
+    // seulement trop complète : renvoyer la même version termine le ménage.
+    const cles = payload.exercices.map((e) => e.cle);
+    const idsSeries = payload.exercices.flatMap((e) => e.series.map((s) => s.id));
+    const { error: erreurSuppression } = await supabase
+      .from("entrainement_exercices")
+      .delete()
+      .eq("entrainement_id", payload.id)
+      .not("id", "in", `(${cles.join(",")})`);
+    if (erreurSuppression) return echec;
+    const { error: erreurAnciennes } = await supabase
+      .from("entrainement_series")
+      .delete()
+      .in("entrainement_exercice_id", cles)
+      .not("id", "in", `(${idsSeries.join(",")})`);
+    if (erreurAnciennes) return echec;
   }
 
   // Best effort : la séance est déjà enregistrée, un échec ici ne doit pas la faire rejouer.
@@ -225,6 +266,7 @@ export async function enregistrerEntrainement(supabase: Client, payload: Entrain
     .from("jours_entrainement")
     .upsert({ date: jour, entraine: true, updated_at: new Date().toISOString() }, { onConflict: "date" });
   if (error) console.error("enregistrerEntrainement: jour d'entraînement non marqué", error);
+  if (existante && existante.date !== jour) await libererJourSansSeance(supabase, existante.date);
 
   return { error: null };
 }
@@ -338,6 +380,8 @@ export type ResultatRoutine = { error: string | null; id?: string };
 /**
  * Crée ou met à jour une routine. La mise à jour remplace tous les exercices
  * et séries (l'ordre fait foi) : l'éditeur envoie toujours la routine entière.
+ * Les anciennes lignes ne partent qu'une fois les nouvelles écrites : un échec
+ * en cours de route laisse la routine telle qu'elle était.
  */
 export async function enregistrerRoutine(supabase: Client, entree: RoutineEntree): Promise<ResultatRoutine> {
   const echec = { error: "La routine n'a pas pu être enregistrée. Réessaie." };
@@ -361,9 +405,6 @@ export async function enregistrerRoutine(supabase: Client, entree: RoutineEntree
     id = data.id;
   }
 
-  const { error: erreurSuppression } = await supabase.from("routine_exercices").delete().eq("routine_id", id);
-  if (erreurSuppression) return echec;
-
   const lignes = entree.exercices.map((e, ordre) => ({
     id: crypto.randomUUID(),
     routine_id: id,
@@ -372,7 +413,16 @@ export async function enregistrerRoutine(supabase: Client, entree: RoutineEntree
     repos_s: e.reposS,
   }));
   const { error: erreurExercices } = await supabase.from("routine_exercices").insert(lignes);
-  if (erreurExercices) return { error: "Un exercice de la routine n'existe plus dans le catalogue." };
+  // Nouvelle routine : la retirer (sinon chaque nouvel essai en créerait une vide
+  // de plus). Routine existante : ne retirer que les lignes de cet appel.
+  const annuler = () =>
+    entree.id
+      ? supabase.from("routine_exercices").delete().in("id", lignes.map((l) => l.id))
+      : supabase.from("routines").delete().eq("id", id);
+  if (erreurExercices) {
+    await annuler();
+    return { error: "Un exercice de la routine n'existe plus dans le catalogue." };
+  }
 
   const { error: erreurSeries } = await supabase.from("routine_series").insert(
     entree.exercices.flatMap((e, i) =>
@@ -388,7 +438,22 @@ export async function enregistrerRoutine(supabase: Client, entree: RoutineEntree
       })),
     ),
   );
-  if (erreurSeries) return echec;
+  if (erreurSeries) {
+    await annuler();
+    return echec;
+  }
+
+  if (entree.id) {
+    const { error: erreurSuppression } = await supabase
+      .from("routine_exercices")
+      .delete()
+      .eq("routine_id", id)
+      .not("id", "in", `(${lignes.map((l) => l.id).join(",")})`);
+    if (erreurSuppression) {
+      await annuler();
+      return echec;
+    }
+  }
 
   return { error: null, id };
 }
@@ -439,17 +504,31 @@ function enSerie(l: LigneSerie): RoutineSerie {
   };
 }
 
+const TAILLE_LOT_IDS = 100;
+
 /** Séries d'une liste de lignes `entrainement_exercices`, groupées par ligne et dans l'ordre. */
 async function lireSeriesParLigne(supabase: Client, ids: string[]): Promise<Map<string, RoutineSerie[]>> {
   const parLigne = new Map<string, RoutineSerie[]>();
   if (ids.length === 0) return parLigne;
-  const { data, error } = await supabase
-    .from("entrainement_series")
-    .select("entrainement_exercice_id, ordre, type_serie, poids_kg, reps, duree_s, distance_m, vitesse_kmh")
-    .in("entrainement_exercice_id", ids)
-    .order("ordre");
-  if (error) throw new Error(error.message);
-  for (const l of data ?? []) {
+  // Par lots : 200 séances font plus de 1000 séries (plafond silencieux de
+  // PostgREST, qui faussait les volumes) et une adresse trop longue pour le filtre.
+  const lots = Array.from({ length: Math.ceil(ids.length / TAILLE_LOT_IDS) }, (_, i) =>
+    ids.slice(i * TAILLE_LOT_IDS, (i + 1) * TAILLE_LOT_IDS),
+  );
+  const pages = await Promise.all(
+    lots.map((lot) =>
+      fetchAllRows((from, to) =>
+        supabase
+          .from("entrainement_series")
+          .select("entrainement_exercice_id, ordre, type_serie, poids_kg, reps, duree_s, distance_m, vitesse_kmh")
+          .in("entrainement_exercice_id", lot)
+          .order("ordre")
+          .order("id")
+          .range(from, to),
+      ),
+    ),
+  );
+  for (const l of pages.flat()) {
     const liste = parLigne.get(l.entrainement_exercice_id) ?? [];
     liste.push(enSerie(l));
     parLigne.set(l.entrainement_exercice_id, liste);
@@ -550,20 +629,7 @@ export async function supprimerEntrainement(supabase: Client, id: string): Promi
   const { error } = await supabase.from("entrainements").delete().eq("id", id);
   if (error) return { error: "La séance n'a pas pu être supprimée. Réessaie." };
 
-  // Le jour n'est plus un jour d'entraînement s'il ne reste aucune séance ce jour-là
-  // (sinon la cible kcal « entraînement » du Journal reste appliquée).
-  if (seance?.date) {
-    const { count } = await supabase
-      .from("entrainements")
-      .select("id", { count: "exact", head: true })
-      .eq("date", seance.date);
-    if (count === 0) {
-      const { error: erreurJour } = await supabase
-        .from("jours_entrainement")
-        .upsert({ date: seance.date, entraine: false, updated_at: new Date().toISOString() }, { onConflict: "date" });
-      if (erreurJour) console.error("supprimerEntrainement: jour d'entraînement non réinitialisé", erreurJour);
-    }
-  }
+  if (seance?.date) await libererJourSansSeance(supabase, seance.date);
   return { error: null };
 }
 
