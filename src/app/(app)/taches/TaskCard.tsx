@@ -33,6 +33,7 @@ import { ImageLightbox } from "@/components/ImageLightbox";
 import { useBackClose } from "@/hooks/useBackClose";
 import { vibrate } from "@/lib/haptics";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { oublierActionsPerimees } from "@/lib/offline/perimees";
 
 const AddTaskForm = dynamic(() => import("./AddTaskForm").then((m) => m.AddTaskForm), { ssr: false });
 
@@ -501,6 +502,7 @@ export const TaskCardView = memo(function TaskCardView({
       const nextFait = !tache.fait;
       try {
         await setTacheFait(tache.id, nextFait, tache.echeance);
+        void oublierActionsPerimees("taches", "setTacheFait", [tache.id, nextFait]);
         return { enfile: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;

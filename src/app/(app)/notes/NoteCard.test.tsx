@@ -122,6 +122,9 @@ describe("NoteCard - rollback scopé des mutations optimistes (CLICK-PATH-603)",
 
     await waitFor(() => expect(enqueueAction).toHaveBeenCalledWith("notes", "toggleEpingle", ["note-o", true]));
     expect(client.getQueryData<NoteAvecRelations[]>(queryKeys.notes)![0].epingle).toBe(true);
+    // Relire le serveur maintenant rendrait l'épingle à son ancien état jusqu'au rejeu.
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(client.getQueryState(queryKeys.notes)!.isInvalidated).toBe(false);
   });
 
   it("épingle : une erreur serveur (non réseau) n'est pas mise en file", async () => {

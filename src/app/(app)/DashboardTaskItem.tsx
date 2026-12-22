@@ -10,6 +10,7 @@ import { runAction } from "@/lib/actions/runAction";
 import { CheckToggle } from "@/components/CheckToggle";
 import { vibrate } from "@/lib/haptics";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { oublierActionsPerimees } from "@/lib/offline/perimees";
 
 export const DashboardTaskItem = memo(function DashboardTaskItem({
   id,
@@ -49,6 +50,7 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
       const nextFait = !fait;
       try {
         await setTacheFait(id, nextFait, echeance);
+        void oublierActionsPerimees("taches", "setTacheFait", [id, nextFait]);
         return { enfile: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;

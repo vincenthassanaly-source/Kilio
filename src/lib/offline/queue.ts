@@ -15,7 +15,7 @@ import {
 } from "@/app/actions/courses";
 import { enregistrerEntreeHabitude, supprimerHabitude } from "@/app/actions/habitudes";
 import { noterCarte } from "@/app/actions/pharmacie";
-import { isNetworkError } from "@/lib/network";
+import { estPannePassagere, isNetworkError } from "@/lib/network";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- ActionFn : signatures d'actions hétérogènes
 type ActionFn = (...args: any[]) => Promise<unknown>;
@@ -83,9 +83,10 @@ export type ResultatFlush = { synced: number; abandoned: number; restantes: numb
 // Rejoue les actions en attente dans l'ordre d'ajout, en vidant la file au
 // fur et à mesure. La décision après chaque échec vient de `flush-policy.ts`
 // (fonctions pures, testées séparément) :
-//   - erreur réseau -> on s'arrête (`break`), on retentera au prochain appel ;
-//   - erreur non réseau sous le seuil -> idem, mais le compteur de tentatives
-//     de CETTE action est persisté avant de s'arrêter ;
+//   - erreur réseau ou panne passagère -> on s'arrête (`break`), on retentera au
+//     prochain appel ;
+//   - erreur du serveur sous le seuil -> le compteur de tentatives de CETTE
+//     action est persisté, son module attend, les autres modules continuent ;
 //   - erreur non réseau au seuil, ou action `courses` ciblant un id
 //     temporaire jamais confirmé par le serveur -> l'action est retirée de
 //     la file et on CONTINUE avec les suivantes (peuvent appartenir à
@@ -126,13 +127,23 @@ const VERROU_REJEU = "kilio-offline-flush";
 async function rejouerFile(): Promise<ResultatFlush> {
   {
     const db = await preloadOfflineDb();
-    const pending = await db.pending_actions.orderBy("created_at").toArray();
+    // Par `id` (auto-incrémenté) et non par `created_at` : l'ordre des gestes
+    // reste juste même si l'horloge du téléphone a été reculée entre-temps.
+    const pending = await db.pending_actions.orderBy("id").toArray();
     if (pending.length === 0) return { synced: 0, abandoned: 0, restantes: 0 };
 
     let synced = 0;
     let abandoned = 0;
+    // Modules dont une action vient d'échouer côté serveur : leurs actions
+    // suivantes attendent (ordre préservé), celles des autres modules passent.
+    const modulesBloques = new Set<string>();
 
     for (const action of pending) {
+      if (modulesBloques.has(action.module)) continue;
+      // `pending` est un instantané : une action a pu être remplacée ou annulée
+      // depuis (coche puis décoche pendant l'envoi des précédentes).
+      if (action.id !== undefined && !(await db.pending_actions.get(action.id))) continue;
+
       if (decisionAvantExecution(action).type === "purger_immediat") {
         if (action.id !== undefined) await db.pending_actions.delete(action.id);
         abandoned++;
@@ -167,7 +178,8 @@ async function rejouerFile(): Promise<ResultatFlush> {
         if (action.id !== undefined) await db.pending_actions.delete(action.id);
         synced++;
       } catch (err) {
-        const decision = decisionApresEchec(action, isNetworkError(err));
+        const pannePassagere = estPannePassagere(err);
+        const decision = decisionApresEchec(action, pannePassagere);
 
         if (decision.type === "abandonner_et_continuer") {
           if (action.id !== undefined) await db.pending_actions.delete(action.id);
@@ -184,7 +196,8 @@ async function rejouerFile(): Promise<ResultatFlush> {
             premier_echec_le: decision.premier_echec_le,
           });
         }
-        break;
+        if (pannePassagere) break;
+        modulesBloques.add(action.module);
       }
     }
 

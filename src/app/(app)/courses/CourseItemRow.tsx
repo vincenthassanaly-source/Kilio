@@ -12,6 +12,7 @@ import { listCard, nameTextComplet } from "@/lib/ui";
 import { CheckToggle } from "@/components/CheckToggle";
 import { vibrate } from "@/lib/haptics";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { oublierActionsPerimees } from "@/lib/offline/perimees";
 import { estIdTemporaire, LONGUEUR_MAX_LIBELLE_COURSE } from "@/lib/courses/compute";
 import { annulerCocheCourse, restaurerArticlesCourses } from "./undo";
 import { useAppuiLong } from "./useAppuiLong";
@@ -62,6 +63,7 @@ function CourseItemRowBase({
       vibrate();
       try {
         await toggleCourseItem(item.id, !item.coche);
+        void oublierActionsPerimees("courses", "toggleCourseItem", [item.id, !item.coche]);
         return { enfile: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
@@ -180,6 +182,7 @@ function CourseItemRowBase({
     mutationFn: async (libelle: string) => {
       try {
         await updateCourseItem(item.id, libelle);
+        void oublierActionsPerimees("courses", "updateCourseItem", [item.id, libelle]);
       } catch (err) {
         if (!isNetworkError(err)) throw err;
         // Défense en profondeur : le tap pour renommer est déjà bloqué tant

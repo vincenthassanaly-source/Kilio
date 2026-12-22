@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { enregistrerEntreeHabitude } from "@/app/actions/habitudes";
+import { enqueueAction } from "@/lib/offline/queue";
+import { queryKeys } from "@/lib/query/keys";
 import { DashboardHabitItem } from "./DashboardHabitItem";
 
+vi.mock("@/lib/offline/queue", () => ({
+  enqueueAction: vi.fn().mockResolvedValue(undefined),
+  isNetworkError: () => true,
+}));
 vi.mock("@/app/actions/habitudes", () => ({ enregistrerEntreeHabitude: vi.fn(), supprimerHabitude: vi.fn() }));
 
 afterEach(() => cleanup());
@@ -38,5 +45,21 @@ describe("DashboardHabitItem", () => {
   it("habitude à cocher : bouton à bascule", () => {
     rendre({ ...base, type: "boolean", entreeDuJour: null });
     expect(screen.getByRole("button", { name: /Eau/ }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("coche partie en file : pas de relecture du serveur, qui rendrait l'ancien état", async () => {
+    vi.mocked(enregistrerEntreeHabitude).mockRejectedValue(new TypeError("Failed to fetch"));
+    const client = new QueryClient();
+    const habitude = { ...base, type: "boolean", entreeDuJour: null };
+    client.setQueryData(queryKeys.habitudes("2026-11-23"), [habitude]);
+    render(
+      <QueryClientProvider client={client}>
+        <DashboardHabitItem habitude={habitude as never} date="2026-11-23" />
+      </QueryClientProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Eau/ }));
+    await waitFor(() => expect(enqueueAction).toHaveBeenCalled());
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(client.getQueryState(queryKeys.habitudes("2026-11-23"))!.isInvalidated).toBe(false);
   });
 });

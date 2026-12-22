@@ -16,6 +16,7 @@ import { vibrate } from "@/lib/haptics";
 import { aujourdhuiParis } from "@/lib/date/paris";
 import { erreurValeurEntree, VALEUR_MAX_ENTREE_HABITUDE } from "@/lib/habitudes/compute";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { oublierActionsPerimees } from "@/lib/offline/perimees";
 import { CheckIcon, FlameIcon } from "@/components/icons";
 
 function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: string }) {
@@ -56,6 +57,7 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
       vibrate();
       try {
         await enregistrerEntreeHabitude(habitude.id, date, nouvelleValeur);
+        void oublierActionsPerimees("habitudes", "enregistrerEntreeHabitude", [habitude.id, date, nouvelleValeur]);
         return { enfile: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
@@ -134,10 +136,26 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
     startTransition(async () => {
       try {
         await enregistrerEntreeHabitude(habitude.id, date, valeur);
+        void oublierActionsPerimees("habitudes", "enregistrerEntreeHabitude", [habitude.id, date, valeur]);
       } catch (err) {
         if (isNetworkError(err)) {
           await enqueueAction("habitudes", "enregistrerEntreeHabitude", [habitude.id, date, valeur]);
           showToast("Enregistré, sera synchronisé à la reconnexion");
+          // La valeur reste celle affichée dans le champ ; relire le serveur
+          // rendrait l'ancienne jusqu'au rejeu.
+          queryClient.setQueryData<HabitudeDuJour[]>(queryKeys.habitudes(date), (old) =>
+            old?.map((h) =>
+              h.id === habitude.id
+                ? {
+                    ...h,
+                    entreeDuJour: h.entreeDuJour
+                      ? { ...h.entreeDuJour, valeur }
+                      : { id: "", habitude_id: h.id, date, valeur, created_at: new Date().toISOString() },
+                  }
+                : h
+            )
+          );
+          return;
         } else {
           showErrorToast(`La valeur de « ${habitude.nom} » n'a pas pu être enregistrée. Réessaie.`);
           return;

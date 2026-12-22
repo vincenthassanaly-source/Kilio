@@ -28,8 +28,10 @@ const SEUIL_ABANDON_TENTATIVES = 3;
 /** Durée minimale écoulée depuis le premier échec non réseau avant d'abandonner.
  * Les rejeux automatiques s'enchaînent à 5 s, 20 s et 60 s : sans ce délai,
  * trois échecs suffisaient pour détruire une saisie en attente lors d'une panne
- * serveur de moins de deux minutes. */
-const DELAI_MIN_ABANDON_MS = 10 * 60_000;
+ * serveur de moins de deux minutes. Une journée (et non dix minutes) : une panne
+ * de la base ou de l'hébergeur dure couramment plus d'une heure, et une action
+ * en échec ne bloque plus que son propre module (voir `rejouerFile`). */
+const DELAI_MIN_ABANDON_MS = 24 * 3_600_000;
 
 export type DecisionAvantExecution = { type: "purger_immediat" } | { type: "executer" };
 
@@ -129,4 +131,48 @@ export function idsActionsRemplacees(
         a.payload[0] === nouvelle.payload[0]
     )
     .map((a) => a.id as number);
+}
+
+/** Cible d'une action qui pose un état (« cet article est coché », « cette
+ * habitude vaut 1 tel jour ») : deux actions de même clé se remplacent. `null` :
+ * action sans état absolu (ajout, suppression…). */
+function cleEtat(action: Pick<ActionEnAttente, "module" | "action_name" | "payload">): string | null {
+  const nom = `${action.module}.${action.action_name}`;
+  switch (nom) {
+    case "taches.setTacheFait":
+    case "notes.toggleEpingle":
+    case "notes.toggleNoteItem":
+    case "courses.toggleCourseItem":
+    case "courses.updateCourseItem":
+      return `${nom}:${String(action.payload[0])}`;
+    case "habitudes.enregistrerEntreeHabitude":
+      return `${nom}:${String(action.payload[0])}:${String(action.payload[1])}`;
+    default:
+      return null;
+  }
+}
+
+/** Ids des actions en file rendues caduques par `reussie`, une écriture directe
+ * déjà acceptée par le serveur : les rejouer la remplacerait par une intention
+ * plus ancienne. Une restauration d'articles annule aussi leur suppression
+ * encore en attente (un lot n'est retiré que s'il est entièrement restauré). */
+export function idsActionsPerimees(
+  enAttente: readonly (ActionEnAttente & { id?: number })[],
+  reussie: Pick<ActionEnAttente, "module" | "action_name" | "payload">
+): number[] {
+  const estPerimee = (() => {
+    if (reussie.module === "courses" && reussie.action_name === "restoreCourseItems") {
+      const liste = Array.isArray(reussie.payload[0]) ? reussie.payload[0] : [];
+      const restaures = new Set(liste.map(idDe));
+      return (a: ActionEnAttente) => {
+        if (a.module !== "courses") return false;
+        if (a.action_name === "deleteCourseItem") return restaures.has(a.payload[0]);
+        if (a.action_name !== "deleteCourseItems" || !Array.isArray(a.payload[0])) return false;
+        return a.payload[0].every((id) => restaures.has(id));
+      };
+    }
+    const cle = cleEtat(reussie);
+    return (a: ActionEnAttente) => cle !== null && cleEtat(a) === cle;
+  })();
+  return enAttente.filter((a) => a.id !== undefined && estPerimee(a)).map((a) => a.id as number);
 }
