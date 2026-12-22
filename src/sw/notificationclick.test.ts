@@ -97,3 +97,54 @@ describe("sw.js notificationclick (CLICK-PATH-605)", () => {
     expect(self.clients.openWindow).not.toHaveBeenCalled();
   });
 });
+
+async function cliquer(sw: ReturnType<typeof chargerServiceWorker>, action: string) {
+  let attendu: Promise<unknown> = Promise.resolve();
+  const notification = {
+    title: "Appeler",
+    data: { url: "/agenda", tacheId: "abc", echeance: "2026-12-31" },
+    close: vi.fn(),
+  };
+  sw.listeners.notificationclick({ action, notification, waitUntil: (p: Promise<unknown>) => (attendu = p) });
+  await attendu;
+  return notification;
+}
+
+describe("sw.js : boutons d'un rappel de tâche", () => {
+  it("« Fait » envoie l'échéance vue et ne réaffiche rien si le serveur a répondu", async () => {
+    const sw = chargerServiceWorker();
+    await cliquer(sw, "marquer-fait");
+    expect(sw.fetchFictif).toHaveBeenCalledWith(
+      "/api/taches/abc/marquer-fait",
+      expect.objectContaining({ body: JSON.stringify({ echeance: "2026-12-31" }) })
+    );
+    expect(sw.self.registration.showNotification).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["marquer-fait", "hors ligne", () => Promise.reject(new TypeError("Failed to fetch")), "pas été cochée"],
+    ["marquer-fait", "en erreur", () => Promise.resolve({ ok: false, status: 500 }), "pas été cochée"],
+    ["reporter-1j", "hors ligne", () => Promise.reject(new TypeError("Failed to fetch")), "pas été reporté"],
+  ])("%s %s : la notification revient avec ses boutons", async (action, _cas, reponse, texte) => {
+    const sw = chargerServiceWorker();
+    sw.fetchFictif.mockImplementation(reponse);
+    const notification = await cliquer(sw, action);
+    expect(sw.self.registration.showNotification).toHaveBeenCalledWith(
+      "Appeler",
+      expect.objectContaining({ body: expect.stringContaining(texte), tag: "tache-abc", data: notification.data })
+    );
+    expect(sw.self.registration.showNotification.mock.calls[0][1].actions).toHaveLength(3);
+  });
+});
+
+describe("sw.js push : une notification par sujet", () => {
+  it.each([
+    [{ tacheId: "abc" }, "tache-abc"],
+    [{ tag: "evenement-9" }, "evenement-9"],
+    [{ title: "Sans sujet" }, undefined],
+  ])("%o", (donnees, tag) => {
+    const { self, listeners } = chargerServiceWorker();
+    listeners.push({ data: { json: () => donnees }, waitUntil: vi.fn() });
+    expect(self.registration.showNotification.mock.calls[0][1].tag).toBe(tag);
+  });
+});
