@@ -7,9 +7,7 @@ import {
   eachDayOfInterval,
   endOfMonth,
   format,
-  isAfter,
   isSameMonth,
-  isToday,
   startOfMonth,
   subMonths,
 } from "date-fns";
@@ -22,7 +20,9 @@ import { input, navArrowButton } from "@/lib/ui";
 import { HabitudesVides } from "./HabitudesVides";
 import { HistoriqueSkeleton } from "./HabitudesSkeleton";
 import { useSwipeHorizontal, type SensSwipe } from "@/hooks/useSwipeHorizontal";
-import { toISODate } from "@/lib/date/iso";
+import { parseISODate, toISODate } from "@/lib/date/iso";
+import { aujourdhuiParis } from "@/lib/date/paris";
+import { formaterValeur } from "@/lib/habitudes/compute";
 import { ChevronIcon } from "@/components/icons";
 
 const WEEKDAY_LABELS = ["L", "M", "M", "J", "V", "S", "D"];
@@ -51,12 +51,13 @@ export function HistoriqueView({
   // Id effectif : retombe sur la première habitude tant que le choix est vide
   // ou périmé (données arrivées après coup, habitude archivée ailleurs).
   const habitudeId = habitudes.some((h) => h.id === choixId) ? choixId : (habitudes[0]?.id ?? "");
-  const [mois, setMois] = useState(() => startOfMonth(new Date()));
+  const [mois, setMois] = useState(() => startOfMonth(parseISODate(aujourdhuiParis())));
   // Sens du dernier changement de mois (swipe ou boutons ←/→), pilote le
   // sens de l'animation `agenda-glisse-*` rejouée ci-dessous.
   const [sens, setSens] = useState<SensSwipe>("suivant");
 
   const swipeHandlers = useSwipeHorizontal((sensSwipe) => {
+    if (sensSwipe === "suivant" && !peutAvancer) return;
     setSens(sensSwipe);
     setMois(sensSwipe === "suivant" ? addMonths(mois, 1) : subMonths(mois, 1));
   });
@@ -73,7 +74,14 @@ export function HistoriqueView({
     queryKey: queryKeys.historiqueHabitude(habitudeId, moisISO),
     queryFn: () => getHistoriqueHabitude(habitudeId, moisISO, toISODate(endOfMonth(mois))),
     enabled: !!habitudeId,
+    // Toujours relu : une coche faite juste avant dans « Aujourd'hui » (ou sur
+    // l'accueil) manquait au calendrier pendant 30 s (staleTime par défaut).
+    staleTime: 0,
   });
+  // Rien à voir au-delà du mois en cours.
+  const aujourdhui = aujourdhuiParis();
+  const moisCourant = startOfMonth(parseISODate(aujourdhui));
+  const peutAvancer = mois < moisCourant;
 
   if (isLoading && habitudes.length === 0) {
     return <HistoriqueSkeleton />;
@@ -135,11 +143,15 @@ export function HistoriqueView({
               <button
                 type="button"
                 onClick={() => {
+                  if (!peutAvancer) return;
                   setSens("suivant");
                   setMois(addMonths(mois, 1));
                 }}
-                className={navArrowButton}
+                className={`${navArrowButton} aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:active:scale-100`}
                 aria-label="Mois suivant"
+                // aria-disabled (pas disabled) : en arrivant sur le mois en
+                // cours, la flèche garde le focus clavier.
+                aria-disabled={!peutAvancer}
               >
                 <ChevronIcon sens="droite" size={18} />
               </button>
@@ -169,25 +181,26 @@ export function HistoriqueView({
                   const iso = toISODate(day);
                   const ratio = intensite(habitude, valeurParDate.get(iso));
                   const inMonth = isSameMonth(day, mois);
-                  const aVenir = isAfter(day, new Date());
-                  const valeur = valeurParDate.get(iso);
-                  const etat =
-                    ratio === 0
+                  const aVenir = iso > aujourdhui;
+                  const lue = formaterValeur(valeurParDate.get(iso) ?? 0);
+                  const etat = aVenir
+                    ? "à venir"
+                    : ratio === 0
                       ? "non fait"
                       : habitude.type === "quantifiee" && habitude.valeur_cible
                         ? ratio >= 1
-                          ? `fait, ${valeur} sur ${habitude.valeur_cible}`
-                          : `${valeur} sur ${habitude.valeur_cible}`
+                          ? `fait, ${lue} sur ${formaterValeur(habitude.valeur_cible)}`
+                          : `${lue} sur ${formaterValeur(habitude.valeur_cible)}`
                         : "fait";
   
                   return (
                     <div
                       key={iso}
-                      aria-current={isToday(day) ? "date" : undefined}
+                      aria-current={iso === aujourdhui ? "date" : undefined}
                       className={`flex aspect-square flex-col items-center justify-center rounded-xl border text-small tabular-nums ${
                         // Aujourd'hui : bordure de module doublée d'une graisse,
                         // lisible même sur une case déjà teintée.
-                        isToday(day) ? "border-habitudes font-bold" : "border-line"
+                        iso === aujourdhui ? "border-habitudes font-bold" : "border-line"
                       } ${inMonth && !aVenir ? "text-ink" : "text-ink-3"} ${
                         ratio > 0
                           ? "bg-[color-mix(in_oklch,var(--accent-habitudes)_var(--mix),transparent)] dark:bg-[color-mix(in_oklch,var(--accent-habitudes)_var(--mix-sombre),transparent)]"

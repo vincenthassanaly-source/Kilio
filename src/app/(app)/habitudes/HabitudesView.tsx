@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getHabitudesDuJour } from "@/app/actions/habitudes";
 import { queryKeys } from "@/lib/query/keys";
+import { useMasques } from "@/lib/actions/elementsMasques";
+import { TYPE_MASQUE_HABITUDE } from "@/lib/habitudes/compute";
 import { AddHabitudeToggle } from "./AddHabitudeToggle";
 import { HabitudeCard } from "./HabitudeCard";
 import { ArchivesView } from "./ArchivesView";
@@ -30,15 +32,29 @@ export function HabitudesView({ today }: { today: string }) {
   const [ajoutOuvert, setAjoutOuvert] = useState(false);
   const queryClient = useQueryClient();
 
-  const { data: habitudes = [], isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError: echecLecture, refetch } = useQuery({
     queryKey: queryKeys.habitudes(today),
     queryFn: () => getHabitudesDuJour(today),
   });
+  // Une relecture qui échoue garde la liste déjà affichée : l'erreur ne la
+  // remplace que s'il n'y a rien à montrer.
+  const isError = echecLecture && !data;
+  // Habitudes archivées dont le délai « Annuler » court encore : store partagé,
+  // pas un état de la carte, sinon elles réapparaissaient en changeant d'onglet.
+  const masquees = useMasques(TYPE_MASQUE_HABITUDE);
+  const habitudes = useMemo(() => (data ?? []).filter((h) => !masquees.has(h.id)), [data, masquees]);
 
   return (
     <>
     <PullToRefresh
-      onRefresh={() => queryClient.invalidateQueries({ queryKey: queryKeys.habitudes(today) })}
+      onRefresh={async () => {
+        // L'onglet affiché peut être l'Historique ou les Archives.
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.habitudes(today) }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.historiqueHabitudes }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.habitudesArchivees }),
+        ]);
+      }}
     >
     <div className="flex flex-col gap-4">
       {/* Contrôle segmenté partagé (T7) : pastille glissante conservée, mais
