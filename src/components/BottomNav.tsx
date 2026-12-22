@@ -6,6 +6,7 @@ import type { MouseEvent } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useDroppable } from "@dnd-kit/core";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransitionNavigate";
+import { clicModifie } from "@/lib/navigation/clic";
 import { barreBasseMasquee } from "@/lib/navigation/immersif";
 import { findNavItem, resolveActiveHref } from "@/lib/navigation/registry";
 import { useNavigationEdit, BOTTOM_BAR_SLOT_PREFIX } from "@/lib/navigation/NavigationEditContext";
@@ -46,9 +47,9 @@ const MotionLink = motion(Link);
 // sans offset : il reste dans la barre arrondie. `min-w-0 shrink` et le label
 // `truncate` : à 360 px avec quatre libellés longs épinglés (« Musculation »,
 // « Aujourd'hui », « Collection »…), la barre rétrécit ses emplacements au
-// lieu de déborder de l'écran ; le padding latéral se resserre sous 400 px.
+// lieu de déborder de l'écran ; le padding latéral se resserre sous 400 px, puis sous 360 px.
 const SLOT_CLASSE =
-  "relative flex min-w-0 shrink flex-col items-center gap-0.5 rounded-row px-2 py-[7px] transition-colors min-[400px]:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal";
+  "relative flex min-w-0 shrink flex-col items-center gap-0.5 rounded-row px-1 py-[7px] transition-colors min-[360px]:px-2 min-[400px]:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal";
 const LABEL_CLASSE = "max-w-full truncate text-micro";
 
 // Fond de l'onglet actif : enfant supplémentaire du slot, positionné derrière
@@ -153,6 +154,13 @@ export function BottomNav() {
   }
 
   function handleClick(e: MouseEvent<HTMLAnchorElement>, href: string) {
+    if (clicModifie(e)) return;
+    // Onglet déjà affiché : le retoucher remonte en haut de la page.
+    if (href === pathname && window.location.search === "") {
+      e.preventDefault();
+      document.querySelector("main")?.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      return;
+    }
     // Ne bloque la navigation native de <Link> (et son prefetch) que si
     // l'API View Transitions est disponible : sinon on laisse Next.js gérer
     // la navigation comme avant, sans rien casser sur Safari/Firefox.
