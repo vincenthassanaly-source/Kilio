@@ -517,7 +517,7 @@ export function AddTaskForm({
       </details>
 
       <div
-        className={`flex flex-col items-center gap-2 pt-3 ${enLigne ? "" : "sticky bottom-0 z-10"}`}
+        className={`flex flex-col items-center gap-2 pt-3 ${enLigne ? "" : "sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface px-4"}`}
         style={enLigne ? undefined : { paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
       >
         {state.error && (

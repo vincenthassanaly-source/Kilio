@@ -21,6 +21,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { enregistrerOrdreTaches, type TacheAvecRelations } from "@/app/actions/taches";
+import { annoncesDnd } from "@/lib/dnd/annonces";
 import { queryKeys } from "@/lib/query/keys";
 import { renumeroterApresGlisser } from "@/lib/taches/compute";
 import { showToast } from "@/components/toast/toast-store";
@@ -146,7 +147,15 @@ export function SortableTachesList({
   }
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragEnd={handleDragEnd}
+      accessibility={annoncesDnd(
+        actives.map((t) => t.id),
+        (id) => actives.find((t) => t.id === id)?.titre ?? ""
+      )}
+    >
       <SortableContext items={actives.map((t) => t.id)} strategy={verticalListSortingStrategy}>
         <ul className="flex flex-col gap-2.5">
           <AnimatePresence initial={false}>

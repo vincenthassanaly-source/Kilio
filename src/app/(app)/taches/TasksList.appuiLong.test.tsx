@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -92,5 +93,44 @@ describe("TaskCard : entrer en sélection (appui long)", () => {
   it("sans onEnterSelect (Agenda), aucun geste ni bouton de sélection", () => {
     monter(undefined);
     expect(screen.queryByRole("button", { name: /Sélectionner «/ })).toBeNull();
+  });
+
+  it("le relâchement ne décoche pas la carte que l'appui long vient de choisir", () => {
+    const tache = makeTache({ id: "t1", titre: "Payer le loyer" });
+    const onToggleSelect = vi.fn();
+    function Ecran() {
+      const [choisie, setChoisie] = useState(false);
+      return (
+        <TasksList
+          taches={[tache]}
+          listes={[]}
+          tags={[]}
+          selectionMode={choisie}
+          selectionIds={new Set(choisie ? ["t1"] : [])}
+          onToggleSelect={onToggleSelect}
+          onEnterSelect={() => setChoisie(true)}
+        />
+      );
+    }
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <Ecran />
+      </QueryClientProvider>
+    );
+    fireEvent.pointerDown(screen.getByText("Payer le loyer"), { pointerType: "touch", isPrimary: true, clientX: 10, clientY: 10 });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    const titre = screen.getByText("Payer le loyer");
+    fireEvent.pointerUp(titre, { pointerType: "touch" });
+    fireEvent.click(titre);
+    expect(onToggleSelect).not.toHaveBeenCalled();
+
+    // Le tap suivant, lui, bascule la carte.
+    fireEvent.pointerDown(titre, { pointerType: "touch", isPrimary: true, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(titre, { pointerType: "touch" });
+    fireEvent.click(titre);
+    expect(onToggleSelect).toHaveBeenCalledWith("t1");
   });
 });
