@@ -127,7 +127,7 @@ describe("occurrenceARappeler", () => {
 describe("evenementALieuLe", () => {
   it.each(["quotidien", "hebdomadaire", "mensuel", "annuel"] as const)("%s : mêmes jours que l'agenda", (recurrence_frequence) => {
     const e = evenement({ date: "2024-02-29", recurrence_frequence, recurrence_fin: "2027-12-31" });
-    const agenda = new Set(etendreOccurrences([e as never], "2026-12-01", "2028-03-31").map((o) => o.date));
+    const agenda = new Set(etendreOccurrences([e as never], "2026-12-01", "2028-03-31").map((o: { date: string }) => o.date));
     for (let jour = "2026-12-01"; jour <= "2028-03-31"; jour = decalerJour(jour, 1)) {
       expect([jour, evenementALieuLe(e, jour)]).toEqual([jour, agenda.has(jour)]);
     }
