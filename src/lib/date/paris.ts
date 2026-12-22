@@ -47,3 +47,19 @@ export function msAvantMinuitParis(maintenant: Date = new Date()): number {
   const ecart = depuisMinuit(new Date(maintenant.getTime() + estimation));
   return estimation - (ecart > JOUR_MS / 2 ? ecart - JOUR_MS : ecart);
 }
+
+/**
+ * Instant d'une heure murale de Paris (`AAAA-MM-JJ`, `HH:MM[:SS]`). Deux passes :
+ * le décalage lu à l'instant estimé peut être celui de l'autre côté du
+ * changement d'heure.
+ */
+export function instantParis(dateISO: string, heure: string): Date {
+  const [a, m, j] = dateISO.split("-").map(Number);
+  const [h, min] = heure.split(":").map(Number);
+  const mural = Date.UTC(a, m - 1, j, h, min);
+  const decalage = (ms: number) => {
+    const instant = new Date(ms);
+    return Date.parse(`${formatDate.format(instant)}T${formatHeure.format(instant)}Z`) - Math.floor(ms / 1000) * 1000;
+  };
+  return new Date(mural - decalage(mural - decalage(mural)));
+}

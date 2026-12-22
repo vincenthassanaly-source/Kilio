@@ -51,6 +51,15 @@ describe("POST /api/taches/[id]/reporter-rappel", () => {
     expect(etat.revalidateTag).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["1j", "2027-03-27T08:00:00.000Z", "2027-03-28T07:00:00.000Z"],
+    ["1sem", "2026-10-20T07:00:00.000Z", "2026-10-27T08:00:00.000Z"],
+  ])("changement d'heure : %s garde 9 h à Paris", async (delai, maintenant, attendu) => {
+    vi.setSystemTime(new Date(maintenant));
+    await POST(requete({ delai }), ctx(ID));
+    expect(etat.update).toHaveBeenCalledWith({ rappel_reporte_jusqua: attendu });
+  });
+
   it.each([["délai inconnu", { delai: "2h" }], ["délai absent", {}], ["JSON invalide", "oups"], ["clé héritée d'Object", { delai: "constructor" }]])(
     "400 sur entrée invalide : %s",
     async (_nom, corps) => {

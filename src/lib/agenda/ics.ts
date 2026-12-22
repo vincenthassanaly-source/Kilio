@@ -4,6 +4,7 @@
 
 import { timingSafeEqual } from "node:crypto";
 import { addDays, addMonths, format } from "date-fns";
+import { instantParis } from "@/lib/date/paris";
 import { HEURE_REGEX, calculerHeureFin } from "@/lib/evenements/compute";
 
 export type EvenementIcs = {
@@ -125,23 +126,18 @@ const FREQ_RRULE = { quotidien: "DAILY", hebdomadaire: "WEEKLY", mensuel: "MONTH
 
 /** Heure murale de Paris (`dateISO` + `HH:MM`) en instant UTC compact (`AAAAMMJJTHHMMSSZ`). */
 function parisVersUtcCompact(dateISO: string, heure: string): string {
-  const [a, m, j] = dateISO.split("-").map(Number);
-  const [h, min] = heure.slice(0, 5).split(":").map(Number);
-  const mural = Date.UTC(a, m - 1, j, h, min);
-  // Décalage de Paris à cet instant : écart entre l'heure murale lue en Paris et l'instant UTC.
-  const parties = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Paris",
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).formatToParts(new Date(mural));
-  const lire = (type: string) => Number(parties.find((p) => p.type === type)?.value);
-  const lu = Date.UTC(lire("year"), lire("month") - 1, lire("day"), lire("hour"), lire("minute"));
-  const utc = new Date(mural - (lu - mural));
-  return utc.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  return horodatageUtc(instantParis(dateISO, heure).toISOString());
+}
+
+// Un quantième absent du mois cible (31, ou 29 février) fait SAUTER l'occurrence
+// dans un calendrier abonné, alors que Kilio la cale sur le dernier jour du mois :
+// on demande explicitement « le dernier jour existant jusqu'au quantième ».
+function calageFinDeMois(dateISO: string, frequence: string): string {
+  const [, mois, jour] = dateISO.split("-").map(Number);
+  const jours = Array.from({ length: Math.max(0, jour - 27) }, (_, i) => 28 + i).join(",");
+  if (frequence === "mensuel" && jour > 28) return `;BYMONTHDAY=${jours};BYSETPOS=-1`;
+  if (frequence === "annuel" && mois === 2 && jour === 29) return `;BYMONTH=2;BYMONTHDAY=${jours};BYSETPOS=-1`;
+  return "";
 }
 
 // Récurrence d'un événement. RFC 5545 : UNTIL doit avoir le même type que
@@ -156,7 +152,7 @@ function rrule(evenement: EvenementIcs, heureDebut?: string): string[] {
     : heureDebut
       ? `;UNTIL=${parisVersUtcCompact(finRecurrence, heureDebut)}`
       : `;UNTIL=${dateCompacte(finRecurrence)}`;
-  return [`RRULE:FREQ=${FREQ_RRULE[evenement.recurrence_frequence]}${fin}`];
+  return [`RRULE:FREQ=${FREQ_RRULE[evenement.recurrence_frequence]}${calageFinDeMois(evenement.date, evenement.recurrence_frequence)}${fin}`];
 }
 
 function evenementTimed(
@@ -209,7 +205,7 @@ function veventTache(tache: TacheIcs): string[] {
   if (tache.toute_la_journee || !heureValide(tache.heure)) {
     return evenementJourEntier(uid, titre, tache.echeance, tache.notes, tache.updated_at);
   }
-  const fin = heureValide(tache.heure_fin)
+  const fin = heureValide(tache.heure_fin) && tache.heure_fin.slice(0, 5) > tache.heure.slice(0, 5)
     ? tache.heure_fin.slice(0, 5)
     : calculerHeureFin(tache.heure, tache.duree_minutes ?? DUREE_TACHE_PAR_DEFAUT_MIN);
   return evenementTimed(uid, titre, tache.echeance, tache.heure, fin, tache.notes, tache.updated_at);

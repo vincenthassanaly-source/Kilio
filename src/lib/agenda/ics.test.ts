@@ -145,4 +145,26 @@ describe("événements enrichis", () => {
     );
     expect(ics).toContain("RRULE:FREQ=WEEKLY;UNTIL=20261231");
   });
+  it.each([
+    ["le 31 de chaque mois", "2027-01-31", "mensuel" as const, "FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1"],
+    ["le 30 de chaque mois", "2027-01-30", "mensuel" as const, "FREQ=MONTHLY;BYMONTHDAY=28,29,30;BYSETPOS=-1"],
+    ["le 29 février", "2028-02-29", "annuel" as const, "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1"],
+    ["le 28 de chaque mois", "2027-01-28", "mensuel" as const, "FREQ=MONTHLY\r\n"],
+  ])("série %s : aucune occurrence sautée dans l'agenda abonné", (_nom, date, recurrence_frequence, attendu) => {
+    const ics = construireCalendrierIcs([{ ...evenement, date, recurrence_frequence }], []);
+    expect(ics.replace(/\r\n /g, "")).toContain(`RRULE:${attendu}`);
+  });
+
+  it("dernière occurrence le jour du passage à l'heure d'été, entre 1 h et 2 h", () => {
+    const ics = construireCalendrierIcs(
+      [{ ...evenement, date: "2027-03-01", heure: "01:30", heure_fin: "01:45", recurrence_frequence: "quotidien", recurrence_fin: "2027-03-28" }],
+      []
+    );
+    expect(ics).toContain("UNTIL=20270328T003000Z");
+  });
+
+  it("tâche dont l'heure de fin précède le début : jamais de DTEND avant DTSTART", () => {
+    const tache = { id: "t", titre: "T", echeance: "2027-01-10", heure: "10:00:00", heure_fin: "09:00:00", duree_minutes: null, toute_la_journee: false, fait: false, notes: null, updated_at: "2027-01-01T00:00:00Z" };
+    expect(construireCalendrierIcs([], [tache])).toContain("DTEND;TZID=Europe/Paris:20270110T103000");
+  });
 });
