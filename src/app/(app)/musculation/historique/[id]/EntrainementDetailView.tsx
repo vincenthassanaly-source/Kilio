@@ -23,6 +23,8 @@ import {
   volumeDeSeries,
   type EntrainementDetail,
 } from "@/lib/musculation/historique";
+import { invaliderSeances } from "@/lib/musculation/invalidation";
+import { routineAvecCache } from "@/lib/musculation/cacheLocal";
 import type { RoutineDetail } from "@/lib/musculation/routines";
 import { formaterPoids, libellePrecedent } from "@/lib/musculation/seance";
 import { queryKeys } from "@/lib/query/keys";
@@ -90,7 +92,8 @@ function Contenu({ detail }: { detail: EntrainementDetail }) {
     const { id } = routineACibler;
     setRoutineACibler(null);
     void queryClient.invalidateQueries({ queryKey: queryKeys.musculationRoutines });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.musculationRoutine(id) });
+    // Copie du téléphone (démarrage hors ligne) : à jour tout de suite, pas au prochain préchargement.
+    void routineAvecCache(id).catch(() => {});
     showToast("Routine mise à jour");
   }
 
@@ -117,7 +120,7 @@ function Contenu({ detail }: { detail: EntrainementDetail }) {
       supprimer: () => supprimerEntrainement(detail.id),
       erreur: `Impossible de supprimer la séance « ${detail.titre} ». Réessaie.`,
       onSupprime: () => {
-        void queryClient.invalidateQueries({ queryKey: ["musculation-historique"] });
+        invaliderSeances(queryClient);
         queryClient.removeQueries({ queryKey: queryKeys.musculationEntrainement(detail.id) });
       },
     });

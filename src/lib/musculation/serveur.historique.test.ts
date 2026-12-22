@@ -59,7 +59,7 @@ describe("listerEntrainements", () => {
   it("borne la limite et renvoie [] sans séance", async () => {
     const fake = fauxSupabase();
     expect(await listerEntrainements(fake.client as never, 100000)).toEqual([]);
-    expect(fake.appels[0].modificateurs).toContainEqual(["limit", 200]);
+    expect(fake.appels[0].modificateurs).toContainEqual(["limit", 1000]);
     expect(fake.appels).toHaveLength(1);
   });
 

@@ -12,7 +12,7 @@ import {
   synchroniserSeances,
   type SeanceRefusee,
 } from "@/lib/musculation/brouillon";
-import { queryKeys } from "@/lib/query/keys";
+import { invaliderSeances } from "@/lib/musculation/invalidation";
 import { card, dangerButton, input, metaText, secondaryButton, sectionTitle } from "@/lib/ui";
 
 const ERREUR_DUREE = "Durée de séance invalide.";
@@ -51,9 +51,7 @@ export function SeancesBloquees() {
     try {
       const resultat = await synchroniserSeances();
       if (resultat.envoyees > 0) {
-        queryClient.invalidateQueries({ queryKey: queryKeys.seances });
-        queryClient.invalidateQueries({ queryKey: ["resume-nutrition"] });
-        queryClient.invalidateQueries({ queryKey: ["musculation-historique"] });
+        invaliderSeances(queryClient);
         showToast("Séance enregistrée");
       } else if (resultat.refus.length > 0) {
         showErrorToast(`${resultat.refus[0]} La séance reste sur ton téléphone.`);

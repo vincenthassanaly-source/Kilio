@@ -124,7 +124,7 @@ export async function supprimerDossier(id: string): Promise<ActionResult> {
 
 // --- Historique -----------------------------------------------------------
 
-/** Séances terminées, de la plus récente à la plus ancienne (`limite` : 1 à 200). */
+/** Séances terminées, de la plus récente à la plus ancienne (`limite` : 1 à 1000). */
 export async function getEntrainements(limite: number): Promise<EntrainementResume[]> {
   const n = Number.isInteger(limite) ? limite : 30;
   return listerEntrainements(createAdminClient(), n);

@@ -1,6 +1,7 @@
 // Historique des séances : types, calculs de synthèse et conversions entre une
 // séance enregistrée et ce que manipulent l'éditeur (brouillon) et les
 // routines. Logique pure : aucun accès réseau ni React.
+import { aujourdhuiParis } from "@/lib/date/paris";
 import { compteDansLeVolume, type ModeSaisie, type TypeSeance } from "./constantes";
 import type { RoutineEntree, RoutineSerie } from "./routines";
 import { creerBrouillon, REPOS_PAR_DEFAUT_S } from "./seance";
@@ -214,10 +215,13 @@ export function heureParisDe(iso: string): string {
 
 const dateLongue = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
-/** « lundi 12 octobre » pour AAAA-MM-JJ. */
-export function formaterDateLongue(date: string): string {
+const dateLongueAnnee = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+/** « lundi 12 octobre » pour AAAA-MM-JJ ; l'année est précisée quand ce n'est pas celle en cours. */
+export function formaterDateLongue(date: string, aujourdhui = aujourdhuiParis()): string {
   const [a, m, j] = date.split("-").map(Number);
-  return dateLongue.format(new Date(Date.UTC(a, m - 1, j)));
+  const format = date.slice(0, 4) === aujourdhui.slice(0, 4) ? dateLongue : dateLongueAnnee;
+  return format.format(new Date(Date.UTC(a, m - 1, j)));
 }
 
 /** Durée affichée : 45 min → « 45 min », 4500 s → « 1 h 15 ». */

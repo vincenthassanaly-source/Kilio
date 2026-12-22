@@ -180,7 +180,9 @@ describe("dates de Paris", () => {
   });
 
   it("formate dates et durées", () => {
-    expect(formaterDateLongue("2026-10-12")).toBe("lundi 12 octobre");
+    expect(formaterDateLongue("2026-10-12", "2026-12-22")).toBe("lundi 12 octobre");
+    // Sans l'année, une séance de l'an dernier se lisait comme une séance à venir.
+    expect(formaterDateLongue("2026-10-12", "2027-01-05")).toBe("lundi 12 octobre 2026");
     expect(formaterDureeS(2700)).toBe("45 min");
     expect(formaterDureeS(4500)).toBe("1 h 15");
     expect(formaterDureeS(-5)).toBe("0 min");

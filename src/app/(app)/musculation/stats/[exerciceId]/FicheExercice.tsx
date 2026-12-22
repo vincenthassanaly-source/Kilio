@@ -6,7 +6,7 @@ import { getStatsExercice } from "@/app/actions/musculation";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { MODE_SAISIE_LABELS, MUSCLE_LABELS } from "@/lib/musculation/constantes";
 import { formaterDateLongue } from "@/lib/musculation/historique";
-import { formaterPoids } from "@/lib/musculation/seance";
+import { formaterDureeSerie, formaterPoids } from "@/lib/musculation/seance";
 import type { MetriqueProgression, RecordsExercice, ValeurRecord } from "@/lib/musculation/stats";
 import { queryKeys } from "@/lib/query/keys";
 import { SegmentedControl } from "@/components/SegmentedControl";
@@ -36,7 +36,13 @@ function CarteRecord({ libelle, unite, record }: { libelle: string; unite: strin
     <div className={`${card} flex flex-col gap-0.5 !p-3.5`}>
       <span className={metaText}>{libelle}</span>
       <span className="font-display text-heading font-semibold leading-tight tracking-[-0.02em] text-ink">
-        {formaterPoids(record.valeur)} <span className="text-label font-medium text-ink-2">{unite}</span>
+        {unite === "s" ? (
+          formaterDureeSerie(record.valeur)
+        ) : (
+          <>
+            {formaterPoids(record.valeur)} <span className="text-label font-medium text-ink-2">{unite}</span>
+          </>
+        )}
       </span>
       <span className="text-caption text-ink-3">{formaterDateLongue(record.date)}</span>
     </div>

@@ -581,7 +581,7 @@ export async function listerEntrainements(supabase: Client, limite: number): Pro
     .select("id, titre, date, duree_s, debut_at, type_seance")
     .order("date", { ascending: false })
     .order("debut_at", { ascending: false })
-    .limit(Math.min(Math.max(1, limite), 200));
+    .limit(Math.min(Math.max(1, limite), LIGNES_MAX_PAR_REPONSE));
   if (error) throw new Error(error.message);
   if (!entrainements || entrainements.length === 0) return [];
 
