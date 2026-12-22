@@ -15,7 +15,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Rappel invalide." }, { status: 400 });
   }
   const resultat = await programmerRappelRepos({ finA: body.finA, titre: body.titre, corps: body.corps });
-  return resultat.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: resultat.error }, { status: 400 });
+  if (resultat.ok) return NextResponse.json({ ok: true });
+  // 400 : le téléphone considère le rappel réglé ; 500 : il retente (lib/musculation/rappelRepos.ts).
+  return NextResponse.json({ error: resultat.error }, { status: resultat.panne ? 500 : 400 });
 }
 
 export async function DELETE(request: NextRequest) {

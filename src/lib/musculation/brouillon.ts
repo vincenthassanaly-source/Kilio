@@ -188,13 +188,12 @@ async function envoyerEnAttente(): Promise<ResultatEnvoi> {
         refus.push(resultat.error);
       }
     } catch (erreur) {
-      if (!isNetworkError(erreur)) {
-        // Remontée comme un refus : l'écran dit la vérité au lieu d'annoncer un
-        // envoi « dès que le réseau revient » qui n'aura pas lieu.
-        await db.musculation_a_envoyer.update(seance.id, { erreur: MESSAGE_ERREUR_SERVEUR });
-        refus.push(MESSAGE_ERREUR_SERVEUR);
-      }
-      break;
+      if (isNetworkError(erreur)) break;
+      // Remontée comme un refus : l'écran dit la vérité au lieu d'annoncer un
+      // envoi « dès que le réseau revient » qui n'aura pas lieu. Les suivantes
+      // partent quand même : une séance bloquée n'en retient pas d'autres.
+      await db.musculation_a_envoyer.update(seance.id, { erreur: MESSAGE_ERREUR_SERVEUR });
+      refus.push(MESSAGE_ERREUR_SERVEUR);
     }
   }
   return { envoyees, restantes: await compterSeancesEnAttente(), refus };

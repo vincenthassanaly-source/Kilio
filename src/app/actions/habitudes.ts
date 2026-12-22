@@ -11,6 +11,7 @@ import {
 } from "@/lib/habitudes/compute";
 import { aujourdhuiParis } from "@/lib/date/paris";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAllRows } from "@/lib/supabase/pagination";
 import { HABITUDES_TAG } from "@/lib/habitudes/tags";
 import type { Enums, Tables } from "@/lib/supabase/types";
 import { estUuid } from "@/lib/uuid";
@@ -220,18 +221,23 @@ export async function getHabitudesDuJour(date: string): Promise<HabitudeDuJour[]
   uneAnneeAvant.setUTCDate(uneAnneeAvant.getUTCDate() - 365);
   const dateMin = streakIds.length > 0 ? uneAnneeAvant.toISOString().slice(0, 10) : date;
 
-  const { data: entries, error: entriesError } = await supabase
-    .from("habitude_entries")
-    .select("*")
-    .in("habitude_id", idsAJour)
-    .gte("date", dateMin)
-    .lte("date", date);
-
-  if (entriesError) throw new Error(entriesError.message);
+  // Un an de coches dépasse 1000 lignes dès trois habitudes quotidiennes : sans
+  // pagination, la coche du jour pouvait manquer (habitude affichée non faite).
+  const entries = await fetchAllRows((from, to) =>
+    supabase
+      .from("habitude_entries")
+      .select("*")
+      .in("habitude_id", idsAJour)
+      .gte("date", dateMin)
+      .lte("date", date)
+      .order("date", { ascending: false })
+      .order("habitude_id")
+      .range(from, to)
+  );
 
   const entriesParHabitude = new Map<string, Map<string, number>>();
   const entreeDuJourParHabitude = new Map<string, Tables<"habitude_entries">>();
-  for (const entry of entries ?? []) {
+  for (const entry of entries) {
     if (!entriesParHabitude.has(entry.habitude_id)) {
       entriesParHabitude.set(entry.habitude_id, new Map());
     }

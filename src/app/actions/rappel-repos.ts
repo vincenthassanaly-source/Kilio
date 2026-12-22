@@ -12,7 +12,7 @@ const URL_SEANCE = "/musculation/seance";
 // Un repos ne dépasse pas 30 min (ajusterReposExercice) : au-delà, la valeur est aberrante.
 const HORIZON_MAX_MS = 2 * 60 * 60 * 1000;
 
-export async function programmerRappelRepos(entree: { finA: string; titre: string; corps: string }): Promise<ActionResult> {
+export async function programmerRappelRepos(entree: { finA: string; titre: string; corps: string }): Promise<ActionResult & { panne?: true }> {
   const fin = new Date(entree.finA).getTime();
   if (!Number.isFinite(fin)) return fail("Heure de fin de repos invalide.");
   const maintenant = Date.now();
@@ -30,7 +30,8 @@ export async function programmerRappelRepos(entree: { finA: string; titre: strin
       envoye: false,
       updated_at: new Date().toISOString(),
     });
-  if (error) return fail("Le rappel de fin de repos n'a pas pu être programmé.");
+  // `panne` : à retenter, contrairement à une échéance refusée (voir la route API).
+  if (error) return { ...fail("Le rappel de fin de repos n'a pas pu être programmé."), panne: true };
   return ok();
 }
 

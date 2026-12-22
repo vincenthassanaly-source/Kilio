@@ -196,6 +196,20 @@ describe("getHabitudesDuJour", () => {
     expect(fake.appels.map((a) => a.table)).toEqual(["habitudes"]);
   });
 
+  it("plus de 1000 coches sur un an : la coche du jour est toujours là", async () => {
+    const jours = Array.from({ length: 360 }, (_, i) => new Date(Date.UTC(2026, 9, 9 - i)).toISOString().slice(0, 10));
+    const ids = [ID, ID2, "33333333-3333-4333-8333-333333333333"];
+    // Ordre d'insertion, celui que rend Postgres sans tri : les plus récentes en dernier.
+    const entrees = [...jours].reverse().flatMap((date) => ids.map((habitude_id) => ({ habitude_id, date, valeur: 1 })));
+    brancher((a) => {
+      if (a.table === "habitudes") return { data: ids.map((id) => ({ ...base, id, type: "streak" })) };
+      const [, de, jusqua] = (a.modificateurs.find((m) => m[0] === "range") ?? ["range", 0, 999]) as [string, number, number];
+      return { data: entrees.slice(de, Math.min(jusqua + 1, de + 1000)) };
+    });
+    const res = await getHabitudesDuJour(date);
+    expect(res.map((h) => [h.entreeDuJour?.date, h.streak])).toEqual(ids.map(() => [date, 360]));
+  });
+
   it("calcule série et entrée du jour", async () => {
     const fake = brancher((a) => {
       if (a.table === "habitudes") {

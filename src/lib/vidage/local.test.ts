@@ -178,6 +178,14 @@ describe("synchroniserFeuilles", () => {
     expect(await lireFeuilleLocale("2026-10-18")).toMatchObject({ a_envoyer: 1, erreur: "Feuille invalide." });
   });
 
+  it("une feuille que le serveur ne sait pas enregistrer ne bloque pas les jours suivants", async () => {
+    await ecrireFeuilleLocale("2026-10-18", [T], 2000);
+    await ecrireFeuilleLocale("2026-10-19", [T], 2000);
+    etat.enregistrerFeuille.mockRejectedValueOnce(new Error("An unexpected response was received from the server."));
+    expect(await synchroniserFeuilles()).toMatchObject({ envoyees: 1, restantes: 1 });
+    expect(await lireFeuilleLocale("2026-10-18")).toMatchObject({ a_envoyer: 1 });
+  });
+
   it("laisse en attente une feuille modifiée pendant son envoi", async () => {
     await ecrireFeuilleLocale("2026-10-19", [T], 2000);
     etat.enregistrerFeuille.mockImplementation(async () => {
