@@ -19,10 +19,12 @@ describe("AppResumeRefresh", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-26T10:00:00Z"));
     refresh.mockClear();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
   });
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
@@ -48,7 +50,7 @@ describe("AppResumeRefresh", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("revenue hors ligne, l'app se rafraîchit au retour du réseau, une seule fois", () => {
+  it("revenue hors ligne, l'app se rafraîchit au retour du réseau, une seule fois", async () => {
     const enLigne = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     render(<AppResumeRefresh />);
     changerVisibilite("visible");
@@ -56,11 +58,12 @@ describe("AppResumeRefresh", () => {
     enLigne.mockReturnValue(true);
     window.dispatchEvent(new Event("online"));
     window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(refresh).toHaveBeenCalledTimes(1);
     enLigne.mockRestore();
   });
 
-  it("rafraîchissement sauté pendant une séance : rattrapé en la quittant", () => {
+  it("rafraîchissement sauté pendant une séance : rattrapé en la quittant", async () => {
     window.history.replaceState(null, "", "/musculation/seance");
     chemin.actuel = "/musculation/seance";
     const { rerender } = render(<AppResumeRefresh />);
@@ -69,6 +72,6 @@ describe("AppResumeRefresh", () => {
     window.history.replaceState(null, "", "/");
     chemin.actuel = "/";
     rerender(<AppResumeRefresh />);
-    expect(refresh).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   });
 });

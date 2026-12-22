@@ -3,6 +3,7 @@ import { DashboardHeaderSkeleton } from "@/components/skeletons/DashboardSkeleto
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { ListItemSkeletonGroup } from "@/components/skeletons/ListItemSkeleton";
 import { PullToRefresh } from "@/components/PullToRefresh";
+import { VerifierJour } from "@/components/VerifierJour";
 import { screenTitle } from "@/lib/ui";
 import { AujourdhuiContenu } from "./_accueil/AujourdhuiContenu";
 import { ChampAccueil } from "./ChampAccueil";
@@ -33,6 +34,7 @@ async function DashboardHeader() {
     <header className="flex flex-col gap-0.5 pr-12">
       <p className="text-label font-medium text-ink-2">{greeting()}</p>
       <h1 className={`${screenTitle} first-letter:uppercase`}>{dateLabel}</h1>
+      <VerifierJour today={date} />
     </header>
   );
 }

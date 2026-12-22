@@ -148,3 +148,24 @@ describe("sw.js push : une notification par sujet", () => {
     expect(self.registration.showNotification.mock.calls[0][1].tag).toBe(tag);
   });
 });
+
+describe("sw.js : accueil hors ligne", () => {
+  it("garde la copie de la dernière visite, pas celle de l'installation", async () => {
+    const put = vi.fn().mockResolvedValue(undefined);
+    const listeners: Record<string, (event: unknown) => unknown> = {};
+    const self = { location: { origin: "https://kilio.test" }, addEventListener: (t: string, h: (e: unknown) => unknown) => (listeners[t] = h) };
+    const page = { ok: true, redirected: false, clone: () => "copie" };
+    new Function("self", "caches", "fetch", swSource)(self, { open: async () => ({ put }), match: vi.fn() }, async () => page);
+
+    let reponse: unknown;
+    const attentes: Promise<unknown>[] = [];
+    listeners.fetch({
+      request: { method: "GET", mode: "navigate", url: "https://kilio.test/" },
+      respondWith: (r: unknown) => (reponse = r),
+      waitUntil: (p: Promise<unknown>) => attentes.push(p),
+    });
+    expect(await reponse).toBe(page);
+    await Promise.all(attentes);
+    expect(put).toHaveBeenCalledWith("/", "copie");
+  });
+});

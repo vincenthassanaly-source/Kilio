@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { msAvantMinuitParis } from "@/lib/date/paris";
+import { rafraichirQuandJoignable } from "@/lib/rafraichissement";
 
 // Quand l'app repasse au premier plan (retour depuis l'arrière-plan sur mobile,
 // restauration bfcache du navigateur), aucune navigation ni fetch RSC n'a lieu :
@@ -16,31 +17,28 @@ const ABSENCE_MIN_MS = 30_000;
 export function AppResumeRefresh() {
   const router = useRouter();
   const pathname = usePathname();
-  // Rafraîchissement dû mais impossible (hors ligne, séance en cours) : à faire
-  // dès que possible. Sinon une app rouverte le matin sans réseau gardait la
-  // veille pour « aujourd'hui », et une habitude cochée ensuite partait sur hier.
+  // Rafraîchissement sauté pendant une séance : à faire en quittant l'écran.
   const enRetard = useRef(false);
 
-  // Sortie de l'écran de séance.
   useEffect(() => {
-    if (!enRetard.current || !navigator.onLine || pathname.startsWith("/musculation/seance")) return;
+    if (!enRetard.current || pathname.startsWith("/musculation/seance")) return;
     enRetard.current = false;
-    router.refresh();
+    return rafraichirQuandJoignable(() => router.refresh());
   }, [pathname, router]);
 
   useEffect(() => {
+    let annulerAttente: (() => void) | undefined;
     // Pas de rafraîchissement serveur hors ligne ni pendant une séance : le
-    // fetch échouerait (mauvais réseau en salle) et ferait perdre la page.
+    // fetch échouerait (mauvais réseau en salle) et ferait perdre la page. Il
+    // est seulement remis à plus tard : sinon une app rouverte le matin sans
+    // réseau gardait la veille pour « aujourd'hui », et une habitude cochée
+    // ensuite partait sur hier.
     const refresh = () => {
-      if (!navigator.onLine || window.location.pathname.startsWith("/musculation/seance")) {
-        enRetard.current = true;
-        return;
-      }
-      enRetard.current = false;
-      router.refresh();
-    };
-    const onOnline = () => {
-      if (enRetard.current) refresh();
+      annulerAttente?.();
+      annulerAttente = undefined;
+      if (window.location.pathname.startsWith("/musculation/seance")) enRetard.current = true;
+      else if (!navigator.onLine) annulerAttente = rafraichirQuandJoignable(refresh);
+      else router.refresh();
     };
 
     // Instant où l'app est passée en arrière-plan (null : on ne l'a pas vue
@@ -78,12 +76,11 @@ export function AppResumeRefresh() {
 
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("pageshow", onPageShow);
-    window.addEventListener("online", onOnline);
     return () => {
       window.clearTimeout(minuteur);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pageshow", onPageShow);
-      window.removeEventListener("online", onOnline);
+      annulerAttente?.();
     };
   }, [router]);
 

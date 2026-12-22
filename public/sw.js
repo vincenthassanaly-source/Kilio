@@ -298,7 +298,15 @@ self.addEventListener("fetch", (event) => {
 
   if (!isStaticAsset) {
     event.respondWith(
-      fetch(request).catch(async () => {
+      fetch(request).then((reponse) => {
+        // Copie de l'accueil tenue à jour à chaque visite : sans cela, hors ligne,
+        // il restait figé au jour de l'installation du service worker.
+        if (request.mode === "navigate" && url.pathname === "/" && !url.search && reponse.ok && !reponse.redirected) {
+          const copie = reponse.clone();
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put("/", copie)).catch(() => {}));
+        }
+        return reponse;
+      }).catch(async () => {
         const enCache = await caches.match(request);
         if (enCache) return enCache;
         if (request.mode === "navigate") {
