@@ -20,6 +20,8 @@ import { calculerHeureFin } from "@/lib/evenements/compute";
 import {
   DATE_REGEX,
   champDuree,
+  cleNomTag,
+  nettoyerNomTag,
   parseTacheInput,
   parseTagFields,
   type TacheFormState,
@@ -71,13 +73,26 @@ async function resolveTagIds(
   const ids = new Set(tagIds);
 
   if (nouveauxNoms.length > 0) {
+    // Déjà là à la casse près : on le réutilise plutôt que d'en créer un jumeau.
+    const { data: existants, error: lectureError } = await supabase.from("tags").select("id, nom");
+    if (lectureError) throw new Error(lectureError.message);
+    const parCle = new Map((existants ?? []).map((t) => [cleNomTag(t.nom), t.id]));
+    const aCreer = new Map<string, string>();
+    for (const nom of nouveauxNoms) {
+      const cle = cleNomTag(nom);
+      const id = parCle.get(cle);
+      if (id) ids.add(id);
+      else if (!aCreer.has(cle)) aCreer.set(cle, nom);
+    }
+    if (aCreer.size === 0) return [...ids];
+
     // upsert sur le nom (unique) : si le tag existe déjà, on récupère son id
     // au lieu d'en recréer un, pour permettre la "création à la volée" sans
     // dupliquer un tag déjà présent.
     const { data, error } = await supabase
       .from("tags")
       .upsert(
-        nouveauxNoms.map((nom) => ({ nom })),
+        [...aCreer.values()].map((nom) => ({ nom })),
         { onConflict: "nom" }
       )
       .select("id");
@@ -135,7 +150,9 @@ export async function createTache(
     ),
   ]);
 
-  if (error) return { error: error.message };
+  if (error) {
+    return { error: failServeur("createTache", error, "Impossible d'ajouter la tâche. Réessaie.").error };
+  }
 
   // À partir d'ici la tâche existe. Un échec des étapes secondaires (tags,
   // images) ne doit plus être renvoyé comme une erreur de formulaire : le
@@ -188,7 +205,9 @@ export async function updateTache(
     .select("*")
     .eq("id", id)
     .single();
-  if (fetchError) return { error: fetchError.message };
+  if (fetchError) {
+    return { error: failServeur("updateTache", fetchError, "Impossible de relire la tâche. Réessaie.").error };
+  }
 
   // Un rappel déjà envoyé ne doit pas rester "acquis" si la tâche est
   // déplacée à une nouvelle heure : sans ça, une tâche repoussée ne
@@ -220,7 +239,9 @@ export async function updateTache(
     ),
   ]);
 
-  if (error) return { error: error.message };
+  if (error) {
+    return { error: failServeur("updateTache", error, "Impossible d'enregistrer la tâche. Réessaie.").error };
+  }
 
   // La mise à jour principale est appliquée : quelle que soit la suite, les
   // données ont changé et les chemins du module doivent être revalidés. Une
@@ -232,7 +253,8 @@ export async function updateTache(
     await syncTachesTags(supabase, id, tagsResult.resolvedTagIds);
   } catch (tagError) {
     revalidateTachesPaths();
-    return { error: tagError instanceof Error ? tagError.message : "Erreur lors des tags." };
+    console.error("updateTache : échec de l'enregistrement des tags", tagError);
+    return { error: "Tâche enregistrée, sauf les tags. Réessaie." };
   }
 
   // Suppression différée des images retirées dans le formulaire : elle n'a
@@ -245,21 +267,16 @@ export async function updateTache(
     await supprimerImagesDeTache(supabase, id, imageIds);
   } catch (suppressionError) {
     revalidateTachesPaths();
-    return {
-      error:
-        suppressionError instanceof Error
-          ? suppressionError.message
-          : "Erreur lors de la suppression des images.",
-    };
+    console.error("updateTache : échec de la suppression des images", suppressionError);
+    return { error: "Tâche enregistrée, mais une image n'a pas pu être supprimée. Réessaie." };
   }
 
   try {
     await uploadTacheImages(id, formData);
   } catch (imageError) {
     revalidateTachesPaths();
-    return {
-      error: imageError instanceof Error ? imageError.message : "Erreur lors de l'envoi des images.",
-    };
+    console.error("updateTache : échec de l'envoi des images", imageError);
+    return { error: "Tâche enregistrée, mais l'envoi des images a échoué. Réessaie." };
   }
 
   revalidateTachesPaths();
@@ -898,18 +915,32 @@ export async function getListes(): Promise<Tables<"listes_taches">[]> {
 
 export type TagFormState = { error: string | null };
 
+// Message d'échec d'écriture d'un tag. 23505 : le nom est unique en base.
+function erreurTag(contexte: string, error: { message: string; code?: string }, nom: string): TagFormState {
+  if (error.code === "23505") return { error: messageTagDejaPris(nom) };
+  return { error: failServeur(contexte, error, "Impossible d'enregistrer le tag. Réessaie.").error };
+}
+
+const messageTagDejaPris = (nom: string) => `Un tag « ${nom} » existe déjà. Choisis un autre nom.`;
+
+async function tagDejaPris(supabase: SupabaseClient, nom: string, idExclu?: string): Promise<boolean> {
+  const { data } = await supabase.from("tags").select("id, nom");
+  return (data ?? []).some((t) => t.id !== idExclu && cleNomTag(t.nom) === cleNomTag(nom));
+}
+
 export async function createTag(
   _prevState: TagFormState,
   formData: FormData
 ): Promise<TagFormState> {
-  const nom = String(formData.get("nom") ?? "").trim();
+  const nom = nettoyerNomTag(String(formData.get("nom") ?? ""));
   const couleur = String(formData.get("couleur") ?? "").trim();
   if (!nom) return { error: "Le nom est requis." };
 
   const supabase = createAdminClient();
+  if (await tagDejaPris(supabase, nom)) return { error: messageTagDejaPris(nom) };
   const { error } = await supabase.from("tags").insert({ nom, couleur: couleur || null });
 
-  if (error) return { error: error.message };
+  if (error) return erreurTag("createTag", error, nom);
 
   revalidateTachesPaths();
   return { error: null };
@@ -922,14 +953,15 @@ export async function updateTag(
   const id = String(formData.get("id") ?? "");
   if (!estUuid(id)) return { error: "Tag introuvable." };
 
-  const nom = String(formData.get("nom") ?? "").trim();
+  const nom = nettoyerNomTag(String(formData.get("nom") ?? ""));
   const couleur = String(formData.get("couleur") ?? "").trim();
   if (!nom) return { error: "Le nom est requis." };
 
   const supabase = createAdminClient();
+  if (await tagDejaPris(supabase, nom, id)) return { error: messageTagDejaPris(nom) };
   const { error } = await supabase.from("tags").update({ nom, couleur: couleur || null }).eq("id", id);
 
-  if (error) return { error: error.message };
+  if (error) return erreurTag("updateTag", error, nom);
 
   revalidateTachesPaths();
   // La table `tags` est partagée avec les notes : un renommage touche aussi
