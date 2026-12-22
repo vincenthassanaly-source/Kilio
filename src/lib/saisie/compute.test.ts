@@ -229,6 +229,18 @@ describe("validation et conversion", () => {
     expect(f.has("rappel_minutes")).toBe(false);
   });
 
+  it("tâche dont la date est effacée dans l'aperçu : l'heure part avec elle", () => {
+    const f = formDataTache({ ...un({ date: "2026-11-05", heure: "14:30" }), date: "" });
+    expect(f.has("echeance")).toBe(false);
+    expect(f.has("heure")).toBe(false);
+  });
+
+  it("répétition qui finit avant la date : erreur claire", () => {
+    const e = un({ date: "2026-11-05", recurrence: "mensuel", recurrence_fin: "2026-12-05" });
+    expect(erreurElement(e)).toBeNull();
+    expect(erreurElement({ ...e, date: "2027-01-05" })).toBe("La répétition doit se terminer après la date.");
+  });
+
   it("entrée d'événement", () => {
     const e = un({ type: "evenement", titre: "Dentiste", date: "2026-11-05", heure: "14:30", duree_minutes: 45 });
     expect(inputEvenement(e)).toMatchObject({

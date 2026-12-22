@@ -196,7 +196,8 @@ function entier(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v) ? Math.round(v) : 0;
 }
 
-function listeParDefaut(listes: ListeRef[]): string {
+/** « Général » si elle existe, sinon la première liste. */
+export function listeParDefaut(listes: ListeRef[]): string {
   return (listes.find((l) => normalizeSearch(l.nom) === "general") ?? listes[0])?.id ?? "";
 }
 
@@ -343,6 +344,9 @@ export function erreurElement(e: ElementSaisie): string | null {
   } else if (!e.listeId) {
     return "Aucune liste de tâches disponible.";
   }
+  if (e.frequence && e.finRecurrence && e.date && e.finRecurrence < e.date) {
+    return "La répétition doit se terminer après la date.";
+  }
   return null;
 }
 
@@ -353,7 +357,8 @@ export function formDataTache(e: ElementSaisie): FormData {
   f.set("liste_id", e.listeId);
   if (e.date) f.set("echeance", e.date);
   if (e.touteLaJournee) f.set("toute_la_journee", "on");
-  else if (e.heure) f.set("heure", e.heure);
+  // Une heure sans date n'a pas de sens pour une tâche (date effacée dans l'aperçu).
+  else if (e.heure && e.date) f.set("heure", e.heure);
   if (e.dureeMinutes) f.set("duree_minutes", String(e.dureeMinutes));
   if (e.rappelMinutes !== null) f.set("rappel_minutes", String(e.rappelMinutes));
   if (e.frequence) {

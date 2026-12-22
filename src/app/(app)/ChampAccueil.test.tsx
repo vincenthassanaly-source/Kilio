@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ChampAccueil } from "./ChampAccueil";
+import { interpreterSaisie } from "@/app/actions/saisie";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/app/actions/saisie", () => ({ interpreterSaisie: vi.fn() }));
@@ -40,5 +41,16 @@ describe("ChampAccueil", () => {
     expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("dentiste");
     fireEvent.click(screen.getByRole("button", { name: "Mode ajout" }));
     expect((screen.getByPlaceholderText(/Ajoute…/) as HTMLInputElement).value).toBe("dentiste");
+  });
+
+  it("passer en recherche pendant l'interprétation n'en perd pas le résultat", async () => {
+    let repondre!: (r: Awaited<ReturnType<typeof interpreterSaisie>>) => void;
+    vi.mocked(interpreterSaisie).mockReturnValue(new Promise((r) => (repondre = r)));
+    rendre();
+    fireEvent.change(screen.getByPlaceholderText(/Ajoute…/), { target: { value: "dentiste" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mode recherche" }));
+    await act(async () => repondre({ ok: true, data: [] }));
+    expect(await screen.findByRole("dialog", { name: "Vérifie avant d'ajouter" })).toBeTruthy();
   });
 });

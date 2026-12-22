@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SaisieNaturelle } from "./SaisieNaturelle";
@@ -19,6 +19,9 @@ vi.mock("@/app/actions/taches", () => ({
 }));
 vi.mock("@/app/actions/evenements", () => ({ createEvenement: vi.fn() }));
 
+vi.mock("@/components/toast/toast-store", () => ({ showToast: vi.fn(), showErrorToast: vi.fn() }));
+
+import { showErrorToast } from "@/components/toast/toast-store";
 import { interpreterSaisie } from "@/app/actions/saisie";
 import { createSousTache, createTache } from "@/app/actions/taches";
 import { createEvenement } from "@/app/actions/evenements";
@@ -175,5 +178,83 @@ describe("SaisieNaturelle", () => {
     await user.click(await screen.findByRole("button", { name: "Annuler" }));
     await waitFor(() => expect(screen.queryByText(/rien n.est ajouté avant/i)).not.toBeInTheDocument());
     expect(screen.getByLabelText(/Ajouter une tâche ou un événement/)).toHaveValue("a");
+  });
+
+  it("le bouton retour ferme l'aperçu et garde la phrase", async () => {
+    vi.mocked(interpreterSaisie).mockResolvedValue({ ok: true, data: elements({ titre: "A" }) });
+    rendre();
+    await saisir("a");
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByLabelText(/Ajouter une tâche ou un événement/)).toHaveValue("a");
+  });
+
+  it("événement changé en tâche : créée dans la liste affichée par défaut", async () => {
+    vi.mocked(interpreterSaisie).mockResolvedValue({
+      ok: true,
+      data: elements({ type: "evenement", titre: "Dentiste", date: "2026-11-06", heure: "14:30" }),
+    });
+    vi.mocked(createTache).mockResolvedValue({ error: null, id: "t1" });
+    rendre();
+    const user = await saisir("dentiste");
+    await user.click(await screen.findByRole("button", { name: "Tâche" }));
+    expect(await screen.findByLabelText(/^Liste/)).toHaveValue("l-general");
+    await user.click(screen.getByRole("button", { name: "Valider" }));
+    await waitFor(() => expect(createTache).toHaveBeenCalledTimes(1));
+    expect((vi.mocked(createTache).mock.calls[0][1] as FormData).get("liste_id")).toBe("l-general");
+  });
+
+  it("montre et laisse corriger les notes et la fin de répétition comprises", async () => {
+    vi.mocked(interpreterSaisie).mockResolvedValue({
+      ok: true,
+      data: elements({
+        type: "evenement",
+        titre: "Kiné",
+        date: "2026-11-06",
+        heure: "14:30",
+        recurrence: "hebdomadaire",
+        recurrence_fin: "2027-06-30",
+        notes: "Apporter l'ordonnance",
+      }),
+    });
+    vi.mocked(createEvenement).mockResolvedValue({ ok: true, data: { id: "e1" } });
+    rendre();
+    const user = await saisir("kiné");
+    expect(await screen.findByLabelText(/Répéter jusqu/)).toHaveValue("2027-06-30");
+    await user.clear(screen.getByLabelText("Notes"));
+    await user.type(screen.getByLabelText("Notes"), "Ordonnance");
+    await user.click(screen.getByRole("button", { name: "Valider" }));
+    await waitFor(() =>
+      expect(createEvenement).toHaveBeenCalledWith(
+        expect.objectContaining({ notes: "Ordonnance", recurrenceFin: "2027-06-30" })
+      )
+    );
+  });
+
+  it("ajout partiel : à la fermeture, la phrase ne garde que ce qui reste à ajouter", async () => {
+    vi.mocked(interpreterSaisie).mockResolvedValue({ ok: true, data: elements({ titre: "A" }, { titre: "B" }) });
+    vi.mocked(createTache)
+      .mockResolvedValueOnce({ error: null, id: "t1" })
+      .mockResolvedValueOnce({ error: "Base indisponible." });
+    rendre();
+    const user = await saisir("a et b");
+    await user.click(await screen.findByRole("button", { name: "Valider (2)" }));
+    await screen.findByText("Base indisponible.");
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(screen.getByLabelText(/Ajouter une tâche ou un événement/)).toHaveValue("B");
+  });
+
+  it("aperçu fermé pendant l'ajout : un échec est signalé au lieu d'être perdu", async () => {
+    vi.mocked(interpreterSaisie).mockResolvedValue({ ok: true, data: elements({ titre: "Payer le loyer" }) });
+    let repondre!: (r: { error: string }) => void;
+    vi.mocked(createTache).mockReturnValue(new Promise((r) => (repondre = r)) as ReturnType<typeof createTache>);
+    rendre();
+    const user = await saisir("loyer");
+    await user.click(await screen.findByRole("button", { name: "Valider" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await act(async () => repondre({ error: "Base indisponible." }));
+    await waitFor(() => expect(showErrorToast).toHaveBeenCalledWith(expect.stringContaining("Payer le loyer")));
   });
 });

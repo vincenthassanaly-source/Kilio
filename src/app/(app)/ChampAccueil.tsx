@@ -84,11 +84,8 @@ export function ChampAccueil() {
 
   return (
     <div ref={racine} data-testid="champ-accueil">
-      {mode === "ajouter" ? (
-        <SaisieNaturelle valeur={texte} onValeur={setTexte} prefixe={selecteur} />
-      ) : (
-        <GlobalSearchBar valeur={texte} onValeur={setTexte} prefixe={selecteur} />
-      )}
+      <SaisieNaturelle valeur={texte} onValeur={setTexte} prefixe={selecteur} masquee={mode !== "ajouter"} />
+      {mode === "rechercher" && <GlobalSearchBar valeur={texte} onValeur={setTexte} prefixe={selecteur} />}
     </div>
   );
 }

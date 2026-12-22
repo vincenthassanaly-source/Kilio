@@ -1,11 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { createSousTache, createTache, getListes } from "@/app/actions/taches";
 import { createEvenement } from "@/app/actions/evenements";
-import { showToast } from "@/components/toast/toast-store";
+import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { CrossIcon } from "@/components/icons";
 import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
 import { runAction } from "@/lib/actions/runAction";
@@ -16,6 +16,7 @@ import {
   HEURE_PROPOSEE_PAR_DEFAUT,
   inputEvenement,
   libelleRappel,
+  listeParDefaut,
   type ElementSaisie,
   type FrequenceSaisie,
 } from "@/lib/saisie/compute";
@@ -53,6 +54,8 @@ function CarteElement({
   const uid = useId();
   const evenement = e.type === "evenement";
   const dateManquante = evenement && !e.date;
+  // Champ gardé même vidé à la main : il ne doit pas disparaître pendant la frappe.
+  const [avecNotes] = useState(e.notes !== "");
   const rappels: { valeur: string; label: string }[] = e.touteLaJournee
     ? [
         { valeur: "", label: "Aucun rappel" },
@@ -212,7 +215,7 @@ function CarteElement({
           </label>
           <select
             id={`${uid}-liste`}
-            value={e.listeId}
+            value={e.listeId || listeParDefaut(listes)}
             onChange={(ev) => onChange({ listeId: ev.target.value, listeDeduite: false })}
             className={input}
           >
@@ -276,6 +279,38 @@ function CarteElement({
         </select>
       </div>
 
+      {e.frequence && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${uid}-fin`} className={labelClass}>
+            Répéter jusqu&apos;au (facultatif)
+          </label>
+          <input
+            id={`${uid}-fin`}
+            type="date"
+            value={e.finRecurrence}
+            min={e.date || undefined}
+            onChange={(ev) => onChange({ finRecurrence: ev.target.value })}
+            className={`${input} tabular-nums`}
+          />
+        </div>
+      )}
+
+      {avecNotes && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${uid}-notes`} className={labelClass}>
+            Notes
+          </label>
+          <textarea
+            id={`${uid}-notes`}
+            rows={2}
+            maxLength={1000}
+            value={e.notes}
+            onChange={(ev) => onChange({ notes: ev.target.value })}
+            className={input}
+          />
+        </div>
+      )}
+
       {!evenement && (e.tagIds.length > 0 || e.nouveauxTags.length > 0) && (
         <p className="text-small text-ink-2">
           Tags :{" "}
@@ -323,13 +358,30 @@ function CarteElement({
  * un élément en échec reste (avec son message) pour être corrigé ou réessayé
  * sans doublon.
  */
-export function ApercuSaisie({ initiaux, onTermine }: { initiaux: ElementSaisie[]; onTermine: (ajoute: boolean) => void }) {
+export function ApercuSaisie({
+  initiaux,
+  onTermine,
+  onPartiel,
+}: {
+  initiaux: ElementSaisie[];
+  onTermine: (ajoute: boolean) => void;
+  /** Une partie seulement a été créée : titres de ce qui reste à ajouter. */
+  onPartiel?: (titresRestants: string[]) => void;
+}) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const [elements, setElements] = useState(initiaux);
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
   const [enCours, setEnCours] = useState(false);
   const { data: listes = [] } = useQuery({ queryKey: queryKeys.listes, queryFn: getListes });
+  // Faux dès que l'aperçu est fermé, même si des créations sont encore en vol.
+  const affiche = useRef(true);
+  useEffect(() => {
+    affiche.current = true;
+    return () => {
+      affiche.current = false;
+    };
+  }, []);
 
   function maj(cle: string, patch: Partial<ElementSaisie>) {
     setElements((prev) => prev.map((e) => (e.cle === cle ? { ...e, ...patch } : e)));
@@ -377,7 +429,8 @@ export function ApercuSaisie({ initiaux, onTermine }: { initiaux: ElementSaisie[
     let crees = 0;
     const avertissements: string[] = [];
     for (const e of elements) {
-      const r = await creer(e);
+      // Un événement changé en tâche n'a pas encore de liste : celle affichée par défaut.
+      const r = await creer(e.type === "tache" && !e.listeId ? { ...e, listeId: listeParDefaut(listes) } : e);
       if (r.erreur) {
         restants.push(e);
         nouvellesErreurs[e.cle] = r.erreur;
@@ -396,6 +449,11 @@ export function ApercuSaisie({ initiaux, onTermine }: { initiaux: ElementSaisie[
     }
     if (restants.length === 0) {
       onTermine(true);
+      return;
+    }
+    if (crees > 0) onPartiel?.(restants.map((e) => e.titre.trim()).filter(Boolean));
+    if (!affiche.current) {
+      showErrorToast(`Non ajouté : ${restants.map((e) => `« ${e.titre} »`).join(", ")}`);
       return;
     }
     setElements(restants);
