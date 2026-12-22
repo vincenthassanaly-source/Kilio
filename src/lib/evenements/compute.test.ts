@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculerHeureFin, dureeEvenement, libellePlage } from "./compute";
+import { calculerHeureFin, dureeEvenement, dureeParDefaut, libellePlage } from "./compute";
 
 describe("calculerHeureFin", () => {
   it("ajoute la durée à l'heure de début", () => {
@@ -15,6 +15,20 @@ describe("calculerHeureFin", () => {
   it("refuse un événement qui déborde sur le lendemain", () => {
     expect(calculerHeureFin("23:30", 60)).toBeNull();
     expect(calculerHeureFin("23:00", 59)).toBe("23:59");
+  });
+
+  it("permet de finir à minuit pile (enregistré 23:59), et relit la même durée", () => {
+    expect(calculerHeureFin("23:00", 60)).toBe("23:59");
+    expect(calculerHeureFin("22:00", 120)).toBe("23:59");
+    expect(dureeEvenement("23:00:00", "23:59:00")).toBe(60);
+    expect(calculerHeureFin("23:00", dureeEvenement("23:00:00", "23:59:00")!)).toBe("23:59");
+  });
+
+  it("propose à la création une durée qui tient avant minuit", () => {
+    expect(dureeParDefaut("14:00")).toBe(60);
+    expect(dureeParDefaut("23:00")).toBe(60);
+    expect(dureeParDefaut("23:30")).toBe(30);
+    expect(dureeParDefaut("23:45")).toBe(15);
   });
 
   it("refuse une heure ou une durée invalide", () => {

@@ -28,7 +28,7 @@ describe("createEvenement : validation", () => {
     ["titre vide", { ...base, titre: "  " }, "Le titre est requis."],
     ["date invalide", { ...base, date: "12/10/2026" }, "Date invalide."],
     ["heure invalide", { ...base, heure: "9h" }, "Heure invalide (format HH:MM)."],
-    ["durée qui déborde", { ...base, heure: "23:30", dureeMinutes: 120 }, "La durée doit tenir dans la journée."],
+    ["durée qui déborde", { ...base, heure: "23:30", dureeMinutes: 120 }, "L'événement doit finir avant minuit : réduis la durée ou commence plus tôt."],
     ["rappel inconnu", { ...base, rappelMinutes: 7 }, "Rappel invalide."],
     [
       "rappel autre que la veille pour une journée entière",
@@ -44,6 +44,20 @@ describe("createEvenement : validation", () => {
     const fake = brancher();
     expect(await createEvenement(input)).toEqual({ ok: false, error: erreur });
     expect(fake.appels).toHaveLength(0);
+  });
+});
+
+describe("updateEvenement : notes", () => {
+  it("garde les notes enregistrées quand la demande n'en parle pas, et les change sinon", async () => {
+    const sans = brancher();
+    await updateEvenement(ID, base);
+    expect(ecritures(sans.appels, "evenements", "update")[0].payload).not.toHaveProperty("notes");
+
+    const avec = brancher();
+    await updateEvenement(ID, { ...base, notes: " vin " });
+    expect(ecritures(avec.appels, "evenements", "update")[0].payload).toMatchObject({ notes: "vin" });
+    await updateEvenement(ID, { ...base, notes: "" });
+    expect(ecritures(avec.appels, "evenements", "update")[1].payload).toMatchObject({ notes: null });
   });
 });
 

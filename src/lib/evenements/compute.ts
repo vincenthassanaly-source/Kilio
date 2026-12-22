@@ -9,6 +9,7 @@ export const DUREES_EVENEMENT = [15, 30, 45, 60, 90, 120, 180] as const;
 export const DUREE_EVENEMENT_PAR_DEFAUT = 60;
 
 const MINUTES_PAR_JOUR = 24 * 60;
+const FIN_DE_JOURNEE = "23:59";
 
 function enMinutes(heure: string): number {
   const [h, m] = heure.split(":").map(Number);
@@ -22,23 +23,32 @@ function enHeure(minutes: number): string {
 /**
  * Heure de fin = heure de début + durée. `null` si l'heure est invalide, la
  * durée n'est pas un entier positif, ou si l'événement déborderait sur le jour
- * suivant (la grille horaire ne représente qu'une journée).
+ * suivant (la grille horaire ne représente qu'une journée). Finir à minuit
+ * pile est permis : c'est enregistré 23:59, « 24:00 » n'existant pas.
  */
 export function calculerHeureFin(heure: string, dureeMinutes: number): string | null {
   const debut = heure.slice(0, 5);
   if (!HEURE_REGEX.test(debut)) return null;
   if (!Number.isInteger(dureeMinutes) || dureeMinutes < 1) return null;
   const fin = enMinutes(debut) + dureeMinutes;
+  if (fin === MINUTES_PAR_JOUR) return FIN_DE_JOURNEE;
   return fin < MINUTES_PAR_JOUR ? enHeure(fin) : null;
 }
 
-/** Durée en minutes entre deux heures `HH:MM[:SS]` ; `null` si incohérentes. */
+/** Durée en minutes entre deux heures `HH:MM[:SS]` ; `null` si incohérentes.
+ * 23:59 vaut minuit (voir `calculerHeureFin`). */
 export function dureeEvenement(heure: string, heureFin: string): number | null {
   const d = heure.slice(0, 5);
   const f = heureFin.slice(0, 5);
   if (!HEURE_REGEX.test(d) || !HEURE_REGEX.test(f)) return null;
-  const duree = enMinutes(f) - enMinutes(d);
+  const duree = (f === FIN_DE_JOURNEE ? MINUTES_PAR_JOUR : enMinutes(f)) - enMinutes(d);
   return duree > 0 ? duree : null;
+}
+
+/** Durée proposée à la création : une heure, ou moins si minuit arrive avant. */
+export function dureeParDefaut(heure: string): number {
+  if (calculerHeureFin(heure, DUREE_EVENEMENT_PAR_DEFAUT) !== null) return DUREE_EVENEMENT_PAR_DEFAUT;
+  return [...DUREES_EVENEMENT].reverse().find((d) => calculerHeureFin(heure, d) !== null) ?? DUREE_EVENEMENT_PAR_DEFAUT;
 }
 
 /** Libellé de la plage (« 14:30 – 15:30 »), sans les secondes de Postgres. */

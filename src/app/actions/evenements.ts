@@ -59,7 +59,7 @@ function valider(input: EvenementInput): { ok: true; value: EvenementEcrit } | {
   if (!journeeEntiere) {
     if (!HEURE_REGEX.test(input.heure)) return { ok: false, error: "Heure invalide (format HH:MM)." };
     const fin = calculerHeureFin(input.heure, input.dureeMinutes);
-    if (!fin) return { ok: false, error: "La durée doit tenir dans la journée." };
+    if (!fin) return { ok: false, error: "L'événement doit finir avant minuit : réduis la durée ou commence plus tôt." };
     heure = input.heure;
     heureFin = fin;
   }
@@ -137,10 +137,12 @@ export async function updateEvenement(id: string, input: EvenementInput): Promis
   const parsed = valider(input);
   if (!parsed.ok) return fail(parsed.error);
 
+  // Notes absentes de la demande : on ne touche pas à celles déjà enregistrées.
+  const { notes, ...champs } = parsed.value;
   const supabase = createAdminClient();
   const { error } = await supabase
     .from("evenements")
-    .update({ ...parsed.value, updated_at: new Date().toISOString() })
+    .update({ ...champs, ...(input.notes !== undefined ? { notes } : {}), updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) return failServeur("updateEvenement", error, "Impossible de modifier l'événement. Réessaie.");
 
