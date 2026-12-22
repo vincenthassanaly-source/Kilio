@@ -18,4 +18,13 @@ describe("fuseau de Paris", () => {
     const instant = new Date("2026-01-10T22:59:59.500Z"); // 23:59:59.5 à Paris
     expect(msAvantMinuitParis(instant)).toBe(500);
   });
+
+  it.each([
+    ["passage à l'heure d'été, journée de 23 h", "2027-03-28T00:30:00+01:00", "2027-03-29T00:00:00+02:00"],
+    ["passage à l'heure d'hiver, journée de 25 h", "2026-10-25T00:30:00+02:00", "2026-10-26T00:00:00+01:00"],
+    ["après le changement, même journée", "2027-03-28T12:00:00+02:00", "2027-03-29T00:00:00+02:00"],
+    ["31 décembre", "2026-12-31T23:59:00+01:00", "2027-01-01T00:00:00+01:00"],
+  ])("vise le vrai minuit : %s", (_nom, maintenant, minuit) => {
+    expect(msAvantMinuitParis(new Date(maintenant))).toBe(Date.parse(minuit) - Date.parse(maintenant));
+  });
 });

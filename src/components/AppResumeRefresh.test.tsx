@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 
-const refresh = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const { refresh, router, chemin } = vi.hoisted(() => {
+  const refresh = vi.fn();
+  return { refresh, router: { refresh }, chemin: { actuel: "/" } };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => chemin.actuel }));
 
 import { AppResumeRefresh } from "./AppResumeRefresh";
 
@@ -42,6 +45,30 @@ describe("AppResumeRefresh", () => {
   it("rafraîchit quand l'app n'a pas été vue partir", () => {
     render(<AppResumeRefresh />);
     changerVisibilite("visible");
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("revenue hors ligne, l'app se rafraîchit au retour du réseau, une seule fois", () => {
+    const enLigne = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    render(<AppResumeRefresh />);
+    changerVisibilite("visible");
+    expect(refresh).not.toHaveBeenCalled();
+    enLigne.mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+    window.dispatchEvent(new Event("online"));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    enLigne.mockRestore();
+  });
+
+  it("rafraîchissement sauté pendant une séance : rattrapé en la quittant", () => {
+    window.history.replaceState(null, "", "/musculation/seance");
+    chemin.actuel = "/musculation/seance";
+    const { rerender } = render(<AppResumeRefresh />);
+    changerVisibilite("visible");
+    expect(refresh).not.toHaveBeenCalled();
+    window.history.replaceState(null, "", "/");
+    chemin.actuel = "/";
+    rerender(<AppResumeRefresh />);
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
