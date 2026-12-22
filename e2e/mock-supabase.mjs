@@ -373,6 +373,19 @@ function compare(a, b) {
 }
 // Colonne simple, ou chemin dans une table jointe (« entrainement_exercices.exercice_id »).
 const lireColonne = (row, column) => column.split(".").reduce((v, cle) => v?.[cle], row);
+
+// Motif LIKE → RegExp : `%` ou `*` (tout), `_` (un caractère), `\` échappe.
+function motifLike(motif, insensible) {
+  let source = "";
+  for (let i = 0; i < motif.length; i++) {
+    let c = motif[i];
+    if (c === "%" || c === "*") { source += "[\\s\\S]*"; continue; }
+    if (c === "_") { source += "[\\s\\S]"; continue; }
+    if (c === "\\" && i + 1 < motif.length) c = motif[++i];
+    source += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${source}$`, insensible ? "iu" : "u");
+}
 function matchOne(row, column, expr) {
   const negate = expr.startsWith("not.");
   if (negate) expr = expr.slice(4);
@@ -397,8 +410,7 @@ function matchOne(row, column, expr) {
     case "like":
     case "ilike": {
       if (v === null || v === undefined) { ok = false; break; }
-      const re = new RegExp(`^${raw.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/[%*]/g, ".*")}$`, op === "ilike" ? "i" : "");
-      ok = re.test(String(v));
+      ok = motifLike(raw, op === "ilike").test(String(v));
       break;
     }
     default: ok = true;
@@ -406,11 +418,36 @@ function matchOne(row, column, expr) {
   return negate ? !ok : ok;
 }
 function matchOr(row, raw) {
-  const inner = raw.replace(/^\(|\)$/g, "");
-  return inner.split(",").some((part) => {
-    const dot = part.indexOf(".");
-    return matchOne(row, part.slice(0, dot), part.slice(dot + 1));
-  });
+  return decouperConditions(raw.replace(/^\(|\)$/g, "")).some((part) => matchCondition(row, part));
+}
+function matchCondition(row, part) {
+  const groupe = /^(and|or)\(([\s\S]*)\)$/.exec(part);
+  if (groupe) {
+    const parts = decouperConditions(groupe[2]);
+    return groupe[1] === "and" ? parts.every((p) => matchCondition(row, p)) : parts.some((p) => matchCondition(row, p));
+  }
+  const dot = part.indexOf(".");
+  // Valeur entre guillemets : `\` y échappe le caractère suivant.
+  const expr = part.slice(dot + 1).replace(/"((?:\\.|[^"\\])*)"$/, (_, v) => v.replace(/\\(.)/g, "$1"));
+  return matchOne(row, part.slice(0, dot), expr);
+}
+// Coupe sur les virgules, hors guillemets et hors parenthèses.
+function decouperConditions(texte) {
+  const parts = [];
+  let courant = "";
+  let profondeur = 0;
+  let entreGuillemets = false;
+  for (let i = 0; i < texte.length; i++) {
+    const c = texte[i];
+    if (entreGuillemets && c === "\\") { courant += c + (texte[++i] ?? ""); continue; }
+    if (c === '"') entreGuillemets = !entreGuillemets;
+    else if (!entreGuillemets && c === "(") profondeur++;
+    else if (!entreGuillemets && c === ")") profondeur--;
+    if (c === "," && !entreGuillemets && profondeur === 0) { parts.push(courant); courant = ""; }
+    else courant += c;
+  }
+  if (courant) parts.push(courant);
+  return parts;
 }
 // Valeurs par défaut des colonnes (DEFAULT en base) que l'app n'envoie pas à la
 // création : sans elles, une ligne créée pendant un test disparaît des lectures filtrées.
