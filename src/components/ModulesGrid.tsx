@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties, MouseEvent } from "react";
+import type { CSSProperties, KeyboardEventHandler, MouseEvent } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   SortableContext,
@@ -19,6 +19,7 @@ function ModuleTile({ href, isEditing }: { href: string; isEditing: boolean }) {
     attributes,
     listeners,
     setNodeRef,
+    setActivatorNodeRef,
     transform,
     transition,
     isDragging,
@@ -68,6 +69,9 @@ function ModuleTile({ href, isEditing }: { href: string; isEditing: boolean }) {
       style={style}
       className="relative flex w-full"
       {...listeners}
+      // Au clavier, seule la poignée déplace (dnd-kit vérifie qu'elle a le focus) ;
+      // sans poignée, hors édition, Entrée sur la tuile doit rester un clic.
+      onKeyDown={isEditing ? (listeners?.onKeyDown as KeyboardEventHandler<HTMLDivElement>) : undefined}
     >
       <TransitionLink
         href={mod.href}
@@ -100,6 +104,7 @@ function ModuleTile({ href, isEditing }: { href: string; isEditing: boolean }) {
       </TransitionLink>
       {isEditing && (
         <button
+          ref={setActivatorNodeRef}
           type="button"
           {...attributes}
           aria-label={`Réorganiser « ${mod.label} »`}
