@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { shiftDate } from "@/lib/date/iso";
 import { ecritures, fauxSupabase, type Repondre } from "@/test/fake-supabase";
 
 const etat = vi.hoisted(() => ({ client: null as unknown, revalidatePath: vi.fn(), updateTag: vi.fn() }));
@@ -46,6 +47,10 @@ describe("creerHabitude", () => {
     ["type inconnu", { nom: "Lire", type: "autre" }, "Type d'habitude invalide."],
     ["objectif négatif", { nom: "Eau", type: "quantifiee", valeur_cible: "-2" }, "L'objectif doit être un nombre positif."],
     ["objectif non numérique", { nom: "Eau", type: "quantifiee", valeur_cible: "beaucoup" }, "L'objectif doit être un nombre positif."],
+    ["objectif arrondi à zéro en base", { nom: "Eau", type: "quantifiee", valeur_cible: "0.001" }, "L'objectif doit être d'au moins 0,01."],
+    ["objectif démesuré", { nom: "Eau", type: "quantifiee", valeur_cible: "10000000" }, `L'objectif ne peut pas dépasser ${(100_000).toLocaleString("fr-FR")}.`],
+    ["unité trop longue", { nom: "Eau", type: "quantifiee", unite: "x".repeat(21) }, "L'unité ne doit pas dépasser 20 caractères."],
+    ["icône en plusieurs caractères", { nom: "Eau", type: "boolean", icone: "eau fraîche" }, "L'icône doit être un seul emoji."],
     ["fréquence 7", { nom: "Lire", type: "boolean", frequence_hebdo: "7" }, "La fréquence doit être un nombre de 1 à 6 fois par semaine."],
     ["fréquence décimale", { nom: "Lire", type: "boolean", frequence_hebdo: "2.5" }, "La fréquence doit être un nombre de 1 à 6 fois par semaine."],
   ])("refuse : %s", async (_nom, champs, erreur) => {
@@ -104,7 +109,10 @@ describe("modifierHabitude", () => {
 
   it("met à jour la ligne ciblée", async () => {
     const fake = brancher();
-    expect(await modifierHabitude({ error: null }, form({ id: ID, nom: "Lire", type: "streak" }))).toEqual({ error: null });
+    expect(await modifierHabitude({ error: null }, form({ id: ID, nom: "Lire", type: "streak" }))).toMatchObject({
+      error: null,
+      habitude: { nom: "Lire", type: "streak" },
+    });
     const [maj] = ecritures(fake.appels, "habitudes", "update");
     expect(maj.filtres).toContainEqual(["eq", "id", ID]);
     expect(maj.payload).toMatchObject({ nom: "Lire", type: "streak" });
@@ -265,6 +273,38 @@ describe("getHabitudesDuJour", () => {
 
     const [h] = await getHabitudesDuJour(date);
     expect(h.faitsCetteSemaine).toBe(2);
+  });
+
+  // PostgREST ne renvoie jamais plus de 1000 lignes : sans pagination, trois
+  // habitudes à série suivies depuis un an perdaient la coche du jour.
+  function brancherHistorique(ids: string[], jours: number) {
+    const lignes = ids.flatMap((id) =>
+      Array.from({ length: jours }, (_, i) => ({ habitude_id: id, date: shiftDate(date, i - jours + 1), valeur: 1 }))
+    );
+    return brancher((a) => {
+      if (a.table === "habitudes") return { data: ids.map((id) => ({ ...base, id, type: "streak" })) };
+      const filtre = (op: string) => a.filtres.find((f) => f[0] === op)?.[2];
+      const trouvees = lignes.filter(
+        (l) =>
+          (filtre("in") as string[]).includes(l.habitude_id) &&
+          l.date >= (filtre("gte") as string) &&
+          l.date <= (filtre("lte") as string)
+      );
+      const [, de, a2] = (a.modificateurs.find((m) => m[0] === "range") ?? ["range", 0, 999]) as [string, number, number];
+      return { data: trouvees.slice(de, Math.min(a2 + 1, de + 1000)) };
+    });
+  }
+
+  it("garde la coche du jour et les séries au-delà de 1000 entrées", async () => {
+    brancherHistorique([ID, ID2, "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"], 300);
+    const res = await getHabitudesDuJour(date);
+    expect(res.map((h) => h.streak)).toEqual([300, 300, 300, 300]);
+    expect(res.every((h) => h.entreeDuJour?.valeur === 1)).toBe(true);
+  });
+
+  it("ne bloque pas une série à un an", async () => {
+    brancherHistorique([ID], 800);
+    expect((await getHabitudesDuJour(date))[0].streak).toBe(800);
   });
 
   it("lève les erreurs de lecture", async () => {

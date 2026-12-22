@@ -18,6 +18,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54321);
 const LATENCY_MS = Number(process.env.MOCK_SUPABASE_LATENCY_MS ?? 400);
+const MAX_LIGNES = 1000;
 
 const fixtures = {
   // Même contenu que la ligne réelle (vérifié via Supabase MCP le 2026-09-24) :
@@ -521,7 +522,10 @@ const server = http.createServer(async (req, res) => {
     const offset = Number(params.get("offset") ?? 0) || 0;
     // `offset` est indispensable : fetchAllRows pagine par .range(), sans lui la
     // lecture relit sans fin la première page (audit officine, constat Compta).
-    result = withRelations(table, Number.isFinite(limit) ? rows.slice(offset, offset + limit) : rows.slice(offset), params.get("select"));
+    // Comme la base réelle : jamais plus de 1000 lignes par réponse (`max-rows`
+    // de PostgREST), même sans `limit`. Une lecture non paginée est donc tronquée.
+    const taille = Math.min(Number.isFinite(limit) ? limit : MAX_LIGNES, MAX_LIGNES);
+    result = withRelations(table, rows.slice(offset, offset + taille), params.get("select"));
   } else {
     writes.push({ method: req.method, table, query: url.search, body });
     const rows = materialize(table);

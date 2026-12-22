@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { shiftDate } from "@/lib/date/iso";
-import { calculerStreak } from "./compute";
+import { calculerStreak, formaterValeur, iconeValide } from "./compute";
 
 // Régression : l'ancien code construisait `new Date(`${date}T00:00:00`)`
 // (sans `Z`), interprété en heure locale du process. Avec TZ=Europe/Paris
@@ -152,5 +152,21 @@ describe("erreurValeurEntree", () => {
   it("rejette une valeur au-delà de la borne haute ou non finie", () => {
     expect(erreurValeurEntree(VALEUR_MAX_ENTREE_HABITUDE + 1)).toMatch(/dépasser/);
     expect(erreurValeurEntree(Number.NaN)).toBe("La valeur doit être un nombre.");
+  });
+});
+
+describe("iconeValide", () => {
+  it("accepte rien ou un seul emoji, même composé", () => {
+    for (const icone of ["", "🏃", "👨‍👩‍👧‍👦", "🇫🇷", "✍🏽"]) expect(iconeValide(icone)).toBe(true);
+  });
+  it("refuse un texte ou plusieurs emojis, qui débordent de l'anneau", () => {
+    for (const icone of ["sport", "🏃🏃"]) expect(iconeValide(icone)).toBe(false);
+  });
+});
+
+describe("formaterValeur", () => {
+  it("écrit les décimales à la française", () => {
+    expect(formaterValeur(2.5)).toBe("2,5");
+    expect(formaterValeur(8)).toBe("8");
   });
 });
