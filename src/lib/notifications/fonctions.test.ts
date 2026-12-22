@@ -58,7 +58,7 @@ vi.mock("@supabase/supabase-js", () => {
             // Trigger `set_updated_at` : toute écriture déplace updated_at sur `taches`.
             for (const l of lignes) Object.assign(l, patch, table === "taches" ? { updated_at: new Date().toISOString() } : {});
           }
-          if (suppr) etat.tables[table] = etat.tables[table].filter((l) => !lignes.includes(l));
+          if (suppr) etat.tables[table] = (etat.tables[table] ?? []).filter((l) => !lignes.includes(l));
           const data = lignes.map((l) => ({ ...l }));
           return { data: unique ? (data[0] ?? null) : data, error: null };
         }).then(ok, ko),
