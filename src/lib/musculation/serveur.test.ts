@@ -56,15 +56,10 @@ describe("enregistrerEntrainement", () => {
       type_seance: null,
       routine_id: null,
     });
-    expect(ecritures(fake.appels, "entrainement_exercices", "delete")[0].filtres).toContainEqual([
-      "eq",
-      "entrainement_id",
-      ID_ENTRAINEMENT,
-    ]);
-    expect(ecritures(fake.appels, "entrainement_exercices", "insert")[0].payload).toEqual([
+    expect(ecritures(fake.appels, "entrainement_exercices", "upsert")[0].payload).toEqual([
       { id: CLE, entrainement_id: ID_ENTRAINEMENT, exercice_id: ID_EXERCICE, ordre: 0, repos_s: 90 },
     ]);
-    const series = ecritures(fake.appels, "entrainement_series", "insert")[0].payload as Record<string, unknown>[];
+    const series = ecritures(fake.appels, "entrainement_series", "upsert")[0].payload as Record<string, unknown>[];
     expect(series.map((s) => [s.id, s.ordre, s.type_serie, s.poids_kg])).toEqual([
       [SERIE_1, 0, "echauffement", 40],
       [SERIE_2, 1, "normale", 82.46],
@@ -128,7 +123,7 @@ describe("enregistrerEntrainement", () => {
 
   it("signale un exercice disparu du catalogue", async () => {
     const fake = fauxSupabase(avecCatalogue((a: Appel): Reponse | undefined =>
-      a.table === "entrainement_exercices" && a.action === "insert" ? { error: { message: "fk" } } : undefined,
+      a.table === "entrainement_exercices" && a.action === "upsert" ? { error: { message: "fk" } } : undefined,
     ));
 
     const resultat = await enregistrerEntrainement(fake.client as never, payload());
@@ -151,7 +146,7 @@ describe("enregistrerEntrainement", () => {
 
   it("retire la séance incomplète quand l'écriture des séries échoue", async () => {
     const fake = fauxSupabase(avecCatalogue((a: Appel): Reponse | undefined =>
-      a.table === "entrainement_series" && a.action === "insert" ? { error: { message: "boom" } } : undefined,
+      a.table === "entrainement_series" && a.action === "upsert" ? { error: { message: "boom" } } : undefined,
     ));
 
     const resultat = await enregistrerEntrainement(fake.client as never, payload());
@@ -171,9 +166,82 @@ describe("enregistrerEntrainement", () => {
     expect(resultat.error).not.toBeNull();
     expect(ecritures(fake.appels, "jours_entrainement")).toHaveLength(0);
   });
+
+  describe("correction d'une séance déjà enregistrée", () => {
+    const VIEILLE_LIGNE = "00000000-0000-4000-8000-000000000008";
+    const VIEILLE_SERIE = "00000000-0000-4000-8000-000000000009";
+    const dejaEnregistree = (date = "2026-10-12", repondre: (a: Appel) => Reponse | undefined = () => undefined) =>
+      avecCatalogue((a) => {
+        const r = repondre(a);
+        if (r) return r;
+        if (a.action !== "select") return undefined;
+        if (a.table === "entrainements") return a.terminal === "maybeSingle" ? { data: { date } } : { count: 0 };
+        if (a.table === "entrainement_exercices") return { data: [{ id: CLE }, { id: VIEILLE_LIGNE }] };
+        if (a.table === "entrainement_series") return { data: [{ id: SERIE_1 }, { id: VIEILLE_SERIE }] };
+        return undefined;
+      });
+
+    it("retire les anciennes lignes seulement après avoir écrit les nouvelles", async () => {
+      const fake = fauxSupabase(dejaEnregistree());
+
+      expect((await enregistrerEntrainement(fake.client as never, payload())).error).toBeNull();
+
+      const ordre = fake.appels.filter((a) => /^entrainement_/.test(a.table) && a.action !== "select").map((a) => `${a.table} ${a.action}`);
+      expect(ordre).toEqual([
+        "entrainement_exercices upsert",
+        "entrainement_series upsert",
+        "entrainement_series delete",
+        "entrainement_exercices delete",
+      ]);
+      expect(ecritures(fake.appels, "entrainement_series", "delete")[0].filtres).toEqual([["in", "id", [VIEILLE_SERIE]]]);
+      expect(ecritures(fake.appels, "entrainement_exercices", "delete")[0].filtres).toEqual([["in", "id", [VIEILLE_LIGNE]]]);
+    });
+
+    it("ne perd jamais la séance quand l'écriture échoue en cours de route", async () => {
+      const fake = fauxSupabase(
+        dejaEnregistree("2026-10-12", (a) =>
+          a.table === "entrainement_series" && a.action === "upsert" ? { error: { message: "coupure" } } : undefined,
+        ),
+      );
+
+      expect((await enregistrerEntrainement(fake.client as never, payload())).error).not.toBeNull();
+
+      expect(fake.appels.filter((a) => a.action === "delete")).toHaveLength(0);
+    });
+
+    it("décoche l'ancien jour quand la séance change de date et qu'il n'y reste rien", async () => {
+      const fake = fauxSupabase(dejaEnregistree("2026-10-10"));
+
+      await enregistrerEntrainement(fake.client as never, payload());
+
+      expect(ecritures(fake.appels, "jours_entrainement", "upsert").map((a) => a.payload)).toEqual([
+        expect.objectContaining({ date: "2026-10-10", entraine: false }),
+        expect.objectContaining({ date: "2026-10-12", entraine: true }),
+      ]);
+    });
+  });
 });
 
 describe("dernieresSeries", () => {
+  it("relit à part un exercice rare que les exercices fréquents ont chassé de la fenêtre", async () => {
+    const RARE = "22222222-2222-4222-8222-222222222222";
+    const fake = fauxSupabase((a: Appel): Reponse | undefined => {
+      if (a.table === "entrainement_exercices") {
+        const ids = a.filtres[0][2] as string[];
+        return ids.length === 1
+          ? { data: [{ id: "ee-rare", exercice_id: RARE, entrainement_id: "e0" }] }
+          : { data: Array.from({ length: 60 }, (_, i) => ({ id: `ee-${i}`, exercice_id: ID_EXERCICE, entrainement_id: "e1" })) };
+      }
+      if (a.table === "entrainements") return { data: [{ id: "e0", debut_at: "2026-01-01T10:00:00Z" }, { id: "e1", debut_at: "2026-10-01T10:00:00Z" }] };
+      if (a.table === "entrainement_series") {
+        return { data: (a.filtres[0][2] as string[]).map((id) => ({ entrainement_exercice_id: id, ordre: 0, type_serie: "normale", poids_kg: 50, reps: 5, duree_s: null, distance_m: null })) };
+      }
+      return undefined;
+    });
+
+    expect(Object.keys(await dernieresSeries(fake.client as never, [ID_EXERCICE, RARE])).sort()).toEqual([ID_EXERCICE, RARE].sort());
+  });
+
   it("retient la séance la plus récente de chaque exercice, sans les échauffements", async () => {
     const fake = fauxSupabase((a: Appel): Reponse | undefined => {
       if (a.table === "entrainement_exercices") {

@@ -39,6 +39,23 @@ describe("listerEntrainements", () => {
     expect(requete.modificateurs).toContainEqual(["limit", 30]);
   });
 
+  it("compte toutes les séries au-delà des 1000 lignes d'une réponse", async () => {
+    const series = Array.from({ length: 1500 }, (_, i) => ({
+      entrainement_exercice_id: "l1", ordre: i, type_serie: "normale", poids_kg: 1, reps: 1, duree_s: null, distance_m: null, vitesse_kmh: null,
+    }));
+    const fake = fauxSupabase((a: Appel): Reponse | undefined => {
+      const [, de = 0, a2 = 999] = (a.modificateurs.find(([m]) => m === "range") ?? []) as [string, number, number];
+      if (a.table === "entrainements") return { data: [{ id: "e1", titre: "Push", date: "2026-10-12", duree_s: 60, debut_at: "2026-10-12T10:00:00Z", type_seance: null }] };
+      if (a.table === "entrainement_exercices") return { data: [{ id: "l1", entrainement_id: "e1" }] };
+      if (a.table === "entrainement_series") return { data: series.slice(de, Math.min(a2 + 1, de + 1000)) };
+      return undefined;
+    });
+
+    const [seance] = await listerEntrainements(fake.client as never, 200);
+
+    expect(seance.volume).toBe(1500);
+  });
+
   it("borne la limite et renvoie [] sans séance", async () => {
     const fake = fauxSupabase();
     expect(await listerEntrainements(fake.client as never, 100000)).toEqual([]);
