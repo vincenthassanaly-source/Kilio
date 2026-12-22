@@ -1,15 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { compresserImages, TAILLE_MAX_REQUETE_OCTETS } from "@/lib/images/compression";
 import type { Tables } from "@/lib/supabase/types";
 
-// Marge sous next.config.ts (serverActions.bodySizeLimit: "4mb") : une
-// requête refusée par cette limite plante toute la page (le fetch de
-// Server Action échoue avant même que createTache/uploadTacheImages ne
-// s'exécute, donc rien ne peut l'intercepter côté serveur). On bloque donc
-// l'envoi en amont, côté client, avec un message clair plutôt que de
-// laisser passer une requête vouée à échouer.
-const MAX_IMAGES_TOTAL_BYTES = 3.8 * 1024 * 1024;
+// Le serveur ramène de toute façon les images à cette taille (voir
+// TACHE_IMAGE_MAX_DIMENSION) : la réduire avant l'envoi permet de joindre
+// plusieurs photos de téléphone sans dépasser la limite d'une requête.
+const COMPRESSION = { dimensionMax: 1600, seuil: 400 * 1024 };
 
 export function useTacheImages({
   editionImages,
@@ -21,15 +19,44 @@ export function useTacheImages({
   enEdition: boolean;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [selectedFiles, setSelectedFiles] = useState<File[]>(() => (enEdition ? [] : (initialFiles ?? [])));
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [imagesError, setImagesError] = useState<string | null>(null);
-  // Un FileList ne se fixe que via l'input : on y recopie les images de départ
-  // (le FormData lit l'input, pas l'état).
-  useEffect(() => {
-    if (!initialFiles?.length || !fileInputRef.current) return;
+  // Photos en cours de réduction : l'envoi attend, sinon elles manqueraient.
+  const [enPreparation, setEnPreparation] = useState(false);
+
+  // Un FileList ne se modifie pas : on repasse à l'input (c'est lui que lit le
+  // FormData) la sélection affichée, via DataTransfer.
+  function fixerSelection(fichiers: File[]) {
     const dataTransfer = new DataTransfer();
-    initialFiles.forEach((file) => dataTransfer.items.add(file));
-    fileInputRef.current.files = dataTransfer.files;
+    fichiers.forEach((file) => dataTransfer.items.add(file));
+    if (fileInputRef.current) fileInputRef.current.files = dataTransfer.files;
+    setSelectedFiles(fichiers);
+  }
+
+  async function ajouter(dejaLa: File[], nouveaux: File[]) {
+    setImagesError(null);
+    setEnPreparation(true);
+    // L'input ne contient que la dernière sélection : on y remet la précédente
+    // le temps de réduire les nouvelles photos, qui s'y ajoutent ensuite.
+    fixerSelection(dejaLa);
+    const reduites = await compresserImages(nouveaux, COMPRESSION);
+    const total = [...dejaLa, ...reduites].reduce((somme, file) => somme + file.size, 0);
+    // Au-delà, la requête serait refusée avant d'atteindre le serveur.
+    if (total > TAILLE_MAX_REQUETE_OCTETS) {
+      setImagesError(
+        dejaLa.length + reduites.length > 1
+          ? "Trop de photos d'un coup. Enregistre la tâche, puis rouvre-la pour ajouter les suivantes."
+          : "Image trop volumineuse, réessaie avec une photo plus légère."
+      );
+    } else {
+      fixerSelection([...dejaLa, ...reduites]);
+    }
+    setEnPreparation(false);
+  }
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- images de départ, une seule fois
+    if (initialFiles?.length && !enEdition) void ajouter([], initialFiles);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ne doit s'exécuter qu'au montage
   }, []);
   const previews = useMemo(() => selectedFiles.map((file) => URL.createObjectURL(file)), [selectedFiles]);
@@ -44,34 +71,18 @@ export function useTacheImages({
   }, [previews]);
 
   function handleFilesChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-
-    if (totalBytes > MAX_IMAGES_TOTAL_BYTES) {
-      setImagesError("Image trop volumineuse, réessaie avec une photo plus légère.");
-      // Restaure la sélection précédente dans l'input : sinon son FileList
-      // (ce qui est réellement soumis) se viderait alors que les vignettes
-      // affichées (selectedFiles, inchangé) montreraient encore l'ancienne
-      // sélection — même technique DataTransfer que removeSelectedFile.
-      const dataTransfer = new DataTransfer();
-      selectedFiles.forEach((file) => dataTransfer.items.add(file));
-      e.target.files = dataTransfer.files;
+    const nouveaux = Array.from(e.target.files ?? []);
+    if (nouveaux.length === 0) {
+      // Sélecteur refermé sans rien choisir : certains navigateurs vident l'input.
+      fixerSelection(selectedFiles);
       return;
     }
-
-    setImagesError(null);
-    setSelectedFiles(files);
+    void ajouter(selectedFiles, nouveaux);
   }
 
   function removeSelectedFile(index: number) {
-    const next = selectedFiles.filter((_, i) => i !== index);
-    setSelectedFiles(next);
-    // Reconstruit le FileList de l'input à partir du tableau filtré : un
-    // FileList n'est pas modifiable directement, DataTransfer est le
-    // mécanisme standard pour repasser une sélection modifiée à l'input.
-    const dataTransfer = new DataTransfer();
-    next.forEach((file) => dataTransfer.items.add(file));
-    if (fileInputRef.current) fileInputRef.current.files = dataTransfer.files;
+    setImagesError(null);
+    fixerSelection(selectedFiles.filter((_, i) => i !== index));
   }
 
   // Différé : ne fait que retirer la vignette et mémoriser l'id, rien n'est
@@ -85,6 +96,7 @@ export function useTacheImages({
     fileInputRef,
     selectedFiles,
     imagesError,
+    enPreparation,
     previews,
     existingImages,
     imagesASupprimer,

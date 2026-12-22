@@ -718,7 +718,7 @@ export const TaskCardView = memo(function TaskCardView({
 
           <div className="flex flex-wrap items-center gap-1.5">
             {tache.liste && (
-              <span className={pillTag} style={couleurStyle(tache.liste.couleur)}>
+              <span className={`${pillTag} max-w-full truncate`} style={couleurStyle(tache.liste.couleur)}>
                 {tache.liste.nom}
               </span>
             )}
@@ -733,7 +733,7 @@ export const TaskCardView = memo(function TaskCardView({
               <span className={pillTag}>Éphémère</span>
             )}
             {tache.tags.map((tag) => (
-              <span key={tag.id} className={pillTag} style={couleurStyle(tag.couleur)}>
+              <span key={tag.id} className={`${pillTag} max-w-full truncate`} style={couleurStyle(tag.couleur)}>
                 #{tag.nom}
               </span>
             ))}
