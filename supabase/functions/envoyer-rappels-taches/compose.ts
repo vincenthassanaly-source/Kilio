@@ -12,7 +12,7 @@ export type HeureParis = {
 
 /**
  * Retard accepté sur l'heure du rappel. Le cron passe chaque minute, mais une
- * minute manquée (base occupée, démarrage à froid, panne de quelques minutes)
+ * minute manquée (pg_cron en saute 4 sur 1440 en moyenne, mesuré le 4 novembre 2026)
  * faisait perdre le rappel pour toujours avec une fenêtre d'une minute pile.
  */
 export const TOLERANCE_MS = 15 * 60_000;

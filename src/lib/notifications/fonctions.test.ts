@@ -9,6 +9,7 @@ const etat = vi.hoisted(() => ({
   erreurs: new Set<string>(),
   envois: [] as { endpoint: string; message: Record<string, unknown>; options: Record<string, unknown> }[],
   panne: null as number | null,
+  fichiersSupprimes: [] as string[],
   handler: null as null | (() => Promise<Response>),
 }));
 
@@ -64,7 +65,16 @@ vi.mock("@supabase/supabase-js", () => {
     };
     return r;
   }
-  return { createClient: () => ({ from: requete }) };
+  const storage = {
+    from: () => ({
+      remove: async (chemins: string[]) => {
+        if (etat.erreurs.has("storage")) return { error: { message: "panne storage" } };
+        etat.fichiersSupprimes.push(...chemins);
+        return { error: null };
+      },
+    }),
+  };
+  return { createClient: () => ({ from: requete, storage }) };
 });
 
 async function charger(nom: string) {
@@ -83,6 +93,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.spyOn(console, "error").mockImplementation(() => {});
   etat.envois = [];
+  etat.fichiersSupprimes = [];
   etat.erreurs.clear();
   etat.panne = null;
   etat.tables = {
@@ -247,5 +258,31 @@ describe("envoyer-alertes-nutrition", () => {
     await appeler();
     await appeler();
     expect(etat.envois.map((e) => e.message.tag)).toEqual(["rappel-saisie"]);
+  });
+});
+
+describe("nettoyage-auto", () => {
+  beforeEach(() => {
+    heure("2026-12-22T05:00:00Z");
+    etat.tables.reglages_nettoyage = [{ id: 1, actif: true, delai_jours: 30 }];
+    etat.tables.taches = [
+      { id: "vieille", termine_le: "2026-11-01T00:00:00Z", tache_images: [{ url: "https://x/storage/v1/object/public/tache-images/vieille/a.jpg" }] },
+      { id: "recente", termine_le: "2026-12-20T00:00:00Z", tache_images: [{ url: "https://x/storage/v1/object/public/tache-images/recente/b.jpg" }] },
+      { id: "active", termine_le: null, tache_images: [] },
+    ];
+    etat.tables.courses_items = [{ id: "c", termine_le: "2026-11-01T00:00:00Z" }];
+  });
+
+  it("supprime aussi les photos des tâches supprimées, et seulement celles-là", async () => {
+    await (await charger("nettoyage-auto"))();
+    expect(etat.fichiersSupprimes).toEqual(["vieille/a.jpg"]);
+    expect(etat.tables.taches.map((t) => t.id)).toEqual(["recente", "active"]);
+  });
+
+  it("Storage en panne : les tâches attendent, le reste est nettoyé", async () => {
+    etat.erreurs.add("storage");
+    expect((await (await charger("nettoyage-auto"))()).statut).toBe(500);
+    expect(etat.tables.taches).toHaveLength(3);
+    expect(etat.tables.courses_items).toHaveLength(0);
   });
 });
