@@ -15,6 +15,7 @@
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { CASCADES_SPORT, fixturesSport } from "./sport-fixtures.mjs";
 
 const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54321);
 const LATENCY_MS = Number(process.env.MOCK_SUPABASE_LATENCY_MS ?? 400);
@@ -229,6 +230,9 @@ fixtures.collections = [
 ];
 fixtures.collection_items = [];
 
+// Module Musculation : catalogue, routines et neuf semaines de séances (voir sport-fixtures.mjs).
+Object.assign(fixtures, fixturesSport);
+
 // Embeds PostgREST (`alias:table(...)`) : reconstitués à la lecture à partir
 // des clés étrangères, uniquement si la requête les demande dans `select`.
 const pick = (table, id) => (id ? fixtures[table]?.find((r) => r.id === id) ?? null : null);
@@ -245,6 +249,25 @@ const RELATIONS = {
     recette_ingredients_libres: (r) => (fixtures.recette_ingredients_libres ?? []).filter((i) => i.recette_id === r.id),
   },
   recette_ingredients: { aliment: (r) => pick("aliments", r.aliment_id) },
+  menus_repas: {
+    aliment: (r) => pick("aliments", r.aliment_id),
+    recette: (r) => {
+      const recette = pick("recettes", r.recette_id);
+      return recette && {
+        ...recette,
+        recette_ingredients: ingredientsDe(recette.id),
+        recette_ingredients_libres: (fixtures.recette_ingredients_libres ?? []).filter((i) => i.recette_id === recette.id),
+      };
+    },
+  },
+  // Statistiques de musculation : jointures internes (`!inner`) filtrées sur la table jointe.
+  entrainement_exercices: { entrainements: (r) => pick("entrainements", r.entrainement_id) },
+  entrainement_series: {
+    entrainement_exercices: (r) => {
+      const ligne = pick("entrainement_exercices", r.entrainement_exercice_id);
+      return ligne && { ...ligne, entrainements: pick("entrainements", ligne.entrainement_id) };
+    },
+  },
   // Tâches et notes créées pendant un test n'ont pas les embeds des fixtures
   // (écrites en dur) : on les reconstitue depuis les tables liées, sinon la page
   // plante à la relecture (`taches_tags.map` sur undefined).
@@ -334,13 +357,15 @@ function compare(a, b) {
   if (typeof a === "number" || (!Number.isNaN(na) && !Number.isNaN(nb) && String(a).trim() !== "" && !/^\d{4}-\d{2}/.test(String(a)))) return na - nb;
   return String(a) < String(b) ? -1 : 1;
 }
+// Colonne simple, ou chemin dans une table jointe (« entrainement_exercices.exercice_id »).
+const lireColonne = (row, column) => column.split(".").reduce((v, cle) => v?.[cle], row);
 function matchOne(row, column, expr) {
   const negate = expr.startsWith("not.");
   if (negate) expr = expr.slice(4);
   const dot = expr.indexOf(".");
   const op = expr.slice(0, dot);
   const raw = expr.slice(dot + 1);
-  const v = row[column];
+  const v = lireColonne(row, column);
   let ok;
   switch (op) {
     case "eq": ok = v !== null && v !== undefined && String(v) === raw; break;
@@ -373,6 +398,7 @@ function matchOr(row, raw) {
     return matchOne(row, part.slice(0, dot), part.slice(dot + 1));
   });
 }
+const MAX_ROWS = 1000;
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 function applyFilters(rows, params) {
   let out = rows;
@@ -418,6 +444,15 @@ function readBody(req) {
       }
     });
   });
+}
+
+/** Retire les lignes et, pour les tables de sport, leurs lignes filles (`on delete cascade`). */
+function supprimerEnCascade(table, cibles) {
+  fixtures[table] = (fixtures[table] ?? []).filter((row) => !cibles.has(row));
+  for (const [fille, cle] of CASCADES_SPORT[table] ?? []) {
+    const ids = new Set([...cibles].map((r) => r.id));
+    supprimerEnCascade(fille, new Set((fixtures[fille] ?? []).filter((r) => ids.has(r[cle]))));
+  }
 }
 
 // Journal des écritures reçues (tests de mutation) : GET /__writes.
@@ -516,12 +551,18 @@ const server = http.createServer(async (req, res) => {
 
   let result;
   if (req.method === "GET" || req.method === "HEAD") {
-    const rows = applyOrder(applyFilters(withToday(fixtures[table] ?? []), params), params);
+    // Filtre sur une table jointe : la jointure est faite avant de filtrer.
+    const filtreJointure = [...params.keys()].some((k) => !RESERVED.has(k) && k.includes("."));
+    const lues = filtreJointure ? withRelations(table, fixtures[table] ?? [], params.get("select")) : (fixtures[table] ?? []);
+    const rows = applyOrder(applyFilters(withToday(lues), params), params);
     const limit = Number(params.get("limit") ?? NaN);
     const offset = Number(params.get("offset") ?? 0) || 0;
     // `offset` est indispensable : fetchAllRows pagine par .range(), sans lui la
     // lecture relit sans fin la première page (audit officine, constat Compta).
-    result = withRelations(table, Number.isFinite(limit) ? rows.slice(offset, offset + limit) : rows.slice(offset), params.get("select"));
+    // Comme PostgREST, 1000 lignes au plus par réponse, sans erreur au-delà.
+    result = rows.slice(offset, offset + Math.min(Number.isFinite(limit) ? limit : MAX_ROWS, MAX_ROWS));
+    // Les lignes jointes portent aussi des jetons de date : withToday s'applique après la jointure.
+    result = withToday(withRelations(table, result, params.get("select")));
   } else {
     writes.push({ method: req.method, table, query: url.search, body });
     const rows = materialize(table);
@@ -531,7 +572,7 @@ const server = http.createServer(async (req, res) => {
       result = fixtures[table].filter((row, i) => targets.has(rows[i]));
     } else if (req.method === "DELETE") {
       const targets = new Set(applyFilters(rows, params));
-      fixtures[table] = rows.filter((row) => !targets.has(row));
+      supprimerEnCascade(table, targets);
       result = [...targets];
     } else {
       // POST : insert ou upsert (on_conflict).
