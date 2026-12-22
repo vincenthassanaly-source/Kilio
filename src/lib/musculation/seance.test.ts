@@ -26,6 +26,8 @@ import {
   terminerRepos,
   validerPayload,
   versPayload,
+  finAvecAjout,
+  formaterDureeSerie,
   volumeTotal,
   type Brouillon,
   type NouvelExercice,
@@ -322,7 +324,36 @@ describe("synthèse", () => {
   });
 });
 
+describe("finAvecAjout", () => {
+  it("ajoute la marche finale sans dépasser les 24 h admises par le serveur", () => {
+    const debut = "2026-10-12T10:00:00.000Z";
+    const maintenant = Date.parse("2026-10-12T11:00:00.000Z");
+    expect(finAvecAjout(debut, maintenant, 1500)).toBe("2026-10-12T11:25:00.000Z");
+    expect(finAvecAjout(debut, Date.parse("2026-10-13T09:50:00.000Z"), 1500)).toBe("2026-10-13T10:00:00.000Z");
+  });
+});
+
+describe("formats", () => {
+  it("écrit une durée de série en minutes au-delà de 60 s", () => {
+    expect([45, 60, 90, 1500].map(formaterDureeSerie)).toEqual(["45 s", "1 min", "1 min 30", "25 min"]);
+  });
+
+  it("sépare les milliers d'un volume", () => {
+    expect(formaterPoids(12500).replace(/\s/g, " ")).toBe("12 500");
+    expect(formaterPoids(82.5)).toBe("82,5");
+  });
+});
+
 describe("versPayload", () => {
+  it("donne un nom à une séance dont le nom a été vidé, au lieu d'un envoi refusé", () => {
+    const b = brouillon();
+    const { cle, series } = b.exercices[0];
+    const fait = basculerSerie({ ...b, nom: "  " }, cle, series[0].id, apres(0));
+    const payload = versPayload(fait, apres(3600))!;
+    expect(payload.nom).toMatch(/^Séance du \d/);
+    expect(validerPayload(payload)).toBeNull();
+  });
+
   it("n'envoie que les séries faites, et rien pour une séance vide", () => {
     let b = brouillon();
     expect(versPayload(b, apres(3600))).toBeNull();

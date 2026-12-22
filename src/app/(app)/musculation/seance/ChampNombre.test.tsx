@@ -7,6 +7,18 @@ import { LIMITES_CHAMP } from "@/lib/musculation/constantes";
 afterEach(cleanup);
 
 describe("ChampNombre : bornes de saisie", () => {
+  it("refuse la virgule dans un champ entier : ce qui est affiché est ce qui est enregistré", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<ChampNombre valeur={null} entier signe={false} libelle="Répétitions" onChange={onChange} />);
+
+    const champ = screen.getByLabelText("Répétitions");
+    await user.type(champ, "12,");
+
+    expect(champ).toHaveValue("12");
+    expect(onChange).toHaveBeenLastCalledWith(12);
+  });
+
   it("ignore une frappe qui dépasserait le plafond", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
