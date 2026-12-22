@@ -4,43 +4,30 @@
 // envoie à tous les appareils abonnés un résumé de la journée : événements,
 // tâches du jour, retards. Rien n'est envoyé si la journée est vide.
 //
-// Comme envoyer-rappels-taches : web-push (npm) pour la signature VAPID, et
-// réponse 200 si les secrets VAPID ne sont pas configurés.
-import webpush from "npm:web-push@3.6.7";
+// Le jour est réservé avant l'envoi, puis rendu si une lecture échoue ou si
+// aucun appareil n'a reçu le briefing : sans cela, une panne passagère à 7 h 30
+// faisait perdre celui de la journée.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { parisMaintenant } from "../_shared/paris.ts";
+import {
+  aRefaire,
+  envoyerATous,
+  ERREUR_VAPID,
+  erreurServeur,
+  json,
+  libererJour,
+  lireAbonnements,
+  reserverJour,
+  vapidConfigure,
+} from "../_shared/push.ts";
 import { briefingDu, composerBriefing, type EvenementBriefing, type TacheBriefing } from "./compose.ts";
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const VAPID_PUBLIC_KEY = Deno.env.get("VAPID_PUBLIC_KEY");
-const VAPID_PRIVATE_KEY = Deno.env.get("VAPID_PRIVATE_KEY");
-const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT");
+const ETIQUETTE = "envoyer-briefing-matin";
+const COLONNE = "dernier_envoi";
+// Un briefing lu le soir n'a plus d'intérêt.
+const OPTIONS_ENVOI = { TTL: 12 * 3600 };
 
-const vapidConfigured = Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY && VAPID_SUBJECT);
-if (vapidConfigured) {
-  webpush.setVapidDetails(VAPID_SUBJECT!, VAPID_PUBLIC_KEY!, VAPID_PRIVATE_KEY!);
-}
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-const PARIS_TZ = "Europe/Paris";
-
-const json = (corps: unknown, status = 200) =>
-  new Response(JSON.stringify(corps), { status, headers: { "Content-Type": "application/json" } });
-
-// Date (AAAA-MM-JJ) et minutes depuis minuit, à Paris.
-function parisMaintenant(ms: number): { today: string; minutes: number } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: PARIS_TZ,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).formatToParts(new Date(ms));
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
-  return { today: `${get("year")}-${get("month")}-${get("day")}`, minutes: Number(get("hour")) * 60 + Number(get("minute")) };
-}
+const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
 Deno.serve(async () => {
   const { data: reglages, error: reglagesError } = await supabase
@@ -48,27 +35,23 @@ Deno.serve(async () => {
     .select("actif, heure, dernier_envoi")
     .eq("id", 1)
     .single();
-  if (reglagesError) return json({ error: reglagesError.message }, 500);
+  if (reglagesError) return erreurServeur(ETIQUETTE, reglagesError.message);
   if (!reglages.actif) return json({ sent: 0, raison: "desactive" });
 
   const { today, minutes } = parisMaintenant(Date.now());
   if (!briefingDu({ maintenantMinutes: minutes, heure: reglages.heure, dernierEnvoi: reglages.dernier_envoi, today })) {
     return json({ sent: 0, raison: "pas-l-heure" });
   }
-  if (!vapidConfigured) {
-    return json({ error: "Secrets VAPID non configurés (VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY/VAPID_SUBJECT)." });
-  }
+  if (!vapidConfigure) return erreurServeur(ETIQUETTE, ERREUR_VAPID);
 
-  // Réserve le jour AVANT d'envoyer : si deux invocations se chevauchent, une
-  // seule passe cette mise à jour conditionnelle (dernier_envoi != today).
-  const { data: reserve, error: reserveError } = await supabase
-    .from("reglages_briefing")
-    .update({ dernier_envoi: today })
-    .eq("id", 1)
-    .or(`dernier_envoi.is.null,dernier_envoi.neq.${today}`)
-    .select("id");
-  if (reserveError) return json({ error: reserveError.message }, 500);
-  if (!reserve || reserve.length === 0) return json({ sent: 0, raison: "deja-envoye" });
+  const reservation = await reserverJour(supabase, COLONNE, today);
+  if (reservation.erreur) return erreurServeur(ETIQUETTE, reservation.erreur);
+  if (!reservation.reserve) return json({ sent: 0, raison: "deja-envoye" });
+
+  const echec = async (message: string) => {
+    await libererJour(supabase, COLONNE, today, reglages.dernier_envoi, ETIQUETTE);
+    return erreurServeur(ETIQUETTE, message);
+  };
 
   const [taches, evenements] = await Promise.all([
     supabase
@@ -82,8 +65,8 @@ Deno.serve(async () => {
       .select("titre, date, heure, toute_la_journee, recurrence_frequence, recurrence_fin")
       .lte("date", today),
   ]);
-  if (taches.error) return json({ error: taches.error.message }, 500);
-  if (evenements.error) return json({ error: evenements.error.message }, 500);
+  const erreurLecture = taches.error ?? evenements.error;
+  if (erreurLecture) return echec(erreurLecture.message);
 
   const briefing = composerBriefing({
     today,
@@ -92,26 +75,12 @@ Deno.serve(async () => {
   });
   if (!briefing) return json({ sent: 0, raison: "journee-vide" });
 
-  const { data: subscriptions, error: subsError } = await supabase
-    .from("push_subscriptions")
-    .select("id, endpoint, p256dh, auth");
-  if (subsError) return json({ error: subsError.message }, 500);
+  const { abonnements, erreur } = await lireAbonnements(supabase);
+  if (erreur !== null) return echec(erreur);
 
-  const payload = JSON.stringify({ title: briefing.title, body: briefing.body, url: "/aujourdhui" });
-  let sent = 0;
-  let expired = 0;
-  for (const sub of subscriptions ?? []) {
-    try {
-      await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload);
-      sent++;
-    } catch (err) {
-      const statusCode = (err as { statusCode?: number }).statusCode;
-      if (statusCode === 404 || statusCode === 410) {
-        await supabase.from("push_subscriptions").delete().eq("id", sub.id);
-        expired++;
-      }
-    }
-  }
+  const payload = JSON.stringify({ title: briefing.title, body: briefing.body, url: "/aujourdhui", tag: "briefing" });
+  const bilan = await envoyerATous(supabase, abonnements, payload, ETIQUETTE, OPTIONS_ENVOI);
+  if (aRefaire(bilan)) await libererJour(supabase, COLONNE, today, reglages.dernier_envoi, ETIQUETTE);
 
-  return json({ sent, expired });
+  return json(bilan);
 });
