@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { echapperLike, guillemetsPostgrest, motifContient } from "./like";
+import { echapperLike, guillemetsPostgrest } from "./like";
 
 describe("echapperLike", () => {
   it("neutralise les jokers et l'antislash", () => {
@@ -8,12 +8,6 @@ describe("echapperLike", () => {
 
   it("laisse intactes les virgules (sans effet dans un ilike simple)", () => {
     expect(echapperLike("a,b")).toBe("a,b");
-  });
-});
-
-describe("motifContient", () => {
-  it("entoure la saisie échappée de %", () => {
-    expect(motifContient("100%")).toBe("%100\\%%");
   });
 });
 
@@ -27,6 +21,6 @@ describe("guillemetsPostgrest", () => {
   });
 
   it("compose avec echapperLike : l'échappement LIKE survit au déquotage", () => {
-    expect(guillemetsPostgrest(motifContient("5%"))).toBe('"%5\\\\%%"');
+    expect(guillemetsPostgrest(`%${echapperLike("5%")}%`)).toBe('"%5\\\\%%"');
   });
 });
