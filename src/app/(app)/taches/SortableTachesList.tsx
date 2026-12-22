@@ -22,6 +22,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { enregistrerOrdreTaches, type TacheAvecRelations } from "@/app/actions/taches";
 import { queryKeys } from "@/lib/query/keys";
+import { renumeroterApresGlisser } from "@/lib/taches/compute";
 import { showToast } from "@/components/toast/toast-store";
 import type { Tables } from "@/lib/supabase/types";
 import { TaskCardView } from "./TaskCard";
@@ -82,10 +83,9 @@ function comparerPourAffichage(a: TacheAvecRelations, b: TacheAvecRelations) {
 
 // Liste réordonnable au drag & drop. N'est utilisée que lorsque la vue
 // affichée correspond exactement à l'ensemble complet des tâches actives de
-// chaque liste concernée (voir `reordonnable` dans TachesView) : c'est ce
-// qui permet de renuméroter l'ordre par liste_id à partir de la seule
-// position visuelle post-drop, sans avoir à interroger les tâches masquées
-// par un filtre de date.
+// chaque liste concernée (voir `reordonnable` dans TachesView) : la position
+// déposée a alors un sens, aucune tâche masquée par un filtre de date ne se
+// trouve entre deux cartes.
 export function SortableTachesList({
   actives,
   listes,
@@ -112,15 +112,13 @@ export function SortableTachesList({
 
     const reordonnees = arrayMove(actives, oldIndex, newIndex);
 
-    // Renumérote 0..n-1 par liste_id selon le nouvel ordre visuel ; ne
-    // transmet que les tâches dont l'ordre change réellement.
-    const compteurs = new Map<string, number>();
-    const updates: { id: string; ordre: number }[] = [];
-    for (const tache of reordonnees) {
-      const n = compteurs.get(tache.liste_id) ?? 0;
-      compteurs.set(tache.liste_id, n + 1);
-      if (tache.ordre !== n) updates.push({ id: tache.id, ordre: n });
-    }
+    // Ordre commun à toutes les listes, calculé sur l'ensemble des tâches
+    // actives du cache (une seule liste peut être affichée).
+    const enCache = queryClient.getQueryData<TacheAvecRelations[]>(queryKeys.taches) ?? actives;
+    const updates = renumeroterApresGlisser(
+      enCache.filter((t) => !t.fait),
+      reordonnees.map((t) => t.id)
+    );
     if (updates.length === 0) return;
 
     // Comme pour toggle/delete plus haut : annule tout refetch en vol avant

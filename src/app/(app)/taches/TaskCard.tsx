@@ -519,7 +519,7 @@ export const TaskCardView = memo(function TaskCardView({
       );
       // État d'avant la coche, pour « Annuler » (le rendu suivant voit déjà
       // l'état optimiste).
-      return { previous, avaitFait: tache.fait, echeance: tache.echeance };
+      return { previous, avaitFait: tache.fait, echeance: tache.echeance, sousTachesFaites: tache.sous_taches.filter((s) => s.fait).map((s) => s.id) };
     },
     onError: (_err, _vars, context) => {
       restaurerElement(queryClient, queryKeys.taches, context?.previous, tache.id);
@@ -545,7 +545,11 @@ export const TaskCardView = memo(function TaskCardView({
           );
           void runAction(
             // Une récurrente avait avancé son échéance : on la restaure.
-            () => annulerCochage(tache.id, false, tache.recurrence_frequence ? context.echeance : undefined),
+            // Ses sous-tâches cochées avaient été décochées : on les recoche.
+            () =>
+              tache.recurrence_frequence && context.sousTachesFaites.length > 0
+                ? annulerCochage(tache.id, false, context.echeance, context.sousTachesFaites)
+                : annulerCochage(tache.id, false, tache.recurrence_frequence ? context.echeance : undefined),
             { erreur: "Impossible d'annuler. Réessaie.", onError: invalidateTaches }
           ).then((r) => {
             if (r.ok) invalidateTaches();

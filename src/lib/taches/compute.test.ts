@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   actualisationEchouee,
   appliquerCochage,
+  renumeroterApresGlisser,
   champsAvancesRenseignes,
   cochageDejaApplique,
   dateReport,
@@ -18,6 +19,70 @@ import {
   trierTaches,
   type ChampsAvancesTache,
 } from "./compute";
+
+describe("appliquerCochage : fins de mois", () => {
+  const mensuel = (echeance: string, recurrence_jour: number | null = null) => ({
+    echeance,
+    recurrence_frequence: "mensuel" as const,
+    recurrence_fin: null,
+    recurrence_jour,
+  });
+
+  it("le 31 calé en février revient au 31 mars", () => {
+    const fevrier = appliquerCochage(mensuel("2026-01-31"), true, "2026-01-31");
+    expect(fevrier).toMatchObject({ echeance: "2026-02-28", recurrenceJour: 31 });
+    const mars = appliquerCochage(mensuel("2026-02-28", 31), true, "2026-02-28");
+    expect(mars).toEqual({ fait: false, echeance: "2026-03-31", occurrenceAvancee: true });
+  });
+
+  it("en retard de plusieurs mois, retombe sur le bon jour", () => {
+    expect(appliquerCochage(mensuel("2026-10-31"), true, "2026-12-22").echeance).toBe("2026-12-31");
+    expect(appliquerCochage(mensuel("2026-10-31"), true, "2026-11-10")).toMatchObject({
+      echeance: "2026-11-30",
+      recurrenceJour: 31,
+    });
+  });
+
+  it("cochée en avance, avance bien d'une occurrence", () => {
+    expect(appliquerCochage(mensuel("2026-06-30", 31), true, "2026-06-10").echeance).toBe("2026-07-31");
+  });
+
+  it("une échéance déplacée depuis fait foi", () => {
+    expect(appliquerCochage(mensuel("2026-02-15", 31), true, "2026-02-15").echeance).toBe("2026-03-15");
+    expect(appliquerCochage(mensuel("2026-02-28"), true, "2026-02-28").echeance).toBe("2026-03-28");
+  });
+
+  it("29 février annuel : retrouve le 29 à l'année bissextile suivante", () => {
+    const annuel = { ...mensuel("2027-02-28", 29), recurrence_frequence: "annuel" as const };
+    expect(appliquerCochage(annuel, true, "2027-02-28")).toMatchObject({ echeance: "2028-02-29" });
+    expect(appliquerCochage({ ...annuel, echeance: "2025-02-28" }, true, "2025-02-28")).toMatchObject({
+      echeance: "2026-02-28",
+      recurrenceJour: 29,
+    });
+  });
+});
+
+describe("renumeroterApresGlisser", () => {
+  const appliquer = (actives: { id: string; ordre: number }[], ids: string[]) => {
+    const maj = new Map(renumeroterApresGlisser(actives, ids).map((u) => [u.id, u.ordre]));
+    return actives
+      .map((t) => ({ ...t, ordre: maj.get(t.id) ?? t.ordre }))
+      .sort((a, b) => a.ordre - b.ordre)
+      .map((t) => t.id);
+  };
+
+  it("garde la carte là où elle est déposée, même entre deux listes aux ordres identiques", () => {
+    // a et c dans une liste, b et d dans une autre : ordres 0,0,1,1.
+    const actives = [{ id: "a", ordre: 0 }, { id: "b", ordre: 0 }, { id: "c", ordre: 1 }, { id: "d", ordre: 1 }];
+    expect(appliquer(actives, ["b", "c", "d", "a"])).toEqual(["b", "c", "d", "a"]);
+  });
+
+  it("une liste filtrée se réordonne sans déplacer les tâches des autres listes", () => {
+    const actives = ["x", "a", "y", "b"].map((id, ordre) => ({ id, ordre }));
+    expect(appliquer(actives, ["b", "a"])).toEqual(["x", "b", "y", "a"]);
+    expect(renumeroterApresGlisser(actives, ["b", "a"])).toHaveLength(2);
+  });
+});
 
 describe("appliquerCochage", () => {
   it("bascule simplement une tâche non récurrente", () => {

@@ -10,7 +10,7 @@ import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { failServeur } from "@/lib/actions/erreur-serveur";
 import { aujourdhuiISO } from "@/lib/date/recurrence";
 import { estUuid } from "@/lib/uuid";
-import type { Tables } from "@/lib/supabase/types";
+import type { Tables, TablesUpdate } from "@/lib/supabase/types";
 import {
   appliquerCochage,
   cochageDejaApplique,
@@ -110,10 +110,10 @@ export async function createTache(
 
   const supabase = createAdminClient();
 
+  // `ordre` est commun à toutes les listes : la vue « Tout » les mélange.
   const { data: derniere } = await supabase
     .from("taches")
     .select("ordre")
-    .eq("liste_id", parsed.value.liste_id)
     .order("ordre", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -185,7 +185,7 @@ export async function updateTache(
 
   const { data: existante, error: fetchError } = await supabase
     .from("taches")
-    .select("echeance, heure, rappel_minutes")
+    .select("*")
     .eq("id", id)
     .single();
   if (fetchError) return { error: fetchError.message };
@@ -210,6 +210,8 @@ export async function updateTache(
         ...parsed.value,
         ...champDuree(parsed.duree),
         ...(rappelObsolete ? { rappel_envoye_le: null, rappel_reporte_jusqua: null } : {}),
+        // Nouvelle échéance choisie à la main : elle fait foi pour la suite.
+        ...(existante.recurrence_jour && existante.echeance !== parsed.value.echeance ? { recurrence_jour: null } : {}),
       })
       .eq("id", id),
     resolveTagIds(supabase, tagIds, nouveauxNoms).then(
@@ -357,7 +359,9 @@ export async function setTacheFait(id: string, fait: boolean, echeanceObservee?:
 
   const { data, error: fetchError } = await supabase
     .from("taches")
-    .select("echeance, recurrence_frequence, recurrence_fin")
+    // `*` : `recurrence_jour` peut manquer tant que sa migration n'est pas
+    // appliquée ; la nommer ferait échouer toute coche.
+    .select("*")
     .eq("id", id)
     .maybeSingle();
 
@@ -376,14 +380,20 @@ export async function setTacheFait(id: string, fait: boolean, echeanceObservee?:
 
   const resultat = appliquerCochage(data, fait, aujourdhuiISO());
 
-  const { error } = await supabase
-    .from("taches")
-    .update({
-      fait: resultat.fait,
-      echeance: resultat.echeance,
-      ...(resultat.occurrenceAvancee ? { rappel_envoye_le: null, rappel_reporte_jusqua: null } : {}),
-    })
-    .eq("id", id);
+  // Écrit seulement s'il change : hors fins de mois, la colonne n'est jamais touchée.
+  const jourVoulu = resultat.recurrenceJour ?? null;
+  const jourChange = resultat.occurrenceAvancee && jourVoulu !== (data.recurrence_jour ?? null);
+  const etat = {
+    fait: resultat.fait,
+    echeance: resultat.echeance,
+    ...(resultat.occurrenceAvancee ? { rappel_envoye_le: null, rappel_reporte_jusqua: null } : {}),
+  };
+  const ecrire = (champs: TablesUpdate<"taches">) => supabase.from("taches").update(champs).eq("id", id);
+
+  let { error } = await ecrire(jourChange ? { ...etat, recurrence_jour: jourVoulu } : etat);
+  // Colonne inconnue de la base (migration pas encore appliquée) : la coche
+  // passe quand même, sans retenir le jour voulu.
+  if (error?.code === "PGRST204") ({ error } = await ecrire(etat));
   if (error) throw new Error(error.message);
 
   if (resultat.occurrenceAvancee) {
@@ -413,21 +423,32 @@ export async function deleteTache(id: string) {
 
 // Annule une coche : remet `fait` et l'échéance telles que l'écran les
 // montrait avant. Pour une récurrente, cocher avait avancé l'échéance : la
-// restaurer évite de perdre l'occurrence. (Les sous-tâches remises à zéro par
-// l'avance d'occurrence ne sont pas restaurées.) Sans échéance fournie, seule
-// la case change.
+// restaurer évite de perdre l'occurrence. `sousTachesFaites` : les sous-tâches
+// que l'avance d'occurrence avait décochées, à recocher. Sans échéance fournie,
+// seule la case change.
 export async function annulerCochage(
   id: string,
   fait: boolean,
-  echeance?: string | null
+  echeance?: string | null,
+  sousTachesFaites: string[] = []
 ): Promise<ActionResult> {
-  if (!estUuid(id)) return fail("Tâche introuvable.");
+  if (!estUuid(id) || !sousTachesFaites.every(estUuid)) return fail("Tâche introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase
     .from("taches")
     .update({ fait, ...(echeance !== undefined ? { echeance, rappel_envoye_le: null, rappel_reporte_jusqua: null } : {}) })
     .eq("id", id);
   if (error) return failServeur("annulerCochage", error, "Impossible de mettre à jour la tâche. Réessaie.");
+  if (sousTachesFaites.length > 0) {
+    const { error: sousTachesError } = await supabase
+      .from("sous_taches")
+      .update({ fait: true })
+      .eq("tache_id", id)
+      .in("id", sousTachesFaites);
+    if (sousTachesError) {
+      return failServeur("annulerCochage", sousTachesError, "Impossible de recocher les sous-tâches. Réessaie.");
+    }
+  }
   revalidateTachesPaths();
   return ok();
 }
@@ -458,8 +479,8 @@ export async function reporterTaches(ids: string[], echeance: string): Promise<A
   return ok();
 }
 
-// Déplace plusieurs tâches vers une liste, à la suite de ses tâches actuelles
-// (en conservant leur ordre relatif).
+// Déplace plusieurs tâches vers une liste, à la suite de toutes les tâches
+// (`ordre` est commun aux listes), en conservant leur ordre relatif.
 export async function deplacerTaches(ids: string[], listeId: string): Promise<ActionResult> {
   const valides = idsValides(ids);
   if (!valides) return fail("Sélection invalide.");
@@ -470,7 +491,6 @@ export async function deplacerTaches(ids: string[], listeId: string): Promise<Ac
     supabase
       .from("taches")
       .select("ordre")
-      .eq("liste_id", listeId)
       .order("ordre", { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -600,9 +620,9 @@ export async function supprimerTaches(ids: string[]): Promise<ActionResult> {
 // dans TasksList (remplace l'ancien système de flèches ↑/↓ par échange de
 // voisin, cf. historique git : ambigu dès que le voisin visuel n'était pas
 // le voisin logique, ex. tâche archivée masquée). Le client recalcule déjà
-// l'ordre séquentiel par liste_id à partir de la position visuelle post-drop
-// (voir TasksList.tsx) et ne transmet que les tâches dont l'ordre a
-// effectivement changé.
+// l'ordre de toutes les tâches actives à partir de la position visuelle
+// post-drop (`renumeroterApresGlisser`) et ne transmet que celles dont l'ordre
+// a effectivement changé.
 export async function enregistrerOrdreTaches(updates: { id: string; ordre: number }[]) {
   if (updates.length === 0) return;
 

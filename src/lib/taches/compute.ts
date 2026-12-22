@@ -131,14 +131,40 @@ export type EtatRecurrence = {
   echeance: string | null;
   recurrence_frequence: Enums<"frequence_recurrence"> | null;
   recurrence_fin: string | null;
+  /** Absente tant que la migration `recurrence_jour` n'est pas appliquée. */
+  recurrence_jour?: number | null;
 };
 
 export type ResultatCochage = {
   fait: boolean;
   echeance: string | null;
+  /**
+   * Jour du mois voulu (29 à 31) quand la nouvelle échéance a dû être calée sur
+   * un mois plus court ; absent sinon. À enregistrer pour que l'occurrence
+   * suivante retrouve ce jour.
+   */
+  recurrenceJour?: number;
   /** Vrai si une occurrence a été avancée (les sous-tâches doivent être remises à zéro). */
   occurrenceAvancee: boolean;
 };
+
+const jourDuMois = (iso: string) => Number(iso.slice(8, 10));
+
+/**
+ * Date depuis laquelle compter les occurrences : l'échéance, sauf si elle avait
+ * été calée sur la fin d'un mois court (31 → 28 février). On repart alors du
+ * dernier mois qui a le jour voulu, en reculant de `pas` mois (12 en annuel :
+ * 29 février). Une échéance changée depuis (autre jour que
+ * la fin du mois) fait foi : le jour retenu est ignoré.
+ */
+function origineRecurrence(echeance: string, jourVoulu: number | null | undefined, pas: number): string {
+  if (!jourVoulu || jourDuMois(echeance) >= jourVoulu) return echeance;
+  const [annee, mois, jour] = echeance.split("-").map(Number);
+  if (new Date(annee, mois, 0).getDate() !== jour) return echeance;
+  let origine = new Date(annee, mois - pas, 0);
+  while (origine.getDate() < jourVoulu) origine = new Date(origine.getFullYear(), origine.getMonth() + 1 - pas, 0);
+  return format(new Date(origine.getFullYear(), origine.getMonth(), jourVoulu), "yyyy-MM-dd");
+}
 
 /**
  * Calcule le nouvel état d'une tâche après un changement de case à cocher,
@@ -163,19 +189,25 @@ export function appliquerCochage(
     return { fait, echeance: tache.echeance, occurrenceAvancee: false };
   }
 
-  const origine = tache.echeance ?? today;
-  let pas = 1;
-  let prochaine = calculerProchaineOccurrence(origine, tache.recurrence_frequence);
-  while (prochaine <= today) {
-    pas += 1;
-    prochaine = calculerProchaineOccurrence(origine, tache.recurrence_frequence, pas);
+  const actuelle = tache.echeance ?? today;
+  const pas = { quotidien: 0, hebdomadaire: 0, mensuel: 1, annuel: 12 }[tache.recurrence_frequence];
+  const origine = pas ? origineRecurrence(actuelle, tache.recurrence_jour, pas) : actuelle;
+  let prochaine = actuelle;
+  for (let n = 1; prochaine <= today || prochaine <= actuelle; n++) {
+    prochaine = calculerProchaineOccurrence(origine, tache.recurrence_frequence, n);
   }
 
   const recurrenceTerminee = tache.recurrence_fin !== null && prochaine > tache.recurrence_fin;
   if (recurrenceTerminee) {
     return { fait: true, echeance: tache.echeance, occurrenceAvancee: false };
   }
-  return { fait: false, echeance: prochaine, occurrenceAvancee: true };
+  const jourVoulu = jourDuMois(origine);
+  return {
+    fait: false,
+    echeance: prochaine,
+    occurrenceAvancee: true,
+    ...(pas && jourDuMois(prochaine) < jourVoulu ? { recurrenceJour: jourVoulu } : {}),
+  };
 }
 
 /**
@@ -300,6 +332,31 @@ export function filtrerParPriorite<T extends { priorite: Priorite }>(
   priorites: ReadonlySet<Priorite>
 ): T[] {
   return priorites.size === 0 ? [...taches] : taches.filter((t) => priorites.has(t.priorite));
+}
+
+// --- Glisser-déposer --------------------------------------------------------
+
+/**
+ * Nouvel `ordre` des tâches actives après un glisser-déposer. `actives` : toutes
+ * les tâches actives, dans l'ordre d'affichage ; `reordonnees` : les ids
+ * affichés (toutes les listes, ou une seule filtrée) dans l'ordre voulu.
+ *
+ * L'ordre est commun à toutes les listes, car la vue « Tout » les mélange : le
+ * numéroter liste par liste ferait revenir la carte ailleurs que là où elle a
+ * été déposée. Les tâches affichées se partagent les places qu'elles occupaient,
+ * les autres ne bougent pas. Ne renvoie que les tâches dont l'ordre change.
+ */
+export function renumeroterApresGlisser(
+  actives: readonly { id: string; ordre: number }[],
+  reordonnees: readonly string[]
+): { id: string; ordre: number }[] {
+  const parId = new Map(actives.map((t) => [t.id, t]));
+  const file = reordonnees.filter((id) => parId.has(id));
+  const deplacables = new Set(file);
+  let suivant = 0;
+  return actives
+    .map((t) => (deplacables.has(t.id) ? parId.get(file[suivant++])! : t))
+    .flatMap((t, ordre) => (t.ordre === ordre ? [] : [{ id: t.id, ordre }]));
 }
 
 // --- Report d'échéance ------------------------------------------------------

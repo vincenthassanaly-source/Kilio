@@ -29,13 +29,15 @@ export function aujourdhuiISO(): string {
  * locale (jamais via `toISOString`, qui convertit en UTC et peut décaler
  * la date d'un jour selon le fuseau du serveur) : le calcul de calendrier
  * reste correct quel que soit le fuseau du processus qui l'exécute.
+ *
+ * `periodes` : nombre de périodes à avancer d'un coup. À préférer au chaînage
+ * d'une occurrence à l'autre, qui fait dériver les fins de mois (31 janvier →
+ * 28 février → 28 mars au lieu du 31).
  */
 export function calculerProchaineOccurrence(
   dateISO: string,
   frequence: Enums<"frequence_recurrence">,
-  /** Nombre d'occurrences à avancer. Un seul saut de n mois garde le quantième
-   * d'origine (31 janvier + 2 = 31 mars) ; n sauts d'un mois le perdraient (28 mars). */
-  pas = 1
+  periodes = 1
 ): string {
   const [annee, mois, jour] = dateISO.split("-").map(Number);
   const date = new Date(annee, mois - 1, jour);
@@ -43,13 +45,13 @@ export function calculerProchaineOccurrence(
   const suivante = (() => {
     switch (frequence) {
       case "quotidien":
-        return addDays(date, pas);
+        return addDays(date, periodes);
       case "hebdomadaire":
-        return addWeeks(date, pas);
+        return addWeeks(date, periodes);
       case "mensuel":
-        return addMonths(date, pas);
+        return addMonths(date, periodes);
       case "annuel":
-        return addYears(date, pas);
+        return addYears(date, periodes);
     }
   })();
 
