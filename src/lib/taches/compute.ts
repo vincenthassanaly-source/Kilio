@@ -163,10 +163,13 @@ export function appliquerCochage(
     return { fait, echeance: tache.echeance, occurrenceAvancee: false };
   }
 
-  let prochaine = tache.echeance ?? today;
-  do {
-    prochaine = calculerProchaineOccurrence(prochaine, tache.recurrence_frequence);
-  } while (prochaine <= today);
+  const origine = tache.echeance ?? today;
+  let pas = 1;
+  let prochaine = calculerProchaineOccurrence(origine, tache.recurrence_frequence);
+  while (prochaine <= today) {
+    pas += 1;
+    prochaine = calculerProchaineOccurrence(origine, tache.recurrence_frequence, pas);
+  }
 
   const recurrenceTerminee = tache.recurrence_fin !== null && prochaine > tache.recurrence_fin;
   if (recurrenceTerminee) {

@@ -91,6 +91,14 @@ describe("setTacheFait", () => {
     expect(etat.revalidatePath).toHaveBeenCalledWith("/taches");
   });
 
+  it("tâche supprimée entre-temps : ne fait rien et n'échoue pas (la file hors ligne avance)", async () => {
+    const fake = brancher((a) =>
+      a.action === "select" ? (a.terminal === "single" ? { error: { message: "0 rows" } } : { data: null }) : undefined
+    );
+    await expect(setTacheFait(ID1, true)).resolves.toBeUndefined();
+    expect(ecritures(fake.appels, "taches")).toHaveLength(0);
+  });
+
   it("lève l'erreur de lecture, de mise à jour et de réinitialisation des sous-tâches", async () => {
     const lecture = { echeance: "2026-10-09", recurrence_frequence: "quotidien", recurrence_fin: null };
 

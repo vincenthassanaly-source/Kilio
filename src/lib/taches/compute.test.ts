@@ -74,6 +74,16 @@ describe("appliquerCochage", () => {
     });
   });
 
+  it("retard de plusieurs mois : le jour du mois d'origine est gardé (31 janvier → 31 mars)", () => {
+    const tache = { echeance: "2027-01-31", recurrence_frequence: "mensuel" as const, recurrence_fin: null };
+    expect(appliquerCochage(tache, true, "2027-03-10").echeance).toBe("2027-03-31");
+  });
+
+  it("retard au passage de l'année : la prochaine échéance est la première après aujourd'hui", () => {
+    const tache = { echeance: "2026-12-31", recurrence_frequence: "quotidien" as const, recurrence_fin: null };
+    expect(appliquerCochage(tache, true, "2027-01-01").echeance).toBe("2027-01-02");
+  });
+
   it("part d'aujourd'hui quand l'échéance est absente", () => {
     const tache = { echeance: null, recurrence_frequence: "hebdomadaire" as const, recurrence_fin: null };
     expect(appliquerCochage(tache, true, "2026-09-26")).toEqual({

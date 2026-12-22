@@ -195,7 +195,8 @@ export async function updateTache(
   // renverrait plus jamais de rappel.
   const rappelObsolete =
     existante.echeance !== parsed.value.echeance ||
-    existante.heure !== parsed.value.heure ||
+    // La base rend « 09:00:00 », le formulaire « 09:00 ».
+    (existante.heure?.slice(0, 5) ?? null) !== (parsed.value.heure?.slice(0, 5) ?? null) ||
     existante.rappel_minutes !== parsed.value.rappel_minutes;
 
   // resolveTagIds ne dépend que de formData, pas du résultat de la mise à
@@ -358,9 +359,15 @@ export async function setTacheFait(id: string, fait: boolean, echeanceObservee?:
     .from("taches")
     .select("echeance, recurrence_frequence, recurrence_fin")
     .eq("id", id)
-    .single();
+    .maybeSingle();
 
   if (fetchError) throw new Error(fetchError.message);
+  // Supprimée entre-temps (coche rejouée au retour du réseau, vieille
+  // notification) : plus rien à cocher, ce n'est pas une panne à retenter.
+  if (!data) {
+    revalidateTachesPaths();
+    return;
+  }
 
   if (cochageDejaApplique(data, fait, echeanceObservee)) {
     revalidateTachesPaths();

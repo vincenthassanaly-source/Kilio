@@ -32,7 +32,10 @@ export function aujourdhuiISO(): string {
  */
 export function calculerProchaineOccurrence(
   dateISO: string,
-  frequence: Enums<"frequence_recurrence">
+  frequence: Enums<"frequence_recurrence">,
+  /** Nombre d'occurrences à avancer. Un seul saut de n mois garde le quantième
+   * d'origine (31 janvier + 2 = 31 mars) ; n sauts d'un mois le perdraient (28 mars). */
+  pas = 1
 ): string {
   const [annee, mois, jour] = dateISO.split("-").map(Number);
   const date = new Date(annee, mois - 1, jour);
@@ -40,13 +43,13 @@ export function calculerProchaineOccurrence(
   const suivante = (() => {
     switch (frequence) {
       case "quotidien":
-        return addDays(date, 1);
+        return addDays(date, pas);
       case "hebdomadaire":
-        return addWeeks(date, 1);
+        return addWeeks(date, pas);
       case "mensuel":
-        return addMonths(date, 1);
+        return addMonths(date, pas);
       case "annuel":
-        return addYears(date, 1);
+        return addYears(date, pas);
     }
   })();
 

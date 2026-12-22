@@ -224,7 +224,8 @@ describe("createTache : suites de la création", () => {
 });
 
 describe("updateTache", () => {
-  const existante = { echeance: "2026-10-12", heure: "09:00", rappel_minutes: 15 };
+  // Format réel de la base pour une colonne `time` : HH:MM:SS.
+  const existante = { echeance: "2026-10-12", heure: "09:00:00", rappel_minutes: 15 };
   const champs = { id: ID, ...minimal, echeance: "2026-10-12", heure: "09:00", rappel_minutes: "15" };
   const lecture = (donnees: unknown = existante): Repondre => (a) =>
     a.table === "taches" && a.action === "select" ? { data: donnees } : undefined;
