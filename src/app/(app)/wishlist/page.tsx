@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { screenTitle } from "@/lib/ui";
 import { WishlistView } from "./WishlistView";
+
+export const metadata: Metadata = { title: "Wishlist" };
 
 // Shell serveur : le titre est statique (coquille instantanée) ; les articles
 // sont chargés côté client via TanStack Query.

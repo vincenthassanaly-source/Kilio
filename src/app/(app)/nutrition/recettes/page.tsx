@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getRecettesListeEnCache } from "@/lib/nutrition/recettes-cache";
 import { AddRecetteToggle } from "./AddRecetteToggle";
@@ -11,6 +12,8 @@ import { screenTitle } from "@/lib/ui";
 import { NutritionSubNav } from "@/components/NutritionSubNav";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { ErrorInlineRefresh } from "@/components/ErrorInlineRefresh";
+
+export const metadata: Metadata = { title: "Recettes" };
 
 export default async function RecettesPage() {
   await connection();

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
@@ -7,6 +8,8 @@ import { getCoursesItemsEnCache } from "@/lib/courses/cache";
 import { CoursesView } from "./CoursesView";
 import { CoursesPageSkeleton } from "./CoursesSkeleton";
 import { screenTitle } from "@/lib/ui";
+
+export const metadata: Metadata = { title: "Courses" };
 
 // Composant async sous <Suspense> (titre dans la coquille statique) : précharge `courses` côté serveur (voir
 // DashboardTachesCard.tsx pour le patron), hydraté avant que CoursesView ne

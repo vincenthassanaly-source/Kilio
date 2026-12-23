@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -7,6 +8,8 @@ import { DemarrerSeance } from "./DemarrerSeance";
 import { DernieresSeances } from "./DernieresSeances";
 import { RoutinesSection } from "./RoutinesSection";
 import { SeancesBloquees } from "./SeancesBloquees";
+
+export const metadata: Metadata = { title: "Musculation" };
 
 export default async function MusculationPage() {
   await connection();

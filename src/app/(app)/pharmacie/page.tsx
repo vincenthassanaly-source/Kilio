@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { PharmacieAccueil } from "./PharmacieAccueil";
 import { screenTitle } from "@/lib/ui";
 import { OngletsPharmacie } from "./OngletsPharmacie";
+
+export const metadata: Metadata = { title: "Pharmacie" };
 
 export default function PharmaciePage() {
   return (

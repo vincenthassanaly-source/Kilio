@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getDocument } from "@/app/actions/documents";
 import { getCategories } from "@/app/actions/documents-categories";
 import { DocumentDetail } from "./DocumentDetail";
+
+export const metadata: Metadata = { title: "Document" };
 
 // La description d'un document (Gemini) est calculée par une Server Action
 // appelée depuis cette page : elle hérite de cette durée maximale.

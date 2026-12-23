@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { ModulesGrid } from "@/components/ModulesGrid";
 import { PlusEditBar } from "./PlusEditBar";
 import { screenTitle } from "@/lib/ui";
+
+export const metadata: Metadata = { title: "Plus" };
 
 export default function PlusPage() {
   return (

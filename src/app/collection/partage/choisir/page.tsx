@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getCollections } from "@/app/actions/collections";
 import { getListes, getTags } from "@/app/actions/taches";
 import { PhotosDejaEnvoyees } from "./PhotosDejaEnvoyees";
@@ -5,6 +6,8 @@ import { PhotosPartageesEnAttente } from "./PhotosPartageesEnAttente";
 import { FadeInImage } from "@/components/FadeInImage";
 import { estTypeVideo } from "@/lib/collection/video";
 import { screenTitle } from "@/lib/ui";
+
+export const metadata: Metadata = { title: "Partage reçu" };
 
 // La suggestion de collection appelle Gemini (jusqu'à 30 s) : au-delà du
 // plafond par défaut d'une fonction.
@@ -55,7 +58,7 @@ export default async function ChoisirCollectionPage({
         paddingBottom: "calc(env(safe-area-inset-bottom) + 24px)",
       }}
     >
-      <div className="flex flex-col gap-4">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
         <h1 className={screenTitle}>{video ? "Ajouter à une collection" : "Que faire de ce partage ?"}</h1>
 
         {enAttente ? (

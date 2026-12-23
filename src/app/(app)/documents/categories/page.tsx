@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getCategoriesAvecCompte } from "@/app/actions/documents-categories";
@@ -6,6 +7,8 @@ import { Skeleton } from "@/components/skeletons/Skeleton";
 import { ListItemSkeletonGroup } from "@/components/skeletons/ListItemSkeleton";
 import { screenTitle } from "@/lib/ui";
 import { CategoriesManager } from "./CategoriesManager";
+
+export const metadata: Metadata = { title: "Catégories de documents" };
 
 // Seule la liste lit la base : l'en-tête (titre, retour) reste dans la
 // coquille statique. Avant, `connection()` en tête de page renvoyait toute

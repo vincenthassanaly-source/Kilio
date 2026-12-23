@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { DashboardHeaderSkeleton } from "@/components/skeletons/DashboardSkeleton";
 import { Skeleton } from "@/components/skeletons/Skeleton";
@@ -10,6 +11,8 @@ import { ChampAccueil } from "./ChampAccueil";
 import { ReveilButton } from "./ReveilButton";
 import { heureParis } from "@/lib/date/paris";
 import { getToday } from "./today";
+
+export const metadata: Metadata = { title: "Aujourd'hui" };
 
 // Heure de Paris, pas celle du serveur (UTC sur Vercel) : « Bonjour » ne doit pas
 // durer jusqu'à 14 h.

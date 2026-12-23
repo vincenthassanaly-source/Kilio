@@ -9,7 +9,7 @@ import { PartieView } from "./PartieView";
 export async function generateMetadata({ params }: { params: Promise<{ partieId: string }> }): Promise<Metadata> {
   const { partieId } = await params;
   const nom = await nomDePartie(partieId);
-  return { title: nom ? `${nom} · Officine` : "Partie introuvable · Officine" };
+  return { title: { absolute: nom ? `${nom} · Officine` : "Partie introuvable · Officine" } };
 }
 
 // Shell serveur : la partie est chargée côté client via TanStack Query.

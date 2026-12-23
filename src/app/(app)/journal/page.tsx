@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getToday } from "../today";
 import { FeuilleChargement } from "./FeuilleChargement";
 import { FeuilleView } from "./FeuilleView";
 import { VerrouGate } from "./VerrouGate";
+
+export const metadata: Metadata = { title: "Journal" };
 
 // Les Server Actions de la feuille s'exécutent avec la durée de cette page : la
 // transcription par Gemini (plusieurs images) dépasse les 10 s par défaut.

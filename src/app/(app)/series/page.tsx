@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { screenTitle } from "@/lib/ui";
 import { BasculeMedia } from "../films/BasculeMedia";
 import { FilmsView } from "../films/FilmsView";
+
+export const metadata: Metadata = { title: "Séries" };
 
 // Même coquille que /films : les séries réutilisent les écrans du module Films.
 export default function SeriesPage() {

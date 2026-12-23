@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getDocuments } from "@/app/actions/documents";
 import { getCategories } from "@/app/actions/documents-categories";
 import { DocumentsBrowser } from "./DocumentsBrowser";
 import { PullToRefresh } from "@/components/PullToRefresh";
+
+export const metadata: Metadata = { title: "Documents" };
 
 // Le tri du vrac appelle Gemini une fois par document (téléchargement du
 // fichier + analyse) : jusqu'à 40 s par appel, au-delà du plafond par défaut.

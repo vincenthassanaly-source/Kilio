@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { addDays, endOfMonth, startOfMonth } from "date-fns";
@@ -13,6 +14,8 @@ import { parseISODate, toISODate } from "@/lib/date/iso";
 import { AgendaView } from "./AgendaView";
 import { AgendaSkeleton } from "./AgendaSkeleton";
 import { screenTitle } from "@/lib/ui";
+
+export const metadata: Metadata = { title: "Agenda" };
 
 // Shell serveur : tâches/listes/tags/planning sont préchargés ici côté
 // serveur (TanStack Query) puis hydratés côté client dans AgendaView, qui

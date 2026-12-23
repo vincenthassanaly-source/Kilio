@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { estJourValide } from "@/lib/vidage/jours";
@@ -5,6 +6,8 @@ import { getToday } from "../../today";
 import { FeuilleChargement } from "../FeuilleChargement";
 import { FeuilleView } from "../FeuilleView";
 import { VerrouGate } from "../VerrouGate";
+
+export const metadata: Metadata = { title: "Journal" };
 
 // Voir ../page.tsx : la transcription par Gemini dépasse les 10 s par défaut.
 export const maxDuration = 60;

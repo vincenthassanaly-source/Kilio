@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
@@ -7,6 +8,8 @@ import { getListesEnCache, getTachesAvecRelationsEnCache, getTagsEnCache } from 
 import { TachesView } from "./TachesView";
 import { TachesSkeleton } from "./TachesSkeleton";
 import { screenTitle } from "@/lib/ui";
+
+export const metadata: Metadata = { title: "Tâches" };
 
 // Le titre reste dans la coquille statique ; les données (tâches/listes/tags)
 // sont préchargées côté serveur (TanStack Query) dans un composant async sous

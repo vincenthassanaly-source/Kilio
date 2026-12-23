@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { makeServerQueryClient } from "@/lib/query/server-client";
@@ -5,6 +6,8 @@ import { queryKeys } from "@/lib/query/keys";
 import { getNotesAvecRelationsEnCache } from "@/lib/notes/cache";
 import { NotesGrid } from "./NotesGrid";
 import { screenTitle } from "@/lib/ui";
+
+export const metadata: Metadata = { title: "Notes" };
 
 type NotesSearchParams = Promise<{ action?: string; tag?: string }>;
 
