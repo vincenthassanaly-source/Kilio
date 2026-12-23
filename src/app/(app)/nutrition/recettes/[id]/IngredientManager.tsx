@@ -26,6 +26,10 @@ import { boutonSupprimerLigne } from "../../suppressionLigne";
 
 const UNITE_LABEL: Record<string, string> = { g: "g", ml: "ml", piece: "pièce" };
 
+function uniteAccordee(unite: string, quantite: number): string {
+  return unite === "piece" && quantite >= 2 ? "pièces" : UNITE_LABEL[unite];
+}
+
 type IngredientRow = Tables<"recette_ingredients"> & {
   aliment: Tables<"aliments">;
 };
@@ -62,7 +66,7 @@ function IngredientLine({
           </div>
         ) : (
           <p className="text-caption tabular-nums text-ink-2">
-            {Number(ingredient.quantite).toLocaleString("fr-FR")} {UNITE_LABEL[ingredient.unite]}
+            {Number(ingredient.quantite).toLocaleString("fr-FR")} {uniteAccordee(ingredient.unite, Number(ingredient.quantite))}
           </p>
         )}
         {error && (
