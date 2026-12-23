@@ -234,6 +234,19 @@ fixtures.collection_items = [];
 // des clés étrangères, uniquement si la requête les demande dans `select`.
 const pick = (table, id) => (id ? fixtures[table]?.find((r) => r.id === id) ?? null : null);
 const RELATIONS = {
+  menus_repas: {
+    aliment: (r) => pick("aliments", r.aliment_id),
+    recette: (r) => {
+      const recette = pick("recettes", r.recette_id);
+      return (
+        recette && {
+          ...recette,
+          recette_ingredients: ingredientsDe(recette.id),
+          recette_ingredients_libres: (fixtures.recette_ingredients_libres ?? []).filter((i) => i.recette_id === recette.id),
+        }
+      );
+    },
+  },
   journal_repas: {
     aliment: (r) => pick("aliments", r.aliment_id),
     recette: (r) => {
@@ -374,6 +387,12 @@ function matchOr(row, raw) {
     return matchOne(row, part.slice(0, dot), part.slice(dot + 1));
   });
 }
+// Valeurs par défaut des colonnes (DEFAULT en base) que l'app n'envoie pas à la
+// création : sans elles, une ligne créée pendant un test disparaît des lectures filtrées.
+const DEFAUTS = {
+  habitudes: { actif: true, archivee_le: null },
+  courses_items: { coche: false, termine_le: null },
+};
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 function applyFilters(rows, params) {
   let out = rows;
@@ -543,6 +562,7 @@ const server = http.createServer(async (req, res) => {
         id: randomUUID(),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
+        ...DEFAUTS[table],
         ...row,
       }));
       // Un upsert sans `on_conflict` (supabase-js : clé primaire implicite)
