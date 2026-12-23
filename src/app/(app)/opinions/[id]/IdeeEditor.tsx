@@ -390,7 +390,7 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
 
       <button
         type="button"
-        className={`${dangerButton} self-start hover:bg-surface-alt ${desactiveSansFond}`}
+        className={`${dangerButton} min-h-11 self-start hover:bg-surface-alt ${desactiveSansFond}`}
         disabled={enCours}
         onClick={onSupprimer}
       >

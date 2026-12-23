@@ -38,7 +38,7 @@ export function PrioritesEditor() {
       <div className="mt-3 flex flex-col gap-4">
         <p className="text-caption text-ink-3">
           Ce qui compte le plus pour toi pèse davantage dans la proximité avec les partis. Un thème non réglé vaut
-          « Normal ».
+          « Normal ».
         </p>
         {THEMES.map((theme) => (
           <div key={theme} className="flex flex-col gap-1.5">

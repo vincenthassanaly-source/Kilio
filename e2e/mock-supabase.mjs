@@ -254,7 +254,7 @@ fixtures.opinions_propositions = [
   proposition(2, "economie", "Plafonner les loyers dans les grandes villes.", { score_economique: -1 }),
 ];
 const idee = (n, statut, theme, position, scores) => ({
-  id: uuid(1140 + n), statut, theme, position, conviction: "moyenne", arguments_pour: "", arguments_contre: "", source: "",
+  id: uuid(1140 + n), statut, theme, position, conviction: "plutot", arguments_pour: "", arguments_contre: "", source: "",
   proposition_id: null, ...sansScores, ...scores, created_at: ts, updated_at: ts,
 });
 fixtures.opinions_idees = [
@@ -493,6 +493,8 @@ function decouperConditions(texte) {
 // Valeurs par défaut des colonnes (DEFAULT en base) que l'app n'envoie pas à la
 // création : sans elles, une ligne créée pendant un test disparaît des lectures filtrées.
 const DEFAUTS = {
+  opinions_idees: { statut: "brouillon", conviction: "plutot", arguments_pour: "", arguments_contre: "", source: "", theme: null, proposition_id: null },
+  opinions_propositions: { termes: [], lu: false, favori: false },
   habitudes: { actif: true, archivee_le: null },
   courses_items: { coche: false, termine_le: null },
   menus_repas: { mange: false, journal_repas_id: null },

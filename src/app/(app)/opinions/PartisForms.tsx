@@ -274,7 +274,7 @@ export function PropositionFormModal({
                 />
                 <button
                   type="button"
-                  className={`${dangerButton} self-start`}
+                  className={`${dangerButton} min-h-11 self-start`}
                   onClick={() => {
                     setTermes((lignes) => lignes.filter((l) => l.cle !== ligne.cle));
                     requestAnimationFrame(() => ajouterMotRef.current?.focus());
@@ -289,7 +289,7 @@ export function PropositionFormModal({
             <button
               ref={ajouterMotRef}
               type="button"
-              className={`${ghostButton} self-start`}
+              className={`${ghostButton} min-h-11 self-start`}
               onClick={() => setTermes((lignes) => [...lignes, { cle: nouvelleCle(), terme: "", definition: "" }])}
             >
               Ajouter un mot
@@ -316,7 +316,7 @@ export function PropositionFormModal({
         ))}
         <Pied erreur={erreur} enCours={enCours} creation={!proposition} />
         {onSupprimer && (
-          <button type="button" className={`${dangerButton} self-start hover:bg-surface-alt disabled:active:scale-100 disabled:hover:bg-transparent`} onClick={onSupprimer} disabled={enCours}>
+          <button type="button" className={`${dangerButton} min-h-11 self-start hover:bg-surface-alt disabled:active:scale-100 disabled:hover:bg-transparent`} onClick={onSupprimer} disabled={enCours}>
             Supprimer la proposition
           </button>
         )}
