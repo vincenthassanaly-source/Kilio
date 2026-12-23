@@ -5,16 +5,33 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { deleteEvenement, getEvenements, type Evenement } from "@/app/actions/evenements";
-import { getPlanningTravail, getPlanningTravailExceptions } from "@/app/actions/planning-travail";
-import { getListes, getTachesAvecRelations, getTags, type TacheAvecRelations } from "@/app/actions/taches";
+import {
+  deleteEvenement,
+  getEvenements,
+  type Evenement,
+} from "@/app/actions/evenements";
+import {
+  getPlanningTravail,
+  getPlanningTravailExceptions,
+} from "@/app/actions/planning-travail";
+import {
+  getListes,
+  getTachesAvecRelations,
+  getTags,
+  type TacheAvecRelations,
+} from "@/app/actions/taches";
 import { ErrorInline } from "@/components/ErrorInline";
 import { Modal } from "@/components/Modal";
 import { showToast } from "@/components/toast/toast-store";
 import { Skeleton } from "@/components/skeletons/Skeleton";
+import { useMasques } from "@/lib/actions/elementsMasques";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { getCreneauxDuJour } from "@/lib/agenda/planning-travail";
-import { plagesLibresDuJour, tachesDuJour, tachesEnRetard } from "@/lib/aujourdhui/compute";
+import {
+  plagesLibresDuJour,
+  tachesDuJour,
+  tachesEnRetard,
+} from "@/lib/aujourdhui/compute";
 import { parseISODate } from "@/lib/date/iso";
 import { queryKeys } from "@/lib/query/keys";
 import { useBackClose } from "@/hooks/useBackClose";
@@ -24,7 +41,10 @@ import { QuickAddFab } from "../QuickAddFab";
 import { DayTimeline } from "./DayTimeline";
 import { EnRetardSection } from "./EnRetardSection";
 import { EvenementForm } from "./EvenementForm";
-import { evenementsHoraires, evenementsJourneeEntiere } from "@/lib/evenements/compute";
+import {
+  evenementsHoraires,
+  evenementsJourneeEntiere,
+} from "@/lib/evenements/compute";
 import { FerieBadge } from "@/components/FerieBadge";
 import { getJoursFeries } from "@/app/actions/jours-feries";
 import { JourLibreCard } from "./JourLibreCard";
@@ -56,20 +76,31 @@ const DUREE_SURBRILLANCE_MS = 2600;
 const STALE_PLANNING_MS = 30_000;
 
 // Formulaire de tâche (modification depuis Aujourd'hui) : chargé à la demande.
-const AddTaskForm = dynamic(() => import("../taches/AddTaskForm").then((m) => m.AddTaskForm), {
-  ssr: false,
-});
+const AddTaskForm = dynamic(
+  () => import("../taches/AddTaskForm").then((m) => m.AddTaskForm),
+  {
+    ssr: false,
+  },
+);
 
 type Formulaire = { evenement?: Evenement } | null;
 
 // `jourRevue` : jour réglé pour la revue hebdomadaire (0 = dimanche), le même
 // que celui de sa notification ; dimanche si le réglage n'est pas fourni.
-export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRevue?: number }) {
+export function AujourdhuiView({
+  today,
+  jourRevue = 0,
+}: {
+  today: string;
+  jourRevue?: number;
+}) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const [formulaire, setFormulaire] = useState<Formulaire>(null);
   // Événements masqués le temps du toast « Annuler » d'une suppression.
   const [masques, setMasques] = useState<ReadonlySet<string>>(() => new Set());
+  // Suppressions lancées ailleurs (l'agenda) et encore annulables : même masque partagé.
+  const masquesPartages = useMasques("evenement");
   const [tacheSurlignee, setTacheSurlignee] = useState<string | null>(null);
   // Tâche ouverte par un tap sur son titre (modification dans une feuille).
   const [tacheOuverteId, setTacheOuverteId] = useState<string | null>(null);
@@ -128,17 +159,43 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
 
   const creneauxDuJour = useMemo(
     () => getCreneauxDuJour(creneaux, parseISODate(today), exceptions),
-    [creneaux, exceptions, today]
+    [creneaux, exceptions, today],
   );
-  const enRetard = useMemo(() => tachesEnRetard(taches ?? [], today), [taches, today]);
-  const duJour = useMemo(() => tachesDuJour(taches ?? [], today), [taches, today]);
-  const horodatees = useMemo(() => duJour.filter((t) => !t.fait && t.heure), [duJour]);
+  const enRetard = useMemo(
+    () => tachesEnRetard(taches ?? [], today),
+    [taches, today],
+  );
+  const duJour = useMemo(
+    () => tachesDuJour(taches ?? [], today),
+    [taches, today],
+  );
+  const horodatees = useMemo(
+    () => duJour.filter((t) => !t.fait && t.heure),
+    [duJour],
+  );
   // Lue dans le cache à chaque rendu : la feuille montre toujours l'état à jour.
-  const tacheOuverte = tacheOuverteId ? taches?.find((t) => t.id === tacheOuverteId) : undefined;
-  const ouvrirTache = useCallback((tache: TacheAvecRelations) => setTacheOuverteId(tache.id), []);
-  const evenementsVisibles = useMemo(() => evenements.filter((e) => !masques.has(e.id)), [evenements, masques]);
-  const evenementsHorairesVisibles = useMemo(() => evenementsHoraires(evenementsVisibles), [evenementsVisibles]);
-  const evenementsJournee = useMemo(() => evenementsJourneeEntiere(evenementsVisibles), [evenementsVisibles]);
+  const tacheOuverte = tacheOuverteId
+    ? taches?.find((t) => t.id === tacheOuverteId)
+    : undefined;
+  const ouvrirTache = useCallback(
+    (tache: TacheAvecRelations) => setTacheOuverteId(tache.id),
+    [],
+  );
+  const evenementsVisibles = useMemo(
+    () =>
+      evenements.filter(
+        (e) => !masques.has(e.id) && !masquesPartages.has(e.id),
+      ),
+    [evenements, masques, masquesPartages],
+  );
+  const evenementsHorairesVisibles = useMemo(
+    () => evenementsHoraires(evenementsVisibles),
+    [evenementsVisibles],
+  );
+  const evenementsJournee = useMemo(
+    () => evenementsJourneeEntiere(evenementsVisibles),
+    [evenementsVisibles],
+  );
   const maintenant = useHeureCourante();
   // Trous libres du jour : partagés par la frise (affichage) et par « Planifier »
   // (créneaux proposés), pour que les deux ne se contredisent jamais.
@@ -148,23 +205,33 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
         maintenant,
         creneauxTravail: creneauxDuJour,
         blocs: [
-          ...horodatees.map((t) => ({ heure: t.heure, heure_fin: t.heure_fin })),
-          ...evenementsHorairesVisibles.map((e) => ({ heure: e.heure, heure_fin: e.heure_fin })),
+          ...horodatees.map((t) => ({
+            heure: t.heure,
+            heure_fin: t.heure_fin,
+          })),
+          ...evenementsHorairesVisibles.map((e) => ({
+            heure: e.heure,
+            heure_fin: e.heure_fin,
+          })),
         ],
       }),
-    [maintenant, creneauxDuJour, horodatees, evenementsHorairesVisibles]
+    [maintenant, creneauxDuJour, horodatees, evenementsHorairesVisibles],
   );
   // Les trous ne changent que rarement d'une minute à l'autre : on garde la
   // même référence tant que leur contenu est identique, pour ne pas re-rendre
   // les cartes qui les reçoivent.
   const [libres, setLibres] = useState(libresCalculees);
-  if (JSON.stringify(libres) !== JSON.stringify(libresCalculees)) setLibres(libresCalculees);
+  if (JSON.stringify(libres) !== JSON.stringify(libresCalculees))
+    setLibres(libresCalculees);
 
   // Retire la surbrillance une fois jouée : le scroll de la ligne ne doit pas
   // se rejouer aux rendus suivants.
   useEffect(() => {
     if (tacheSurlignee === null) return;
-    const timer = window.setTimeout(() => setTacheSurlignee(null), DUREE_SURBRILLANCE_MS);
+    const timer = window.setTimeout(
+      () => setTacheSurlignee(null),
+      DUREE_SURBRILLANCE_MS,
+    );
     return () => window.clearTimeout(timer);
   }, [tacheSurlignee]);
 
@@ -187,6 +254,7 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
     supprimerAvecAnnulation({
       texte: `« ${evenement.titre} » supprimé`,
       ariaLabel: `Annuler la suppression de « ${evenement.titre} »`,
+      masque: { type: "evenement", id: evenement.id },
       masquer: () => setMasques((m) => new Set(m).add(evenement.id)),
       restaurer: () =>
         setMasques((m) => {
@@ -197,13 +265,15 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
       supprimer: () => deleteEvenement(evenement.id),
       erreur: `Impossible de supprimer « ${evenement.titre} ». Réessaie.`,
       onSupprime: () => {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.evenements }).then(() =>
-          setMasques((m) => {
-            const suivant = new Set(m);
-            suivant.delete(evenement.id);
-            return suivant;
-          })
-        );
+        void queryClient
+          .invalidateQueries({ queryKey: queryKeys.evenements })
+          .then(() =>
+            setMasques((m) => {
+              const suivant = new Set(m);
+              suivant.delete(evenement.id);
+              return suivant;
+            }),
+          );
       },
     });
   }
@@ -217,10 +287,25 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
       className={`${cardTight} flex min-h-11 items-center justify-between gap-3 ${jourDeRevue ? "border-kcal/60" : ""}`}
     >
       <span className="flex min-w-0 flex-col">
-        <span className="text-body font-semibold text-ink">Revue de la semaine</span>
-        <span className="text-small text-ink-2">Tâches terminées, retards, 7 prochains jours</span>
+        <span className="text-body font-semibold text-ink">
+          Revue de la semaine
+        </span>
+        <span className="text-small text-ink-2">
+          Tâches terminées, retards, 7 prochains jours
+        </span>
       </span>
-      <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-ink-3">
+      <svg
+        aria-hidden
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="shrink-0 text-ink-3"
+      >
         <path d="M9 5l7 7-7 7" />
       </svg>
     </TransitionLink>
@@ -230,7 +315,11 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
     <div className="flex flex-col gap-4 pb-10">
       {ferieDuJour && <FerieBadge nom={ferieDuJour} className="self-start" />}
 
-      <ScoreDuJourCardMemo today={today} tachesDuJour={duJour} tachesChargent={tachesChargent} />
+      <ScoreDuJourCardMemo
+        today={today}
+        tachesDuJour={duJour}
+        tachesChargent={tachesChargent}
+      />
 
       <DayTimelineMemo
         taches={horodatees}
@@ -245,7 +334,10 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
 
       {evenementsKo && evenements.length === 0 && (
         <div className={card}>
-          <ErrorInline message="Agenda indisponible pour le moment." retry={() => void relancerEvenements()} />
+          <ErrorInline
+            message="Agenda indisponible pour le moment."
+            retry={() => void relancerEvenements()}
+          />
         </div>
       )}
 
@@ -253,7 +345,10 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
         <Skeleton className="h-32 w-full rounded-card" />
       ) : tachesKo && !taches ? (
         <div className={card}>
-          <ErrorInline message="Tâches indisponibles pour le moment." retry={() => void relancerTaches()} />
+          <ErrorInline
+            message="Tâches indisponibles pour le moment."
+            retry={() => void relancerTaches()}
+          />
         </div>
       ) : (
         <TachesDuJourMemo
@@ -270,7 +365,12 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
       {tachesChargent ? (
         <Skeleton className="h-24 w-full rounded-card" />
       ) : tachesKo && !taches ? null : (
-        <EnRetardSectionMemo taches={enRetard} today={today} compact onOuvrir={ouvrirTache} />
+        <EnRetardSectionMemo
+          taches={enRetard}
+          today={today}
+          compact
+          onOuvrir={ouvrirTache}
+        />
       )}
 
       <DashboardHabitudesSectionMemo today={today} className={card} />
@@ -289,13 +389,30 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
       <details className="group flex flex-col gap-4">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-1 text-label font-semibold text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden">
           Plan, jour libre et revue
-          <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-ink-3 transition-transform duration-150 ease-[var(--ease-out)] group-open:rotate-90">
+          <svg
+            aria-hidden
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="shrink-0 text-ink-3 transition-transform duration-150 ease-[var(--ease-out)] group-open:rotate-90"
+          >
             <path d="M9 5l7 7-7 7" />
           </svg>
         </summary>
 
         <div className="flex flex-col gap-4">
-          {!tachesChargent && <PlanDuJourCardMemo taches={taches ?? AUCUNE_TACHE} libres={libres} today={today} />}
+          {!tachesChargent && (
+            <PlanDuJourCardMemo
+              taches={taches ?? AUCUNE_TACHE}
+              libres={libres}
+              today={today}
+            />
+          )}
 
           <JourLibreCardMemo today={today} />
 
@@ -307,7 +424,11 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
 
       <AnimatePresence>
         {tacheOuverte && (
-          <Modal key="tache" title="Modifier la tâche" onClose={() => setTacheOuverteId(null)}>
+          <Modal
+            key="tache"
+            title="Modifier la tâche"
+            onClose={() => setTacheOuverteId(null)}
+          >
             <AddTaskForm
               tache={tacheOuverte}
               listes={listes}
@@ -315,7 +436,9 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
               onDone={() => {
                 setTacheOuverteId(null);
                 showToast("Tâche modifiée");
-                void queryClient.invalidateQueries({ queryKey: queryKeys.taches });
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.taches,
+                });
               }}
             />
           </Modal>
@@ -333,7 +456,11 @@ export function AujourdhuiView({ today, jourRevue = 0 }: { today: string; jourRe
               evenement={formulaire.evenement}
               dateParDefaut={today}
               onSaved={handleSaved}
-              onSupprimer={formulaire.evenement ? () => handleSupprimer(formulaire.evenement!) : undefined}
+              onSupprimer={
+                formulaire.evenement
+                  ? () => handleSupprimer(formulaire.evenement!)
+                  : undefined
+              }
             />
           </Modal>
         )}
