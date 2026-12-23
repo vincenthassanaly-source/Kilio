@@ -21,3 +21,8 @@ export async function ecritures(table: string, methode: "POST" | "PATCH" | "DELE
     .filter((e) => e.method === methode && e.table === table)
     .flatMap((e) => (Array.isArray(e.body) ? e.body : [e.body]) as Record<string, unknown>[]);
 }
+
+/** Simule une panne : `tables` répondent 500, `tmdb` répond 503. Sans argument, tout remarche. */
+export async function simulerPanne({ tables = [], tmdb = false }: { tables?: string[]; tmdb?: boolean } = {}): Promise<void> {
+  await fetch(`${MOCK}/__panne?tables=${tables.join(",")}${tmdb ? "&tmdb=1" : ""}`);
+}
