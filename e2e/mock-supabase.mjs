@@ -234,6 +234,41 @@ fixtures.collection_items = [];
 // Module Musculation : catalogue, routines et neuf semaines de séances (voir sport-fixtures.mjs).
 Object.assign(fixtures, fixturesSport);
 
+// Module Opinions : deux partis (dont un avec programme et propositions) et trois
+// idées, pour rendre les onglets Idées, Partis et Profil. Une huile essentielle
+// pour la fiche et le filtre.
+const sansScores = { score_economique: null, score_societal: null, score_autorite: null, score_ecologie: null, score_identite: null };
+fixtures.opinions_partis = [
+  { id: uuid(1101), nom: "Parti e2e", sigle: "PE", couleur: "bleu", created_at: ts, updated_at: ts },
+  { id: uuid(1102), nom: "Mouvement sans programme", sigle: "", couleur: "rose", created_at: ts, updated_at: ts },
+];
+fixtures.opinions_programmes = [
+  { id: uuid(1111), parti_id: uuid(1101), echeance: "Présidentielle 2027", date_programme: "2026-11-02", created_at: ts },
+];
+const proposition = (n, theme, position, scores) => ({
+  id: uuid(1120 + n), programme_id: uuid(1111), position, theme, termes: [], explication_concret: null, explication_pour: null,
+  explication_contre: null, lu: false, favori: false, ...sansScores, ...scores, created_at: ts, updated_at: ts,
+});
+fixtures.opinions_propositions = [
+  proposition(1, "economie", "Baisser l'impôt sur les sociétés.", { score_economique: 2 }),
+  proposition(2, "economie", "Plafonner les loyers dans les grandes villes.", { score_economique: -1 }),
+];
+const idee = (n, statut, theme, position, scores) => ({
+  id: uuid(1140 + n), statut, theme, position, conviction: "moyenne", arguments_pour: "", arguments_contre: "", source: "",
+  proposition_id: null, ...sansScores, ...scores, created_at: ts, updated_at: ts,
+});
+fixtures.opinions_idees = [
+  idee(1, "validee", "economie", "Taxer moins le travail.", { score_economique: 1 }),
+  idee(2, "brouillon", null, "Une idée à compléter.", {}),
+];
+fixtures.pharma_he_huiles = [
+  {
+    id: uuid(1161), nom_fr: "Lavande vraie", nom_latin: "Lavandula angustifolia", famille: "Lamiacées", partie_distillee: null, chemotype: null,
+    indications: ["stress"], proprietes: ["relaxante"], voies: ["cutanee"], dermocaustique: false, photosensibilisante: false, precautions: [],
+    precautions_details: null, dosage: null, mode_emploi: null, notes: null, sources: null, created_at: ts, updated_at: ts,
+  },
+];
+
 // Embeds PostgREST (`alias:table(...)`) : reconstitués à la lecture à partir
 // des clés étrangères, uniquement si la requête les demande dans `select`.
 const pick = (table, id) => (id ? fixtures[table]?.find((r) => r.id === id) ?? null : null);
@@ -299,6 +334,12 @@ const RELATIONS = {
     note_items: (r) => (fixtures.note_items ?? []).filter((i) => i.note_id === r.id).sort((a, b) => a.position - b.position),
     notes_tags: (r) =>
       (fixtures.notes_tags ?? []).filter((nt) => nt.note_id === r.id).map((nt) => ({ tag: pick("tags", nt.tag_id) })),
+  },
+  opinions_partis: {
+    opinions_programmes: (r) =>
+      (fixtures.opinions_programmes ?? [])
+        .filter((p) => p.parti_id === r.id)
+        .map((p) => ({ ...p, opinions_propositions: (fixtures.opinions_propositions ?? []).filter((x) => x.programme_id === p.id) })),
   },
   collections: {
     collection_items: (r) => (fixtures.collection_items ?? []).filter((i) => i.collection_id === r.id),
