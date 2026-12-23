@@ -44,7 +44,7 @@ export function FicheFilmView({ media, id }: { media: Media; id: number }) {
 
   const retour = <BackLink href={CHEMIN_MEDIA[media]}>{libelle.pluriel}</BackLink>;
 
-  if (fiche.isError) {
+  if (fiche.isError && !fiche.data) {
     return (
       <div className="flex flex-col gap-4">
         {retour}

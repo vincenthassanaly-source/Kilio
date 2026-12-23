@@ -208,8 +208,8 @@ export function ListeFilms({ media, onDecouvrir }: { media: Media; onDecouvrir: 
         onChange={choisir}
         glissant
         options={[
-          { value: "a_voir", label: `${LIBELLE_STATUT.a_voir} · ${aVoir.length}` },
-          { value: "vu", label: `${LIBELLE_STATUT.vu} · ${vus.length}` },
+          { value: "a_voir", label: liste.data ? `${LIBELLE_STATUT.a_voir} · ${aVoir.length}` : LIBELLE_STATUT.a_voir },
+          { value: "vu", label: liste.data ? `${LIBELLE_STATUT.vu} · ${vus.length}` : LIBELLE_STATUT.vu },
         ]}
       />
 
@@ -235,7 +235,7 @@ export function ListeFilms({ media, onDecouvrir }: { media: Media; onDecouvrir: 
         />
       )}
 
-      {liste.isError ? (
+      {liste.isError && !liste.data ? (
         <ErrorInline niveau={2} message={liste.error.message} retry={() => void liste.refetch()} />
       ) : liste.isLoading ? (
         <SqueletteFilms count={4} />

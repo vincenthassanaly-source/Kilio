@@ -134,11 +134,12 @@ export function RechercheFilms({ media }: { media: Media }) {
     return [...vus.values()];
   }, [recherche.data]);
 
-  const { hasNextPage, isFetching, fetchNextPage } = recherche;
+  const { hasNextPage, isFetching, isError, fetchNextPage } = recherche;
   const nbPages = recherche.data?.pages.length ?? 0;
   useEffect(() => {
-    if (!isFetching && films.length === 0 && hasNextPage && nbPages > 0 && nbPages < PAGES_VIDES_MAX) void fetchNextPage();
-  }, [isFetching, films.length, hasNextPage, nbPages, fetchNextPage]);
+    // Une page en échec attend « Réessayer » : la redemander ici tournerait en boucle tant que TMDB est en panne.
+    if (!isFetching && !isError && films.length === 0 && hasNextPage && nbPages > 0 && nbPages < PAGES_VIDES_MAX) void fetchNextPage();
+  }, [isFetching, isError, films.length, hasNextPage, nbPages, fetchNextPage]);
 
   function majFiltres(partiel: Partial<FiltresFilms>) {
     setFiltres((f) => ({ ...f, ...partiel }));
@@ -188,7 +189,8 @@ export function RechercheFilms({ media }: { media: Media }) {
         </form>
 
         <div className="flex flex-wrap items-center gap-2">
-          {nbPlateformes === 0 ? (
+          {/* Plateformes pas encore lues : ne pas proposer de les choisir à quelqu'un qui l'a déjà fait. */}
+          {plateformes.isPending ? null : nbPlateformes === 0 ? (
             <TransitionLink href="/films/plateformes" className={boutonFiltre(false)}>
               Choisir mes plateformes
             </TransitionLink>
@@ -301,19 +303,27 @@ export function RechercheFilms({ media }: { media: Media }) {
         </h2>
 
         {recherche.isError && films.length === 0 ? (
-          <ErrorInline niveau={2} message={recherche.error.message} retry={() => void recherche.refetch()} />
+          <ErrorInline niveau={2} message={recherche.error.message} retry={() => void (nbPages > 0 ? recherche.fetchNextPage() : recherche.refetch())} />
         ) : recherche.isLoading ? (
           <SqueletteFilms />
         ) : films.length === 0 ? (
           <div className={emptyState}>
-            {recherche.hasNextPage || recherche.isFetching ? (
+            {recherche.isFetching || (recherche.hasNextPage && nbPages < PAGES_VIDES_MAX) ? (
               "Recherche en cours…"
+            ) : recherche.hasNextPage ? (
+              <>
+                Aucun résultat dans les {nbPages} premières pages.
+                <br />
+                <button type="button" onClick={() => void recherche.fetchNextPage()} className={textButton}>
+                  Continuer la recherche
+                </button>
+              </>
             ) : platformesActives ? (
               <>
                 Aucun résultat de cette recherche n&apos;est en abonnement sur tes plateformes.
                 <br />
                 <button type="button" onClick={() => majFiltres({ mesPlateformes: false })} className={textButton}>
-                  Voir tous les {libelle.pluriel.toLowerCase()}
+                  Voir {media === "serie" ? "toutes les séries" : "tous les films"}
                 </button>
               </>
             ) : (
