@@ -862,6 +862,19 @@ export async function getComptesTachesParListe(): Promise<ComptesParListe> {
   return lireComptesTachesParListe(createAdminClient());
 }
 
+// Déplace un élément d'un cran et renvoie les seuls `ordre` à réécrire. Échanger
+// deux valeurs ne faisait rien quand elles étaient égales : on renumérote.
+function ordresApresDeplacement(
+  elements: { id: string; ordre: number }[],
+  index: number,
+  voisinIndex: number
+): { id: string; ordre: number }[] {
+  const suite = [...elements];
+  [suite[index], suite[voisinIndex]] = [suite[voisinIndex], suite[index]];
+  const base = Math.min(...elements.map((e) => e.ordre));
+  return suite.flatMap((e, i) => (e.ordre === base + i ? [] : [{ id: e.id, ordre: base + i }]));
+}
+
 export async function reordonnerListes(id: string, direction: "haut" | "bas") {
   const supabase = createAdminClient();
 
@@ -879,16 +892,14 @@ export async function reordonnerListes(id: string, direction: "haut" | "bas") {
   const voisinIndex = direction === "haut" ? index - 1 : index + 1;
   if (voisinIndex < 0 || voisinIndex >= listes.length) return;
 
-  const actuelle = listes[index];
-  const voisine = listes[voisinIndex];
+  const resultats = await Promise.all(
+    ordresApresDeplacement(listes, index, voisinIndex).map((e) =>
+      supabase.from("listes_taches").update({ ordre: e.ordre }).eq("id", e.id)
+    )
+  );
+  const echec = resultats.find((r) => r.error)?.error;
 
-  const [{ error: err1 }, { error: err2 }] = await Promise.all([
-    supabase.from("listes_taches").update({ ordre: voisine.ordre }).eq("id", actuelle.id),
-    supabase.from("listes_taches").update({ ordre: actuelle.ordre }).eq("id", voisine.id),
-  ]);
-
-  if (err1) throw new Error(err1.message);
-  if (err2) throw new Error(err2.message);
+  if (echec) throw new Error(echec.message);
 
   // `/taches` ne montre pas les listes avec leurs contrôles de réordonnancement
   // — la page réellement affichée quand ce bouton est cliqué est
@@ -943,6 +954,7 @@ export async function createTag(
   if (error) return erreurTag("createTag", error, nom);
 
   revalidateTachesPaths();
+  revalidatePath("/taches/listes");
   return { error: null };
 }
 
@@ -964,6 +976,7 @@ export async function updateTag(
   if (error) return erreurTag("updateTag", error, nom);
 
   revalidateTachesPaths();
+  revalidatePath("/taches/listes");
   // La table `tags` est partagée avec les notes : un renommage touche aussi
   // leurs pastilles en cache (même raison que deleteTag).
   revalidateTag(NOTES_TAG, { expire: 0 });
@@ -978,6 +991,7 @@ export async function deleteTag(id: string) {
   if (error) throw new Error(error.message);
 
   revalidateTachesPaths();
+  revalidatePath("/taches/listes");
   // La table `tags` est partagée : supprimer un tag retire aussi ses liens
   // avec les notes, donc des pastilles de la liste des notes en cache.
   revalidateTag(NOTES_TAG, { expire: 0 });
@@ -1069,15 +1083,14 @@ export async function reordonnerSousTaches(
   const voisinIndex = direction === "haut" ? index - 1 : index + 1;
   if (voisinIndex < 0 || voisinIndex >= sousTaches.length) return ok();
 
-  const actuelle = sousTaches[index];
-  const voisine = sousTaches[voisinIndex];
+  const resultats = await Promise.all(
+    ordresApresDeplacement(sousTaches, index, voisinIndex).map((e) =>
+      supabase.from("sous_taches").update({ ordre: e.ordre }).eq("id", e.id)
+    )
+  );
+  const echec = resultats.find((r) => r.error)?.error;
 
-  const [{ error: err1 }, { error: err2 }] = await Promise.all([
-    supabase.from("sous_taches").update({ ordre: voisine.ordre }).eq("id", actuelle.id),
-    supabase.from("sous_taches").update({ ordre: actuelle.ordre }).eq("id", voisine.id),
-  ]);
-
-  if (err1 || err2) return fail("L'ordre des sous-tâches n'a pas pu être modifié. Réessaie.");
+  if (echec) return fail("L'ordre des sous-tâches n'a pas pu être modifié. Réessaie.");
 
   revalidateTachesPaths();
   return ok();

@@ -13,10 +13,13 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => etat.client })
 
 import {
   annulerCochage,
+  createTag,
   deleteTache,
   deplacerTaches,
   enregistrerOrdreTaches,
   planifierTache,
+  reordonnerListes,
+  reordonnerSousTaches,
   reporterTaches,
   restaurerPlanification,
   restaurerTaches,
@@ -379,4 +382,35 @@ describe("enregistrerOrdreTaches", () => {
     brancher(() => ({ error: { message: "ko" } }));
     await expect(enregistrerOrdreTaches([{ id: ID1, ordre: 0 }])).rejects.toThrow("ko");
   });
+});
+
+describe("réordonnancement d'un cran", () => {
+  const ORDRES_EGAUX = [
+    { id: ID1, ordre: 0 },
+    { id: ID2, ordre: 0 },
+  ];
+  const ordresEcrits = (appels: Parameters<typeof ecritures>[0], table: string) =>
+    ecritures(appels, table, "update").map((a) => [a.filtres[0][2], (a.payload as { ordre: number }).ordre]);
+
+  it("déplace même quand les ordres enregistrés sont égaux (échange sans effet avant)", async () => {
+    const fake = brancher((a) => (a.action === "select" ? { data: ORDRES_EGAUX } : undefined));
+    expect(await reordonnerSousTaches(LISTE, ID1, "bas")).toEqual({ ok: true, data: undefined });
+    expect(ordresEcrits(fake.appels, "sous_taches")).toEqual([[ID1, 1]]);
+    await reordonnerListes(ID1, "bas");
+    expect(ordresEcrits(fake.appels, "listes_taches")).toEqual([[ID1, 1]]);
+  });
+
+  it("ordres distincts : échange les deux voisins, sans toucher au reste", async () => {
+    const fake = brancher((a) =>
+      a.action === "select" ? { data: [{ id: ID1, ordre: 0 }, { id: ID2, ordre: 1 }, { id: LISTE, ordre: 2 }] } : undefined
+    );
+    await reordonnerListes(ID2, "haut");
+    expect(ordresEcrits(fake.appels, "listes_taches")).toEqual([[ID2, 0], [ID1, 1]]);
+  });
+});
+
+it("un tag créé rafraîchit la page « Gérer les listes »", async () => {
+  brancher((a) => (a.action === "insert" ? { data: { id: ID1 } } : undefined));
+  await createTag({ error: null }, (() => { const f = new FormData(); f.set("nom", "Balcon"); f.set("couleur", "#0369a1"); return f; })());
+  expect(etat.revalidatePath).toHaveBeenCalledWith("/taches/listes");
 });
