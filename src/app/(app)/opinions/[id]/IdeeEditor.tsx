@@ -13,6 +13,7 @@ import {
 } from "@/app/actions/opinions";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { showToast } from "@/components/toast/toast-store";
+import { useBackClose } from "@/hooks/useBackClose";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransitionNavigate";
 import { runAction } from "@/lib/actions/runAction";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
@@ -70,10 +71,18 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
   // Erreur d'un changement de statut : affichée dans la section Statut, là où l'on a tapé.
   const [erreurStatut, setErreurStatut] = useState<string | null>(null);
   const [quitter, setQuitter] = useState(false);
+  // Demande venue du bouton Retour du téléphone (son entrée d'historique est déjà consommée).
+  const [retourTel, setRetourTel] = useState(false);
   const [enCours, startTransition] = useTransition();
 
   const statut = idee.statut;
   const modifie = !champsIdentiques(saisie, initiale);
+
+  // Saisie en cours : le bouton Retour demande avant de la perdre, comme le lien « Opinions ».
+  useBackClose(modifie && !retourTel, () => {
+    setRetourTel(true);
+    setQuitter(true);
+  });
 
   // L'écran s'ouvre sur la copie en cache puis reçoit la version du serveur (idée
   // retouchée depuis le chat, par exemple) : sans saisie en cours, elle remplace
@@ -343,7 +352,10 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
         open={quitter}
         titre="Quitter sans enregistrer ?"
         confirmer="Quitter sans enregistrer"
-        onClose={() => setQuitter(false)}
+        onClose={() => {
+          setQuitter(false);
+          setRetourTel(false);
+        }}
         onConfirm={() => {
           setQuitter(false);
           navigate(lienRetourOpinions(), "recule");

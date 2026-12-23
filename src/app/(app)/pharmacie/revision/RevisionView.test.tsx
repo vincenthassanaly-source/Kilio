@@ -14,7 +14,11 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/pharmacie/revision",
 }));
 const enqueueAction = vi.fn().mockResolvedValue(undefined);
-vi.mock("@/lib/offline/queue", () => ({ enqueueAction: (...args: unknown[]) => enqueueAction(...args) }));
+const deposerAvantDepart = vi.fn();
+vi.mock("@/lib/offline/queue", () => ({
+  enqueueAction: (...args: unknown[]) => enqueueAction(...args),
+  deposerAvantDepart: (...args: unknown[]) => deposerAvantDepart(...args),
+}));
 
 const toasts: { text: string; onAction: () => void }[] = [];
 vi.mock("@/components/toast/toast-store", () => ({
@@ -153,11 +157,11 @@ describe("RevisionView", () => {
     expect(screen.getByText("Réponse a")).toBeInTheDocument();
   });
 
-  it("met la note en file si la page est rechargée pendant le délai d'annulation", () => {
+  it("dépose la note en local si la page est rechargée pendant le délai d'annulation", () => {
     rendre();
     noter(/^Bien/);
     act(() => void window.dispatchEvent(new Event("pagehide")));
-    expect(enqueueAction).toHaveBeenCalledWith("pharmacie", "noterCarte", ["a", "bien", expect.any(String)]);
+    expect(deposerAvantDepart).toHaveBeenCalledWith("pharmacie", "noterCarte", ["a", "bien", expect.any(String)]);
     expect(noterCarte).not.toHaveBeenCalled();
   });
 

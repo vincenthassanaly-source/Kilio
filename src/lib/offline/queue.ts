@@ -70,6 +70,44 @@ export async function enqueueAction(module: string, actionName: string, payload:
   if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENEMENT_FILE_AJOUT));
 }
 
+// Dépôt de dernière minute : à la fermeture ou au rechargement de la page
+// (`pagehide`), une écriture IndexedDB n'a pas le temps d'aboutir. localStorage
+// est synchrone : l'action y attend la prochaine ouverture, qui la met en file.
+const CLE_DEPOTS = "kilio:actions-au-depart";
+
+export function deposerAvantDepart(module: string, actionName: string, payload: unknown[]) {
+  try {
+    const depots = JSON.parse(localStorage.getItem(CLE_DEPOTS) ?? "[]") as unknown[];
+    localStorage.setItem(CLE_DEPOTS, JSON.stringify([...depots, { module, actionName, payload }]));
+  } catch {
+    // Stockage indisponible : on tente quand même la file, sans garantie.
+    void enqueueAction(module, actionName, payload).catch(() => {});
+  }
+}
+
+let recuperation: Promise<void> | null = null;
+
+/** Verse les dépôts dans la file. Appels simultanés : un seul versement, attendu par tous. */
+export function recupererDepots(): Promise<void> {
+  recuperation ??= verserDepots().finally(() => {
+    recuperation = null;
+  });
+  return recuperation;
+}
+
+async function verserDepots() {
+  let depots: { module: string; actionName: string; payload: unknown[] }[];
+  try {
+    const brut = localStorage.getItem(CLE_DEPOTS);
+    if (!brut) return;
+    localStorage.removeItem(CLE_DEPOTS);
+    depots = JSON.parse(brut);
+  } catch {
+    return;
+  }
+  for (const d of depots) await enqueueAction(d.module, d.actionName, d.payload);
+}
+
 // Nombre d'actions encore en file (pour l'indicateur de connexion).
 export async function compterFileAttente(): Promise<number> {
   const db = await preloadOfflineDb();
@@ -126,6 +164,7 @@ const VERROU_REJEU = "kilio-offline-flush";
 
 async function rejouerFile(): Promise<ResultatFlush> {
   {
+    await recupererDepots();
     const db = await preloadOfflineDb();
     // Par `id` (auto-incrémenté) et non par `created_at` : l'ordre des gestes
     // reste juste même si l'horloge du téléphone a été reculée entre-temps.

@@ -8,7 +8,7 @@ import { TransitionLink } from "@/components/TransitionLink";
 import { dismissToast, showActionToast, showErrorToast } from "@/components/toast/toast-store";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { estPannePassagere } from "@/lib/network";
-import { enqueueAction } from "@/lib/offline/queue";
+import { deposerAvantDepart, enqueueAction } from "@/lib/offline/queue";
 import { card, linkButton, primaryButton, screenTitle, secondaryButton } from "@/lib/ui";
 import { queryKeys } from "@/lib/query/keys";
 import { formaterDelai, pluriel } from "@/lib/pharmacie/format";
@@ -144,7 +144,7 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
   // Envoie tout de suite la note encore annulable (carte suivante notée, écran
   // quitté, onglet masqué) : elle n'est jamais perdue.
   const envoyerEnAttente = useCallback(
-    (envoyer: (p: NoteEnAttente) => Promise<unknown> = envoyerNote) => {
+    (envoyer: (p: NoteEnAttente) => unknown = envoyerNote) => {
       const p = enAttente.current;
       if (!p) return;
       enAttente.current = null;
@@ -161,8 +161,9 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
     };
     document.addEventListener("visibilitychange", auMasquage);
     // Page rechargée ou fermée : le navigateur coupe la requête en route. La note
-    // part dans la file locale, rejouée à la prochaine ouverture.
-    const auDepart = () => envoyerEnAttente(mettreEnFile);
+    // est déposée en local, puis envoyée à la prochaine ouverture.
+    const auDepart = () =>
+      envoyerEnAttente((p) => deposerAvantDepart("pharmacie", "noterCarte", [p.carteId, p.note, p.quand]));
     window.addEventListener("pagehide", auDepart);
     return () => {
       document.removeEventListener("visibilitychange", auMasquage);

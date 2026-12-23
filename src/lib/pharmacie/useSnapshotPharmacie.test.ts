@@ -6,6 +6,7 @@ vi.mock("@/app/actions/pharmacie", () => ({
   getPharmacieSnapshot: async () => ({ matieres: [], chapitres: [], notions: [], cartes: [carte], genereLe: "" }),
 }));
 vi.mock("@/lib/offline/queue", () => ({
+  recupererDepots: async () => {},
   preloadOfflineDb: async () => ({
     pending_actions: { toArray: async () => etat.file },
     cache_lecture: { put: async () => {}, get: async () => undefined },

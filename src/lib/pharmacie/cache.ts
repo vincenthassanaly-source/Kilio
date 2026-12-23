@@ -75,7 +75,8 @@ export async function lireHuilesLocal(): Promise<HuilesSnapshot | null> {
 /** Notes de révision encore dans la file hors ligne (elle survit à un rechargement). */
 export async function lireNotesEnFile(): Promise<NoteLocale[]> {
   try {
-    const { preloadOfflineDb } = await import("@/lib/offline/queue");
+    const { preloadOfflineDb, recupererDepots } = await import("@/lib/offline/queue");
+    await recupererDepots();
     const db = await preloadOfflineDb();
     const actions = await db.pending_actions.toArray();
     return actions.flatMap((a) => {

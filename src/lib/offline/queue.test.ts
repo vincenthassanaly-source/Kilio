@@ -49,7 +49,8 @@ import { showToast } from "@/components/toast/toast-store";
 import { setTacheFait, deleteTache } from "@/app/actions/taches";
 import { toggleNoteItem, toggleEpingle } from "@/app/actions/notes";
 import { toggleCourseItem } from "@/app/actions/courses";
-import { enqueueAction, EVENEMENT_FILE_AJOUT, flushQueue } from "./queue";
+import { deposerAvantDepart, enqueueAction, EVENEMENT_FILE_AJOUT, flushQueue, recupererDepots } from "./queue";
+import { noterCarte } from "@/app/actions/pharmacie";
 import { oublierActionsPerimees } from "./perimees";
 
 let horloge = 0;
@@ -348,5 +349,17 @@ describe("flushQueue : verrou inter-onglets (Web Locks)", () => {
     await flushQueue();
     poserVerrou(async (_n: string, _o: unknown, cb: (v: unknown) => Promise<unknown>) => cb({}));
     expect(await flushQueue()).toMatchObject({ synced: 1 });
+  });
+});
+
+describe("dépôt avant départ (page rechargée ou fermée)", () => {
+  it("est versé dans la file puis envoyé une seule fois à l'ouverture suivante", async () => {
+    deposerAvantDepart("pharmacie", "noterCarte", ["k1", "bien", "2026-10-01T10:00:00.000Z"]);
+    expect(etat.lignes).toHaveLength(0);
+    await Promise.all([recupererDepots(), recupererDepots()]);
+    expect(etat.lignes).toHaveLength(1);
+    expect(await flushQueue()).toMatchObject({ synced: 1, restantes: 0 });
+    expect(noterCarte).toHaveBeenCalledTimes(1);
+    expect(noterCarte).toHaveBeenCalledWith("k1", "bien", "2026-10-01T10:00:00.000Z");
   });
 });
