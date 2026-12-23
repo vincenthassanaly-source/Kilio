@@ -351,6 +351,9 @@ const RELATIONS = {
     notes_tags: (r) =>
       (fixtures.notes_tags ?? []).filter((nt) => nt.note_id === r.id).map((nt) => ({ tag: pick("tags", nt.tag_id) })),
   },
+  documents: {
+    document_fichiers: (r) => (fixtures.document_fichiers ?? []).filter((f) => f.document_id === r.id).sort((a, b) => a.ordre - b.ordre),
+  },
   opinions_partis: {
     opinions_programmes: (r) =>
       (fixtures.opinions_programmes ?? [])
@@ -377,6 +380,26 @@ function withRelations(table, rows, select) {
     return out;
   });
 }
+
+// Module Carnet d'adresses et module Documents (identifiants UUID : les Server Actions les vérifient).
+const idDoc = (n) => `d0c00000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+fixtures.contacts = [
+  { nom: "Marie Durand", role: "Kiné", telephone: "06 12 34 56 78", email: "marie@exemple.fr", adresse: "12 rue du Port", ville: "Martigues", note: "Sur rendez-vous" },
+  { nom: "Paul Martin", role: "Plombier", telephone: "04 42 00 00 00", email: null, adresse: null, ville: "Istres", note: null },
+  { nom: "Zoé Bernard", role: null, telephone: null, email: null, adresse: null, ville: null, note: null },
+].map((c, i) => ({ id: `c0a00000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, created_at: ts, updated_at: ts, ...c }));
+fixtures.documents_categories = ["Administratif", "Assurance", "Santé"].map((nom, i) => ({ id: idDoc(100 + i), nom, created_at: ts }));
+fixtures.documents = [
+  { id: idDoc(1), nom: "Carte d'identité", categorie: "Administratif", notes: null, en_vrac: false },
+  { id: idDoc(2), nom: "Attestation habitation", categorie: "Assurance", notes: "Contrat 1234", en_vrac: false },
+  { id: idDoc(3), nom: "scan_0001", categorie: null, notes: null, en_vrac: true },
+].map((d) => ({ created_at: ts, updated_at: ts, ...d }));
+fixtures.document_fichiers = [
+  { id: idDoc(11), document_id: idDoc(1), role: "recto", ordre: 0 },
+  { id: idDoc(12), document_id: idDoc(1), role: "verso", ordre: 1 },
+  { id: idDoc(13), document_id: idDoc(2), role: null, ordre: 0 },
+  { id: idDoc(14), document_id: idDoc(3), role: null, ordre: 0 },
+].map((f) => ({ created_at: ts, apercu_url: null, empreinte: null, fichier_type: "image", url: `http://localhost:54321/storage/v1/object/public/documents-fichiers/${f.id}.jpg`, ...f }));
 
 const initialFixtures = JSON.parse(JSON.stringify(fixtures));
 
@@ -509,6 +532,8 @@ function decouperConditions(texte) {
 // Valeurs par défaut des colonnes (DEFAULT en base) que l'app n'envoie pas à la
 // création : sans elles, une ligne créée pendant un test disparaît des lectures filtrées.
 const DEFAUTS = {
+  documents: { categorie: null, notes: null, en_vrac: false },
+  document_fichiers: { apercu_url: null, empreinte: null, role: null },
   opinions_idees: { statut: "brouillon", conviction: "plutot", arguments_pour: "", arguments_contre: "", source: "", theme: null, proposition_id: null },
   opinions_propositions: { termes: [], lu: false, favori: false },
   habitudes: { actif: true, archivee_le: null },
@@ -564,10 +589,16 @@ function readBody(req) {
   });
 }
 
-/** Retire les lignes et, pour les tables de sport, leurs lignes filles (`on delete cascade`). */
+const CASCADES = {
+  ...CASCADES_SPORT,
+  notes: [["note_items", "note_id"], ["notes_tags", "note_id"]],
+  documents: [["document_fichiers", "document_id"]],
+};
+
+/** Retire les lignes et leurs lignes filles (`on delete cascade`). */
 function supprimerEnCascade(table, cibles) {
   fixtures[table] = (fixtures[table] ?? []).filter((row) => !cibles.has(row));
-  for (const [fille, cle] of CASCADES_SPORT[table] ?? []) {
+  for (const [fille, cle] of CASCADES[table] ?? []) {
     const ids = new Set([...cibles].map((r) => r.id));
     supprimerEnCascade(fille, new Set((fixtures[fille] ?? []).filter((r) => ids.has(r[cle]))));
   }
@@ -676,56 +707,78 @@ function repondreTmdb(chemin, params) {
   return { introuvable: true };
 }
 
-// Pannes simulées : GET /__panne?tables=a,b (500 sur ces tables), /__panne?tmdb=1 ; sans paramètre, tout remarche.
-let pannes = { tables: new Set(), tmdb: false };
-// Fichiers reçus par le faux Storage, relus tels quels.
-const fichiers = new Map();
+// Pannes simulées, deux formes :
+//  - GET /__panne?table=notes&methode=PATCH&fois=1 : les prochaines requêtes
+//    correspondantes échouent (500) ; `table=storage` vise le stockage.
+//  - GET /__panne?tables=a,b ou ?tmdb=1 : échec durable ; sans paramètre, tout remarche.
+let pannes = [];
+let pannesDurables = { tables: new Set(), tmdb: false };
+function panne(table, methode) {
+  const p = pannes.find((x) => x.table === table && (!x.methode || x.methode === methode) && x.fois > 0);
+  if (!p) return false;
+  p.fois -= 1;
+  return true;
+}
+
+// Stockage : envoi, suppression et lecture publique, en mémoire (seule la liste
+// des objets présents est utile aux tests : GET /__objets).
+const objets = new Map();
+async function stockage(req, res, url) {
+  const morceaux = [];
+  for await (const m of req) morceaux.push(m);
+  if (panne("storage", req.method)) return send(res, 500, { message: "panne simulée" });
+  const chemin = decodeURIComponent(url.pathname.replace(/^\/storage\/v1\/object\//, ""));
+  if (req.method === "GET" || req.method === "HEAD") {
+    const objet = objets.get(chemin.replace(/^public\//, ""));
+    if (!objet) return send(res, 404, { message: "Object not found" });
+    res.writeHead(200, { "content-type": objet.type, "access-control-allow-origin": "*" }).end(objet.octets);
+    return;
+  }
+  if (req.method === "DELETE") {
+    const { prefixes = [] } = JSON.parse(Buffer.concat(morceaux).toString() || "{}");
+    for (const p of prefixes) objets.delete(`${chemin}/${p}`);
+    return send(res, 200, prefixes.map((name) => ({ name })));
+  }
+  if (chemin.startsWith("sign/")) return send(res, 200, { signedURL: `/object/public/${chemin.slice(5)}?token=e2e` });
+  objets.set(chemin, { type: req.headers["content-type"] ?? "application/octet-stream", octets: Buffer.concat(morceaux) });
+  send(res, 200, { Key: chemin, Id: randomUUID() });
+}
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
+
+  if (url.pathname === "/__panne") {
+    const q = url.searchParams;
+    if (q.has("table")) pannes.push({ table: q.get("table"), methode: q.get("methode"), fois: Number(q.get("fois") ?? 1) });
+    else pannesDurables = { tables: new Set((q.get("tables") ?? "").split(",").filter(Boolean)), tmdb: q.has("tmdb") };
+    res.writeHead(204).end();
+    return;
+  }
+  if (url.pathname === "/__objets") {
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify([...objets.keys()]));
+    return;
+  }
+  if (url.pathname.startsWith("/storage/v1/object/")) {
+    await stockage(req, res, url);
+    return;
+  }
 
   // Remise à zéro des fixtures entre deux tests de mutation.
   if (url.pathname === "/__reset") {
     for (const key of Object.keys(fixtures)) delete fixtures[key];
     Object.assign(fixtures, JSON.parse(JSON.stringify(initialFixtures)));
     writes.length = 0;
-    pannes = { tables: new Set(), tmdb: false };
-    fichiers.clear();
-    res.writeHead(204).end();
-    return;
-  }
-  if (url.pathname === "/__panne") {
-    pannes = { tables: new Set((url.searchParams.get("tables") ?? "").split(",").filter(Boolean)), tmdb: url.searchParams.has("tmdb") };
+    pannes = [];
+    pannesDurables = { tables: new Set(), tmdb: false };
+    objets.clear();
     res.writeHead(204).end();
     return;
   }
   if (url.pathname.startsWith("/tmdb/")) {
-    const corps = pannes.tmdb ? null : repondreTmdb(url.pathname.slice("/tmdb".length), url.searchParams);
+    const corps = pannesDurables.tmdb ? null : repondreTmdb(url.pathname.slice("/tmdb".length), url.searchParams);
     if (corps === null) send(res, 503, { status_message: "indisponible" });
     else if (corps.introuvable) send(res, 404, { status_message: "introuvable" });
     else send(res, 200, corps);
-    return;
-  }
-  const objet = url.pathname.match(/^\/storage\/v1\/object\/(public\/)?([^/]+)(?:\/(.+))?$/);
-  if (objet) {
-    const [, , bucket, chemin] = objet;
-    if (req.method === "GET" || req.method === "HEAD") {
-      const contenu = fichiers.get(`${bucket}/${chemin}`);
-      if (contenu) res.writeHead(200, { "content-type": "image/jpeg" }).end(contenu);
-      else res.writeHead(404).end();
-      return;
-    }
-    const morceaux = [];
-    for await (const m of req) morceaux.push(m);
-    const corps = Buffer.concat(morceaux);
-    if (req.method === "DELETE") {
-      const prefixes = corps.length ? (JSON.parse(corps.toString()).prefixes ?? []) : [chemin];
-      for (const p of prefixes) fichiers.delete(`${bucket}/${p}`);
-      send(res, 200, prefixes.map((name) => ({ name })));
-      return;
-    }
-    fichiers.set(`${bucket}/${chemin}`, corps);
-    send(res, 200, { Id: randomUUID(), Key: `${bucket}/${chemin}` });
     return;
   }
   if (url.pathname === "/__writes") {
@@ -743,8 +796,8 @@ const server = http.createServer(async (req, res) => {
   const body = req.method === "GET" || req.method === "HEAD" ? null : await readBody(req);
   const params = url.searchParams;
 
-  if (pannes.tables.has(table)) {
-    send(res, 500, { message: "panne simulée" });
+  if (pannesDurables.tables.has(table) || panne(table, req.method)) {
+    send(res, 500, { code: "XX000", message: "panne simulée" });
     return;
   }
 
