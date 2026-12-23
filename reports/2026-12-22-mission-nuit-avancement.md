@@ -80,10 +80,27 @@ Cadre : mêmes règles que la mission 1, sauf que tout arrive dans une PR **non 
 
 | Lot | Contenu | Branche | État |
 |---|---|---|---|
-| G | Notes, Journal, Documents, Carnet d'adresses | nuit2/lot-g | lancé |
-| H | Collection, Films, Séries, Wishlist, Revue, Réglages | nuit2/lot-h | lancé |
-| I | Finitions visuelles transverses (mobile, texte agrandi, cibles tactiles, liste « à décider ») | nuit2/lot-i | après G et H |
+| G | Notes, Journal, Documents, Carnet d'adresses | nuit2/lot-g | fait |
+| H | Collection, Films, Séries, Wishlist, Revue, Réglages | nuit2/lot-h | fait |
+| I | Finitions visuelles transverses (mobile, texte agrandi, cibles tactiles, liste « à décider ») | nuit2/lot-i | fait |
 
 Base : 7ed7e479. Déclencheur de reprise : trig_01NbAGeJVoDcGcQ4vSmwi7zt (à désactiver à la fin).
 
 Fonctions Edge redéployées le 2026-12-23 : envoyer-rappels-taches, envoyer-briefing-matin, envoyer-rappel-vidage, envoyer-alertes-nutrition, envoyer-rappel-repos, nettoyage-auto (verify_jwt conservé). envoyer-revue-hebdo non touchée.
+
+### Bilan
+
+Trois lots intégrés sur claude/practical-gates-y2yhg2, dans une PR à fusionner par Vincent.
+
+**À trancher par Vincent**
+1. Renommer une collection avec un nom déjà pris : faut-il le refuser, comme à la création ?
+2. Note modifiée puis fermée : enregistrement automatique, ou « Reprendre » (actuel) ?
+3. Cibles sous 44 px qui demandent de changer le dessin : cases de l'accueil et de la Revue, bascule ajout/recherche, outils du Journal, jours du Bilan et du calendrier.
+4. Le « + » flottant couvre parfois du contenu (« Planifier » sur l'accueil).
+5. Sous 1280 px, un toast peut encore couvrir un formulaire placé dans la page.
+6. Texte à 20 px : champ « Ajoute… » tronqué, longs noms de courses et lignes de Listes & tags serrés.
+7. Agenda : espace en trop au-dessus du titre, bandeau de la semaine non collant.
+
+**Non vérifié** : vrai téléphone et Safari, vrais TMDB, Supabase et IA, notifications reçues sur l'appareil.
+
+**Attention** : `E2E_TMDB_URL` (src/lib/films/tmdb.ts) sert au banc de test local et ne doit jamais être posée sur Vercel.
