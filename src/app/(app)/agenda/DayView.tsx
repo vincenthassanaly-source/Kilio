@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import { addDays, format, isSameDay, isSameYear, isToday, startOfToday, subDays } from "date-fns";
-import { fr } from "date-fns/locale";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useReducedMotion } from "framer-motion";
+import { addDays, isSameDay, isToday, startOfToday, subDays } from "date-fns";
 import type { TacheAvecRelations } from "@/app/actions/taches";
 import type { Evenement } from "@/app/actions/evenements";
 import type { Tables } from "@/lib/supabase/types";
@@ -13,8 +13,11 @@ import { ArchivedTasksSection } from "./ArchivedTasksSection";
 import { FerieBadge } from "@/components/FerieBadge";
 import { PeriodHeader } from "./PeriodHeader";
 import { parseISODate, toISODate } from "@/lib/date/iso";
-import { majusculePremiere, sortByHeure } from "./date-utils";
+import { ChevronIcon } from "@/components/icons";
+import { Skeleton } from "@/components/skeletons/Skeleton";
+import { sortByHeure, titrePeriode } from "./date-utils";
 import {
+  blocsPlusTot,
   computeInitialScrollMinutes,
   gridHeight,
   heureAvantGrille,
@@ -85,6 +88,48 @@ function PuceTache({ tache, onSelect }: { tache: TacheAvecRelations; onSelect: (
   );
 }
 
+// La grille s'ouvre sur l'heure courante : le soir, les rendez-vous du matin sont
+// au-dessus de la zone visible. Ce bouton le dit et y ramène. Composant à part :
+// seul lui se rend au fil du défilement, pas toute la vue.
+function BoutonPlusTot({
+  grilleRef,
+  blocs,
+  zoom,
+}: {
+  grilleRef: RefObject<HTMLDivElement | null>;
+  blocs: { start: number; end: number }[];
+  zoom: number;
+}) {
+  const reduceMotion = useReducedMotion() ?? false;
+  const [scrollTop, setScrollTop] = useState(0);
+  useEffect(() => {
+    const grille = grilleRef.current;
+    if (!grille) return;
+    const surDefilement = () => setScrollTop(grille.scrollTop);
+    grille.addEventListener("scroll", surDefilement, { passive: true });
+    return () => grille.removeEventListener("scroll", surDefilement);
+  }, [grilleRef]);
+
+  const { nombre, cible } = blocsPlusTot(blocs, zoom, scrollTop);
+  if (nombre === 0) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        grilleRef.current?.scrollTo({ top: cible, behavior: reduceMotion ? "auto" : "smooth" });
+        // Le bouton disparaît en arrivant : la grille prend le focus pour continuer au clavier.
+        grilleRef.current?.focus({ preventScroll: true });
+      }}
+      className="absolute right-2 top-2 z-20 flex min-h-8 items-center gap-1 whitespace-nowrap rounded-full border border-line bg-surface px-3 text-caption font-semibold text-kcal shadow-card after:absolute after:-inset-1.5 hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+    >
+      <ChevronIcon sens="bas" size={14} className="rotate-180" />
+      <span>
+        <span className="tabular-nums">{nombre}</span> plus tôt
+      </span>
+    </button>
+  );
+}
+
 export function DayView({
   taches,
   listes,
@@ -100,6 +145,7 @@ export function DayView({
   onSelectEvenement,
   onCreerEvenement,
   evenementsFiables = true,
+  evenementsEnChargement = false,
 }: {
   taches: TacheAvecRelations[];
   listes: Tables<"listes_taches">[];
@@ -126,6 +172,7 @@ export function DayView({
   // false tant que les événements sont en chargement ou en échec : on
   // n'affirme alors pas « journée libre ».
   evenementsFiables?: boolean;
+  evenementsEnChargement?: boolean;
 }) {
   // Les tâches sans heure sont regroupées après celles ayant une heure
   // (cohérent avec le tri "échéance nullsFirst: false" déjà utilisé par la
@@ -214,9 +261,7 @@ export function DayView({
   return (
     <div className="flex flex-col gap-3">
       <PeriodHeader
-        title={majusculePremiere(
-          format(selectedDate, isSameYear(selectedDate, new Date()) ? "EEEE d MMMM" : "EEEE d MMMM yyyy", { locale: fr })
-        )}
+        title={titrePeriode("jour", selectedDate)}
         prevLabel="Jour précédent"
         nextLabel="Jour suivant"
         onPrev={() => onChangeDate(subDays(selectedDate, 1))}
@@ -225,6 +270,11 @@ export function DayView({
         onToday={() => onChangeDate(startOfToday())}
       />
       {ferieDuJour && <FerieBadge nom={ferieDuJour} className="self-center" />}
+      {evenementsEnChargement && (
+        <div role="status" aria-label="Chargement des événements" className="flex justify-center">
+          <Skeleton className="h-5 w-40" />
+        </div>
+      )}
 
       <div className="overflow-hidden rounded-card border border-line bg-surface">
         {(dayJourneeEntiere.length > 0 ||
@@ -243,48 +293,51 @@ export function DayView({
             ))}
           </div>
         )}
-        <div
-          ref={scrollRef}
-          tabIndex={0}
-          role="region"
-          aria-label="Grille horaire du jour. Appui long sur un créneau pour ajouter un événement"
-          className="max-h-[55vh] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
-          style={{ touchAction: "pan-x pan-y" }}
-          {...touchHandlers}
-        >
-          <div className="flex">
-            <TimeGutter zoom={zoom} creneaux={creneauxJour} />
-            <div
-              className="relative flex-1 select-none [-webkit-touch-callout:none]"
-              style={{ height: gridHeight(zoom) }}
-              onPointerDown={demarrerAppui}
-              onPointerMove={deplacerAppui}
-              onPointerUp={annulerAppui}
-              onPointerCancel={annulerAppui}
-              onPointerLeave={annulerAppui}
-              onContextMenu={onCreerEvenement ? (e) => e.preventDefault() : undefined}
-            >
-              <HourLines zoom={zoom} />
-              <WorkHoursBand creneaux={creneauxJour} zoom={zoom} />
-              {isToday(selectedDate) && <NowLine zoom={zoom} />}
-              {dayEvenementsGrille.map((e) => (
-                <EvenementBlock
-                  key={e.id}
-                  evenement={e}
-                  zoom={zoom}
-                  position={positions.get(e.id)}
-                  onSelect={onSelectEvenement}
-                />
-              ))}
-              {dayTachesGrille.map((t) => (
-                <TacheBlock
-                  key={t.id}
-                  tache={t}
-                  zoom={zoom}
-                  position={positions.get(t.id)}
-                  onSelect={onSelectTache}
-                />
-              ))}
+        <div className="relative">
+          <BoutonPlusTot grilleRef={scrollRef} blocs={blocsGrille} zoom={zoom} />
+          <div
+            ref={scrollRef}
+            tabIndex={0}
+            role="region"
+            aria-label="Grille horaire du jour. Appui long sur un créneau pour ajouter un événement"
+            className="max-h-[55vh] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+            style={{ touchAction: "pan-x pan-y" }}
+            {...touchHandlers}
+          >
+            <div className="flex">
+              <TimeGutter zoom={zoom} creneaux={creneauxJour} />
+              <div
+                className="relative flex-1 select-none [-webkit-touch-callout:none]"
+                style={{ height: gridHeight(zoom) }}
+                onPointerDown={demarrerAppui}
+                onPointerMove={deplacerAppui}
+                onPointerUp={annulerAppui}
+                onPointerCancel={annulerAppui}
+                onPointerLeave={annulerAppui}
+                onContextMenu={onCreerEvenement ? (e) => e.preventDefault() : undefined}
+              >
+                <HourLines zoom={zoom} />
+                <WorkHoursBand creneaux={creneauxJour} zoom={zoom} />
+                {isToday(selectedDate) && <NowLine zoom={zoom} />}
+                {dayEvenementsGrille.map((e) => (
+                  <EvenementBlock
+                    key={e.id}
+                    evenement={e}
+                    zoom={zoom}
+                    position={positions.get(e.id)}
+                    onSelect={onSelectEvenement}
+                  />
+                ))}
+                {dayTachesGrille.map((t) => (
+                  <TacheBlock
+                    key={t.id}
+                    tache={t}
+                    zoom={zoom}
+                    position={positions.get(t.id)}
+                    onSelect={onSelectTache}
+                  />
+                ))}
+              </div>
             </div>
           </div>
         </div>

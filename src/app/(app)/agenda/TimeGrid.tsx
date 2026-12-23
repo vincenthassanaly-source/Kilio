@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useSyncExternalStore, type RefObject } from "react";
 import type { CreneauDuJour } from "@/lib/agenda/planning-travail";
 import { getBlocInterval } from "@/lib/agenda/compute";
 import { heureToMinutes } from "./date-utils";
@@ -158,6 +158,19 @@ export function useInitialScroll(
   }, []);
 }
 
+/** Blocs entièrement au-dessus de la zone visible de la grille (défilée de `scrollTop`),
+ * et position où défiler pour voir le premier. */
+export function blocsPlusTot(
+  blocs: { start: number; end: number }[],
+  zoom: number,
+  scrollTop: number
+): { nombre: number; cible: number } {
+  const caches = blocs.filter((b) => minutesToPx(b.end, zoom) <= scrollTop + 1);
+  if (caches.length === 0) return { nombre: 0, cible: 0 };
+  const premier = Math.min(...caches.map((b) => minutesToPx(b.start, zoom)));
+  return { nombre: caches.length, cible: Math.max(premier - MARGE_DEBUT_BLOC_PX, 0) };
+}
+
 // Distance minimale, en px réellement rendus (constante, non affectée par
 // `zoom`), en dessous de laquelle deux repères de la gouttière (heure
 // pleine, ou repère vert de créneau) sont considérés en collision : c'est
@@ -306,22 +319,25 @@ function nowMinutes(): number {
 // grille. Masqué avant 06h (hors de la plage affichée par la grille,
 // cf. GRID_START_HOUR) — jamais après 24h, une journée ne dépassant pas
 // 23h59.
+//
+// Rien au rendu serveur : il tourne en UTC, la ligne s'affichait une ou deux
+// heures trop tôt jusqu'à la première mise à jour côté client.
+function abonnerMinute(surChangement: () => void): () => void {
+  const actualiser = () => {
+    if (!document.hidden) surChangement();
+  };
+  const minuteur = setInterval(actualiser, 60_000);
+  document.addEventListener("visibilitychange", actualiser);
+  return () => {
+    clearInterval(minuteur);
+    document.removeEventListener("visibilitychange", actualiser);
+  };
+}
+
 export function NowLine({ zoom }: { zoom: number }) {
-  const [minutes, setMinutes] = useState(nowMinutes);
+  const minutes = useSyncExternalStore<number | null>(abonnerMinute, nowMinutes, () => null);
 
-  useEffect(() => {
-    function update() {
-      if (document.hidden) return;
-      setMinutes(nowMinutes());
-    }
-    const interval = setInterval(update, 60_000);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, []);
-
+  if (minutes === null) return null;
   if (minutes < GRID_START_HOUR * 60) return null;
 
   return (

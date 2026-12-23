@@ -33,6 +33,7 @@ export function ListView({
   onSelectEvenement,
   fenetreEvenements,
   evenementsEnChargement = false,
+  evenementsFiables = true,
 }: {
   taches: TacheAvecRelations[];
   evenements?: Evenement[];
@@ -44,6 +45,8 @@ export function ListView({
   fenetreEvenements?: { debut: string; fin: string };
   // Événements pas encore chargés : on ne prétend pas que « rien n'est prévu ».
   evenementsEnChargement?: boolean;
+  // false aussi en cas d'échec ou hors ligne : on ne parle alors que des tâches.
+  evenementsFiables?: boolean;
 }) {
   const [passesOuverts, setPassesOuverts] = useState(false);
   const aujourdhuiIso = toISODate(startOfToday());
@@ -82,6 +85,8 @@ export function ListView({
   );
 
   const passes = sortedDates.filter((iso) => iso < aujourdhuiIso);
+  // Repliées avec les jours passés, elles seraient sinon invisibles.
+  const nbEnRetard = passes.reduce((n, iso) => n + (groups.get(iso)?.length ?? 0), 0);
   const avenir = sortedDates.filter((iso) => iso >= aujourdhuiIso);
 
   function rendreJour(iso: string) {
@@ -124,7 +129,7 @@ export function ListView({
     );
   }
 
-  if (!evenementsEnChargement && sortedDates.length === 0 && withoutDate.length === 0 && archivees.length === 0) {
+  if (evenementsFiables && !evenementsEnChargement && sortedDates.length === 0 && withoutDate.length === 0 && archivees.length === 0) {
     return (
       <p className="py-8 text-center text-ink-2 text-balance">
         Rien de prévu pour l&apos;instant. Ajoute une tâche ou un événement avec le bouton +.
@@ -142,7 +147,14 @@ export function ListView({
             aria-expanded={passesOuverts}
             className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
           >
-            <span className={sectionTitle}>Jours passés ({passes.length})</span>
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <span className={sectionTitle}>Jours passés ({passes.length})</span>
+              {nbEnRetard > 0 && (
+                <span className="text-small text-ink-2">
+                  {nbEnRetard} tâche{nbEnRetard > 1 ? "s" : ""} en retard
+                </span>
+              )}
+            </span>
             <span
               aria-hidden
               className={`text-ink-2 transition-transform duration-200 ease-[var(--ease-out)] ${passesOuverts ? "rotate-180" : ""}`}
@@ -166,7 +178,9 @@ export function ListView({
               <Skeleton className="h-11 w-full rounded-xl" />
             </div>
           ) : (
-            <p className="text-label text-ink-2">Rien de prévu.</p>
+            <p className="text-label text-ink-2">
+              {evenementsFiables ? "Rien de prévu." : "Aucune tâche aujourd'hui."}
+            </p>
           )}
         </div>
       )}

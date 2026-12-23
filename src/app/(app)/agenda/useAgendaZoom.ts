@@ -166,15 +166,17 @@ export function useAgendaZoom({
     pendingZoomRef.current = null;
     try {
       window.localStorage.setItem(cle, String(zoomFinal));
+      setLiveZoom(null);
     } catch {
-      // Navigation privée / stockage désactivé : on ignore silencieusement,
-      // le zoom reste seulement en mémoire pour cette session.
+      // Navigation privée / stockage désactivé : le zoom reste en mémoire tant
+      // que la vue est affichée, au lieu de revenir à 1 dès les doigts levés.
+      setLiveZoom(zoomFinal);
     }
-    setLiveZoom(null);
   }, [cle]);
 
   return {
     zoom,
-    touchHandlers: { onTouchStart, onTouchMove, onTouchEnd },
+    // Un pincement interrompu par le système se conclut comme un pincement fini.
+    touchHandlers: { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel: onTouchEnd },
   };
 }
