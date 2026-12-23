@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCollectionAvecPhotos, type CollectionAvecPhotos } from "@/app/actions/collections";
+import { useBackClose } from "@/hooks/useBackClose";
 import { queryKeys } from "@/lib/query/keys";
 import { TAILLE_LOT_TITRAGE, lotADecrire, peutEtreDecrit, titrageDisponible } from "@/lib/collection/titrage";
 import { EtincelleIcon } from "@/components/EtincelleIcon";
@@ -28,6 +29,7 @@ export function CollectionDetailView({ id }: { id: string }) {
   });
   // Lot en cours de titrage par Gemini (null = fenêtre fermée).
   const [lotTitrage, setLotTitrage] = useState<Tables<"collection_items">[] | null>(null);
+  useBackClose(lotTitrage !== null, () => setLotTitrage(null));
 
   // Un rechargement en échec garde l'écran déjà affiché : toast, pas d'effacement.
   useEffect(() => {

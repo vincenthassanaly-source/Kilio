@@ -132,3 +132,22 @@ describe("RevueView", () => {
     expect(screen.getByRole("button", { name: "Réessayer" })).toBeTruthy();
   });
 });
+
+describe("RevueView : agenda", () => {
+  it("n'annonce pas « 0 rendez-vous » ni « Libre » tant que l'agenda charge", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(queryKeys.taches, []);
+    render(
+      <QueryClientProvider client={client}>
+        <RevueView today={TODAY} />
+      </QueryClientProvider>
+    );
+    expect(screen.queryByText("rendez-vous")).toBeNull();
+    expect(screen.queryByText("Libre")).toBeNull();
+  });
+
+  it("accorde « tâche terminée » au singulier", () => {
+    monter([makeTache({ id: "a", fait: true, termine_le: `${TODAY}T08:00:00Z` })]);
+    expect(screen.getByText("tâche terminée")).toBeTruthy();
+  });
+});

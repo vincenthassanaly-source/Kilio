@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { getCollectionsAvecApercu, type CollectionAvecApercu } from "@/app/actions/collections";
+import { useBackClose } from "@/hooks/useBackClose";
 import { queryKeys } from "@/lib/query/keys";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { CollectionMosaic, PhotoPlaceholderIcon } from "./CollectionMosaic";
@@ -66,6 +67,7 @@ export function CollectionsGrid() {
   });
 
   const [reorganiser, setReorganiser] = useState(false);
+  useBackClose(reorganiser, () => setReorganiser(false));
   // Collection en cours de suppression (toast « Annuler » encore affiché) : cachée.
   const masquees = useMasques("collection");
   const visibles = collections?.filter((c) => !masquees.has(c.id));
