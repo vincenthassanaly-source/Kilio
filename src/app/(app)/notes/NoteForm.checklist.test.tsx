@@ -16,6 +16,8 @@ vi.mock("@/app/actions/notes", () => ({
   updateNote: vi.fn(),
   updateNoteItemLibelle: vi.fn(),
   createNote: vi.fn(),
+  deleteNote: vi.fn(),
+  toggleEpingle: vi.fn(),
 }));
 
 function rendreChecklist() {

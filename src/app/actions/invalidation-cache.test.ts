@@ -49,7 +49,9 @@ const MODULES: Module[] = [
     expiration: /updateTag\(NOTES_TAG\)/,
     exemptions: {
       resolveTagIds: "interne, appelée par les actions de notes qui expirent le tag",
-      syncNotesTags: "interne, appelée par createNote / updateNote qui expirent le tag",
+      ajouterTags: "interne, appelée par createNote et syncNotesTags, dont les appelants expirent le tag",
+      syncNotesTags: "interne, appelée par updateNote qui expire le tag",
+      insererItem: "interne, appelée par addNoteItem / updateNote qui expirent le tag",
     },
   },
   {

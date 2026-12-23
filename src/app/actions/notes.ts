@@ -4,18 +4,22 @@ import { revalidatePath, revalidateTag, updateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NOTES_TAG } from "@/lib/notes/tags";
 import { creerTacheRapide } from "@/lib/taches/creation-rapide";
+import { cleNomTag, nettoyerNomTag } from "@/lib/taches/formulaire";
 import { TACHES_TAG } from "@/lib/taches/tags";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { estUuid } from "@/lib/uuid";
-import { LONGUEURS_NOTE, parseNoteInput, titreNote } from "@/lib/notes/saisie";
+import { LONGUEURS_NOTE, fusionnerAvecServeur, parseNoteInput, titreNote, type VersionNote } from "@/lib/notes/saisie";
 import type { Tables } from "@/lib/supabase/types";
 
-export type NoteFormState = { error: string | null };
+/** `conflit` : la note a changé ailleurs depuis l'ouverture du formulaire ; version actuelle en base, rien n'a été écrit. */
+export type NoteFormState = { error: string | null; conflit?: VersionNote };
 
 type SupabaseClient = ReturnType<typeof createAdminClient>;
 
-// Même logique que resolveTagIds/syncTachesTags dans src/app/actions/taches.ts
-// (upsert sur nom pour la création à la volée, sync par delete+insert) :
+const ERREUR_TAGS = "Les tags n'ont pas pu être enregistrés. Réessaie.";
+
+// Même logique que resolveTagIds dans src/app/actions/taches.ts (upsert sur nom
+// pour la création à la volée) :
 // réutilise la table `tags` existante sans dupliquer createTag/deleteTag,
 // mais la jonction notes_tags a sa propre table donc son propre sync.
 async function resolveTagIds(
@@ -23,18 +27,35 @@ async function resolveTagIds(
   tagIds: string[],
   nouveauxNoms: string[]
 ): Promise<string[]> {
-  const ids = new Set(tagIds);
+  if (tagIds.length === 0 && nouveauxNoms.length === 0) return [];
 
-  if (nouveauxNoms.length > 0) {
+  const { data: existants, error: lectureError } = await supabase.from("tags").select("id, nom");
+  if (lectureError) throw new Error(ERREUR_TAGS);
+  // Un tag supprimé pendant que le formulaire était ouvert (ou gardé dans un
+  // brouillon) ferait échouer tout l'enregistrement, à chaque essai.
+  const connus = existants && new Set(existants.map((t) => t.id));
+  const ids = new Set(connus ? tagIds.filter((id) => connus.has(id)) : tagIds);
+
+  // Déjà là à la casse près : on le réutilise plutôt que d'en créer un jumeau.
+  const parCle = new Map((existants ?? []).map((t) => [cleNomTag(t.nom), t.id]));
+  const aCreer = new Map<string, string>();
+  for (const nom of nouveauxNoms) {
+    const cle = cleNomTag(nom);
+    const id = parCle.get(cle);
+    if (id) ids.add(id);
+    else if (!aCreer.has(cle)) aCreer.set(cle, nom);
+  }
+
+  if (aCreer.size > 0) {
     const { data, error } = await supabase
       .from("tags")
       .upsert(
-        nouveauxNoms.map((nom) => ({ nom })),
+        [...aCreer.values()].map((nom) => ({ nom })),
         { onConflict: "nom" }
       )
       .select("id");
 
-    if (error) throw new Error("Les tags n'ont pas pu être enregistrés. Réessaie.");
+    if (error) throw new Error(ERREUR_TAGS);
     for (const tag of data ?? []) ids.add(tag.id);
   }
 
@@ -47,22 +68,37 @@ function parseTagFields(formData: FormData): { tagIds: string[]; nouveauxNoms: s
     ...new Set(
       String(formData.get("nouveaux_tags") ?? "")
         .split(",")
-        .map((n) => n.trim())
+        .map(nettoyerNomTag)
         .filter((n) => n && n.length <= LONGUEURS_NOTE.tag)
     ),
   ].slice(0, LONGUEURS_NOTE.tags);
   return { tagIds: tagIds.slice(0, LONGUEURS_NOTE.tags), nouveauxNoms };
 }
 
-async function syncNotesTags(supabase: SupabaseClient, noteId: string, tagIds: string[]) {
-  const { error: deleteError } = await supabase.from("notes_tags").delete().eq("note_id", noteId);
-  if (deleteError) throw new Error("Les tags n'ont pas pu être enregistrés. Réessaie.");
+async function ajouterTags(supabase: SupabaseClient, noteId: string, tagIds: string[]) {
+  if (tagIds.length === 0) return;
+  const { error } = await supabase.from("notes_tags").insert(tagIds.map((tag_id) => ({ note_id: noteId, tag_id })));
+  if (error) throw new Error(ERREUR_TAGS);
+}
 
-  if (tagIds.length > 0) {
-    const { error: insertError } = await supabase
+// Écart seulement, ajouts d'abord : tout effacer puis tout réinsérer laissait la
+// note sans aucun tag quand la seconde écriture échouait. `tagIdsDepart` = tags à
+// l'ouverture du formulaire : un tag posé ailleurs entre-temps n'est pas retiré.
+async function syncNotesTags(supabase: SupabaseClient, noteId: string, tagIds: string[], tagIdsDepart: string[] | null) {
+  const { data, error } = await supabase.from("notes_tags").select("tag_id").eq("note_id", noteId);
+  if (error) throw new Error(ERREUR_TAGS);
+  const actuels = (data ?? []).map((nt) => nt.tag_id);
+
+  await ajouterTags(supabase, noteId, tagIds.filter((id) => !actuels.includes(id)));
+
+  const aRetirer = actuels.filter((id) => !tagIds.includes(id) && (!tagIdsDepart || tagIdsDepart.includes(id)));
+  if (aRetirer.length > 0) {
+    const { error: retraitError } = await supabase
       .from("notes_tags")
-      .insert(tagIds.map((tag_id) => ({ note_id: noteId, tag_id })));
-    if (insertError) throw new Error("Les tags n'ont pas pu être enregistrés. Réessaie.");
+      .delete()
+      .eq("note_id", noteId)
+      .in("tag_id", aRetirer);
+    if (retraitError) throw new Error(ERREUR_TAGS);
   }
 }
 
@@ -105,10 +141,10 @@ export async function createNote(
   try {
     const { tagIds, nouveauxNoms } = parseTagFields(formData);
     const resolvedTagIds = await resolveTagIds(supabase, tagIds, nouveauxNoms);
-    await syncNotesTags(supabase, note.id, resolvedTagIds);
+    await ajouterTags(supabase, note.id, resolvedTagIds);
   } catch (tagError) {
     await defaire();
-    return { error: tagError instanceof Error ? tagError.message : "Les tags n'ont pas pu être enregistrés. Réessaie." };
+    return { error: tagError instanceof Error ? tagError.message : ERREUR_TAGS };
   }
 
   // Les items d'une checklist créée à la volée sont soumis avec le
@@ -133,6 +169,31 @@ export async function createNote(
   return { error: null };
 }
 
+function lireDepart(formData: FormData): VersionNote | null {
+  const titre = formData.get("depart_titre");
+  const contenu = formData.get("depart_contenu");
+  if (typeof titre !== "string" || typeof contenu !== "string") return null;
+  return { titre, contenu, couleur: String(formData.get("depart_couleur") ?? "") || null };
+}
+
+/** Ajoute un item à la fin de la checklist. Renvoie le message d'erreur, ou `null`. */
+async function insererItem(supabase: SupabaseClient, noteId: string, libelle: string): Promise<string | null> {
+  const { data: dernier, error: lectureError } = await supabase
+    .from("note_items")
+    .select("position")
+    .eq("note_id", noteId)
+    .order("position", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  // Sans la dernière position, l'item se placerait en tête, à égalité avec le premier.
+  if (lectureError) return lectureError.message;
+
+  const { error } = await supabase
+    .from("note_items")
+    .insert({ note_id: noteId, libelle, position: (dernier?.position ?? -1) + 1 });
+  return error?.message ?? null;
+}
+
 export async function updateNote(
   _prevState: NoteFormState,
   formData: FormData
@@ -144,7 +205,34 @@ export async function updateNote(
   if (!parsed.ok) return { error: parsed.error };
 
   const supabase = createAdminClient();
-  const { data: maj, error } = await supabase.from("notes").update(parsed.value).eq("id", id).select("id");
+
+  // Version affichée à l'ouverture du formulaire : seuls les champs changés par
+  // l'utilisateur sont écrits, et un champ changé des deux côtés n'est jamais
+  // écrasé en silence (autre appareil, assistant IA, écriture par le chat).
+  const depart = lireDepart(formData);
+  let changements: Partial<typeof parsed.value> = parsed.value;
+  if (depart) {
+    const { data: actuelle, error: lectureError } = await supabase
+      .from("notes")
+      .select("titre, contenu, couleur")
+      .eq("id", id)
+      .maybeSingle();
+    if (lectureError) {
+      console.error("updateNote, lecture:", lectureError.message);
+      return { error: "La note n'a pas pu être enregistrée. Réessaie." };
+    }
+    if (!actuelle) return { error: "Note introuvable." };
+    const fusion = fusionnerAvecServeur(depart, parsed.value, actuelle);
+    if (fusion.conflit) {
+      return {
+        error: "Cette note a été modifiée ailleurs depuis que tu l'as ouverte. Rien n'est encore enregistré.",
+        conflit: actuelle,
+      };
+    }
+    changements = { type: parsed.value.type, ...fusion.changements };
+  }
+
+  const { data: maj, error } = await supabase.from("notes").update(changements).eq("id", id).select("id");
 
   if (error) {
     console.error("updateNote:", error.message);
@@ -155,16 +243,30 @@ export async function updateNote(
   try {
     const { tagIds, nouveauxNoms } = parseTagFields(formData);
     const resolvedTagIds = await resolveTagIds(supabase, tagIds, nouveauxNoms);
-    await syncNotesTags(supabase, id, resolvedTagIds);
+    const tagIdsDepart = depart ? formData.getAll("depart_tag_ids").map(String) : null;
+    await syncNotesTags(supabase, id, resolvedTagIds, tagIdsDepart);
   } catch (tagError) {
     revalidatePath("/notes");
     updateTag(NOTES_TAG);
-    return { error: tagError instanceof Error ? tagError.message : "Les tags n'ont pas pu être enregistrés. Réessaie." };
+    return { error: tagError instanceof Error ? tagError.message : ERREUR_TAGS };
   }
 
   // Les items d'une checklist existante sont gérés en direct depuis la
   // carte/le formulaire d'édition via addNoteItem/toggleNoteItem/
-  // updateNoteItemLibelle/deleteNoteItem/reorderNoteItems, pas ici.
+  // updateNoteItemLibelle/deleteNoteItem/reorderNoteItems, pas ici. Seule
+  // exception : l'item tapé sans appuyer sur « Ajouter », qui disparaissait en
+  // silence à l'enregistrement.
+  const nouvelItem = String(formData.get("nouvel_item") ?? "").trim().slice(0, LONGUEURS_NOTE.item);
+  if (parsed.value.type === "checklist" && nouvelItem) {
+    const erreurItem = await insererItem(supabase, id, nouvelItem);
+    if (erreurItem) {
+      console.error("updateNote, item:", erreurItem);
+      revalidatePath("/notes");
+      updateTag(NOTES_TAG);
+      return { error: "Le dernier item n'a pas pu être ajouté. Réessaie." };
+    }
+  }
+
   revalidatePath("/notes");
   updateTag(NOTES_TAG);
   return { error: null };
@@ -201,20 +303,8 @@ export async function addNoteItem(noteId: string, libelle: string) {
   if (trimmed.length > LONGUEURS_NOTE.item) throw new Error("Le libellé de l'item est trop long.");
 
   const supabase = createAdminClient();
-
-  const { data: dernier } = await supabase
-    .from("note_items")
-    .select("position")
-    .eq("note_id", noteId)
-    .order("position", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const { error } = await supabase
-    .from("note_items")
-    .insert({ note_id: noteId, libelle: trimmed, position: (dernier?.position ?? -1) + 1 });
-
-  if (error) throw new Error(error.message);
+  const erreur = await insererItem(supabase, noteId, trimmed);
+  if (erreur) throw new Error(erreur);
 
   revalidatePath("/notes");
   updateTag(NOTES_TAG);
@@ -257,7 +347,7 @@ export async function deleteNoteItem(id: string) {
   updateTag(NOTES_TAG);
 }
 
-// Réordonnance simple par échange avec l'item voisin, au sein de la même
+// Réordonnance simple d'un cran vers le haut ou le bas, au sein de la même
 // note (même pattern que reordonnerSousTaches/reordonnerTaches dans
 // src/app/actions/taches.ts — pas de drag & drop dans le codebase).
 export async function reorderNoteItems(noteId: string, id: string, direction: "haut" | "bas") {
@@ -279,16 +369,21 @@ export async function reorderNoteItems(noteId: string, id: string, direction: "h
   const voisinIndex = direction === "haut" ? index - 1 : index + 1;
   if (voisinIndex < 0 || voisinIndex >= items.length) return;
 
-  const actuel = items[index];
-  const voisin = items[voisinIndex];
+  const ordre = [...items];
+  [ordre[index], ordre[voisinIndex]] = [ordre[voisinIndex], ordre[index]];
 
-  const [{ error: err1 }, { error: err2 }] = await Promise.all([
-    supabase.from("note_items").update({ position: voisin.position }).eq("id", actuel.id),
-    supabase.from("note_items").update({ position: actuel.position }).eq("id", voisin.id),
-  ]);
-
-  if (err1) throw new Error(err1.message);
-  if (err2) throw new Error(err2.message);
+  // Positions distinctes : simple échange. Positions égales (deux ajouts simultanés,
+  // échange coupé au milieu) : l'échange ne déplacerait rien, la liste entière
+  // reprend position = rang.
+  const distinctes = new Set(items.map((item) => item.position)).size === items.length;
+  const resultats = await Promise.all(
+    ordre
+      .map((item, rang) => ({ item, position: distinctes ? items[rang].position : rang }))
+      .filter(({ item, position }) => item.position !== position)
+      .map(({ item, position }) => supabase.from("note_items").update({ position }).eq("id", item.id))
+  );
+  const echec = resultats.find((resultat) => resultat.error);
+  if (echec?.error) throw new Error(echec.error.message);
 
   revalidatePath("/notes");
   updateTag(NOTES_TAG);

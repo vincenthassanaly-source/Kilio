@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   appliquerPropositionNote,
   proposerPourNote,
@@ -12,13 +13,15 @@ import { Modal } from "@/components/Modal";
 import { runAction } from "@/lib/actions/runAction";
 import type { ModeAssistantNote, PropositionNote } from "@/lib/notes/assistant";
 import { titreNote } from "@/lib/notes/saisie";
+import { queryKeys } from "@/lib/query/keys";
 import { errorText, ghostButton, primaryButton, secondaryButton } from "@/lib/ui";
 
 type Etat =
   | { phase: "choix" }
   | { phase: "chargement"; mode: ModeAssistantNote }
-  | { phase: "apercu"; proposition: PropositionNote }
-  | { phase: "application"; proposition: PropositionNote }
+  // `contenuLu` : texte de la note au moment de la demande, comparé avant de le remplacer.
+  | { phase: "apercu"; proposition: PropositionNote; contenuLu: string }
+  | { phase: "application"; proposition: PropositionNote; contenuLu: string }
   | { phase: "erreur"; mode: ModeAssistantNote; message: string };
 
 const ACTIONS: { mode: ModeAssistantNote; titre: string; description: string; texteSeulement?: boolean }[] = [
@@ -137,17 +140,17 @@ function ApercuResume({
 }
 
 function ApercuReformulation({
-  note,
+  contenuLu,
   proposition,
   onAppliquer,
   occupe,
 }: {
-  note: NoteAvecRelations;
+  contenuLu: string;
   proposition: Extract<PropositionNote, { mode: "reformuler" }>;
   onAppliquer: (application: ApplicationNote) => void;
   occupe: boolean;
 }) {
-  const identique = proposition.contenu.trim() === note.contenu.trim();
+  const identique = proposition.contenu.trim() === contenuLu.trim();
   return (
     <div className="flex flex-col gap-4">
       {identique ? (
@@ -157,7 +160,7 @@ function ApercuReformulation({
           <section aria-label="Texte actuel" className="flex flex-col gap-1.5">
             <h3 className="text-label font-medium text-ink-2">Avant</h3>
             <p className="max-h-36 overflow-y-auto whitespace-pre-wrap break-words rounded-2xl border border-line bg-surface-alt p-3 text-label leading-relaxed text-ink-2">
-              {note.contenu}
+              {contenuLu}
             </p>
           </section>
           <section aria-label="Texte reformulé" className="flex flex-col gap-1.5">
@@ -265,10 +268,14 @@ export function AssistantNoteModal({
   onClose: () => void;
   onApplied: (message: string) => void;
 }) {
+  const queryClient = useQueryClient();
   const [etat, setEtat] = useState<Etat>({ phase: "choix" });
   const [erreurApplication, setErreurApplication] = useState<string | null>(null);
 
+  const contenuLu = etat.phase === "apercu" || etat.phase === "application" ? etat.contenuLu : note.contenu;
+
   function lancer(mode: ModeAssistantNote, regenerer: boolean) {
+    const contenuLu = note.contenu;
     setErreurApplication(null);
     setEtat({ phase: "chargement", mode });
     void runAction(() => proposerPourNote(note.id, mode, regenerer), {
@@ -277,15 +284,16 @@ export function AssistantNoteModal({
     }).then((resultat) => {
       setEtat(
         resultat.ok
-          ? { phase: "apercu", proposition: resultat.data }
+          ? { phase: "apercu", proposition: resultat.data, contenuLu }
           : { phase: "erreur", mode, message: resultat.error }
       );
     });
   }
 
-  function appliquer(proposition: PropositionNote, application: ApplicationNote) {
+  function appliquer(proposition: PropositionNote, choix: ApplicationNote) {
+    const application = choix.mode === "reformuler" ? { ...choix, contenuLu } : choix;
     setErreurApplication(null);
-    setEtat({ phase: "application", proposition });
+    setEtat({ phase: "application", proposition, contenuLu });
     void runAction(() => appliquerPropositionNote(note.id, application), {
       silencieux: true,
       erreur: "La modification n'a pas pu être appliquée. Réessaie.",
@@ -301,7 +309,9 @@ export function AssistantNoteModal({
         return;
       }
       setErreurApplication(resultat.error);
-      setEtat({ phase: "apercu", proposition });
+      setEtat({ phase: "apercu", proposition, contenuLu });
+      // La note a pu changer ailleurs : « Régénérer » doit partir du texte actuel.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notes });
     });
   }
 
@@ -351,7 +361,7 @@ export function AssistantNoteModal({
           )}
           {proposition?.mode === "reformuler" && (
             <ApercuReformulation
-              note={note}
+              contenuLu={contenuLu}
               proposition={proposition}
               onAppliquer={(a) => appliquer(proposition, a)}
               occupe={occupe}
