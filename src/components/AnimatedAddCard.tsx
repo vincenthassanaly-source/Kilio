@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion";
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 // Formulaire en train de se refermer : un tap de plus sur « Ajouter » pendant
 // l'animation l'envoyait une seconde fois (note en double).
@@ -29,13 +29,13 @@ function Contenu({ children, onEchap }: { children: ReactNode; onEchap?: () => v
 
 // Au retour du bouton « + Ajouter » après un Échap, le focus clavier y revient
 // (il retomberait sinon en haut de la page).
-function Declencheur({ children, focusARendre }: { children: ReactNode; focusARendre: { current: boolean } }) {
+function Declencheur({ children, focusRef }: { children: ReactNode; focusRef: RefObject<boolean> }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!focusARendre.current) return;
-    focusARendre.current = false;
+    if (!focusRef.current) return;
+    focusRef.current = false;
     ref.current?.querySelector("button")?.focus({ preventScroll: true });
-  }, [focusARendre]);
+  }, [focusRef]);
   return <div ref={ref}>{children}</div>;
 }
 
@@ -57,7 +57,7 @@ export function AnimatedAddCard({
   children: ReactNode;
 }) {
   const reduceMotion = useReducedMotion() ?? false;
-  const focusARendre = useRef(false);
+  const focusRef = useRef(false);
   const transition = reduceMotion ? { duration: 0 } : { duration: 0.18 };
   const initial = reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.98 };
   const animate = { opacity: 1, scale: 1 };
@@ -71,7 +71,7 @@ export function AnimatedAddCard({
             onEchap={
               onEchap &&
               (() => {
-                focusARendre.current = true;
+                focusRef.current = true;
                 onEchap();
               })
             }
@@ -81,7 +81,7 @@ export function AnimatedAddCard({
         </motion.div>
       ) : (
         <motion.div key="trigger" initial={initial} animate={animate} exit={exit} transition={transition}>
-          <Declencheur focusARendre={focusARendre}>{trigger}</Declencheur>
+          <Declencheur focusRef={focusRef}>{trigger}</Declencheur>
         </motion.div>
       )}
     </AnimatePresence>
