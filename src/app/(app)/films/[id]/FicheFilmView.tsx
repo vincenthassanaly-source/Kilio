@@ -1,17 +1,18 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getFiche, getStatutsFilms } from "@/app/actions/films";
 import { BackLink } from "@/components/BackLink";
 import { ErrorInline } from "@/components/ErrorInline";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Skeleton } from "@/components/skeletons/Skeleton";
-import { lireResultat } from "@/lib/films/lire";
+import { lireAffichable } from "@/lib/films/lireAffichable";
 import { CHEMIN_MEDIA, LIBELLE_MEDIA, LIBELLE_STATUT, metaFilm, urlLogo, type Fournisseur, type Media, type StatutFilm } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
 import { card, emptyState, linkButton, metaText, pillTag, primaryButton, sectionTitle, textButton } from "@/lib/ui";
 import { AfficheFilm } from "../AfficheFilm";
+import { AttenteReseau } from "../AttenteReseau";
 import { AttributionTmdb } from "../AttributionTmdb";
 import { SimilairesFilms } from "../SimilairesFilms";
 import { useActionsFilms } from "../useActionsFilms";
@@ -37,18 +38,29 @@ function NomsFournisseurs({ titre, fournisseurs }: { titre: string; fournisseurs
 
 export function FicheFilmView({ media, id }: { media: Media; id: number }) {
   const idDispo = useId();
+  const zoneListe = useRef<HTMLDivElement>(null);
   const libelle = LIBELLE_MEDIA[media];
   const { ajouter, marquer, retirer } = useActionsFilms(media);
-  const fiche = useQuery({ queryKey: queryKeys.filmsFiche(media, id), queryFn: () => lireResultat(getFiche(media, id)) });
-  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireResultat(getStatutsFilms(media)) });
+  const fiche = useQuery({ queryKey: queryKeys.filmsFiche(media, id), queryFn: () => lireAffichable(getFiche(media, id)) });
+  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireAffichable(getStatutsFilms(media)) });
 
   const retour = <BackLink href={CHEMIN_MEDIA[media]}>{libelle.pluriel}</BackLink>;
 
-  if (fiche.isError) {
+  // Une relecture en échec (après un tap, par exemple) ne masque pas une fiche déjà affichée.
+  if (fiche.isError && !fiche.data) {
     return (
       <div className="flex flex-col gap-4">
         {retour}
         <ErrorInline titre={media === "serie" ? "Série indisponible" : "Film indisponible"} message={fiche.error.message} retry={() => void fiche.refetch()} />
+      </div>
+    );
+  }
+
+  if (!fiche.data && fiche.isPaused) {
+    return (
+      <div className="flex flex-col gap-4">
+        {retour}
+        <AttenteReseau />
       </div>
     );
   }
@@ -102,31 +114,48 @@ export function FicheFilmView({ media, id }: { media: Media; id: number }) {
         </div>
       </header>
 
-      {statut === null ? (
-        <button type="button" onClick={() => void ajouter(aAjouter)} className={`${primaryButton} w-full`}>
-          Ajouter à ma liste
-        </button>
-      ) : (
-        <div className="flex flex-col gap-1">
-          <SegmentedControl<StatutFilm>
-            ariaLabel={`Statut ${media === "serie" ? "de la série" : "du film"} dans ma liste`}
-            value={statut}
-            onChange={(s) => void marquer(id, s)}
-            glissant
-            options={[
-              { value: "a_voir", label: LIBELLE_STATUT.a_voir },
-              { value: "vu", label: LIBELLE_STATUT.vu },
-            ]}
-          />
-          <button type="button" onClick={() => void retirer(aAjouter)} className={`${textButton} self-start`}>
-            Retirer de ma liste
+      {/* Le bouton touché disparaît quand le statut change : le focus reste sur la zone au lieu de repartir en haut de page. */}
+      <div ref={zoneListe} role="group" aria-label="Ma liste" tabIndex={-1} className="flex flex-col gap-1 focus:outline-none">
+        {statut === null ? (
+          <button
+            type="button"
+            onClick={() => {
+              zoneListe.current?.focus({ preventScroll: true });
+              void ajouter(aAjouter);
+            }}
+            className={`${primaryButton} w-full`}
+          >
+            Ajouter à ma liste
           </button>
-        </div>
-      )}
+        ) : (
+          <>
+            <SegmentedControl<StatutFilm>
+              ariaLabel={`Statut ${media === "serie" ? "de la série" : "du film"} dans ma liste`}
+              value={statut}
+              onChange={(s) => void marquer(id, s)}
+              glissant
+              options={[
+                { value: "a_voir", label: LIBELLE_STATUT.a_voir },
+                { value: "vu", label: LIBELLE_STATUT.vu },
+              ]}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                zoneListe.current?.focus({ preventScroll: true });
+                void retirer(aAjouter);
+              }}
+              className={`${textButton} self-start`}
+            >
+              Retirer de ma liste
+            </button>
+          </>
+        )}
+      </div>
 
       <section aria-labelledby={idDispo} className={`${card} flex flex-col gap-3`}>
         <h2 id={idDispo} className={sectionTitle}>
-          Où le regarder en France
+          {media === "serie" ? "Où la regarder en France" : "Où le regarder en France"}
         </h2>
 
         {dispo === null || aucuneOffre ? (

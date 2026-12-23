@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { getStatutsFilms, getSuggestions } from "@/app/actions/films";
-import { lireResultat } from "@/lib/films/lire";
+import { lireAffichable } from "@/lib/films/lireAffichable";
 import type { Media } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
 import { sectionTitle, textButton } from "@/lib/ui";
@@ -15,10 +15,10 @@ export function SuggestionsFilms({ media, mesIds }: { media: Media; mesIds: Read
   const { ajouter, retirer } = useActionsFilms(media);
   const suggestions = useQuery({
     queryKey: queryKeys.filmsSuggestions(media),
-    queryFn: () => lireResultat(getSuggestions(media)),
+    queryFn: () => lireAffichable(getSuggestions(media)),
     staleTime: 10 * 60_000,
   });
-  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireResultat(getStatutsFilms(media)) });
+  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireAffichable(getStatutsFilms(media)) });
 
   if (suggestions.isLoading) return <SqueletteRangee />;
 
@@ -34,7 +34,10 @@ export function SuggestionsFilms({ media, mesIds }: { media: Media; mesIds: Read
     );
   }
 
-  const sections = suggestions.data?.sections ?? [];
+  // Un titre marqué « vu » depuis le chargement quitte la rangée sans attendre la prochaine lecture.
+  const sections = (suggestions.data?.sections ?? [])
+    .map((s) => ({ ...s, films: s.films.filter((f) => statuts.data?.[f.id] !== "vu") }))
+    .filter((s) => s.films.length > 0);
   if (sections.length === 0) return null;
 
   return (

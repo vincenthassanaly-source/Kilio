@@ -16,6 +16,7 @@ import {
   type CriteresHumeur,
 } from "@/lib/films/humeur";
 import { lireGenres, nettoyerGenres } from "@/lib/films/categories";
+import { reglerEnParallele } from "@/lib/films/parallele";
 import { ficheVersListe } from "@/lib/films/parse";
 import { lireNote } from "@/lib/films/tri";
 import {
@@ -57,6 +58,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 const TITRE_MAX = 300;
 const PAGE_MAX = 500;
+/** Fiches TMDB demandées en même temps pour « Ma liste ». */
+const FICHES_SIMULTANEES = 20;
 
 export type ResultatRecherche = {
   films: FilmListe[];
@@ -381,8 +384,8 @@ export async function getWatchlist(media: Media): Promise<ActionResult<{ films: 
 
   // Les plateformes ne servent que pour les films encore à voir ; TMDB en panne
   // ne doit jamais empêcher d'afficher sa propre liste.
-  const fiches = await Promise.allSettled(
-    lignes.data.map((l) => (l.statut === "a_voir" ? ficheEnCache(media, l.tmdb_id) : Promise.resolve(null)))
+  const fiches = await reglerEnParallele(lignes.data, FICHES_SIMULTANEES, async (l) =>
+    l.statut === "a_voir" ? ficheEnCache(media, l.tmdb_id) : null
   );
   const films: FilmWatchlist[] = lignes.data.map((l, i) => {
     const r = fiches[i];
@@ -413,7 +416,14 @@ export async function getStatutsFilms(media: Media): Promise<ActionResult<Record
   return ok(statuts);
 }
 
-export async function ajouterALaListe(film: FilmAAjouter): Promise<ActionResult> {
+/** Ce qu'une ligne retirée portait : de quoi la remettre à sa place exacte avec « Annuler ». */
+export type LigneRetiree = { ajouteLe: string; vuLe: string | null };
+
+function dateValide(valeur: unknown): valeur is string {
+  return typeof valeur === "string" && valeur.length <= 40 && !Number.isNaN(Date.parse(valeur));
+}
+
+async function inserer(film: FilmAAjouter, extra: { statut?: StatutFilm; vu_le?: string; created_at?: string } = {}): Promise<ActionResult> {
   const titre = typeof film?.titre === "string" ? film.titre.trim().slice(0, TITRE_MAX) : "";
   if (!estMedia(film?.media) || !idValide(film?.id) || !titre) return fail("Titre invalide.");
   const annee = typeof film.annee === "number" && Number.isInteger(film.annee) && film.annee > 1800 && film.annee < 2200 ? film.annee : null;
@@ -437,35 +447,51 @@ export async function ajouterALaListe(film: FilmAAjouter): Promise<ActionResult>
   // Un film déjà dans la liste garde son statut : on ne remet pas un film « vu » à « à voir ».
   const { error } = await createAdminClient()
     .from("films_watchlist")
-    .upsert({ tmdb_id: film.id, media: film.media, titre, annee, affiche, genres, note }, { onConflict: "tmdb_id,media", ignoreDuplicates: true });
+    .upsert({ tmdb_id: film.id, media: film.media, titre, annee, affiche, genres, note, ...extra }, { onConflict: "tmdb_id,media", ignoreDuplicates: true });
   if (error) return fail(messageBase(error));
   revalider(film.media, film.id);
   return ok();
 }
 
+export async function ajouterALaListe(film: FilmAAjouter): Promise<ActionResult> {
+  return inserer(film);
+}
+
 export async function changerStatutFilm(media: Media, id: number, statut: StatutFilm): Promise<ActionResult> {
   if (!estMedia(media) || !idValide(id) || !estStatutFilm(statut)) return fail("Titre invalide.");
-  const { error } = await createAdminClient()
+  const { data, error } = await createAdminClient()
     .from("films_watchlist")
     .update({ statut, vu_le: statut === "vu" ? new Date().toISOString() : null })
     .eq("media", media)
-    .eq("tmdb_id", id);
+    .eq("tmdb_id", id)
+    .select("tmdb_id");
   if (error) return fail(messageBase(error));
+  // Retiré entre-temps (autre appareil) : sans ce contrôle, l'écran annoncerait une réussite sans effet.
+  if (data.length === 0) return fail("Ce titre n'est plus dans ta liste.");
   revalider(media, id);
   return ok();
 }
 
-export async function retirerDeLaListe(media: Media, id: number): Promise<ActionResult> {
+export async function retirerDeLaListe(media: Media, id: number): Promise<ActionResult<LigneRetiree | null>> {
   if (!estMedia(media) || !idValide(id)) return fail("Titre invalide.");
-  const { error } = await createAdminClient().from("films_watchlist").delete().eq("media", media).eq("tmdb_id", id);
+  const { data, error } = await createAdminClient()
+    .from("films_watchlist")
+    .delete()
+    .eq("media", media)
+    .eq("tmdb_id", id)
+    .select("created_at, vu_le");
   if (error) return fail(messageBase(error));
   revalider(media, id);
-  return ok();
+  return ok(data.length > 0 ? { ajouteLe: data[0].created_at, vuLe: data[0].vu_le } : null);
 }
 
-/** Remet un titre retiré dans la liste avec son statut d'origine (action « Annuler » du toast). */
-export async function restaurerDansLaListe(film: FilmAAjouter, statut: StatutFilm): Promise<ActionResult> {
-  const ajout = await ajouterALaListe(film);
-  if (!ajout.ok) return ajout;
-  return statut === "vu" ? changerStatutFilm(film.media, film.id, "vu") : ok();
+/** Remet un titre retiré dans la liste avec son statut et ses dates d'origine (action « Annuler » du toast),
+ * en une seule écriture : il retrouve sa place dans les tris « Recommandé » et « Ajout ». */
+export async function restaurerDansLaListe(film: FilmAAjouter, statut: StatutFilm, origine: LigneRetiree | null = null): Promise<ActionResult> {
+  if (!estStatutFilm(statut)) return fail("Titre invalide.");
+  return inserer(film, {
+    statut,
+    ...(statut === "vu" ? { vu_le: dateValide(origine?.vuLe) ? origine.vuLe : new Date().toISOString() } : {}),
+    ...(dateValide(origine?.ajouteLe) ? { created_at: origine.ajouteLe } : {}),
+  });
 }

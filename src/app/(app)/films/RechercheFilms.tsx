@@ -4,8 +4,10 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { chercherFilms, getGenres, getMesPlateformes, getStatutsFilms } from "@/app/actions/films";
 import { ErrorInline } from "@/components/ErrorInline";
+import { Skeleton } from "@/components/skeletons/Skeleton";
 import { TransitionLink } from "@/components/TransitionLink";
-import { lireResultat } from "@/lib/films/lire";
+import { lireAffichable } from "@/lib/films/lireAffichable";
+import { doitEnchainer } from "@/lib/films/recherche";
 import {
   CHEMIN_MEDIA,
   DECENNIES,
@@ -23,6 +25,7 @@ import {
 import { queryKeys } from "@/lib/query/keys";
 import { emptyState, inputAvecIcone, input, label, metaText, secondaryButton, sectionTitle, textButton } from "@/lib/ui";
 import { AfficheFilm } from "./AfficheFilm";
+import { AttenteReseau } from "./AttenteReseau";
 import { BoutonListe } from "./BoutonListe";
 import { lireEtatFilms, memoriserEtatFilms } from "./etatFilms";
 import { HumeurFilms } from "./HumeurFilms";
@@ -32,8 +35,6 @@ import { SuggestionsFilms } from "./SuggestionsFilms";
 import { useActionsFilms } from "./useActionsFilms";
 
 const DELAI_SAISIE_MS = 350;
-// Une recherche par titre filtrée peut rendre des pages vides : on enchaîne les pages, mais pas indéfiniment.
-const PAGES_VIDES_MAX = 5;
 
 const boutonFiltre = (actif: boolean) =>
   `inline-flex min-h-11 items-center gap-1.5 rounded-2xl border px-3.5 text-small font-semibold transition-[color,background-color,border-color,transform] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
@@ -113,16 +114,16 @@ export function RechercheFilms({ media }: { media: Media }) {
     memoriserEtatFilms(media, { saisie, filtres });
   }, [media, saisie, filtres]);
 
-  const plateformes = useQuery({ queryKey: queryKeys.filmsPlateformes, queryFn: () => lireResultat(getMesPlateformes()) });
-  const genres = useQuery({ queryKey: queryKeys.filmsGenres(media), queryFn: () => lireResultat(getGenres(media)), staleTime: 24 * 3600_000 });
-  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireResultat(getStatutsFilms(media)) });
+  const plateformes = useQuery({ queryKey: queryKeys.filmsPlateformes, queryFn: () => lireAffichable(getMesPlateformes()) });
+  const genres = useQuery({ queryKey: queryKeys.filmsGenres(media), queryFn: () => lireAffichable(getGenres(media)), staleTime: 24 * 3600_000 });
+  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireAffichable(getStatutsFilms(media)) });
 
   const mesIds = useMemo(() => new Set((plateformes.data ?? []).map((p) => p.id)), [plateformes.data]);
   const nbPlateformes = mesIds.size;
 
   const recherche = useInfiniteQuery({
     queryKey: queryKeys.filmsRecherche(media, filtres),
-    queryFn: ({ pageParam }) => lireResultat(chercherFilms(media, filtres, pageParam)),
+    queryFn: ({ pageParam }) => lireAffichable(chercherFilms(media, filtres, pageParam)),
     initialPageParam: 1,
     getNextPageParam: (derniere) => (derniere.page < derniere.totalPages ? derniere.page + 1 : undefined),
     staleTime: 5 * 60_000,
@@ -134,11 +135,13 @@ export function RechercheFilms({ media }: { media: Media }) {
     return [...vus.values()];
   }, [recherche.data]);
 
-  const { hasNextPage, isFetching, fetchNextPage } = recherche;
+  const { hasNextPage, isFetching, isError, fetchNextPage } = recherche;
   const nbPages = recherche.data?.pages.length ?? 0;
+  const enchainer = doitEnchainer({ enCours: isFetching, enErreur: isError, nbFilms: films.length, nbPages, resteDesPages: hasNextPage });
   useEffect(() => {
-    if (!isFetching && films.length === 0 && hasNextPage && nbPages > 0 && nbPages < PAGES_VIDES_MAX) void fetchNextPage();
-  }, [isFetching, films.length, hasNextPage, nbPages, fetchNextPage]);
+    if (enchainer) void fetchNextPage();
+    // `nbPages` : si React regroupe deux rendus, `enchainer` peut rester vrai d'une page à l'autre.
+  }, [enchainer, nbPages, fetchNextPage]);
 
   function majFiltres(partiel: Partial<FiltresFilms>) {
     setFiltres((f) => ({ ...f, ...partiel }));
@@ -188,7 +191,9 @@ export function RechercheFilms({ media }: { media: Media }) {
         </form>
 
         <div className="flex flex-wrap items-center gap-2">
-          {nbPlateformes === 0 ? (
+          {plateformes.isLoading ? (
+            <Skeleton className="h-11 w-44 rounded-2xl" />
+          ) : nbPlateformes === 0 ? (
             <TransitionLink href="/films/plateformes" className={boutonFiltre(false)}>
               Choisir mes plateformes
             </TransitionLink>
@@ -300,14 +305,28 @@ export function RechercheFilms({ media }: { media: Media }) {
           {titreListe}
         </h2>
 
+        <p role="status" className="sr-only">
+          {(enRecherche || nbActifs > 0) && !isFetching && films.length > 0 ? `${films.length} ${films.length > 1 ? "résultats affichés" : "résultat affiché"}` : ""}
+        </p>
+
         {recherche.isError && films.length === 0 ? (
-          <ErrorInline niveau={2} message={recherche.error.message} retry={() => void recherche.refetch()} />
-        ) : recherche.isLoading ? (
+          <ErrorInline niveau={2} message={recherche.error.message} retry={() => void (nbPages > 0 ? recherche.fetchNextPage() : recherche.refetch())} />
+        ) : recherche.isPaused && films.length === 0 ? (
+          <AttenteReseau />
+        ) : recherche.isPending ? (
           <SqueletteFilms />
         ) : films.length === 0 ? (
           <div className={emptyState}>
-            {recherche.hasNextPage || recherche.isFetching ? (
+            {isFetching || enchainer ? (
               "Recherche en cours…"
+            ) : hasNextPage ? (
+              <>
+                Rien dans les {nbPages} premières pages de résultats avec ces filtres.
+                <br />
+                <button type="button" onClick={() => void fetchNextPage()} className={textButton}>
+                  Chercher plus loin
+                </button>
+              </>
             ) : platformesActives ? (
               <>
                 Aucun résultat de cette recherche n&apos;est en abonnement sur tes plateformes.

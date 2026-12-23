@@ -1,14 +1,15 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getStatutsFilms, recommanderParHumeur } from "@/app/actions/films";
 import { ErrorInline } from "@/components/ErrorInline";
-import { lireResultat } from "@/lib/films/lire";
+import { lireAffichable } from "@/lib/films/lireAffichable";
 import { HUMEUR_MAX } from "@/lib/films/humeur";
-import type { Media } from "@/lib/films/types";
+import { LIBELLE_MEDIA, type Media } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
 import { emptyState, input, label, metaText, pillTag, primaryButton, sectionTitle, textButton, zoneTapPill } from "@/lib/ui";
+import { lireEtatFilms, memoriserEtatFilms } from "./etatFilms";
 import { RANGEE_FILMS, TuileFilm } from "./TuileFilm";
 import { useActionsFilms } from "./useActionsFilms";
 
@@ -30,20 +31,30 @@ function IconeEtincelle() {
  * On montre ce qui a été compris (genres, époque, durée…) pour qu'un résultat surprenant s'explique. */
 export function HumeurFilms({ media, mesIds }: { media: Media; mesIds: ReadonlySet<number> }) {
   const idPanneau = useId();
-  const [ouvert, setOuvert] = useState(false);
-  const [envie, setEnvie] = useState("");
+  const [initial] = useState(() => lireEtatFilms(media).humeur);
+  const [ouvert, setOuvert] = useState(initial.ouvert);
+  const [envie, setEnvie] = useState(initial.envie);
+  const [resultat, setResultat] = useState(initial.resultat);
   const { ajouter, retirer } = useActionsFilms(media);
-  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireResultat(getStatutsFilms(media)) });
+  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireAffichable(getStatutsFilms(media)) });
 
   const proposition = useMutation({
     mutationFn: (vars: { texte: string; surMesPlateformes: boolean }) =>
-      lireResultat(recommanderParHumeur(media, vars.texte, vars.surMesPlateformes)),
+      lireAffichable(recommanderParHumeur(media, vars.texte, vars.surMesPlateformes)),
+    onSuccess: (recu) => {
+      setResultat(recu);
+      // Mémorisé ici et non dans un effet : la réponse peut arriver après avoir ouvert une fiche.
+      memoriserEtatFilms(media, { humeur: { ...lireEtatFilms(media).humeur, resultat: recu } });
+    },
   });
-  const resultat = proposition.data;
   const texte = envie.trim();
 
+  useEffect(() => {
+    memoriserEtatFilms(media, { humeur: { ...lireEtatFilms(media).humeur, ouvert, envie } });
+  }, [media, ouvert, envie]);
+
   function proposer(surMesPlateformes: boolean) {
-    if (texte) proposition.mutate({ texte, surMesPlateformes });
+    if (texte && !proposition.isPending) proposition.mutate({ texte, surMesPlateformes });
   }
 
   return (
@@ -97,15 +108,15 @@ export function HumeurFilms({ media, mesIds }: { media: Media; mesIds: ReadonlyS
       )}
 
       {proposition.isError && (
-        <ErrorInline niveau={2} message={proposition.error.message} retry={() => proposer(proposition.variables?.surMesPlateformes ?? true)} />
+        <ErrorInline niveau={2} message={proposition.error.message} retry={() => proposition.variables && proposition.mutate(proposition.variables)} />
       )}
 
       {resultat && !proposition.isError && (
         <section aria-label="Pour ton envie" className="flex flex-col gap-3">
           <h2 className={sectionTitle}>Pour ton envie</h2>
           {resultat.compris.length > 0 && <p className={metaText}>Compris : {resultat.compris.join(" · ")}</p>}
-          {!resultat.plateformesAppliquees && (
-            <p className="text-small text-ink-2 text-pretty">Résultats hors de tes plateformes : la disponibilité est indiquée sous chaque film.</p>
+          {!resultat.plateformesAppliquees && mesIds.size > 0 && (
+            <p className="text-small text-ink-2 text-pretty">Résultats hors de tes plateformes : la disponibilité est indiquée sous chaque {LIBELLE_MEDIA[media].un}.</p>
           )}
 
           {resultat.films.length === 0 ? (
@@ -114,7 +125,7 @@ export function HumeurFilms({ media, mesIds }: { media: Media; mesIds: ReadonlyS
               {resultat.plateformesAppliquees && (
                 <>
                   <br />
-                  <button type="button" onClick={() => proposer(false)} className={textButton}>
+                  <button type="button" onClick={() => proposer(false)} disabled={proposition.isPending} className={textButton}>
                     Chercher aussi hors de mes plateformes
                   </button>
                 </>

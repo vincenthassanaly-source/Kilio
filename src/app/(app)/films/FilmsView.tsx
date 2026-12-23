@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { LIBELLE_MEDIA, type Media } from "@/lib/films/types";
 import { AttributionTmdb } from "./AttributionTmdb";
-import { lireEtatFilms, memoriserEtatFilms, type OngletFilms } from "./etatFilms";
+import { lireEtatFilms, memoriserDernierMedia, memoriserEtatFilms, type OngletFilms } from "./etatFilms";
 import { ListeFilms } from "./ListeFilms";
 import { RechercheFilms } from "./RechercheFilms";
 
@@ -15,6 +15,8 @@ const ONGLETS: { value: OngletFilms; label: string }[] = [
 
 export function FilmsView({ media }: { media: Media }) {
   const [onglet, setOnglet] = useState<OngletFilms>(() => lireEtatFilms(media).onglet);
+
+  useEffect(() => memoriserDernierMedia(media), [media]);
 
   function choisir(valeur: OngletFilms) {
     setOnglet(valeur);

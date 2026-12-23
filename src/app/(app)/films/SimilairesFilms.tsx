@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { getSimilaires, getStatutsFilms } from "@/app/actions/films";
-import { lireResultat } from "@/lib/films/lire";
+import { lireAffichable } from "@/lib/films/lireAffichable";
 import type { Media } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
 import { sectionTitle, textButton } from "@/lib/ui";
@@ -17,10 +17,10 @@ export function SimilairesFilms({ media, id, mesIds }: { media: Media; id: numbe
   const { ajouter, retirer } = useActionsFilms(media);
   const similaires = useQuery({
     queryKey: queryKeys.filmsSimilaires(media, id),
-    queryFn: () => lireResultat(getSimilaires(media, id)),
+    queryFn: () => lireAffichable(getSimilaires(media, id)),
     staleTime: 10 * 60_000,
   });
-  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireResultat(getStatutsFilms(media)) });
+  const statuts = useQuery({ queryKey: queryKeys.filmsStatuts(media), queryFn: () => lireAffichable(getStatutsFilms(media)) });
 
   if (similaires.isLoading) return <SqueletteRangee />;
 
@@ -35,7 +35,8 @@ export function SimilairesFilms({ media, id, mesIds }: { media: Media; id: numbe
     );
   }
 
-  const films = similaires.data ?? [];
+  // Un titre marqué « vu » depuis le chargement quitte la rangée sans attendre la prochaine lecture.
+  const films = (similaires.data ?? []).filter((f) => statuts.data?.[f.id] !== "vu");
   if (films.length === 0) return null;
 
   return (
