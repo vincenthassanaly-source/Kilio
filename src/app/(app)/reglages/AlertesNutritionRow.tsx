@@ -8,6 +8,7 @@ import { errorText, input } from "@/lib/ui";
 import type { Tables } from "@/lib/supabase/types";
 import { showToast } from "@/components/toast/toast-store";
 import { DependsOnNotifications } from "./NotificationsContext";
+import { estHeure, useHeureDifferee } from "./heure";
 import { MESSAGE_HEURE_ENREGISTREE, Pastille, ReglageDetail, ReglageEntete } from "./ReglageUi";
 
 const ICONE = {
@@ -21,8 +22,6 @@ const ICONE = {
   strokeLinejoin: "round" as const,
   "aria-hidden": true,
 };
-
-const HEURE_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Alerte à l'approche de la limite kcal (85 %) et rappel de saisie du soir. */
 export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"reglages_briefing">, "alerte_kcal_actif" | "rappel_saisie_actif" | "rappel_saisie_heure"> }) {
@@ -53,15 +52,13 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
     });
   }
 
-  function persisterSaisie(suivant: typeof saisie) {
-    if (!HEURE_REGEX.test(suivant.heure)) {
-      setSaisie(saisieEnregistree);
-      return;
-    }
+  function persisterSaisie(demande: typeof saisie) {
+    // Heure vide ou incomplète : la dernière enregistrée, sans bloquer le reste du changement.
+    const suivant = estHeure(demande.heure) ? demande : { ...demande, heure: saisieEnregistree.heure };
+    setSaisie(suivant);
     if (suivant.actif === saisieEnregistree.actif && suivant.heure === saisieEnregistree.heure) return;
     const precedent = saisieEnregistree;
     setErreurSaisie(null);
-    setSaisie(suivant);
     setSaisieEnregistree(suivant);
     startTransition(async () => {
       const resultat = await runAction(() => updateReglagesRappelSaisie(suivant.actif, suivant.heure), {
@@ -75,6 +72,13 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
       });
       if (resultat.ok && suivant.heure !== precedent.heure) showToast(MESSAGE_HEURE_ENREGISTREE);
     });
+  }
+
+  const differee = useHeureDifferee((heure) => persisterSaisie({ ...saisie, heure }));
+  /** Changement venu d'un geste : l'enregistrement différé de l'heure n'a plus lieu d'être. */
+  function valider(demande: typeof saisie) {
+    differee.annuler();
+    persisterSaisie(demande);
   }
 
   return (
@@ -120,7 +124,7 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
           action={
             <Switch
               checked={saisie.actif}
-              onToggle={() => persisterSaisie({ ...saisie, actif: !saisie.actif })}
+              onToggle={() => valider({ ...saisie, actif: !saisie.actif })}
               label="Rappel de saisie des repas"
             />
           }
@@ -140,8 +144,11 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
                 id="heure-rappel-saisie"
                 type="time"
                 value={saisie.heure}
-                onChange={(e) => setSaisie({ ...saisie, heure: e.target.value })}
-                onBlur={(e) => persisterSaisie({ ...saisie, heure: e.target.value })}
+                onChange={(e) => {
+                  setSaisie({ ...saisie, heure: e.target.value });
+                  differee.programmer(e.target.value);
+                }}
+                onBlur={(e) => valider({ ...saisie, heure: e.target.value })}
                 className={`${input} min-h-11 w-28 shrink-0 text-center tabular-nums`}
               />
             </div>
