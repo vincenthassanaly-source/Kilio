@@ -1,5 +1,6 @@
 import { enTexteBrut } from "./contenu";
 import { estAcquise } from "./srs";
+import { aujourdhuiParis } from "@/lib/date/paris";
 import { normalizeSearch } from "@/lib/normalize";
 import type { PharmaCarte, PharmaChapitre, PharmaMatiere, PharmaNotion, PharmaSnapshot } from "./types";
 
@@ -32,9 +33,15 @@ export function statsMatiere(snap: PharmaSnapshot, matiereId: string): StatsMati
   };
 }
 
+/**
+ * Cartes à revoir aujourd'hui : l'échéance se compte en jours (heure de Paris), pas
+ * à l'heure près. Une carte revue la veille à 21 h est due dès le matin, et une
+ * carte « À revoir » reste due si la séance est interrompue avant son retour.
+ */
 export function cartesARevoir(cartes: PharmaCarte[], maintenant: Date): PharmaCarte[] {
+  const aujourdhui = aujourdhuiParis(maintenant);
   return cartes
-    .filter((c) => new Date(c.echeance).getTime() <= maintenant.getTime())
+    .filter((c) => aujourdhuiParis(new Date(c.echeance)) <= aujourdhui)
     .sort((a, b) => new Date(a.echeance).getTime() - new Date(b.echeance).getTime());
 }
 

@@ -35,6 +35,27 @@ describe("prochainEtatCarte", () => {
     expect(etat.facilite).toBe(2.35);
   });
 
+  it("les délais proposés restent ordonnés : Difficile ≤ Bien < Facile", () => {
+    for (const facilite of [1.3, 1.5, 2.5, 3]) {
+      for (const [repetitions, intervalle_jours] of [[0, 0], [1, 1], [1, 3], [2, 1], [2, 3], [3, 6], [5, 40]]) {
+        const j = (note: "difficile" | "bien" | "facile") =>
+          prochainEtatCarte({ repetitions, intervalle_jours, facilite }, note, MAINTENANT).intervalle_jours;
+        expect(j("difficile")).toBeLessThanOrEqual(j("bien"));
+        expect(j("bien")).toBeLessThan(j("facile"));
+      }
+    }
+  });
+
+  it("« Bien » allonge toujours l'intervalle, même à la facilité minimale", () => {
+    const etat = prochainEtatCarte({ intervalle_jours: 1, facilite: 1.3, repetitions: 5 }, "bien", MAINTENANT);
+    expect(etat.intervalle_jours).toBe(2);
+  });
+
+  it("une carte repasse au moins une fois par an", () => {
+    const etat = prochainEtatCarte({ intervalle_jours: 300, facilite: 3, repetitions: 8 }, "facile", MAINTENANT);
+    expect(etat.intervalle_jours).toBe(365);
+  });
+
   it("la facilité reste bornée entre 1,3 et 3", () => {
     let etat = { ...NEUVE, facilite: 1.35 };
     for (let i = 0; i < 5; i++) etat = { ...etat, ...prochainEtatCarte(etat, "a-revoir", MAINTENANT) };

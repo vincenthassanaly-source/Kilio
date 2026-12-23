@@ -25,6 +25,9 @@ const JOUR_MS = 24 * 60 * 60 * 1000;
 // Au-delà de cet intervalle (jours), une carte compte comme acquise dans la
 // barre de maîtrise d'une matière.
 const SEUIL_ACQUISE_JOURS = 7;
+// Une carte repasse au moins une fois par an : sans plafond, quelques « Facile »
+// la repoussaient de plusieurs dizaines d'années.
+const INTERVALLE_MAX_JOURS = 365;
 
 function arrondiFacilite(valeur: number): number {
   return Math.round(Math.min(FACILITE_MAX, Math.max(FACILITE_MIN, valeur)) * 100) / 100;
@@ -51,22 +54,22 @@ export function prochainEtatCarte(
     };
   }
 
-  let intervalle: number;
-  let facilite = etat.facilite;
-
-  if (note === "difficile") {
-    facilite -= 0.15;
-    intervalle = etat.repetitions === 0 ? 1 : Math.max(1, Math.round(etat.intervalle_jours * 1.2));
-  } else if (note === "bien") {
-    if (etat.repetitions === 0) intervalle = 1;
-    else if (etat.repetitions === 1) intervalle = 3;
-    else intervalle = Math.max(1, Math.round(etat.intervalle_jours * etat.facilite));
-  } else {
-    facilite += 0.15;
-    if (etat.repetitions === 0) intervalle = 3;
-    else if (etat.repetitions === 1) intervalle = 6;
-    else intervalle = Math.max(1, Math.round(etat.intervalle_jours * etat.facilite * 1.3));
+  // Les trois délais restent ordonnés (Difficile ≤ Bien < Facile), et « Bien »
+  // allonge toujours l'intervalle : avec les seuls coefficients, l'arrondi donnait
+  // « Difficile 4 j, Bien 3 j », ou laissait une carte peu facile à 1 jour sans fin.
+  const actuel = etat.intervalle_jours;
+  let bien = 1;
+  let difficile = 1;
+  let facile = 3;
+  if (etat.repetitions > 0) {
+    bien = Math.max(actuel + 1, etat.repetitions === 1 ? 3 : Math.round(actuel * etat.facilite));
+    difficile = Math.max(1, Math.min(bien - 1, Math.round(actuel * 1.2)));
+    facile = Math.max(bien + 1, etat.repetitions === 1 ? 6 : Math.round(actuel * etat.facilite * 1.3));
   }
+
+  const ajustement = note === "difficile" ? -0.15 : note === "facile" ? 0.15 : 0;
+  const facilite = etat.facilite + ajustement;
+  const intervalle = Math.min(INTERVALLE_MAX_JOURS, note === "difficile" ? difficile : note === "bien" ? bien : facile);
 
   return {
     echeance: new Date(maintenant.getTime() + intervalle * JOUR_MS).toISOString(),
