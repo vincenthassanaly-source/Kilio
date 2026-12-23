@@ -125,7 +125,7 @@ export function CarnetView() {
           </div>
 
           {roles.length > 1 && (
-            <div role="group" aria-label="Filtrer par rôle" className="-mx-4 -my-2 flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div role="group" aria-label="Filtrer par rôle" className="-mx-4 -my-2.5 flex gap-2 overflow-x-auto px-4 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
                 onClick={() => setRole("")}

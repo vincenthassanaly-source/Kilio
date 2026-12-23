@@ -38,7 +38,7 @@ const OPTIONS_TRI: readonly { value: Tri; label: string }[] = [
 /**
  * Rangée de pastilles « Tous » + une par valeur ; toucher la pastille active retire le filtre.
  * Le fondu du bord droit signale les pastilles hors écran (il ne couvre que la marge sinon).
- * Le défilement horizontal rogne aussi en vertical : `py-2` (compensé par `-my-2`)
+ * Le défilement horizontal rogne aussi en vertical : `py-2.5` (compensé par `-my-2.5`)
  * laisse la place à la zone de tap étendue (`zoneTapPill`) et à l'anneau de focus.
  */
 function PastillesFiltre({
@@ -57,7 +57,7 @@ function PastillesFiltre({
   onChoisir: (valeur: string) => void;
 }) {
   return (
-    <div role="group" aria-label={libelle} className="-mx-4 -my-2 flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)]">
+    <div role="group" aria-label={libelle} className="-mx-4 -my-2.5 flex gap-2 overflow-x-auto px-4 py-2.5 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)]">
       <button
         type="button"
         onClick={() => onChoisir("")}
