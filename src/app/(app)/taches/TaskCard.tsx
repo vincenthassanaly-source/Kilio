@@ -1,5 +1,6 @@
 "use client";
 
+import { supprimerTachesOuEnFile } from "./suppressionHorsLigne";
 import { IconeDescendre, IconeMonter, IconeSupprimer } from "./iconesOrdre";
 import { memo, useCallback, useEffect, useRef, useState, useTransition, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
@@ -10,7 +11,6 @@ import {
   annulerCochage,
   createSousTache,
   deleteSousTache,
-  deleteTache,
   reordonnerSousTaches,
   toggleSousTache,
   setTacheFait,
@@ -53,21 +53,6 @@ export function formatEcheance(iso: string, aujourdhui: string = aujourdhuiISO()
   });
 }
 
-// Suppression d'une tâche : hors ligne, l'écriture part en file et sera
-// rejouée au retour du réseau (comme la coche) ; `enfile` le signale à
-// l'appelant pour qu'il garde la carte masquée.
-async function supprimerTacheOuEnFile(id: string): Promise<{ enfile: boolean }> {
-  try {
-    await deleteTache(id);
-    return { enfile: false };
-  } catch (err) {
-    if (!isNetworkError(err)) throw err;
-    await enqueueAction("taches", "deleteTache", [id]);
-    showToast("Enregistré, sera synchronisé à la reconnexion");
-    return { enfile: true };
-  }
-}
-
 const PRIORITE_LABELS: Record<Enums<"priorite_tache">, string> = {
   aucune: "Aucune",
   basse: "Basse",
@@ -87,7 +72,10 @@ const PRIORITE_BADGE: Record<Enums<"priorite_tache">, string> = {
 
 function couleurStyle(couleur: string | null): React.CSSProperties | undefined {
   if (!couleur) return undefined;
-  return { backgroundColor: `${couleur}1a`, color: `color-mix(in oklch, ${couleur} 55%, var(--ink))` };
+  // `oklab` et non `oklch` : l'encre étant verte, un mélange en teinte ferait
+  // virer le violet au bleu et le rouge au brun ; la pastille ne dirait plus la
+  // couleur choisie.
+  return { backgroundColor: `${couleur}1a`, color: `color-mix(in oklab, ${couleur} 55%, var(--ink))` };
 }
 
 // Accent de carte par couleur de liste (Agenda uniquement, cf. prop
@@ -279,13 +267,13 @@ function TacheImagesRow({ tache }: { tache: TacheAvecRelations }) {
   return (
     <>
       <div className="flex flex-wrap gap-2 pt-0.5">
-        {tache.images.map((image) => (
+        {tache.images.map((image, i) => (
           <button
             key={image.id}
             type="button"
             onClick={() => setLightboxSrc(image.url)}
             className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-line transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
-            aria-label="Agrandir l'image"
+            aria-label={tache.images.length > 1 ? `Agrandir l'image ${i + 1} sur ${tache.images.length}` : "Agrandir l'image"}
           >
             <Image src={image.url} alt="" width={56} height={56} className="h-full w-full object-cover" />
           </button>
@@ -322,7 +310,9 @@ function useAppuiLong(onAppuiLong: (() => void) | undefined) {
     onPointerDown: (e: React.PointerEvent) => {
       declenche.current = false;
       if (!onAppuiLong || e.pointerType === "mouse" || !e.isPrimary) return;
-      if ((e.target as HTMLElement).closest("[data-drag-handle]")) return;
+      // Ni la poignée, ni un champ (ajout de sous-tâche) : un appui long y sert
+      // à coller ou à placer le curseur.
+      if ((e.target as HTMLElement).closest("[data-drag-handle], input, textarea")) return;
       depart.current = { x: e.clientX, y: e.clientY };
       minuteur.current = window.setTimeout(() => {
         minuteur.current = null;
@@ -378,6 +368,7 @@ export const TaskCardView = memo(function TaskCardView({
   selected = false,
   onToggleSelect,
   onEnterSelect,
+  aujourdhui = aujourdhuiISO(),
 }: {
   tache: TacheAvecRelations;
   listes: Tables<"listes_taches">[];
@@ -404,6 +395,8 @@ export const TaskCardView = memo(function TaskCardView({
   // Entrée dans le mode sélection depuis cette carte (appui long, ou bouton
   // visible au survol/focus sur desktop). Absent : pas de geste (Agenda…).
   onEnterSelect?: (id: string) => void;
+  // Jour courant tenu par l'écran (voir TasksList) ; à défaut, celui du rendu.
+  aujourdhui?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const appuiLong = useAppuiLong(onEnterSelect && !selectionMode ? () => onEnterSelect(tache.id) : undefined);
@@ -555,8 +548,15 @@ export const TaskCardView = memo(function TaskCardView({
             // Une récurrente avait avancé son échéance : on la restaure.
             // Ses sous-tâches cochées avaient été décochées : on les recoche.
             () =>
-              tache.recurrence_frequence && context.sousTachesFaites.length > 0
-                ? annulerCochage(tache.id, false, context.echeance, context.sousTachesFaites)
+              tache.recurrence_frequence && (context.sousTachesFaites.length > 0 || tache.recurrence_jour)
+                ? // Jour du mois retenu (31 calé sur un 28 février) : la coche l'a effacé.
+                  annulerCochage(
+                    tache.id,
+                    false,
+                    context.echeance,
+                    context.sousTachesFaites,
+                    ...(tache.recurrence_jour ? [tache.recurrence_jour] : [])
+                  )
                 : annulerCochage(tache.id, false, tache.recurrence_frequence ? context.echeance : undefined),
             { erreur: "Impossible d'annuler. Réessaie.", onError: invalidateTaches }
           ).then((r) => {
@@ -576,12 +576,13 @@ export const TaskCardView = memo(function TaskCardView({
       ariaLabel: `Annuler la suppression de « ${tache.titre} »`,
       masquer: () => masquerTaches([tache.id]),
       restaurer: () => reafficherTaches([tache.id]),
-      supprimer: () => supprimerTacheOuEnFile(tache.id),
+      supprimer: () => supprimerTachesOuEnFile([tache.id]),
       erreur: `Impossible de supprimer « ${tache.titre} ». Réessaie.`,
       onSupprime: (data) => {
-        // Hors ligne (écriture en file) : la carte reste masquée jusqu'au rejeu.
-        if ((data as { enfile?: boolean } | undefined)?.enfile) return;
-        void queryClient.invalidateQueries({ queryKey: queryKeys.taches }).then(() => reafficherTaches([tache.id]));
+        // La carte reste masquée pour de bon (un id ne resert jamais) : la
+        // réafficher après l'actualisation la faisait revenir en fantôme quand
+        // celle-ci échouait. En file hors ligne, le rejeu actualisera.
+        if (!(data as { enfile?: boolean } | undefined)?.enfile) invalidateTaches();
       },
     });
   }
@@ -636,7 +637,7 @@ export const TaskCardView = memo(function TaskCardView({
   }
 
   const sousTachesFaites = tache.sous_taches.filter((s) => s.fait).length;
-  const enRetard = !tache.fait && tache.echeance !== null && tache.echeance < aujourdhuiISO();
+  const enRetard = !tache.fait && tache.echeance !== null && tache.echeance < aujourdhui;
 
   const content = (
     <>
@@ -660,7 +661,7 @@ export const TaskCardView = memo(function TaskCardView({
             className="relative -ml-1 -mr-2 mt-[-2px] flex h-11 w-8 shrink-0 items-center justify-center rounded-xl text-ink-2 after:absolute after:-inset-x-1 after:inset-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
             style={{ touchAction: "none", WebkitTouchCallout: "none" }}
             data-drag-handle
-            aria-label="Réordonner : glisser pour déplacer la tâche"
+            aria-label={`Réordonner « ${tache.titre} »`}
             {...sortable.attributes}
             {...sortable.listeners}
           >
@@ -715,7 +716,7 @@ export const TaskCardView = memo(function TaskCardView({
           {(tache.echeance || tache.duree_minutes) && (
             <span className={`${metaText} flex flex-wrap items-center gap-x-1.5 gap-y-1`}>
               {enRetard && <span className={badgeEnRetard}>En retard</span>}
-              {tache.echeance && formatEcheance(tache.echeance)}
+              {tache.echeance && formatEcheance(tache.echeance, aujourdhui)}
               {tache.heure &&
                 (tache.heure_fin
                   ? ` de ${tache.heure.slice(0, 5)} à ${tache.heure_fin.slice(0, 5)}`
@@ -734,6 +735,7 @@ export const TaskCardView = memo(function TaskCardView({
               <span
                 className={`shrink-0 rounded-full px-2.5 py-1 text-micro font-semibold ${PRIORITE_BADGE[tache.priorite]}`}
               >
+                <span className="sr-only">Priorité </span>
                 {PRIORITE_LABELS[tache.priorite]}
               </span>
             )}
@@ -756,9 +758,24 @@ export const TaskCardView = memo(function TaskCardView({
                   aria-expanded={expanded}
                   aria-label={`Sous-tâches : ${sousTachesFaites} sur ${tache.sous_taches.length} terminées`}
                   onClick={() => setExpanded((v) => !v)}
-                  className={`${pillTag} relative tabular-nums after:absolute after:inset-x-0 after:-inset-y-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`}
+                  className={`${pillTag} relative inline-flex items-center gap-1 tabular-nums after:absolute after:inset-x-0 after:-inset-y-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`}
                 >
                   {`${sousTachesFaites}/${tache.sous_taches.length}`}
+                  {/* Seule pastille qui s'ouvre : le chevron la distingue des étiquettes voisines. */}
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className={`transition-transform duration-150 ease-[var(--ease-out)] ${expanded ? "rotate-180" : ""}`}
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
                 </button>
               ))}
           </div>

@@ -7,14 +7,17 @@ import { queryKeys } from "@/lib/query/keys";
 import type { Tables } from "@/lib/supabase/types";
 import { errorText, input, label as labelClass, primaryButton } from "@/lib/ui";
 import { CouleurPicker } from "./CouleurPicker";
+import { sansPageErreur } from "./envoiFormulaire";
 
 const initialState: TagFormState = { error: null };
+const creer = sansPageErreur(createTag);
+const modifier = sansPageErreur(updateTag);
 
 export function AddTagForm({ tag, onDone }: { tag?: Tables<"tags">; onDone?: () => void }) {
   // Ids uniques par instance (T11) : formulaire rendu en ajout et en édition.
   const uid = useId();
   const queryClient = useQueryClient();
-  const [state, formAction, pending] = useActionState(tag ? updateTag : createTag, initialState);
+  const [state, formAction, pending] = useActionState(tag ? modifier : creer, initialState);
   const prevPending = useRef(pending);
   const [, startTransition] = useTransition();
 
@@ -48,7 +51,7 @@ export function AddTagForm({ tag, onDone }: { tag?: Tables<"tags">; onDone?: () 
         <label htmlFor={`${uid}-nom`} className={labelClass}>
           Nom
         </label>
-        <input id={`${uid}-nom`} name="nom" required defaultValue={tag?.nom} className={input} />
+        <input id={`${uid}-nom`} name="nom" required autoFocus={!tag} autoComplete="off" defaultValue={tag?.nom} className={input} />
       </div>
 
       <CouleurPicker defaultValue={tag?.couleur} />

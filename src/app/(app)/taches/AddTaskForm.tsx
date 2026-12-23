@@ -339,6 +339,26 @@ export function AddTaskForm({
         </summary>
 
         <div className="flex flex-col gap-3 pt-3">
+          {/* En tête : cette case masque ou montre les champs d'heure juste dessous. */}
+          <label className="flex min-h-11 items-center gap-2 text-label font-medium text-ink">
+            <input
+              type="checkbox"
+              name="toute_la_journee"
+              checked={touteLaJournee}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                // Les valeurs 5/15/30/60 n'existent pas dans le select "toute la
+                // journée" (seul "" ou "1440" y a un sens) : on les efface pour
+                // ne pas les soumettre silencieusement si elles restent d'une
+                // saisie précédente avec heure.
+                if (checked && rappelMinutes !== "" && rappelMinutes !== "1440") setRappelMinutes("");
+                setTouteLaJournee(checked);
+              }}
+              className="h-4 w-4 rounded border-line accent-kcal"
+            />
+            Toute la journée
+          </label>
+
           {!touteLaJournee && (
             <div className="flex flex-col gap-1">
               <label htmlFor={`${uid}-heure`} className={labelClass}>
@@ -452,25 +472,6 @@ export function AddTaskForm({
             </select>
           </div>
 
-          <label className="flex min-h-11 items-center gap-2 text-label font-medium text-ink">
-            <input
-              type="checkbox"
-              name="toute_la_journee"
-              checked={touteLaJournee}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                // Les valeurs 5/15/30/60 n'existent pas dans le select "toute la
-                // journée" (seul "" ou "1440" y a un sens) : on les efface pour
-                // ne pas les soumettre silencieusement si elles restent d'une
-                // saisie précédente avec heure.
-                if (checked && rappelMinutes !== "" && rappelMinutes !== "1440") setRappelMinutes("");
-                setTouteLaJournee(checked);
-              }}
-              className="h-4 w-4 rounded border-line accent-kcal"
-            />
-            Toute la journée
-          </label>
-
           <TacheTagsFields
             uid={uid}
             tags={tags}
@@ -517,7 +518,9 @@ export function AddTaskForm({
       </details>
 
       <div
-        className={`flex flex-col items-center gap-2 pt-3 ${enLigne ? "" : "sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface px-4"}`}
+        className={`flex flex-col items-center gap-2 pt-3 ${enLigne ? "" : "sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface px-4 [[role=dialog]_&]:-bottom-[calc(env(safe-area-inset-bottom)+20px)]"}`}
+        // `-bottom` dans une feuille : une position collante s'arrête à la marge
+        // intérieure (20 px dans Modal), et les champs défilaient visibles sous le bouton.
         style={enLigne ? undefined : { paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
       >
         {state.error && (

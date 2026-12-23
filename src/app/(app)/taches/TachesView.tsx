@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { addDays, format } from "date-fns";
 import { aujourdhuiISO } from "@/lib/date/recurrence";
-import { getListes, getTachesAvecRelations, getTags } from "@/app/actions/taches";
+import { getListes, getTachesAvecRelations, getTags, type TacheAvecRelations } from "@/app/actions/taches";
 import { normalizeSearch } from "@/lib/normalize";
 import {
   DUREE_TOAST_AVERTISSEMENT_MS,
@@ -21,6 +21,7 @@ import {
 } from "@/lib/taches/compute";
 import { queryKeys } from "@/lib/query/keys";
 import { msAvantMinuitParis } from "@/lib/date/paris";
+import { useTachesMasquees } from "@/lib/taches/masquees";
 import { SelectionBar } from "./SelectionBar";
 import { TasksList } from "./TasksList";
 import { ListeSelect } from "./ListeSelect";
@@ -37,14 +38,14 @@ import { useBackClose } from "@/hooks/useBackClose";
 import { ErrorInline } from "@/components/ErrorInline";
 
 const SEARCH_ICON = (
-  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ink-3)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ink-3)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <circle cx="10.5" cy="10.5" r="6.5" />
     <path d="M20 20l-4.5-4.5" />
   </svg>
 );
 
 const CLEAR_ICON = (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M6 6l12 12M18 6L6 18" />
   </svg>
 );
@@ -102,8 +103,9 @@ const TAGS_VIDES: Awaited<ReturnType<typeof getTags>> = [];
 
 export function TachesView() {
   const [vue, setVue] = useState<VueKey>("aujourdhui");
-  const [listeId, setListeId] = useState<string>("toutes");
+  const [listeChoisie, setListeId] = useState<string>("toutes");
   const [recherche, setRecherche] = useState("");
+  const champRecherche = useRef<HTMLInputElement>(null);
   // Tâche qui vient d'être créée : à faire défiler en vue et à surligner.
   const [tacheSurlignee, setTacheSurlignee] = useState<string | null>(null);
   const [ordre, setOrdre] = useState<OrdreTaches>("manuel");
@@ -131,12 +133,22 @@ export function TachesView() {
     };
   }, [aujourdhui]);
 
-  const { data: taches, isLoading: tachesLoading, isError: tachesError, refetch: refetchTaches } = useQuery({
+  const { data: tachesEnCache, isLoading: tachesLoading, isError: tachesError, refetch: refetchTaches } = useQuery({
     queryKey: queryKeys.taches,
     queryFn: getTachesAvecRelations,
   });
   const { data: listes = LISTES_VIDES } = useQuery({ queryKey: queryKeys.listes, queryFn: getListes });
+  // La liste filtrée a pu être supprimée depuis (écran « Listes & tags », autre
+  // appareil) : l'écran garde son état d'une visite à l'autre, il resterait
+  // sinon vide alors que le sélecteur affiche « Toutes ».
+  const listeId = listes.length === 0 || listes.some((l) => l.id === listeChoisie) ? listeChoisie : "toutes";
   const { data: tags = TAGS_VIDES } = useQuery({ queryKey: queryKeys.tags, queryFn: getTags });
+
+  // Tâches en cours de suppression (toast « Annuler » encore affiché) : écartées
+  // dès ici, pour que les comptes (retard, « Voir N tâches »), les états vides et
+  // « Tout sélectionner » décrivent ce que l'écran montre vraiment.
+  const masquees = useTachesMasquees();
+  const taches = useMemo(() => tachesEnCache?.filter((t) => !masquees.has(t.id)), [tachesEnCache, masquees]);
 
   // Une actualisation ratée (connexion faible, incident serveur) laisse les
   // données en cache : on garde la liste et on prévient, plutôt que de la
@@ -148,11 +160,19 @@ export function TachesView() {
   });
   const actualisationKo = actualisationEchouee({ isError: tachesError, aDesDonnees: taches !== undefined });
 
+  const correspondRecherche = useMemo(() => {
+    const cherche = normalizeSearch(recherche.trim());
+    return (tache: TacheAvecRelations) =>
+      !cherche ||
+      [tache.titre, tache.notes, tache.liste?.nom, ...tache.tags.map((tag) => tag.nom)].some(
+        (texte) => texte && normalizeSearch(texte).includes(cherche)
+      );
+  }, [recherche]);
+
   const filtered = useMemo(() => {
     if (!taches) return [];
     const today = aujourdhui;
     const dansSeptJours = format(addDays(new Date(`${today}T00:00:00`), 7), "yyyy-MM-dd");
-    const rechercheNormalisee = normalizeSearch(recherche);
 
     const visibles = taches.filter((tache) => {
       if (listeId !== "toutes" && tache.liste_id !== listeId) return false;
@@ -167,14 +187,7 @@ export function TachesView() {
       if (vue === "semaine") {
         if (!tache.echeance || tache.echeance < today || tache.echeance > dansSeptJours) return false;
       }
-      if (rechercheNormalisee) {
-        const titreMatch = normalizeSearch(tache.titre).includes(rechercheNormalisee);
-        const notesMatch = tache.notes ? normalizeSearch(tache.notes).includes(rechercheNormalisee) : false;
-        const tagsMatch = tache.tags.some((tag) => normalizeSearch(tag.nom).includes(rechercheNormalisee));
-        const listeMatch = tache.liste ? normalizeSearch(tache.liste.nom).includes(rechercheNormalisee) : false;
-        if (!titreMatch && !notesMatch && !tagsMatch && !listeMatch) return false;
-      }
-      return true;
+      return correspondRecherche(tache);
     });
     // « 7 jours » se lit par date : sans tri choisi, l'échéance prime sur l'ordre manuel.
     const ordreAffiche: OrdreTaches = vue === "semaine" && ordre === "manuel" ? "echeance" : ordre;
@@ -186,7 +199,7 @@ export function TachesView() {
       return [...triees.filter(enRetard), ...triees.filter((t) => !enRetard(t))];
     }
     return triees;
-  }, [taches, vue, listeId, recherche, priorites, ordre, aujourdhui]);
+  }, [taches, vue, listeId, correspondRecherche, priorites, ordre, aujourdhui]);
 
   // Sélection restreinte aux tâches affichées : changer de vue, de liste ou de
   // filtre ne doit pas laisser des tâches masquées dans les actions groupées.
@@ -227,7 +240,8 @@ export function TachesView() {
   useEffect(() => {
     if (!selection || filtresOuverts) return;
     const auClavier = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // `defaultPrevented` : Échap vient de refermer le menu des listes.
+      if (e.key === "Escape" && !e.defaultPrevented) {
         setSelection(false);
         setSelectionIds(new Set());
       }
@@ -304,14 +318,28 @@ export function TachesView() {
   const listeActive = listeId !== "toutes" ? listes.find((l) => l.id === listeId) : undefined;
   const nbReglages = nbFiltresActifs + (trie ? 1 : 0);
   const libelleVue = VUES.find((v) => v.key === vue)?.label ?? "";
-  const filtresReinitialisables = listeId !== "toutes" || nbFiltresActifs > 0 || ordre !== "manuel";
+  // Ce qui peut cacher des tâches : la liste et la priorité, jamais le tri.
+  const filtresMasquants = listeId !== "toutes" || nbFiltresActifs > 0;
+  // Recherche sans résultat ici : la tâche est souvent dans une autre vue (« À
+  // faire » ne montre que le jour et le retard) ou cachée par un filtre.
+  const rechercheVide = recherche.trim() !== "" && filtered.length === 0;
+  const nbAilleurs = rechercheVide ? (taches ?? []).filter(correspondRecherche).length : 0;
+  function chercherPartout() {
+    setVue("toutes");
+    setListeId("toutes");
+    setPriorites(new Set());
+  }
+  function effacerRecherche() {
+    setRecherche("");
+    // Le bouton disparaît avec le texte : le focus revient au champ.
+    champRecherche.current?.focus();
+  }
   // Les filtres de la modale (priorité, tri) seulement : la liste se change
   // via son sélecteur.
   const filtresModaleReinitialisables = nbFiltresActifs > 0 || ordre !== "manuel";
   function reinitialiserFiltres() {
     setListeId("toutes");
     setPriorites(new Set());
-    setOrdre("manuel");
   }
   const toutSelectionnable = filtered.filter((t) => !t.fait).map((t) => t.id);
   // Même feuille que le « + » flottant : l'état d'ouverture est tenu ici et
@@ -326,15 +354,15 @@ export function TachesView() {
     </button>
   );
   const messageVide =
-    vue === "en_retard" ? (
-      <p>Rien en retard. Tout est à jour.</p>
-    ) : filtresReinitialisables ? (
+    filtresMasquants ? (
       <>
-        <p>Aucune tâche avec ces filtres.</p>
+        <p>{vue === "en_retard" ? "Rien en retard avec ces filtres." : "Aucune tâche avec ces filtres."}</p>
         <button type="button" onClick={reinitialiserFiltres} className={`${textButton} mx-auto`}>
           Réinitialiser les filtres
         </button>
       </>
+    ) : vue === "en_retard" ? (
+      <p>Rien en retard. Tout est à jour.</p>
     ) : vue === "aujourdhui" ? (
       <>
         <p>Rien à faire pour l’instant.</p>
@@ -394,6 +422,7 @@ export function TachesView() {
       <div className="flex min-h-12 items-center gap-0.5 rounded-2xl border border-control-border bg-surface-alt pl-3.5 pr-1 transition-colors focus-within:border-kcal/60">
         <span className="pointer-events-none mr-2.5 shrink-0">{SEARCH_ICON}</span>
         <input
+          ref={champRecherche}
           type="text"
           value={recherche}
           onChange={(e) => setRecherche(e.target.value)}
@@ -406,7 +435,7 @@ export function TachesView() {
         {recherche && (
           <button
             type="button"
-            onClick={() => setRecherche("")}
+            onClick={effacerRecherche}
             aria-label="Effacer la recherche"
             className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors after:absolute after:-inset-y-2 after:-left-0.5 after:-right-2.5 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
           >
@@ -499,9 +528,14 @@ export function TachesView() {
       </AnimatePresence>
 
       {actualisationKo && (
-        <p role="status" className={errorText}>
-          Actualisation impossible : dernières données affichées.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <p role="status" className={errorText}>
+            Actualisation impossible : dernières données affichées.
+          </p>
+          <button type="button" onClick={() => refetchTaches()} className={textButton}>
+            Réessayer
+          </button>
+        </div>
       )}
       {etatListe === "chargement" ? (
         <div className="flex flex-col gap-2.5">
@@ -510,11 +544,25 @@ export function TachesView() {
         </div>
       ) : etatListe === "erreur" ? (
         <ErrorInline message="Impossible de charger les tâches." retry={() => refetchTaches()} />
-      ) : recherche.trim() && filtered.length === 0 ? (
-        <p className="py-6 text-center text-label text-ink-2">
-          Aucune tâche ne correspond à « {recherche.trim()} »
-          {vue !== "toutes" || listeActive ? ` dans ${[vue !== "toutes" ? libelleVue : null, listeActive?.nom ?? null].filter(Boolean).join(" · ")}` : ""}.
-        </p>
+      ) : rechercheVide ? (
+        <div className="py-6 text-center text-label text-ink-2">
+          {nbAilleurs > 0 ? (
+            <>
+              <p className="break-words">
+                Aucune tâche ne correspond à « {recherche.trim()} »
+                {vue !== "toutes" || listeActive
+                  ? ` dans ${[vue !== "toutes" ? libelleVue : null, listeActive?.nom ?? null].filter(Boolean).join(" · ")}`
+                  : " avec ces filtres"}
+                .
+              </p>
+              <button type="button" onClick={chercherPartout} className={`${ghostButton} mx-auto mt-3`}>
+                Voir {nbAilleurs} résultat{nbAilleurs > 1 ? "s" : ""} dans toutes les tâches
+              </button>
+            </>
+          ) : (
+            <p className="break-words">Aucune tâche ne correspond à « {recherche.trim()} ».</p>
+          )}
+        </div>
       ) : (
         <TasksList
           taches={filtered}
@@ -523,6 +571,7 @@ export function TachesView() {
           messageVide={messageVide}
           reordonnable={reordonnable}
           grouperParJour={vue === "semaine"}
+          aujourdhui={aujourdhui}
           highlightedId={tacheSurlignee}
           selectionMode={selection}
           selectionIds={selectionVisible}
@@ -534,7 +583,7 @@ export function TachesView() {
       {/* Gestion des listes : un lien discret en fin d'écran (action rare), plus un
           bouton de même poids que le filtre. */}
       <Link href="/taches/listes" className={`${textButton} self-center`}>
-        Gérer les listes
+        Gérer les listes et les tags
       </Link>
     </div>
     </PullToRefresh>

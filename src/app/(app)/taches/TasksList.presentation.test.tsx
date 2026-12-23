@@ -87,3 +87,27 @@ describe("TaskCard : présentation", () => {
     expect(screen.getByRole("button", { name: "Marquer « Payer » comme fait" })).toBeTruthy();
   });
 });
+
+describe("TasksList : fin de journée et passage de minuit", () => {
+  it("dit qu'il ne reste rien quand seules des tâches terminées sont affichées", () => {
+    monter([makeTache({ id: "t1", titre: "Payer", fait: true })]);
+    expect(screen.getByText("Il ne reste rien à cocher ici.")).toBeTruthy();
+    expect(screen.getByText("Tâches terminées (1)")).toBeTruthy();
+  });
+
+  it("une carte inchangée suit le jour courant : « Aujourd'hui » devient « Hier », en retard", () => {
+    const taches = [makeTache({ id: "t1", titre: "Payer", echeance: "2026-11-10" })];
+    const vide: never[] = [];
+    const client = new QueryClient();
+    const ecran = (jour: string) => (
+      <QueryClientProvider client={client}>
+        <TasksList taches={taches} listes={vide} tags={vide} aujourdhui={jour} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(ecran("2026-11-10"));
+    expect(screen.getByText("Aujourd'hui")).toBeTruthy();
+    rerender(ecran("2026-11-11"));
+    expect(screen.getByText(/Hier/)).toBeTruthy();
+    expect(screen.getByText("En retard")).toBeTruthy();
+  });
+});

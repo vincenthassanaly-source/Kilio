@@ -24,7 +24,7 @@ import { enregistrerOrdreTaches, type TacheAvecRelations } from "@/app/actions/t
 import { annoncesDnd } from "@/lib/dnd/annonces";
 import { queryKeys } from "@/lib/query/keys";
 import { renumeroterApresGlisser } from "@/lib/taches/compute";
-import { showToast } from "@/components/toast/toast-store";
+import { showErrorToast } from "@/components/toast/toast-store";
 import type { Tables } from "@/lib/supabase/types";
 import { TaskCardView } from "./TaskCard";
 
@@ -93,12 +93,14 @@ export function SortableTachesList({
   tags,
   highlightedId,
   onEnterSelect,
+  aujourdhui,
 }: {
   actives: TacheAvecRelations[];
   listes: Tables<"listes_taches">[];
   tags: Tables<"tags">[];
   highlightedId?: string | null;
   onEnterSelect?: (id: string) => void;
+  aujourdhui?: string;
 }) {
   const queryClient = useQueryClient();
   const sensors = useTaskDragSensors();
@@ -138,7 +140,15 @@ export function SortableTachesList({
     try {
       await enregistrerOrdreTaches(updates);
     } catch {
-      showToast("Échec de la réorganisation, réessaie.");
+      // Hors ligne, l'actualisation ci-dessous reste en attente : sans remettre
+      // les places d'avant, l'écran montrerait un ordre jamais enregistré.
+      const ordreAvant = new Map(enCache.map((t) => [t.id, t.ordre]));
+      queryClient.setQueryData<TacheAvecRelations[]>(queryKeys.taches, (old) =>
+        old
+          ?.map((t) => (parOrdre.has(t.id) ? { ...t, ordre: ordreAvant.get(t.id) ?? t.ordre } : t))
+          .sort(comparerPourAffichage)
+      );
+      showErrorToast("L'ordre des tâches n'a pas pu être enregistré. Réessaie.");
     } finally {
       // Réconcilie avec le serveur dans tous les cas, pas seulement l'échec :
       // rien d'autre n'invalidait après un enregistrerOrdreTaches réussi.
@@ -167,6 +177,7 @@ export function SortableTachesList({
                 tags={tags}
                 highlighted={tache.id === highlightedId}
                 onEnterSelect={onEnterSelect}
+                aujourdhui={aujourdhui}
               />
             ))}
           </AnimatePresence>
