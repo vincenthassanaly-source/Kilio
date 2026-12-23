@@ -445,7 +445,8 @@ export function AgendaView() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    // pb-12 : les dernières cartes se dégagent du « + » flottant (comme Tâches).
+    <div className="flex flex-col gap-4 pb-12">
       {menuAjoutOpen && (
         <div
           aria-hidden

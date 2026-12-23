@@ -319,7 +319,7 @@ export function WeekView({
                     onClick={() => onSelectDay(day)}
                     // Collante sous l'en-tête : la grille s'ouvre à l'heure courante, la
                     // bande (journée entière, sans heure) serait sinon toujours hors de vue.
-                    className="sticky top-11 z-10 flex flex-wrap items-center gap-0.5 overflow-hidden border-b border-line/60 bg-surface px-0.5 py-0.5"
+                    className="sticky top-11 z-10 flex items-center gap-0.5 overflow-hidden border-b border-line/60 bg-surface px-0.5 py-0.5"
                     style={{ height: UNSCHEDULED_BAND_HEIGHT }}
                   >
                     {dayColumnWidth < COLONNE_TITRES_MIN_PX ? (
@@ -337,24 +337,25 @@ export function WeekView({
                       </>
                     ) : (
                       <>
+                        {/* Une seule ligne tient dans la bande : premier titre, puis « +N ». */}
                         {[
                           ...bandeEvenements.map((e) => ({ id: e.id, titre: e.titre, evenement: true })),
                           ...bandeTaches.map((t) => ({ id: t.id, titre: t.titre, evenement: false })),
                         ]
-                          .slice(0, 2)
+                          .slice(0, 1)
                           .map((item) => (
                             <span
                               key={item.id}
-                              className={`truncate rounded px-1 py-0.5 text-micro font-medium ${
+                              className={`min-w-0 truncate rounded px-1 py-0.5 text-micro font-medium ${
                                 item.evenement ? "bg-agenda text-on-agenda" : "bg-surface-alt text-ink-2"
                               }`}
                             >
                               {item.titre}
                             </span>
                           ))}
-                        {bandeEvenements.length + bandeTaches.length > 2 && (
-                          <span className="text-micro text-ink-2">
-                            +{bandeEvenements.length + bandeTaches.length - 2}
+                        {bandeEvenements.length + bandeTaches.length > 1 && (
+                          <span className="shrink-0 text-micro font-semibold text-ink-2">
+                            +{bandeEvenements.length + bandeTaches.length - 1}
                           </span>
                         )}
                       </>
