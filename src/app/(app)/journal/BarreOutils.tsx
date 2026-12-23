@@ -30,11 +30,11 @@ export function epaisseurSuivante(e: Epaisseur): Epaisseur {
 
 // Boutons de 40 px collés (sans écart ni pseudo-élément débordant) : chaque
 // zone de tap est exactement le bouton visible, jamais à cheval sur sa
-// voisine. 44 px dès que la barre a la place.
+// voisine. En texte agrandi ils se resserrent (plancher 40 px) pour que « Transcrire » reste à l'écran. 44 px dès que la barre a la place.
 // Survol en `surface-alt` (sauf l'outil actif, déjà teinté) ; un bouton désactivé ne
 // réagit plus ni au survol ni au tap.
 const bouton =
-  "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink transition-[color,background-color,opacity,transform] duration-150 ease-[var(--ease-out)] min-[26rem]:h-11 min-[26rem]:w-11 active:scale-[0.94] disabled:opacity-35 disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal";
+  "relative flex h-10 w-10 min-w-[40px] shrink items-center justify-center rounded-full text-ink transition-[color,background-color,opacity,transform] duration-150 ease-[var(--ease-out)] min-[26rem]:h-11 min-[26rem]:w-11 active:scale-[0.94] disabled:opacity-35 disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal";
 const boutonRepos = `${bouton} hover:bg-surface-alt disabled:hover:bg-transparent`;
 const boutonActif = `${bouton} bg-kcal-soft text-kcal`;
 
@@ -174,7 +174,7 @@ export function BarreOutils({
           disabled={!peutTranscrire || enTranscription}
           onClick={onTranscrire}
           // Largeur minimale du mot : la barre ne rétrécit pas quand la rotation le remplace.
-          className="relative flex h-10 min-w-[6.25rem] shrink-0 items-center justify-center gap-1.5 rounded-full bg-kcal px-3.5 text-label font-semibold text-on-kcal transition-[opacity,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] disabled:opacity-35 disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 min-[26rem]:h-11 min-[26rem]:px-4"
+          className="relative flex h-10 min-w-[100px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-kcal px-[14px] text-label font-semibold text-on-kcal transition-[opacity,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] disabled:opacity-35 disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 min-[26rem]:h-11 min-[26rem]:px-4"
         >
           {enTranscription && <Rotation />}
           <span className={enTranscription ? "sr-only" : undefined}>{libelleTranscrire}</span>

@@ -23,6 +23,7 @@ export function CheckToggle({
   disabled,
   size = 22,
   hitSlop = 11,
+  hitSlopX = hitSlop,
   color = "var(--accent-kcal)",
   label,
   describedBy,
@@ -33,6 +34,8 @@ export function CheckToggle({
   disabled?: boolean;
   size?: number;
   hitSlop?: number;
+  /** Extension horizontale seule, quand la liste est serrée en hauteur mais libre en largeur. */
+  hitSlopX?: number;
   color?: string;
   label: string;
   /** Id d'un élément qui complète le nom accessible (le `label` porte déjà le titre : « Marquer « <titre> » comme fait »). */
@@ -49,7 +52,7 @@ export function CheckToggle({
       aria-pressed={checked}
       className={`relative shrink-0 rounded-full transition-opacity disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${className}`}
     >
-      {hitSlop > 0 && <span aria-hidden="true" className="absolute" style={{ inset: -hitSlop }} />}
+      {(hitSlop > 0 || hitSlopX > 0) && <span aria-hidden="true" className="absolute" style={{ inset: `${-hitSlop}px ${-hitSlopX}px` }} />}
       <motion.span
         className="flex items-center justify-center rounded-full border-2"
         style={{

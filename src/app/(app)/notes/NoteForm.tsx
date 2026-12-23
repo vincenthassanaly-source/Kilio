@@ -70,7 +70,7 @@ const BOUTON_AJOUTER_ITEM = `${ghostButton} h-11 shrink-0 !py-0 disabled:opacity
 // Pastille de couleur : 36 px visibles, zone de tap portée à 44 px, anneau de
 // focus clavier (ces boutons n'en avaient aucun), retour au tap.
 const PASTILLE_COULEUR =
-  "relative h-9 w-9 rounded-full border-2 transition-transform duration-150 ease-[var(--ease-out)] after:absolute after:-inset-1 active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "relative h-9 w-9 rounded-full border-2 transition-transform duration-150 ease-[var(--ease-out)] after:absolute after:-inset-[6px] active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 // Pastille choisie : anneau d'encre détaché, comme CouleurPicker (Tâches) ;
 // la bordure verte collée se perdait sur les teintes pastel.
 const PASTILLE_CHOISIE = "ring-2 ring-ink ring-offset-2 ring-offset-surface";

@@ -127,9 +127,10 @@ function NoteCardImpl({ note, onOuvrir }: { note: NoteAvecRelations; onOuvrir: (
           type="button"
           onClick={ouvrir}
           aria-label={`Ouvrir la note ${titre}`}
-          className={`${nameTextComplet} line-clamp-4 min-w-0 flex-1 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${note.titre.trim() ? "" : "min-h-6"}`}
+          // Troncature sur le <span> : sur le bouton, son `overflow: hidden` rognerait la zone de tap étendue.
+          className={`${nameTextComplet} relative min-w-0 flex-1 rounded-md text-left after:absolute after:-inset-x-1 after:-inset-y-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${note.titre.trim() ? "" : "min-h-6"}`}
         >
-          {note.titre.trim()}
+          <span className="line-clamp-4">{note.titre.trim()}</span>
         </button>
         <button
           type="button"

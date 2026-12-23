@@ -47,7 +47,7 @@ export function ContactLigne({
         onClick={onModifier}
         aria-label={`Modifier ${contact.nom}`}
         aria-describedby={aDuDetail ? idDetail : undefined}
-        className="-m-1 flex min-w-0 flex-col gap-1 rounded-xl p-1 text-left transition-colors hover:bg-surface-alt active:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+        className="relative -m-1 flex min-w-0 flex-col gap-1 rounded-xl p-1 text-left after:absolute after:inset-x-0 after:-inset-y-2 transition-colors hover:bg-surface-alt active:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
       >
         <span className="flex items-start justify-between gap-2">
           <span className="min-w-0 break-words text-body font-semibold leading-snug text-ink">{contact.nom}</span>

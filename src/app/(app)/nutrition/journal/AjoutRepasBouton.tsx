@@ -70,7 +70,7 @@ export function AjoutRepasBouton({
         aria-haspopup="dialog"
         data-masquer-saisie
         className="fixed right-[max(1rem,calc(50%-20rem))] z-40 flex h-14 items-center gap-2 rounded-full bg-kcal pl-4 pr-5 font-semibold text-on-kcal shadow-float transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
-        style={{ bottom: "calc(env(safe-area-inset-bottom) + 90px + var(--decalage-seance, 0px))" }}
+        style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.625rem + var(--decalage-seance, 0px))" }}
       >
         <PlusIcon size={22} />
         Ajouter un repas

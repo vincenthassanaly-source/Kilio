@@ -458,7 +458,7 @@ export function AgendaView() {
       <div
         data-masquer-saisie
         className="fixed right-[max(1rem,calc(50%-20rem))] z-40 flex flex-col-reverse items-end gap-2"
-        style={{ bottom: "calc(env(safe-area-inset-bottom) + 90px)" }}
+        style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.625rem + var(--decalage-seance, 0px))" }}
       >
         <button
           ref={fabRef}

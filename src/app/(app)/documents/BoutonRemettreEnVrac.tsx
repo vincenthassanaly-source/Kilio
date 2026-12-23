@@ -9,7 +9,7 @@ import { remettreEnVrac } from "./remettreEnVrac";
 // en info-bulle (title) : une icône seule ne se suffit pas à elle-même. Contour
 // `control-border`, comme « Modifier » posé à côté (`--line` passait sous 3:1).
 const ICONE =
-  "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-control-border text-ink-2 transition-[color,background-color,opacity,transform] active:scale-[0.97] hover:bg-surface-alt hover:text-ink disabled:opacity-60 after:absolute after:-inset-1 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-control-border text-ink-2 transition-[color,background-color,opacity,transform] active:scale-[0.97] hover:bg-surface-alt hover:text-ink disabled:opacity-60 after:absolute after:-inset-[5px] after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 function BoiteIcon() {
   return (

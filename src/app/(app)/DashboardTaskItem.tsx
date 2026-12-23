@@ -96,7 +96,7 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
     },
   });
 
-  const classeTitre = `line-clamp-2 break-words text-body font-semibold ${fait ? "text-ink-2 line-through" : "text-ink"}`;
+  const classeTitre = `break-words text-body font-semibold ${fait ? "text-ink-2 line-through" : "text-ink"}`;
 
   return (
     <div className="flex items-start gap-2.5">
@@ -105,10 +105,11 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
         disabled={toggleMutation.isPending}
         onToggle={() => toggleMutation.mutate()}
         label={`Marquer « ${titre} » comme ${fait ? "non fait" : "fait"}`}
-        // Lignes empilées avec `gap-2.5` (10px, TachesDuJour) : hitSlop
-        // réduit pour que deux zones de tap voisines ne se chevauchent pas (voir
+        // Lignes empilées avec `gap-2.5` (10px, TachesDuJour) : hitSlop vertical
+        // réduit (la largeur, libre, va à 44 px) pour que deux zones de tap voisines ne se chevauchent pas (voir
         // reports/2026-09-16-fix-dashboard-audit-constats-1-2.md).
-        hitSlop={4}
+        hitSlop={5}
+        hitSlopX={11}
       />
       <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col items-start">
@@ -117,13 +118,14 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
             <button
               type="button"
               onClick={onOuvrir}
-              className={`${classeTitre} relative min-w-0 rounded-md text-left after:absolute after:inset-x-0 after:-inset-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`}
+              // Troncature sur le <span> : sur le bouton, son `overflow: hidden` rognait la zone de tap étendue.
+              className={`${classeTitre} relative min-w-0 rounded-md text-left after:absolute after:inset-x-0 after:-inset-y-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`}
             >
-              {titre}
+              <span className="line-clamp-2">{titre}</span>
               <span className="sr-only"> (ouvrir)</span>
             </button>
           ) : (
-            <span className={classeTitre}>
+            <span className={`${classeTitre} line-clamp-2`}>
               {titre}
             </span>
           )}
