@@ -872,7 +872,10 @@ function ordresApresDeplacement(
   const suite = [...elements];
   [suite[index], suite[voisinIndex]] = [suite[voisinIndex], suite[index]];
   const base = Math.min(...elements.map((e) => e.ordre));
-  return suite.flatMap((e, i) => (e.ordre === base + i ? [] : [{ id: e.id, ordre: base + i }]));
+  const aEcrire = suite.flatMap((e, i) => (e.ordre === base + i ? [] : [{ id: e.id, ordre: base + i }]));
+  // L'élément déplacé d'abord, puis ceux qu'il décale.
+  const deplace = elements[index].id;
+  return [...aEcrire.filter((e) => e.id === deplace), ...aEcrire.filter((e) => e.id !== deplace)];
 }
 
 export async function reordonnerListes(id: string, direction: "haut" | "bas") {
