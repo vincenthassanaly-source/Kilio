@@ -104,7 +104,7 @@ export function SaisieNaturelle({
                   // qu'on la corrige, au lieu de rester affichée sous un texte neuf.
                   if (erreur) setErreur(null);
                 }}
-                placeholder="Ajoute… ex. dentiste jeudi"
+                placeholder="Ajoute… ex. dentiste"
                 enterKeyHint="send"
                 autoComplete="off"
                 maxLength={LONGUEUR_MAX_SAISIE}
