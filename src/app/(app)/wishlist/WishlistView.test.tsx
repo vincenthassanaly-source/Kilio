@@ -42,7 +42,12 @@ describe("WishlistView", () => {
     vi.mocked(getEnvies).mockResolvedValueOnce({ ok: true, data: [envie("1", "Lampe")] }).mockResolvedValue({ ok: false, error: "Panne" });
     afficher();
     await screen.findByText("Lampe");
-    await act(async () => void (await client.invalidateQueries({ queryKey: queryKeys.wishlist })));
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: queryKeys.wishlist });
+      // TanStack Query prévient les composants au tour suivant.
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(client.getQueryState(queryKeys.wishlist)?.status).toBe("error");
     expect(screen.getByText("Lampe")).toBeTruthy();
   });
 
