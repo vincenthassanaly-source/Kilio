@@ -8,13 +8,14 @@ import { ErrorInline } from "@/components/ErrorInline";
 import { PlusIcon } from "@/components/icons";
 import { Modal } from "@/components/Modal";
 import { Skeleton } from "@/components/skeletons/Skeleton";
+import { showToast } from "@/components/toast/toast-store";
 import { useBackClose } from "@/hooks/useBackClose";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { filtrerContacts, grouperParRole, rolesConnus, type Contact } from "@/lib/carnet-adresses/contacts";
-import { lireResultat } from "@/lib/films/lire";
+import { isNetworkError } from "@/lib/network";
 import { queryKeys } from "@/lib/query/keys";
-import { addCard, addCardIcon, addCardSousTitre, addCardTitre, emptyState, inputAvecIcone, pillTag, sectionTitle, textButton, zoneTapPill } from "@/lib/ui";
+import { addCard, addCardIcon, addCardSousTitre, addCardTitre, emptyState, errorText, inputAvecIcone, pillTag, sectionTitle, textButton, zoneTapPill } from "@/lib/ui";
 import { ContactForm } from "./ContactForm";
 import { ContactLigne } from "./ContactLigne";
 import { RechercheIcon } from "./icones";
@@ -26,6 +27,26 @@ const CHIP_INACTIF = "bg-surface-alt text-ink-2 font-semibold";
 
 const TYPE_MASQUE = "contact";
 
+/**
+ * Lecture pour TanStack Query : le message levé s'affiche tel quel. Une coupure
+ * réseau fait lever la Server Action elle-même, avec un message technique en
+ * anglais (« Failed to fetch »), remplacé ici.
+ */
+async function chargerContacts(): Promise<Contact[]> {
+  let resultat: Awaited<ReturnType<typeof getContacts>>;
+  try {
+    resultat = await getContacts();
+  } catch (err) {
+    throw new Error(
+      isNetworkError(err)
+        ? "Pas de connexion : impossible de charger le carnet d'adresses."
+        : "Impossible de charger le carnet d'adresses. Réessaie."
+    );
+  }
+  if (!resultat.ok) throw new Error(resultat.error);
+  return resultat.data;
+}
+
 /** `null` : feuille fermée ; `"nouveau"` : création ; un contact : modification. */
 type Feuille = Contact | "nouveau" | null;
 
@@ -36,7 +57,7 @@ export function CarnetView() {
   const [feuille, setFeuille] = useState<Feuille>(null);
   const masques = useMasques(TYPE_MASQUE);
 
-  const requete = useQuery({ queryKey: queryKeys.contacts, queryFn: () => lireResultat(getContacts()) });
+  const requete = useQuery({ queryKey: queryKeys.contacts, queryFn: chargerContacts });
 
   // Un contact en cours de suppression (toast « Annuler ») disparaît tout de suite.
   const contacts = useMemo(() => (requete.data ?? []).filter((c) => !masques.has(c.id)), [requete.data, masques]);
@@ -48,11 +69,16 @@ export function CarnetView() {
   const idSection = useId();
   // Annoncé aux lecteurs d'écran à chaque frappe ou filtre : la liste change
   // sans que le focus bouge.
-  const annonceResultats = !rechercheActive
-    ? ""
-    : visibles.length === 0
-      ? "Aucun contact trouvé"
-      : `${visibles.length} contact${visibles.length > 1 ? "s" : ""} trouvé${visibles.length > 1 ? "s" : ""}`;
+  const annonce = requete.isLoading
+    ? "Chargement du carnet d'adresses…"
+    : !rechercheActive || !requete.data
+      ? ""
+      : visibles.length === 0
+        ? "Aucun contact trouvé"
+        : `${visibles.length} contact${visibles.length > 1 ? "s" : ""} trouvé${visibles.length > 1 ? "s" : ""}`;
+
+  // Hors ligne dès l'ouverture : la lecture attend le réseau, sans erreur.
+  const enPause = !requete.data && requete.fetchStatus === "paused";
 
   function effacerRecherche() {
     setRecherche("");
@@ -64,10 +90,23 @@ export function CarnetView() {
   useBackClose(feuille !== null, fermer);
 
   function apresEnregistrement(contact: Contact) {
-    queryClient.setQueryData<Contact[]>(queryKeys.contacts, (avant = []) =>
-      [...avant.filter((c) => c.id !== contact.id), contact].sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
-    );
-    fermer();
+    const avant = queryClient.getQueryData<Contact[]>(queryKeys.contacts);
+    if (avant) {
+      // Une relecture partie avant l'écriture effacerait la modification à son retour.
+      void queryClient.cancelQueries({ queryKey: queryKeys.contacts });
+      queryClient.setQueryData<Contact[]>(
+        queryKeys.contacts,
+        [...avant.filter((c) => c.id !== contact.id), contact].sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
+      );
+    } else {
+      // Liste jamais chargée (hors ligne, erreur) : y écrire ce seul contact le
+      // ferait passer pour tout le carnet.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.contacts });
+    }
+    const creation = !avant?.some((c) => c.id === contact.id);
+    // Un contact ajouté sous un filtre qui l'exclut semblerait perdu.
+    if (creation && filtrerContacts([contact], recherche, roleActif).length === 0) effacerRecherche();
+    showToast(creation ? "Contact ajouté" : "Contact enregistré");
   }
 
   function supprimer(contact: Contact) {
@@ -94,8 +133,23 @@ export function CarnetView() {
         </span>
       </button>
 
-      {requete.error ? (
+      <p role="status" aria-live="polite" className="sr-only">
+        {annonce}
+      </p>
+
+      {/* Relecture en échec : la liste déjà chargée reste utilisable (appeler, itinéraire). */}
+      {requete.error && requete.data && (
+        <p role="status" className={errorText}>
+          Actualisation impossible : derniers contacts chargés affichés.
+        </p>
+      )}
+
+      {requete.error && !requete.data ? (
         <ErrorInline niveau={2} message={requete.error.message} retry={() => void requete.refetch()} />
+      ) : enPause ? (
+        <p role="status" className={emptyState}>
+          Pas de connexion : le carnet s&apos;affichera dès le retour du réseau.
+        </p>
       ) : !requete.data ? (
         <div className="flex flex-col gap-3" aria-hidden="true">
           <Skeleton className="h-12 w-full rounded-2xl" />
@@ -115,7 +169,7 @@ export function CarnetView() {
               type="search"
               value={recherche}
               onChange={(e) => setRecherche(e.target.value)}
-              placeholder="Nom, rôle ou ville…"
+              placeholder="Nom, rôle, ville ou numéro…"
               aria-label="Chercher un contact"
               autoComplete="off"
               enterKeyHint="search"
@@ -146,10 +200,6 @@ export function CarnetView() {
               ))}
             </div>
           )}
-
-          <p role="status" aria-live="polite" className="sr-only">
-            {annonceResultats}
-          </p>
 
           {visibles.length === 0 ? (
             <div className={`${emptyState} flex flex-col items-center gap-1`}>
@@ -187,7 +237,7 @@ export function CarnetView() {
 
       <AnimatePresence>
         {feuille !== null && (
-          <Modal key="feuille-contact" title={feuille === "nouveau" ? "Nouveau contact" : "Modifier le contact"} onClose={fermer}>
+          <Modal key={feuille === "nouveau" ? feuille : feuille.id} title={feuille === "nouveau" ? "Nouveau contact" : "Modifier le contact"} onClose={fermer}>
             <ContactForm
               contact={feuille === "nouveau" ? null : feuille}
               roles={roles}

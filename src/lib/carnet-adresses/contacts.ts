@@ -46,8 +46,12 @@ type ContactEnregistre = {
 
 type Nettoyage = { ok: true; valeur: ContactEnregistre } | { ok: false; erreur: string };
 
-// Chiffres, espaces, +, ., -, parenthèses ; au moins 4 chiffres.
+// Chiffres, espaces, +, ., -, parenthèses ; de 4 chiffres (numéros courts) à 17
+// (15 au plus selon E.164, précédés de « 00 »). Au-delà, deux numéros ont été
+// collés dans le champ : « Appeler » composerait un numéro inexistant.
 const TELEPHONE = /^[+()\d\s.-]+$/;
+const CHIFFRES_MIN = 4;
+const CHIFFRES_MAX = 17;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const espaces = (texte: string) => texte.replace(/\s+/g, " ").trim();
@@ -66,7 +70,8 @@ export function nettoyerContact(saisie: ContactSaisie): Nettoyage {
 
   if (role.length > LONGUEURS_MAX.role) return { ok: false, erreur: `Le rôle est trop long (${LONGUEURS_MAX.role} caractères au plus).` };
   if (telephone) {
-    if (telephone.length > LONGUEURS_MAX.telephone || !TELEPHONE.test(telephone) || telephone.replace(/\D/g, "").length < 4) {
+    const nbChiffres = telephone.replace(/\D/g, "").length;
+    if (telephone.length > LONGUEURS_MAX.telephone || !TELEPHONE.test(telephone) || nbChiffres < CHIFFRES_MIN || nbChiffres > CHIFFRES_MAX) {
       return { ok: false, erreur: "Le numéro de téléphone n'est pas valide." };
     }
   }
@@ -105,13 +110,24 @@ export function versSaisie(contact: Contact): ContactSaisie {
 
 // --- Liens d'action -------------------------------------------------------------
 
-/** `tel:` sans espaces ni ponctuation, le « + » international conservé. */
+/**
+ * Numéro composable : sans espaces ni ponctuation, le « + » international
+ * conservé en tête. Le « (0) » d'un numéro international (« +33 (0)4 42… ») ne
+ * se compose pas depuis l'indicatif : gardé, l'appel échouerait.
+ */
+function numeroComposable(telephone: string): string {
+  const international = /^[\s(]*(?:\+|00)/.test(telephone);
+  const chiffres = (international ? telephone.replace(/\(\s*0\s*\)/, "") : telephone).replace(/\D/g, "");
+  return /^[\s(]*\+/.test(telephone) ? `+${chiffres}` : chiffres;
+}
+
 export function lienTel(telephone: string): string {
-  return `tel:${telephone.replace(/[^\d+]/g, "")}`;
+  return `tel:${numeroComposable(telephone)}`;
 }
 
 export function lienMail(email: string): string {
-  return `mailto:${email.trim()}`;
+  // « ? », « & » ou « % » dans l'adresse seraient lus comme des paramètres du lien.
+  return `mailto:${encodeURIComponent(email.trim()).replaceAll("%40", "@")}`;
 }
 
 /** Recherche Google Maps (ouvre l'app Plans/Maps sur mobile) ; `null` sans adresse ni ville. */
@@ -140,18 +156,31 @@ export function rolesConnus(contacts: readonly Pick<Contact, "role">[]): string[
     .map((r) => r.libelle);
 }
 
+/** Numéro ramené à la forme française « 0… », pour que « 06 12 » retrouve « +33 6 12 ». */
+const numeroNational = (telephone: string) => numeroComposable(telephone).replace(/^(?:\+|00)33/, "0");
+
+/** Une recherche faite de chiffres et de ponctuation est un numéro (ou un bout de numéro). */
+function contientNumero(telephone: string | null, recherche: string): boolean {
+  if (!telephone || !TELEPHONE.test(recherche)) return false;
+  const chiffres = numeroNational(recherche).replace(/\D/g, "");
+  return chiffres.length >= 2 && numeroNational(telephone).includes(chiffres);
+}
+
 /**
- * Contacts dont le nom, le rôle, la ville ou la note contient la recherche, et
- * qui portent le rôle choisi (`role` vide = tous). Triés par nom.
+ * Contacts qui portent le rôle choisi (`role` vide = tous) et dont la fiche
+ * contient tous les mots cherchés, dans n'importe quel ordre (« donati lucie »,
+ * « dentiste martigues »), ou dont le numéro contient les chiffres cherchés,
+ * quelle que soit leur écriture. Triés par nom.
  */
 export function filtrerContacts(contacts: readonly Contact[], recherche: string, role: string): Contact[] {
-  const q = normalizeSearch(recherche);
+  const mots = normalizeSearch(recherche).split(/\s+/).filter(Boolean);
   const roleCle = role ? cleRole(role) : "";
   return contacts
     .filter((c) => {
       if (roleCle && cleRole(c.role ?? "") !== roleCle) return false;
-      if (!q) return true;
-      return normalizeSearch([c.nom, c.role, c.ville, c.note].filter(Boolean).join(" ")).includes(q);
+      if (mots.length === 0 || contientNumero(c.telephone, recherche)) return true;
+      const fiche = normalizeSearch([c.nom, c.role, c.ville, c.adresse, c.email, c.note].filter(Boolean).join(" "));
+      return mots.every((mot) => fiche.includes(mot));
     })
     .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
 }

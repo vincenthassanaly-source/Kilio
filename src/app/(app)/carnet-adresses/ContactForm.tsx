@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useRef, useState, type HTMLInputTypeAttribute } from "react";
+import { useEffect, useId, useRef, useState, type HTMLInputTypeAttribute } from "react";
 import { creerContact, interpreterContact, modifierContact } from "@/app/actions/carnet-adresses";
+import { showErrorToast } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
 import {
   CONTACT_VIDE,
@@ -53,6 +54,22 @@ function champEnErreur(champs: ContactSaisie): Cle | null {
 }
 
 /**
+ * Fiche après la lecture d'une phrase. Ce que Vincent a tapé lui-même et que la
+ * phrase ne donne pas est gardé ; ce qui venait d'une lecture précédente est
+ * remplacé (le numéro d'un autre contact ne doit pas rester), et un champ
+ * modifié pendant la lecture n'est pas écrasé.
+ */
+function fusionnerLecture(actuels: ContactSaisie, auDepart: ContactSaisie, precedente: ContactSaisie, lue: ContactSaisie): ContactSaisie {
+  const fiche = { ...lue };
+  for (const cle of ORDRE) {
+    const modifiePendant = actuels[cle] !== auDepart[cle];
+    const saisiMain = actuels[cle] !== precedente[cle];
+    if (modifiePendant || (!lue[cle] && saisiMain)) fiche[cle] = actuels[cle];
+  }
+  return fiche;
+}
+
+/**
  * Formulaire d'un contact (création ou modification), affiché dans une feuille.
  * À la création, une phrase libre pré-remplit la fiche : rien n'est écrit
  * tant que Vincent n'a pas touché « Ajouter ».
@@ -69,6 +86,7 @@ export function ContactForm({
   /** Rôles déjà utilisés, proposés à la saisie. */
   roles: readonly string[];
   onFerme: () => void;
+  /** Met la liste à jour ; appelé même si la feuille a été fermée pendant l'envoi. */
   onEnregistre: (contact: Contact) => void;
   onSupprimer: (contact: Contact) => void;
 }) {
@@ -84,6 +102,17 @@ export function ContactForm({
   /** Erreur d'enregistrement (réseau, serveur), affichée près du bouton. */
   const [erreur, setErreur] = useState<string | null>(null);
   const [erreurPhrase, setErreurPhrase] = useState<string | null>(null);
+
+  /** Fiche rendue par la dernière lecture de phrase. */
+  const derniereLecture = useRef<ContactSaisie>(CONTACT_VIDE);
+  /** Faux une fois la feuille fermée : un envoi peut encore être en cours. */
+  const ouvert = useRef(true);
+  useEffect(() => {
+    ouvert.current = true;
+    return () => {
+      ouvert.current = false;
+    };
+  }, []);
 
   const idChamp = (cle: Cle) => `${uid}-${cle}`;
   const idErreur = (cle: Cle) => `${uid}-${cle}-erreur`;
@@ -104,7 +133,10 @@ export function ContactForm({
   async function remplirDepuisPhrase() {
     const texte = phrase.trim();
     if (!texte || lecture) return;
+    const auDepart = champs;
+    const precedente = derniereLecture.current;
     setLecture(true);
+    setPrerempli(false);
     setErreurPhrase(null);
     const resultat = await runAction(() => interpreterContact(texte), {
       silencieux: true,
@@ -112,7 +144,9 @@ export function ContactForm({
     });
     setLecture(false);
     if (resultat.ok) {
-      setChamps(resultat.data);
+      const lue = resultat.data;
+      derniereLecture.current = lue;
+      setChamps((actuels) => fusionnerLecture(actuels, auDepart, precedente, lue));
       setErreurChamp(null);
       setPrerempli(true);
     } else {
@@ -142,8 +176,15 @@ export function ContactForm({
       silencieux: true,
       erreur: contact ? "Le contact n'a pas pu être enregistré. Réessaie." : "Le contact n'a pas pu être ajouté. Réessaie.",
     });
-    setEnvoi(false);
     if (resultat.ok) onEnregistre(resultat.data);
+    // Feuille fermée pendant l'envoi : l'échec serait perdu sans ce toast, et
+    // `onFerme` refermerait une autre fiche ouverte entre-temps.
+    if (!ouvert.current) {
+      if (!resultat.ok) showErrorToast(resultat.error);
+      return;
+    }
+    setEnvoi(false);
+    if (resultat.ok) onFerme();
     else setErreur(resultat.error);
   }
 
@@ -199,11 +240,10 @@ export function ContactForm({
               {erreurPhrase}
             </p>
           )}
-          {prerempli && (
-            <p role="status" className="text-label text-ink-2 text-pretty">
-              Fiche pré-remplie : vérifie-la avant de l&apos;ajouter.
-            </p>
-          )}
+          {/* Toujours présent : une zone `status` créée en même temps que son texte n'est pas toujours lue. */}
+          <p role="status" className={prerempli ? "text-label text-ink-2 text-pretty" : "sr-only"}>
+            {prerempli ? "Fiche pré-remplie : vérifie-la avant de l'ajouter." : ""}
+          </p>
         </div>
       )}
 

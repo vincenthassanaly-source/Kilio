@@ -50,6 +50,11 @@ describe("nettoyerContact", () => {
     expect(nettoyerContact({ ...CONTACT_VIDE, nom: "A", telephone: "12" }).ok).toBe(false);
   });
 
+  it("refuse deux numéros collés dans le même champ", () => {
+    expect(nettoyerContact({ ...CONTACT_VIDE, nom: "A", telephone: "0612345678 0442000000" }).ok).toBe(false);
+    expect(nettoyerContact({ ...CONTACT_VIDE, nom: "A", telephone: "0033 6 12 34 56 78" }).ok).toBe(true);
+  });
+
   it("refuse un e-mail invalide", () => {
     expect(nettoyerContact({ ...CONTACT_VIDE, nom: "A", email: "pas-un-email" }).ok).toBe(false);
     expect(nettoyerContact({ ...CONTACT_VIDE, nom: "A", email: "dr@cabinet.fr" }).ok).toBe(true);
@@ -64,6 +69,18 @@ describe("liens d'action", () => {
 
   it("garde le + international", () => {
     expect(lienTel("+33 6 12 34 56 78")).toBe("tel:+33612345678");
+  });
+
+  it("retire le (0) d'un numéro international, qui ne se compose pas", () => {
+    expect(lienTel("+33 (0)4 42 00 00 00")).toBe("tel:+33442000000");
+    expect(lienTel("0033 (0) 4 42 00 00 00")).toBe("tel:0033442000000");
+    expect(lienTel("(+33) 6 12 34 56 78")).toBe("tel:+33612345678");
+    // Numéro national : le 0 entre parenthèses se compose.
+    expect(lienTel("(0)4 42 00 00 00")).toBe("tel:0442000000");
+  });
+
+  it("encode les caractères réservés d'une adresse e-mail", () => {
+    expect(lienMail("a?b&c@cabinet.fr")).toBe("mailto:a%3Fb%26c@cabinet.fr");
   });
 
   it("construit un lien mailto:", () => {
@@ -106,6 +123,27 @@ describe("filtrerContacts", () => {
     expect(filtrerContacts(liste, "port-de-bouc", "").map((c) => c.nom)).toEqual(["Lucie Donati"]);
     expect(filtrerContacts(liste, "marseille", "").map((c) => c.nom)).toEqual(["Jules Ferrarini"]);
     expect(filtrerContacts(liste, "medecin", "").map((c) => c.nom)).toEqual(["Jules Ferrarini"]);
+  });
+
+  it("trouve tous les mots dans n'importe quel ordre", () => {
+    expect(filtrerContacts(liste, "donati  lucie", "").map((c) => c.nom)).toEqual(["Lucie Donati"]);
+    expect(filtrerContacts(liste, "dentiste port", "").map((c) => c.nom)).toEqual(["Lucie Donati"]);
+    expect(filtrerContacts(liste, "dentiste marseille", "")).toEqual([]);
+  });
+
+  it("cherche dans l'adresse et l'e-mail", () => {
+    const fiches = [contact({ nom: "A", adresse: "3 rue du Port" }), contact({ nom: "B", email: "b@cabinet.fr" })];
+    expect(filtrerContacts(fiches, "rue du port", "").map((c) => c.nom)).toEqual(["A"]);
+    expect(filtrerContacts(fiches, "cabinet.fr", "").map((c) => c.nom)).toEqual(["B"]);
+  });
+
+  it("retrouve un numéro quelle que soit son écriture", () => {
+    const fiches = [contact({ nom: "A", telephone: "+33 6 12 34 56 78" }), contact({ nom: "B", telephone: "04.42.00.00.00" })];
+    for (const q of ["0612345678", "06 12 34", "+33 6 12", "3456"]) {
+      expect(filtrerContacts(fiches, q, "").map((c) => c.nom)).toEqual(["A"]);
+    }
+    expect(filtrerContacts(fiches, "0442", "").map((c) => c.nom)).toEqual(["B"]);
+    expect(filtrerContacts(fiches, "-", "")).toEqual([]);
   });
 
   it("combine recherche et rôle", () => {
