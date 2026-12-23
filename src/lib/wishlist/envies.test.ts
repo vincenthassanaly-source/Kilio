@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  ajouterEtiquette,
   destinatairesConnus,
   estCadeau,
   etiquettesConnues,
   filtrerEnvies,
+  formaterPrix,
   lirePrix,
   nettoyerEnvie,
   nettoyerEtiquettes,
@@ -31,6 +33,9 @@ describe("lirePrix", () => {
     expect(lirePrix("-5")).toBeNaN();
     expect(lirePrix("1,234")).toBeNaN();
   });
+  it("relit un prix collé depuis l'affichage (espaces insécables)", () => {
+    expect(lirePrix(formaterPrix(1234.5))).toBe(1234.5);
+  });
 });
 
 describe("nettoyerEtiquettes", () => {
@@ -40,6 +45,16 @@ describe("nettoyerEtiquettes", () => {
       "Vêtements",
       "Tech et jeux",
     ]);
+  });
+});
+
+describe("ajouterEtiquette", () => {
+  it("reprend la graphie déjà connue", () => {
+    expect(ajouterEtiquette(["Livres"], " maison ", ["Maison", "Livres"])).toEqual(["Livres", "Maison"]);
+  });
+  it("ne change rien pour un texte vide ou une étiquette déjà portée", () => {
+    expect(ajouterEtiquette(["Maison"], "  ", ["Maison"])).toEqual(["Maison"]);
+    expect(ajouterEtiquette(["Maison"], "MAISON", [])).toEqual(["Maison"]);
   });
 });
 

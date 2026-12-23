@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { FadeInImage } from "@/components/FadeInImage";
 import { formaterPrix, type Envie } from "@/lib/wishlist/envies";
 import { ArticleIcon, CadeauIcon } from "./icones";
@@ -13,8 +14,12 @@ import { ArticleIcon, CadeauIcon } from "./icones";
  * Rule, DESIGN.md). La vignette suit le rayon de la ligne moins son retrait
  * (20 - 10 px), pour des coins concentriques. Le nom accessible est le contenu
  * visible suivi de « modifier », pour que le lecteur d'écran annonce aussi le prix.
+ * Une photo qui ne charge pas (hors ligne, fichier absent) laisse place au pictogramme.
  */
 export function EnvieLigne({ envie, onOuvrir }: { envie: Envie; onOuvrir: () => void }) {
+  const [urlEnEchec, setUrlEnEchec] = useState<string | null>(null);
+  const photo = envie.image_url !== urlEnEchec ? envie.image_url : null;
+
   return (
     <li>
       <button
@@ -24,11 +29,11 @@ export function EnvieLigne({ envie, onOuvrir }: { envie: Envie; onOuvrir: () => 
       >
         <span
           className={`relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-[10px] ${
-            envie.image_url ? "bg-surface-alt outline outline-1 -outline-offset-1 outline-ink/10" : "bg-wishlist/12 text-wishlist"
+            photo ? "bg-surface-alt outline outline-1 -outline-offset-1 outline-ink/10" : "bg-wishlist/12 text-wishlist"
           }`}
         >
-          {envie.image_url ? (
-            <FadeInImage src={envie.image_url} alt="" fill sizes="96px" className="object-cover" />
+          {photo ? (
+            <FadeInImage src={photo} alt="" fill sizes="96px" className="object-cover" onError={() => setUrlEnEchec(photo)} />
           ) : (
             <ArticleIcon taille={32} />
           )}

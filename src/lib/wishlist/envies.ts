@@ -62,6 +62,15 @@ export function nettoyerEtiquettes(liste: readonly string[]): string[] {
   return resultat;
 }
 
+/**
+ * Ajoute une étiquette tapée. Déjà connue (à la casse et aux accents près), elle
+ * reprend sa graphie existante ; déjà portée ou vide, la liste ne change pas.
+ */
+export function ajouterEtiquette(etiquettes: readonly string[], texte: string, connues: readonly string[]): string[] {
+  const existante = connues.find((c) => cleTexte(c) === cleTexte(texte));
+  return nettoyerEtiquettes([...etiquettes, existante ?? texte]);
+}
+
 export function estCadeau(etiquettes: readonly string[]): boolean {
   const cible = cleTexte(ETIQUETTE_CADEAUX);
   return etiquettes.some((e) => cleTexte(e) === cible);

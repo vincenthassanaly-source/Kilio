@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
-import { LONGUEUR_MAX_ETIQUETTE, MAX_ETIQUETTES, cleTexte, nettoyerEtiquettes } from "@/lib/wishlist/envies";
+import { useId } from "react";
+import { LONGUEUR_MAX_ETIQUETTE, MAX_ETIQUETTES, ajouterEtiquette, cleTexte, nettoyerEtiquettes } from "@/lib/wishlist/envies";
 import { input, label, secondaryButton, zoneTapPill } from "@/lib/ui";
 import { CHIP_ACTIF, CHIP_BASE, CHIP_INACTIF } from "./pastilles";
 
@@ -10,19 +10,25 @@ import { CHIP_ACTIF, CHIP_BASE, CHIP_INACTIF } from "./pastilles";
  * pastilles à cocher d'un tap, un champ en crée une nouvelle (Entrée, « Ajouter »
  * ou en quittant le champ). Même orthographe réutilisée : une étiquette qui
  * existe déjà, à la casse et aux accents près, est cochée au lieu d'être dupliquée.
+ * Le texte en cours de frappe appartient au formulaire, qui l'enregistre aussi
+ * quand on touche « Ajouter » ou « Enregistrer » sans avoir validé l'étiquette.
  */
 export function EtiquettesChamp({
   etiquettes,
   connues,
+  brouillon,
+  onBrouillon,
   onChange,
 }: {
   etiquettes: readonly string[];
   /** Étiquettes déjà utilisées par d'autres articles. */
   connues: readonly string[];
+  /** Étiquette en cours de frappe, pas encore ajoutée. */
+  brouillon: string;
+  onBrouillon: (texte: string) => void;
   onChange: (etiquettes: string[]) => void;
 }) {
   const uid = useId();
-  const [brouillon, setBrouillon] = useState("");
 
   // Pastilles : les étiquettes connues, puis celles de cet article pas encore connues.
   const pastilles = nettoyerEtiquettes([...connues, ...etiquettes]);
@@ -35,14 +41,9 @@ export function EtiquettesChamp({
   }
 
   function ajouterBrouillon() {
-    const texte = brouillon.replace(/\s+/g, " ").trim();
-    if (!texte) return;
-    // Une étiquette déjà connue reprend sa graphie existante.
-    const existante = pastilles.find((p) => cleTexte(p) === cleTexte(texte));
-    if (!plein || (existante && cochee(existante))) {
-      onChange(nettoyerEtiquettes([...etiquettes, existante ?? texte]));
-    }
-    setBrouillon("");
+    if (!brouillon.trim()) return;
+    if (!plein) onChange(ajouterEtiquette(etiquettes, brouillon, connues));
+    onBrouillon("");
   }
 
   return (
@@ -80,7 +81,7 @@ export function EtiquettesChamp({
         <input
           id={`${uid}-nouvelle`}
           value={brouillon}
-          onChange={(e) => setBrouillon(e.target.value)}
+          onChange={(e) => onBrouillon(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
@@ -89,7 +90,8 @@ export function EtiquettesChamp({
           }}
           onBlur={ajouterBrouillon}
           maxLength={LONGUEUR_MAX_ETIQUETTE}
-          disabled={plein}
+          // Un texte resté dans le champ quand la limite est atteinte doit pouvoir être effacé.
+          disabled={plein && !brouillon}
           aria-label="Nouvelle étiquette"
           aria-describedby={plein ? `${uid}-plein` : undefined}
           placeholder={plein ? `${MAX_ETIQUETTES} étiquettes au plus` : "Nouvelle étiquette"}

@@ -2,7 +2,10 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
+import { useIsPresent } from "framer-motion";
 import { creerEnvie, modifierEnvie } from "@/app/actions/wishlist";
+import { showErrorToast } from "@/components/toast/toast-store";
+import { useUneFois } from "@/hooks/useUneFois";
 import { runAction } from "@/lib/actions/runAction";
 import { TAILLE_MAX_REQUETE_OCTETS, compresserFormData, formatTaille } from "@/lib/images/compression";
 import { dangerButton, errorText, input, label, primaryButton, secondaryButton, textButton } from "@/lib/ui";
@@ -11,6 +14,7 @@ import {
   LONGUEUR_MAX_NOM,
   LONGUEUR_MAX_POUR,
   PRIX_MAX,
+  ajouterEtiquette,
   estCadeau,
   lirePrix,
   nettoyerEnvie,
@@ -31,6 +35,16 @@ function champFautif(saisie: EnvieSaisie): ChampFautif | null {
   const prix = lirePrix(saisie.prix);
   if (prix !== null && (Number.isNaN(prix) || prix > PRIX_MAX)) return "prix";
   return null;
+}
+
+/**
+ * Garde le focus dans le champ pendant l'appui sur un bouton. Sans cela, quitter
+ * le champ d'étiquette ajoute sa pastille (et le champ « Pour qui » avec
+ * « Cadeaux ») entre l'appui et le relâchement : le bouton descend sous le doigt
+ * et le tap est perdu.
+ */
+function garderFocus(e: React.MouseEvent) {
+  if ((e.target as Element).closest("button, [data-garde-focus]")) e.preventDefault();
 }
 
 /**
@@ -58,9 +72,12 @@ export function EnvieForm({
 }) {
   const uid = useId();
   const [champs, setChamps] = useState<EnvieSaisie>(envie ? versSaisie(envie) : ENVIE_VIDE);
+  const [etiquetteEnCours, setEtiquetteEnCours] = useState("");
   // La photo choisie et son aperçu local (URL d'objet, libérée dès qu'elle
   // change et à la fermeture de la feuille).
   const [choix, setChoix] = useState<{ fichier: File; apercu: string } | null>(null);
+  // Aperçu que le navigateur ne sait pas afficher (HEIC…) ou photo injoignable.
+  const [urlEnEchec, setUrlEnEchec] = useState<string | null>(null);
   const [retirer, setRetirer] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -69,6 +86,23 @@ export function EnvieForm({
   const nomRef = useRef<HTMLInputElement>(null);
   const prixRef = useRef<HTMLInputElement>(null);
   const apercuCourant = useRef<string | null>(null);
+
+  // La feuille peut être fermée (croix, fond, Retour) pendant l'envoi : l'échec
+  // n'a alors plus d'endroit où s'afficher et passe par un toast.
+  const present = useIsPresent();
+  const presentRef = useRef(true);
+  useEffect(() => {
+    presentRef.current = present;
+    return () => {
+      presentRef.current = false;
+    };
+  }, [present]);
+
+  // Un second tap pendant la fermeture lancerait une seconde suppression, que
+  // « Annuler » du premier toast n'arrêterait pas.
+  const supprimerUneFois = useUneFois(() => {
+    if (envie) onSupprimer(envie);
+  });
 
   useEffect(() => () => {
     if (apercuCourant.current) URL.revokeObjectURL(apercuCourant.current);
@@ -90,6 +124,13 @@ export function EnvieForm({
     if (champErreur === cle) signaler(null);
   }
 
+  /** Échec après le départ de l'envoi : le formulaire redevient utilisable. */
+  function echouer(message: string) {
+    setEnvoi(false);
+    signaler(message);
+    if (!presentRef.current) showErrorToast(message);
+  }
+
   function signaler(message: string | null, champ: ChampFautif | null = null) {
     setErreur(message);
     setChampErreur(message ? champ : null);
@@ -98,15 +139,19 @@ export function EnvieForm({
   async function enregistrer(e: React.FormEvent) {
     e.preventDefault();
     if (envoi) return;
-    const propre = nettoyerEnvie(champs);
+    // Une étiquette tapée mais pas encore ajoutée compte aussi.
+    const saisie = { ...champs, etiquettes: ajouterEtiquette(champs.etiquettes, etiquetteEnCours, etiquettesConnues) };
+    const propre = nettoyerEnvie(saisie);
     if (!propre.ok) {
-      const champ = champFautif(champs);
+      const champ = champFautif(saisie);
       signaler(propre.erreur, champ);
       (champ === "nom" ? nomRef : champ === "prix" ? prixRef : null)?.current?.focus();
       return;
     }
     setEnvoi(true);
     signaler(null);
+    setChamps(saisie);
+    setEtiquetteEnCours("");
 
     const formData = new FormData();
     formData.set("nom", champs.nom);
@@ -119,13 +164,11 @@ export function EnvieForm({
     try {
       const total = await compresserFormData(formData, ["photo"]);
       if (total > TAILLE_MAX_REQUETE_OCTETS) {
-        signaler(`La photo est trop lourde (${formatTaille(total)}). Choisis-en une plus légère.`);
-        setEnvoi(false);
+        echouer(`La photo est trop lourde (${formatTaille(total)}). Choisis-en une plus légère.`);
         return;
       }
     } catch {
-      signaler("La photo n'a pas pu être lue. Choisis-en une autre.");
-      setEnvoi(false);
+      echouer("La photo n'a pas pu être lue. Choisis-en une autre.");
       return;
     }
 
@@ -133,9 +176,10 @@ export function EnvieForm({
       silencieux: true,
       erreur: envie ? "L'article n'a pas pu être enregistré. Réessaie." : "L'article n'a pas pu être ajouté. Réessaie.",
     });
-    setEnvoi(false);
+    // En cas de succès, `envoi` reste vrai : un second tap pendant la fermeture de
+    // la feuille créerait l'article en double.
     if (resultat.ok) onEnregistre(resultat.data);
-    else signaler(resultat.error);
+    else echouer(resultat.error);
   }
 
   const erreurId = `${uid}-erreur`;
@@ -149,7 +193,7 @@ export function EnvieForm({
   );
 
   return (
-    <form onSubmit={enregistrer} className="flex flex-col gap-4" aria-busy={envoi} noValidate>
+    <form onSubmit={enregistrer} onMouseDown={garderFocus} className="flex flex-col gap-4" aria-busy={envoi} noValidate>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${uid}-nom`} className={label}>
           Nom
@@ -194,6 +238,8 @@ export function EnvieForm({
       <EtiquettesChamp
         etiquettes={champs.etiquettes}
         connues={etiquettesConnues}
+        brouillon={etiquetteEnCours}
+        onBrouillon={setEtiquetteEnCours}
         onChange={(etiquettes) => setChamps((a) => ({ ...a, etiquettes }))}
       />
 
@@ -230,8 +276,18 @@ export function EnvieForm({
         </span>
         <div className="flex items-center gap-3.5">
           <span className="relative flex size-[72px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-alt text-ink-3 outline outline-1 -outline-offset-1 outline-ink/10">
-            {photoActuelle ? (
-              <Image src={photoActuelle} alt="Aperçu de la photo" fill sizes="72px" unoptimized className="object-cover" />
+            {photoActuelle && photoActuelle !== urlEnEchec ? (
+              // `unoptimized` pour l'aperçu local seulement (URL d'objet) : la photo
+              // enregistrée fait jusqu'à 1600 px, inutile de la charger entière ici.
+              <Image
+                src={photoActuelle}
+                alt="Aperçu de la photo"
+                fill
+                sizes="72px"
+                unoptimized={apercu !== null}
+                onError={() => setUrlEnEchec(photoActuelle)}
+                className="object-cover"
+              />
             ) : (
               <ArticleIcon />
             )}
@@ -239,7 +295,7 @@ export function EnvieForm({
           <div className="flex flex-wrap gap-2">
             {/* Un seul champ fichier, sans `capture` : le système propose lui-même
                 l'appareil photo ou la galerie. */}
-            <label className={`${secondaryButton} inline-flex min-h-11 cursor-pointer items-center gap-2 text-label has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kcal has-[:focus-visible]:ring-offset-2`}>
+            <label data-garde-focus="" className={`${secondaryButton} inline-flex min-h-11 cursor-pointer items-center gap-2 text-label has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kcal has-[:focus-visible]:ring-offset-2`}>
               <AppareilPhotoIcon />
               {photoActuelle ? "Changer la photo" : "Ajouter une photo"}
               <input
@@ -281,11 +337,11 @@ export function EnvieForm({
         {envoi ? (envie ? "Enregistrement…" : "Ajout…") : envie ? "Enregistrer" : "Ajouter"}
       </button>
       <div className="flex items-center justify-between gap-3">
-        <button type="button" onClick={onFerme} className={textButton}>
+        <button type="button" onClick={onFerme} disabled={envoi} className={`${textButton} disabled:opacity-60`}>
           Annuler
         </button>
         {envie && (
-          <button type="button" onClick={() => onSupprimer(envie)} disabled={envoi} className={dangerButton}>
+          <button type="button" onClick={supprimerUneFois} disabled={envoi} className={dangerButton}>
             Supprimer
           </button>
         )}
