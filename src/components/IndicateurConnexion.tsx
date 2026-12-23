@@ -57,7 +57,9 @@ export function IndicateurConnexion() {
       role="status"
       aria-live="polite"
       className="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4"
-      style={{ top: "calc(env(safe-area-inset-top) + 8px)" }}
+      // Au-dessus de la barre du bas, comme les toasts : en haut, la pastille
+      // recouvrait le titre de la page.
+      style={{ bottom: "calc(env(safe-area-inset-bottom) + 92px + var(--decalage-seance, 0px))" }}
     >
       {visible && (
         <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-small font-medium text-ink-2 shadow-float">
