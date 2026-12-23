@@ -153,7 +153,7 @@ export function DocumentDetail({
                 texte: `Document « ${document.nom} » supprimé`,
                 ariaLabel: `Annuler la suppression du document « ${document.nom} »`,
                 masque: { type: "document", id: document.id },
-                masquer: () => router.push("/documents"),
+                masquer: () => router.replace("/documents"),
                 supprimer: () => deleteDocument(document.id),
                 erreur: `Le document « ${document.nom} » n'a pas pu être supprimé. Réessaie.`,
               });

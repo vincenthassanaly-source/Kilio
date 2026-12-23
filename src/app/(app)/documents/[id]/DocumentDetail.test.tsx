@@ -5,7 +5,8 @@ import { reafficherElement } from "@/lib/actions/elementsMasques";
 import type { DocumentAvecFichiers } from "@/app/actions/documents";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
 vi.mock("@/app/actions/documents", () => ({ deleteDocument: vi.fn() }));
 vi.mock("../DocumentForm", () => ({ DocumentForm: () => null }));
 vi.mock("../BoutonDescription", () => ({ BoutonDescription: () => null }));
@@ -44,7 +45,9 @@ afterEach(() => {
 describe("DocumentDetail : suppression avec annulation différée", () => {
   it("renvoie à la liste tout de suite, sans confirmation ni appel serveur", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(push).toHaveBeenCalledWith("/documents");
+    // Remplace la fiche : Retour ne ramène pas sur un document supprimé.
+    expect(replace).toHaveBeenCalledWith("/documents");
+    expect(push).not.toHaveBeenCalled();
     expect(deleteDocument).not.toHaveBeenCalled();
     expect(getToasts().find((t) => t.action)?.text).toBe("Document « Facture EDF » supprimé");
   });

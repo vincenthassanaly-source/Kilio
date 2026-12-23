@@ -5,11 +5,12 @@
 // Supabase (y compris d'un projet bureau/mobile à l'autre) : chaque test crée sa
 // note sous un nom unique et n'affirme rien sur la liste entière.
 import { test, expect } from "@playwright/test";
-import { ecritures, reinitialiserMock } from "./ecritures";
+import { ecritures, forcerEnLigne, reinitialiserMock } from "./ecritures";
 
 test.describe.configure({ mode: "serial" });
 
-test.beforeEach(async () => {
+test.beforeEach(async ({ page }) => {
+  await forcerEnLigne(page);
   await reinitialiserMock();
 });
 
