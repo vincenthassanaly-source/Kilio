@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   addIngredient,
   removeIngredient,
@@ -17,12 +17,12 @@ import {
   nameTextComplet,
   primaryButton,
 } from "@/lib/ui";
-import { runAction } from "@/lib/actions/runAction";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { nutritionAliment, rechercherCatalogue, type CatalogueAliment } from "@/lib/nutrition/compute";
 import { anneauFocus as focusRing, ligneAvecControles } from "../../styles";
 import { boutonSupprimerLigne } from "../../suppressionLigne";
+import { useEditionLigne } from "./useEditionLigne";
 
 const UNITE_LABEL: Record<string, string> = { g: "g", ml: "ml", piece: "pièce" };
 
@@ -41,100 +41,93 @@ function IngredientLine({
   ingredient: IngredientRow;
   recetteId: string;
 }) {
-  const [editing, setEditing] = useState(false);
   const [quantite, setQuantite] = useState(String(ingredient.quantite));
-  const [isPending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const { edition, erreur, enCours, formulaire, boutonModifier, ouvrir, fermer, enregistrer } = useEditionLigne(() => {
+    setQuantite(String(ingredient.quantite));
+  });
 
   return (
-    <li className={`${ligneAvecControles} flex flex-col gap-2`}>
-      <div className="min-w-0">
-        <p className={nameTextComplet}>{ingredient.aliment.nom}</p>
-        {editing ? (
-          <div className="mt-1 flex items-center gap-2">
-            <input
-              type="number"
-              inputMode="decimal"
-              step="any"
-              min="0"
-              value={quantite}
-              onChange={(e) => setQuantite(e.target.value)}
-              aria-label={`Quantité de ${ingredient.aliment.nom}`}
-              className={`w-24 ${input}`}
-            />
-            <span className="text-small text-ink-2">{UNITE_LABEL[ingredient.unite]}</span>
-          </div>
-        ) : (
-          <p className="text-caption tabular-nums text-ink-2">
-            {Number(ingredient.quantite).toLocaleString("fr-FR")} {uniteAccordee(ingredient.unite, Number(ingredient.quantite))}
-          </p>
-        )}
-        {error && (
-          <p className={errorText} role="alert">
-            {error}
-          </p>
-        )}
-      </div>
-      <div className={actionsLigne}>
-        {editing ? (
-          <>
-            <button
-              type="button"
-              disabled={isPending}
-              onClick={() => {
-                setError(null);
-                const n = Number(quantite);
-                startTransition(async () => {
-                  // `runAction` : l'échec (retourné ou réseau) devient un message,
-                  // jamais une exception qui remonterait à l'écran d'erreur.
-                  const resultat = await runAction(() => updateIngredient(ingredient.id, recetteId, n), { silencieux: true });
-                  if (resultat.ok) setEditing(false);
-                  else setError(resultat.error);
-                });
-              }}
-              className={ghostButton}
-            >
-              {isPending ? "Enregistrement…" : "Enregistrer"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setQuantite(String(ingredient.quantite));
-                setEditing(false);
-              }}
-              className={ghostButton}
-            >
-              Annuler
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" onClick={() => setEditing(true)} className={ghostButton}>
-              Modifier
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                // Suppression différée : la ligne disparaît tout de suite,
-                // « Annuler » la ramène pendant le délai du toast. Les macros de
-                // la recette (calculées côté serveur) suivent à l'expiration.
-                supprimerAvecAnnulation({
-                  texte: `« ${ingredient.aliment.nom} » retiré de la recette`,
-                  ariaLabel: `Annuler le retrait de « ${ingredient.aliment.nom} »`,
-                  masque: { type: "recette-ingredient", id: ingredient.id },
-                  supprimer: () => removeIngredient(ingredient.id, recetteId),
-                  erreur: `Impossible de retirer « ${ingredient.aliment.nom} ». Réessaie.`,
-                })
-              }
-              aria-label={`Retirer « ${ingredient.aliment.nom} »`}
-              className={boutonSupprimerLigne}
-            >
-              Retirer
-            </button>
-          </>
-        )}
-      </div>
+    <li className={ligneAvecControles}>
+      <form
+        ref={formulaire}
+        noValidate
+        onSubmit={enregistrer(() => updateIngredient(ingredient.id, recetteId, Number(quantite)))}
+        className="flex flex-col gap-2"
+      >
+        <div className="min-w-0">
+          <p className={nameTextComplet}>{ingredient.aliment.nom}</p>
+          {edition ? (
+            <div className="mt-1 flex items-center gap-2">
+              <input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min="0"
+                value={quantite}
+                onChange={(e) => setQuantite(e.target.value)}
+                aria-label={`Quantité de ${ingredient.aliment.nom}`}
+                className={`w-24 ${input}`}
+              />
+              <span className="text-small text-ink-2">{UNITE_LABEL[ingredient.unite]}</span>
+            </div>
+          ) : (
+            <p className="text-caption tabular-nums text-ink-2">
+              {Number(ingredient.quantite).toLocaleString("fr-FR")} {uniteAccordee(ingredient.unite, Number(ingredient.quantite))}
+            </p>
+          )}
+          {erreur && (
+            <p className={errorText} role="alert">
+              {erreur}
+            </p>
+          )}
+        </div>
+        <div className={actionsLigne}>
+          {/* Clés : sans elles, React réutilise le bouton « Modifier » en
+              « Enregistrer » pendant le clic, qui soumettrait le formulaire. */}
+          {edition ? (
+            <>
+              <button key="enregistrer" type="submit" disabled={enCours} className={ghostButton}>
+                {enCours ? "Enregistrement…" : "Enregistrer"}
+              </button>
+              <button key="annuler" type="button" disabled={enCours} onClick={fermer} className={ghostButton}>
+                Annuler
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                key="modifier"
+                ref={boutonModifier}
+                type="button"
+                onClick={ouvrir}
+                aria-label={`Modifier la quantité de « ${ingredient.aliment.nom} »`}
+                className={ghostButton}
+              >
+                Modifier
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  // Suppression différée : la ligne disparaît tout de suite,
+                  // « Annuler » la ramène pendant le délai du toast. Les macros de
+                  // la recette (calculées côté serveur) suivent à l'expiration.
+                  supprimerAvecAnnulation({
+                    texte: `« ${ingredient.aliment.nom} » retiré de la recette`,
+                    ariaLabel: `Annuler le retrait de « ${ingredient.aliment.nom} »`,
+                    masque: { type: "recette-ingredient", id: ingredient.id },
+                    supprimer: () => removeIngredient(ingredient.id, recetteId),
+                    erreur: `Impossible de retirer « ${ingredient.aliment.nom} ». Réessaie.`,
+                  })
+                }
+                aria-label={`Retirer « ${ingredient.aliment.nom} »`}
+                className={boutonSupprimerLigne}
+              >
+                Retirer
+              </button>
+            </>
+          )}
+        </div>
+      </form>
     </li>
   );
 }
@@ -230,7 +223,9 @@ function AddIngredientForm({
           />
           {requete.trim() !== "" &&
             (resultats.length === 0 ? (
-              <p className="px-1 py-2 text-small text-ink-2">Aucun aliment pour « {requete.trim()} ».</p>
+              <p className="px-1 py-2 text-small text-ink-2">
+                Aucun aliment pour « {requete.trim()} ». Pour l&apos;ajouter, demande-le à Claude dans le chat.
+              </p>
             ) : (
               <ul className="-mx-1 flex flex-col" aria-label="Aliments trouvés">
                 {resultats.map((a) => (

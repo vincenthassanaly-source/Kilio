@@ -32,7 +32,9 @@ export async function MenusSemaine({ searchParams }: { searchParams: MenusSearch
   const lundiCourant = semaineDe(aujourdhui).debut;
 
   const supabase = createAdminClient();
-  const [{ data, error }, { data: objectifs }, datesEntrainement, joursLibres] = await Promise.all([
+  // Les lectures de l'entraînement et des jours libres lèvent en cas de panne :
+  // sans ce `catch`, tout l'écran partait dans l'error boundary.
+  const lectures = await Promise.all([
     supabase
       .from("menus_repas")
       .select(
@@ -44,12 +46,16 @@ export async function MenusSemaine({ searchParams }: { searchParams: MenusSearch
     supabase.from("objectifs_nutritionnels").select("*"),
     getDatesEntrainement(jours[0], jours[6]),
     getJoursLibres(jours[0], jours[6]),
-  ]);
+  ]).catch((erreur: unknown) => ({ erreur }));
 
-  if (error) {
-    console.error("Menus de la semaine : lecture impossible", error);
+  // Objectifs illisibles compris : « pas d'objectif défini » serait faux.
+  const erreur = "erreur" in lectures ? lectures.erreur : (lectures[0].error ?? lectures[1].error);
+  if ("erreur" in lectures || erreur) {
+    console.error("Menus de la semaine : lecture impossible", erreur);
     return <ErrorInlineRefresh message="Impossible de charger les menus de la semaine." />;
   }
+
+  const [{ data }, { data: objectifs }, datesEntrainement, joursLibres] = lectures;
 
   // Cible par type de jour (repos / entraînement) ; null si aucun objectif défini.
   const cibleDuType = (jourType: "repos" | "entrainement"): Nutrition | null => {
@@ -138,7 +144,7 @@ export async function MenusSemaine({ searchParams }: { searchParams: MenusSearch
           )}
         </div>
         {repas.length === 0 && <CopierSemaineBouton lundi={lundi} />}
-        <EnvoyerCoursesBouton lundi={lundi} nbAVenir={nbAVenir} />
+        <EnvoyerCoursesBouton lundi={lundi} nbAVenir={nbAVenir} nbRepas={repas.length} />
       </div>
 
       {parJour.map((jour, index) => (

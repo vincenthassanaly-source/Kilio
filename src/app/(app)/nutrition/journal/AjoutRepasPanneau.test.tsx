@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { CatalogueItem } from "@/lib/nutrition/compute";
 
@@ -9,6 +10,7 @@ vi.mock("@/app/actions/journal", () => ({
 }));
 
 import { getCatalogueJournal } from "@/app/actions/journal";
+import { queryKeys } from "@/lib/query/keys";
 import { AjoutRepasPanneau } from "./AjoutRepasPanneau";
 
 const zero = { kcal: 0, proteines: 0, glucides: 0, lipides: 0 };
@@ -80,5 +82,39 @@ describe("AjoutRepasPanneau — correction d'un repas", () => {
     vi.mocked(getCatalogueJournal).mockResolvedValueOnce({ items: [], recents: [] });
     afficher({ edition: { id: "ligne-1", cle: "aliment:disparu", quantite: 100, moment: "diner" } });
     expect(await screen.findByText("Cet aliment ou cette recette n'existe plus.")).toBeInTheDocument();
+  });
+});
+
+describe("AjoutRepasPanneau — parcours", () => {
+  it("suit le focus d'une étape à l'autre", async () => {
+    vi.mocked(getCatalogueJournal).mockResolvedValueOnce({ items: [oeuf], recents: [] });
+    afficher({ depart: { requete: "oeuf" } });
+    await userEvent.click(await screen.findByRole("button", { name: /Œuf/ }));
+    expect(screen.getByText("Œuf")).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Changer d'aliment ou de recette" }));
+    expect(screen.getByRole("group", { name: "Choisir un aliment ou une recette" })).toHaveFocus();
+  });
+
+  it("au-delà du plafond, « − » ramène au plafond au lieu de repartir de zéro", async () => {
+    afficher({ depart: { item: { ...oeuf, unite: "g", poidsUniteG: null } } });
+    const quantite = screen.getByLabelText("Quantité");
+    await userEvent.clear(quantite);
+    await userEvent.type(quantite, "9999");
+    await userEvent.click(screen.getByRole("button", { name: /^Retirer/ }));
+    expect(quantite).toHaveValue("5000");
+  });
+
+  it("garde le catalogue déjà chargé quand son rafraîchissement échoue", async () => {
+    vi.mocked(getCatalogueJournal).mockRejectedValueOnce(new Error("hors ligne"));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(queryKeys.catalogueJournal, { items: [oeuf], recents: [] }, { updatedAt: 1 });
+    render(
+      <QueryClientProvider client={client}>
+        <AjoutRepasPanneau onAjoute={vi.fn()} depart={{ requete: "oeuf" }} />
+      </QueryClientProvider>
+    );
+    await vi.waitFor(() => expect(client.getQueryState(queryKeys.catalogueJournal)?.status).toBe("error"));
+    expect(screen.getByRole("button", { name: /Œuf/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

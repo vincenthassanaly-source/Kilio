@@ -30,9 +30,12 @@ export default async function RecettesPage() {
 
   const views = recettes.map((recette) => {
     const { recette_ingredients, recette_ingredients_libres, ...rest } = recette;
+    // Ni valeurs saisies ni ingrédient chiffré : kcal inconnues, pas « 0 kcal ».
     const kcalParPortion = hasNutritionOverride(recette)
       ? nutritionFromOverride(recette, 1).kcal
-      : nutritionRecette(recette_ingredients, recette.portions, 1).kcal;
+      : recette_ingredients.length > 0
+        ? nutritionRecette(recette_ingredients, recette.portions, 1).kcal
+        : null;
 
     const ingredientsText = [
       ...recette_ingredients.map((ri) => ri.aliment?.nom ?? ""),
@@ -43,7 +46,7 @@ export default async function RecettesPage() {
 
     return {
       ...rest,
-      kcalParPortion: Math.round(kcalParPortion),
+      kcalParPortion: kcalParPortion === null ? null : Math.round(kcalParPortion),
       ingredientsText,
     };
   });

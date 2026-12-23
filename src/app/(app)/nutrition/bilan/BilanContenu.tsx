@@ -41,7 +41,9 @@ export async function BilanContenu() {
   const debut = shiftDate(aujourdhui, -(NB_JOURS_FENETRE - 1));
   const supabase = createAdminClient();
 
-  const [objectifs, repas, datesEntrainement, joursLibres] = await Promise.all([
+  // Les deux dernières lectures lèvent en cas de panne : sans ce `catch`, tout
+  // le Bilan partait dans l'error boundary.
+  const lectures = await Promise.all([
     supabase.from("objectifs_nutritionnels").select("*"),
     supabase
       .from("journal_repas")
@@ -52,15 +54,16 @@ export async function BilanContenu() {
       .lte("date", aujourdhui),
     getDatesEntrainement(debut, aujourdhui),
     getJoursLibres(debut, aujourdhui),
-  ]);
+  ]).catch((erreur: unknown) => ({ erreur }));
 
-  const erreur = objectifs.error ?? repas.error;
-  if (erreur) {
+  const erreur = "erreur" in lectures ? lectures.erreur : (lectures[0].error ?? lectures[1].error);
+  if ("erreur" in lectures || erreur) {
     // Message brut du driver jamais affiché (loggé pour le diagnostic).
     console.error("BilanContenu: échec de chargement", erreur);
     return <ErrorInlineRefresh message="Impossible de charger le bilan." />;
   }
 
+  const [objectifs, repas, datesEntrainement, joursLibres] = lectures;
   const cibles: Record<JourType, CiblesJour | null> = { repos: null, entrainement: null };
   for (const o of objectifs.data ?? []) {
     if (estJourType(o.jour_type)) cibles[o.jour_type] = { kcal: o.kcal_cible, proteines: o.proteines_cible_g };

@@ -15,7 +15,7 @@ import { pluriel } from "@/lib/pharmacie/format";
  * mangés de la semaine et les ajoute à la liste, sans dupliquer ce qui y est
  * déjà. Rien n'est écrit avant ce tap.
  */
-export function EnvoyerCoursesBouton({ lundi, nbAVenir }: { lundi: string; nbAVenir: number }) {
+export function EnvoyerCoursesBouton({ lundi, nbAVenir, nbRepas }: { lundi: string; nbAVenir: number; nbRepas: number }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [enCours, setEnCours] = useState(false);
@@ -64,7 +64,9 @@ export function EnvoyerCoursesBouton({ lundi, nbAVenir }: { lundi: string; nbAVe
       </button>
       <p className="text-caption text-ink-2 text-pretty">
         {nbAVenir === 0
-          ? "Planifie des repas pour générer la liste."
+          ? nbRepas === 0
+            ? "Planifie des repas pour générer la liste."
+            : "Tous les repas planifiés sont mangés : rien à envoyer."
           : `Ingrédients de ${nbAVenir} repas pas encore mangé${nbAVenir > 1 ? "s" : ""}, quantités additionnées.`}
       </p>
     </div>

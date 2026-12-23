@@ -161,11 +161,12 @@ export function CalendrierMois({ jours }: { jours: JourBilan[] }) {
             key={jour.date}
             href={hrefJournal(jour.date)}
             aria-label={`${libelleLong(jour.date)} : ${libelleStatut(jour)}`}
-            className={`relative flex aspect-square items-center justify-center rounded-xl after:absolute after:-inset-0.5 text-caption font-semibold tabular-nums ${classesMarque(jour)} ${
+            className={`relative flex aspect-square flex-col items-center justify-center rounded-xl after:absolute after:-inset-0.5 text-caption leading-tight [&_svg]:h-2.5 [&_svg]:w-2.5 font-semibold tabular-nums ${classesMarque(jour)} ${
               estAujourdhui ? "ring-2 ring-ink ring-offset-2 ring-offset-surface" : ""
             } ${FOCUS}`}
           >
             {Number(jour.date.slice(8))}
+            <Glyphe statut={jour.statut} />
           </TransitionLink>
         );
       })}

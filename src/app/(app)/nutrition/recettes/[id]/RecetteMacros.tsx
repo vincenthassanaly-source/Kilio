@@ -10,7 +10,7 @@ import {
   AJOUT_LABELS,
   MOMENTS_REPAS,
   MOMENT_LABELS,
-  momentParDefaut,
+  momentActuel,
   QUANTITE_MAX_PORTIONS,
   type MomentRepas,
   type Nutrition,
@@ -73,10 +73,7 @@ export function RecetteMacros({
   const router = useRouter();
   const queryClient = useQueryClient();
   // Pré-rempli selon l'heure, à l'ouverture de la fiche (constat R-P0-1).
-  const [moment, setMoment] = useState<MomentRepas>(() => {
-    const d = new Date();
-    return momentParDefaut(d.getHours() + d.getMinutes() / 60);
-  });
+  const [moment, setMoment] = useState<MomentRepas>(momentActuel);
 
   // « Portions consommées » enregistre enfin quelque chose : le compteur
   // part dans le Journal du jour via addJournalEntry (type recette).

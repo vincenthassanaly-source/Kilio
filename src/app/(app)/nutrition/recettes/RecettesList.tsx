@@ -3,9 +3,9 @@
 import { useMemo, useState } from "react";
 import type { Tables } from "@/lib/supabase/types";
 import { TransitionLink } from "@/components/TransitionLink";
-import { normalizeSearch } from "@/lib/normalize";
+import { cleRecherche } from "@/lib/nutrition/compute";
 import { useMasques } from "@/lib/actions/elementsMasques";
-import { card, input, kcalPillTag, listCard, metaText, nameTextComplet } from "@/lib/ui";
+import { card, input, kcalPillTag, linkButton, listCard, metaText, nameTextComplet } from "@/lib/ui";
 import { classePuce } from "../styles";
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -13,7 +13,11 @@ const SOURCE_LABEL: Record<string, string> = {
   hellofresh: "HelloFresh",
 };
 
-type RecetteView = Tables<"recettes"> & { kcalParPortion: number; ingredientsText: string };
+type RecetteView = Tables<"recettes"> & {
+  /** `null` : kcal inconnues (aucun ingrédient chiffré, aucune valeur saisie). */
+  kcalParPortion: number | null;
+  ingredientsText: string;
+};
 
 type TempsFilter = "15" | "30" | "60" | null;
 type KcalFilter = "300" | "600" | "600+" | null;
@@ -26,7 +30,7 @@ const TEMPS_CHIPS: { value: NonNullable<TempsFilter>; label: string; max: number
 
 const KCAL_CHIPS: { value: NonNullable<KcalFilter>; label: string }[] = [
   { value: "300", label: "< 300 kcal" },
-  { value: "600", label: "300-600 kcal" },
+  { value: "600", label: "300 à 600 kcal" },
   { value: "600+", label: "> 600 kcal" },
 ];
 
@@ -52,6 +56,7 @@ export function RecettesList({
       if (r.temps_prepa_min >= max) return false;
     }
     if (kcalFilter !== null) {
+      if (r.kcalParPortion === null) return false;
       if (kcalFilter === "300" && !(r.kcalParPortion < 300)) return false;
       if (kcalFilter === "600" && !(r.kcalParPortion >= 300 && r.kcalParPortion <= 600)) return false;
       if (kcalFilter === "600+" && !(r.kcalParPortion > 600)) return false;
@@ -60,16 +65,17 @@ export function RecettesList({
   }
 
   const filtered = useMemo(() => {
-    const term = normalizeSearch(search);
+    // Tous les mots doivent être trouvés, dans n'importe quel ordre (« riz
+    // poulet »), comme dans la recherche du Carnet.
+    const mots = cleRecherche(search).split(/\s+/).filter(Boolean);
     return recettes.filter((r) => {
-      const matchesSearch =
-        term === "" ||
-        normalizeSearch(r.nom).includes(term) ||
-        normalizeSearch(r.ingredientsText).includes(term);
-      return matchesSearch && matchesFilters(r);
+      const cible = cleRecherche(`${r.nom} ${r.ingredientsText}`);
+      return mots.every((m) => cible.includes(m)) && matchesFilters(r);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recettes, search, tempsFilter, kcalFilter]);
+
+  const filtrage = search.trim() !== "" || tempsFilter !== null || kcalFilter !== null;
 
   if (recettes.length === 0) {
     return (
@@ -125,8 +131,24 @@ export function RecettesList({
           ))}
         </div>
       </div>
+      <p role="status" className="sr-only">
+        {filtrage ? `${filtered.length} recette${filtered.length > 1 ? "s" : ""}` : ""}
+      </p>
       {filtered.length === 0 ? (
-        <p className="py-5 text-center text-small text-ink-3">Aucune recette ne correspond à ta recherche.</p>
+        <div className="flex flex-col items-center gap-2 py-5 text-center">
+          <p className="text-small text-ink-2">Aucune recette ne correspond.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setTempsFilter(null);
+              setKcalFilter(null);
+            }}
+            className={linkButton}
+          >
+            Effacer la recherche et les filtres
+          </button>
+        </div>
       ) : (
         <ul className="flex flex-col gap-2.5">
           {filtered.map((recette) => (
@@ -136,7 +158,9 @@ export function RecettesList({
                   <p className={`${nameTextComplet} min-w-0 flex-1 text-pretty`} style={{ viewTransitionName: `recette-title-${recette.id}` }}>
                     {recette.nom}
                   </p>
-                  <span className={kcalPillTag}>{recette.kcalParPortion} kcal/portion</span>
+                  {recette.kcalParPortion !== null && (
+                    <span className={kcalPillTag}>{recette.kcalParPortion.toLocaleString("fr-FR")} kcal/portion</span>
+                  )}
                 </div>
                 <p className={metaText}>
                   {SOURCE_LABEL[recette.source]}

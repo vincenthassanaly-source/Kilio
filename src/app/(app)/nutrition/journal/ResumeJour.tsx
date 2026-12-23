@@ -26,26 +26,26 @@ function MacroBar({
   consomme,
   cible,
   color,
-  suspendu,
+  sansAlerte = false,
 }: {
   label: string;
   consomme: number;
   cible: number;
   color: string;
-  /** Jour libre : pas d'alerte. */
-  suspendu: boolean;
+  /** Jour libre, ou protéines (en manger plus n'est jamais un écart). */
+  sansAlerte?: boolean;
 }) {
   const pct = cible > 0 ? Math.min(100, Math.round((consomme / cible) * 100)) : 0;
-  const sev = suspendu ? "ok" : severiteDepassement(consomme, cible);
+  const sev = sansAlerte ? "ok" : severiteDepassement(consomme, cible);
   const barColor = couleurSeverite(sev, color);
   const texteClass =
     sev === "marque" ? "font-bold text-alert" : sev === "leger" ? "font-semibold text-warning" : "text-ink-3";
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-baseline justify-between">
+      <div className="flex items-baseline justify-between gap-2">
         <span className="text-caption font-semibold text-ink">{label}</span>
-        <span className={`flex items-center gap-1 text-caption tabular-nums ${texteClass}`}>
+        <span className={`flex items-center gap-1 whitespace-nowrap text-caption tabular-nums ${texteClass}`}>
           {sev !== "ok" && (
             // Marqueur non-couleur du dépassement (en plus de la teinte) : un
             // lecteur daltonien ou en faible luminosité doit pouvoir repérer
@@ -102,9 +102,11 @@ export function ResumeJour({
 
   return (
     <div className={`${card} flex flex-col gap-1`}>
-      <div className="flex items-center gap-4.5">
-        <div className="relative h-[132px] w-[132px] shrink-0">
-          <svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true">
+      {/* Sous 360 px, l'anneau se resserre : sinon les libellés des macros et
+          leurs valeurs se touchent. */}
+      <div className="flex items-center gap-4.5 max-[359px]:gap-3">
+        <div className="relative h-[132px] w-[132px] shrink-0 max-[359px]:h-26 max-[359px]:w-26">
+          <svg viewBox="0 0 132 132" aria-hidden="true" className="h-full w-full">
             <circle cx="66" cy="66" r={RADIUS} stroke="var(--surface-alt)" strokeWidth="11" fill="none" />
             <circle
               cx="66"
@@ -129,9 +131,9 @@ export function ResumeJour({
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <p className={`mb-0.5 text-small font-semibold tabular-nums ${resteTexteClass}`}>{resteLabel}</p>
-          <MacroBar label="Protéines" consomme={consomme.proteines} cible={cible.proteines} color="var(--accent-protein)" suspendu={jourLibre} />
-          <MacroBar label="Glucides" consomme={consomme.glucides} cible={cible.glucides} color="var(--accent-carbs)" suspendu={jourLibre} />
-          <MacroBar label="Lipides" consomme={consomme.lipides} cible={cible.lipides} color="var(--accent-fat)" suspendu={jourLibre} />
+          <MacroBar label="Protéines" consomme={consomme.proteines} cible={cible.proteines} color="var(--accent-protein)" sansAlerte />
+          <MacroBar label="Glucides" consomme={consomme.glucides} cible={cible.glucides} color="var(--accent-carbs)" sansAlerte={jourLibre} />
+          <MacroBar label="Lipides" consomme={consomme.lipides} cible={cible.lipides} color="var(--accent-fat)" sansAlerte={jourLibre} />
         </div>
       </div>
     </div>

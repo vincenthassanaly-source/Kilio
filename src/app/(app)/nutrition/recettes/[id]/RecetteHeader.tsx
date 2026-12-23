@@ -3,10 +3,13 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { deleteRecette } from "@/app/actions/recettes";
 import type { Tables } from "@/lib/supabase/types";
 import { card, textButton } from "@/lib/ui";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
+import { useBackClose } from "@/hooks/useBackClose";
+import { queryKeys } from "@/lib/query/keys";
 import { BackLink } from "@/components/BackLink";
 import { MenuActions } from "@/components/MenuActions";
 
@@ -17,12 +20,28 @@ const SOURCE_LABEL: Record<string, string> = {
   hellofresh: "HelloFresh",
 };
 
+/** « , avec 3 repas du Carnet et 1 des Menus » : ils partent avec la recette. */
+function suiteSuppression(nbCarnet: number, nbMenus: number): string {
+  if (nbCarnet > 0 && nbMenus > 0) return `, avec ${nbCarnet} repas du Carnet et ${nbMenus} des Menus`;
+  if (nbCarnet > 0) return `, avec ${nbCarnet} repas du Carnet`;
+  if (nbMenus > 0) return `, avec ${nbMenus} repas des Menus`;
+  return "";
+}
+
 export function RecetteHeader({
   recette,
+  nbCarnet = 0,
+  nbMenus = 0,
 }: {
   recette: Tables<"recettes">;
+  /** Repas du Carnet et des Menus faits avec cette recette, supprimés avec elle. */
+  nbCarnet?: number;
+  nbMenus?: number;
 }) {
   const [editing, setEditing] = useState(false);
+  const queryClient = useQueryClient();
+  // Retour ferme l'édition au lieu de quitter la recette en perdant la saisie.
+  useBackClose(editing, () => setEditing(false));
   const router = useRouter();
 
   if (editing) {
@@ -69,12 +88,16 @@ export function RecetteHeader({
                 // ingrédients et étapes partent avec elle à l'expiration.
                 onSelect: () =>
                   supprimerAvecAnnulation({
-                    texte: `Recette « ${recette.nom} » supprimée`,
+                    texte: `Recette « ${recette.nom} » supprimée${suiteSuppression(nbCarnet, nbMenus)}`,
                     ariaLabel: `Annuler la suppression de la recette « ${recette.nom} »`,
                     masque: { type: "recette", id: recette.id },
                     masquer: () => router.push("/nutrition/recettes"),
                     supprimer: () => deleteRecette(recette.id),
                     erreur: `Impossible de supprimer la recette « ${recette.nom} ». Réessaie.`,
+                    onSupprime: () => {
+                      void queryClient.invalidateQueries({ queryKey: queryKeys.catalogueJournal });
+                      void queryClient.invalidateQueries({ queryKey: ["resume-nutrition"] });
+                    },
                   }),
               },
             ]}

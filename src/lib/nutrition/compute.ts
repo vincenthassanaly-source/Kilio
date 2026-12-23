@@ -1,3 +1,4 @@
+import { heureParis } from "@/lib/date/paris";
 import { normalizeSearch } from "@/lib/normalize";
 
 /**
@@ -149,6 +150,15 @@ export function momentParDefaut(heure: number): MomentRepas {
   return "collation";
 }
 
+/**
+ * Moment du repas à l'heure de Paris : le serveur (UTC) et le navigateur doivent
+ * pré-sélectionner le même, sinon le segment affiché n'est pas celui envoyé.
+ */
+export function momentActuel(maintenant: Date = new Date()): MomentRepas {
+  const [heures, minutes] = heureParis(maintenant).split(":").map(Number);
+  return momentParDefaut(heures + minutes / 60);
+}
+
 export type CatalogueAliment = {
   type: "aliment";
   id: string;
@@ -207,19 +217,24 @@ export function extraireRecents(
   return recents;
 }
 
+/** Texte comparable : sans accent ni casse, et « œuf » = « oeuf » (`normalizeSearch` laisse la ligature). */
+export function cleRecherche(texte: string): string {
+  return normalizeSearch(texte).replace(/œ/g, "oe").replace(/æ/g, "ae");
+}
+
 /**
  * Recherche plein texte tolérante aux accents : tous les mots saisis doivent
  * apparaître dans le nom (ou la catégorie). Les noms qui commencent par la
  * requête passent devant, puis ordre alphabétique.
  */
 export function rechercherCatalogue(items: CatalogueItem[], requete: string, limite = 40): CatalogueItem[] {
-  const q = normalizeSearch(requete);
+  const q = cleRecherche(requete);
   if (!q) return [];
   const mots = q.split(/\s+/).filter(Boolean);
   const scores: { item: CatalogueItem; score: number; nom: string }[] = [];
   for (const item of items) {
-    const nom = normalizeSearch(item.nom);
-    const cible = item.type === "aliment" && item.categorie ? `${nom} ${normalizeSearch(item.categorie)}` : nom;
+    const nom = cleRecherche(item.nom);
+    const cible = item.type === "aliment" && item.categorie ? `${nom} ${cleRecherche(item.categorie)}` : nom;
     if (!mots.every((m) => cible.includes(m))) continue;
     const score = nom.startsWith(q) ? 0 : nom.split(/\s+/).some((w) => w.startsWith(mots[0])) ? 1 : 2;
     scores.push({ item, score, nom });

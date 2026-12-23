@@ -128,7 +128,7 @@ describe("addJournalEntry", () => {
 
 describe("updateJournalEntry", () => {
   it("corrige la quantité et le moment de la ligne, puis revalide le Carnet, le Bilan et l'accueil", async () => {
-    const fake = brancher();
+    const fake = brancher(() => ({ data: { id: ID } }));
     const resultat = await updateJournalEntry(
       { error: null },
       form({ ...saisieAliment, id: ID, quantite: "200", moment: "diner" })
@@ -150,6 +150,14 @@ describe("updateJournalEntry", () => {
       error: "La quantité doit être un nombre positif.",
     });
     expect(fake.appels).toHaveLength(0);
+  });
+
+  it("n'annonce pas « modifié » quand le repas a été supprimé entre-temps", async () => {
+    brancher();
+    expect(await updateJournalEntry({ error: null }, form({ ...saisieAliment, id: ID }))).toEqual({
+      error: "Ce repas n'existe plus dans le Carnet. Actualise la page.",
+    });
+    expect(etat.revalidatePath).not.toHaveBeenCalled();
   });
 
   it("renvoie un message lisible si la mise à jour échoue", async () => {

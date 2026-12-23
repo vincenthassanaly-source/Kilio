@@ -64,9 +64,11 @@ export function RecetteForm({
   const { state, onSubmit, pending } = useFormulaireAction(action, initialState);
   const prevPending = useRef(pending);
   const [source, setSource] = useState<Enums<"recette_source">>(recette?.source ?? "manuel");
-  const [nutritionOpen, setNutritionOpen] = useState(
-    recette ? recette.kcal_portion != null : false
-  );
+  const aDesValeurs = recette != null && NUTRITION_FIELDS.some((f) => recette[f.key] != null);
+  const [nutritionOpen, setNutritionOpen] = useState(aDesValeurs);
+  // Une recette « Manuel » peut aussi porter des valeurs (saisies par Claude, ou
+  // avant un changement de source) : elles restent visibles et enregistrées.
+  const avecValeurs = source === "hellofresh" || aDesValeurs;
 
   useEffect(() => {
     if (prevPending.current && !pending && !state.error) {
@@ -161,7 +163,7 @@ export function RecetteForm({
         />
       </div>
 
-      {source === "hellofresh" && (
+      {avecValeurs && (
         <div className="flex flex-col gap-2 rounded-2xl border border-line p-3">
           {/* Volet repliable : chevron qui pivote et état annoncé (aria-expanded),
               plutôt qu'un « + / − » texte sans rôle. */}
@@ -179,27 +181,34 @@ export function RecetteForm({
               <ChevronIcon sens="bas" size={18} />
             </span>
           </button>
-          {nutritionOpen && (
-            <div id={`${uid}-nutrition`} className="grid grid-cols-2 gap-2.5">
-              {NUTRITION_FIELDS.map((field) => (
-                <div key={field.key} className="flex flex-col gap-1">
-                  <label htmlFor={`${uid}-${field.key}`} className="text-caption text-ink-2">
-                    {field.label}
-                  </label>
-                  <input
-                    id={`${uid}-${field.key}`}
-                    name={field.key}
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    step="any"
-                    defaultValue={recette ? (recette[field.key] ?? "") : ""}
-                    className={input}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
+          {/* Volet fermé = champs cachés mais toujours dans le formulaire :
+              l'action écrit les seize valeurs à chaque enregistrement, un champ
+              démonté serait donc effacé en base. Un champ invalide rouvre le
+              volet, sinon le navigateur bloquerait l'envoi sans rien montrer. */}
+          <div
+            id={`${uid}-nutrition`}
+            hidden={!nutritionOpen}
+            onInvalidCapture={() => setNutritionOpen(true)}
+            className="grid grid-cols-2 gap-2.5"
+          >
+            {NUTRITION_FIELDS.map((field) => (
+              <div key={field.key} className="flex flex-col gap-1">
+                <label htmlFor={`${uid}-${field.key}`} className="text-caption text-ink-2">
+                  {field.label}
+                </label>
+                <input
+                  id={`${uid}-${field.key}`}
+                  name={field.key}
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  defaultValue={recette ? (recette[field.key] ?? "") : ""}
+                  className={input}
+                />
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
