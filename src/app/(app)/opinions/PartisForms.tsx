@@ -11,6 +11,7 @@ import {
 } from "@/app/actions/opinions-partis";
 import { Modal } from "@/components/Modal";
 import { showToast } from "@/components/toast/toast-store";
+import { useBackClose } from "@/hooks/useBackClose";
 import { runAction } from "@/lib/actions/runAction";
 import {
   ECHEANCE_MAX,
@@ -30,9 +31,11 @@ type Props = { onClose: () => void; onSaved: () => void };
 
 // Corps commun : l'erreur reste dans la feuille (près du bouton) et le bouton
 // annonce l'enregistrement en cours.
-function useEnregistrement(onSaved: () => void, message: string) {
+// Le bouton Retour du téléphone ferme la feuille au lieu de quitter Opinions.
+function useEnregistrement({ onSaved, onClose }: Props, message: string) {
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
+  useBackClose(true, onClose);
 
   function enregistrer(action: () => Promise<{ ok: boolean; error?: string }>) {
     startTransition(async () => {
@@ -86,7 +89,7 @@ export function PartiFormModal({
   const [nom, setNom] = useState(parti?.nom ?? "");
   const [sigle, setSigle] = useState(parti?.sigle ?? "");
   const [couleur, setCouleur] = useState<CouleurParti>(() => parti?.couleur ?? couleurSuivante(couleursUtilisees ?? []));
-  const { erreur, enCours, enregistrer } = useEnregistrement(onSaved, parti ? "Parti modifié" : "Parti ajouté");
+  const { erreur, enCours, enregistrer } = useEnregistrement({ onSaved, onClose }, parti ? "Parti modifié" : "Parti ajouté");
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -129,7 +132,7 @@ export function ProgrammeFormModal({
 }: { partiId: string; programme?: Pick<ProgrammeParti, "id" | "echeance" | "date_programme"> } & Props) {
   const [echeance, setEcheance] = useState(programme?.echeance ?? "");
   const [date, setDate] = useState(programme?.date_programme ?? "");
-  const { erreur, enCours, enregistrer } = useEnregistrement(onSaved, programme ? "Programme modifié" : "Programme ajouté");
+  const { erreur, enCours, enregistrer } = useEnregistrement({ onSaved, onClose }, programme ? "Programme modifié" : "Programme ajouté");
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -193,7 +196,7 @@ export function PropositionFormModal({
   const [termes, setTermes] = useState<LigneTerme[]>(() =>
     (proposition?.termes ?? []).map((t) => ({ cle: nouvelleCle(), terme: t.terme, definition: t.definition ?? "" }))
   );
-  const { erreur, enCours, enregistrer } = useEnregistrement(onSaved, proposition ? "Proposition modifiée" : "Proposition ajoutée");
+  const { erreur, enCours, enregistrer } = useEnregistrement({ onSaved, onClose }, proposition ? "Proposition modifiée" : "Proposition ajoutée");
   // Le bouton « Retirer ce mot » disparaît avec sa ligne : le focus passe à « Ajouter un mot ».
   const ajouterMotRef = useRef<HTMLButtonElement>(null);
 

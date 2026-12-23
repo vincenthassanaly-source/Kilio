@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { creerHuile, modifierHuile } from "@/app/actions/huiles";
 import { Modal } from "@/components/Modal";
-import { showToast } from "@/components/toast/toast-store";
+import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { useBackClose } from "@/hooks/useBackClose";
 import { runAction } from "@/lib/actions/runAction";
 import { queryKeys } from "@/lib/query/keys";
@@ -114,10 +114,14 @@ export function HuileEditeur({ huile, huiles, onClose }: { huile?: PharmaHuile; 
         queryClient.invalidateQueries({ queryKey: queryKeys.pharmacie }),
       ]);
       if (!resultat.ok) return;
-      showToast(huile ? "Fiche enregistrée" : "Huile ajoutée");
+      const creee = huile ? undefined : (resultat.data as { id: string; cartesEnEchec: boolean } | undefined);
+      if (creee?.cartesEnEchec) {
+        showErrorToast("Huile ajoutée, mais sans ses cartes de révision. Ouvre « Modifier la fiche » et enregistre pour les créer.");
+      } else {
+        showToast(huile ? "Fiche enregistrée" : "Huile ajoutée");
+      }
       onClose();
-      const nouvelId = (resultat.data as { id: string } | undefined)?.id;
-      if (!huile && nouvelId) router.push(`/pharmacie/huiles-essentielles/${nouvelId}`);
+      if (creee) router.push(`/pharmacie/huiles-essentielles/${creee.id}`);
     });
   }
 

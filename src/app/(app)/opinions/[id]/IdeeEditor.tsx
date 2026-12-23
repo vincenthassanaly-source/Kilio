@@ -75,6 +75,19 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
   const statut = idee.statut;
   const modifie = !champsIdentiques(saisie, initiale);
 
+  // L'écran s'ouvre sur la copie en cache puis reçoit la version du serveur (idée
+  // retouchée depuis le chat, par exemple) : sans saisie en cours, elle remplace
+  // l'ancienne au lieu d'être écrasée au prochain enregistrement.
+  const [recue, setRecue] = useState(idee);
+  if (recue !== idee) {
+    setRecue(idee);
+    if (!modifie) {
+      const fraiche = champsDe(idee);
+      setInitiale(fraiche);
+      setSaisie(fraiche);
+    }
+  }
+
   function maj<K extends keyof ChampsIdee>(cle: K, valeur: ChampsIdee[K]) {
     setSaisie((s) => ({ ...s, [cle]: valeur }));
   }

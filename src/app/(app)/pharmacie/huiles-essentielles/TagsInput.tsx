@@ -92,7 +92,9 @@ export function TagsInput({
         id={id}
         type="text"
         value={saisie}
-        onChange={(e) => setSaisie(e.target.value)}
+        // Virgule lue dans la valeur, pas seulement au clavier : les claviers virtuels
+        // Android n'annoncent pas la touche, et un collage peut en contenir plusieurs.
+        onChange={(e) => (e.target.value.includes(",") ? ajouter(e.target.value) : setSaisie(e.target.value))}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === ",") {
             e.preventDefault();
