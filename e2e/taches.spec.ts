@@ -138,3 +138,15 @@ test("l'éditeur en ligne garde « Enregistrer », « Annuler » et « Supprimer
       .toBeLessThanOrEqual(haut);
   }
 });
+
+test("changer d'onglet pendant une édition mène à la page demandée", async ({ page }) => {
+  const titre = nom("Onglet pendant édition");
+  await creerTache(page, titre);
+  await ligne(page, titre).getByRole("button", { name: /\(modifier\)/ }).click();
+  await expect(page.getByRole("button", { name: "Enregistrer" })).toBeVisible();
+  await page.locator('a[href="/notes"]:visible').first().click();
+  await expect(page).toHaveURL(/\/notes$/);
+  // Le retour fantôme arrivait juste après la navigation.
+  await page.waitForTimeout(800);
+  await expect(page).toHaveURL(/\/notes$/);
+});
