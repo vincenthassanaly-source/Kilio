@@ -18,6 +18,23 @@ import { annulerCocheCourse, restaurerArticlesCourses } from "./undo";
 import { useAppuiLong } from "./useAppuiLong";
 import { EASE_OUT } from "./motion";
 
+// Toast « … pris · Annuler » affiché en dernier, toutes lignes confondues.
+let dernierToastCoche: number | null = null;
+
+// En ligne, un ajout est confirmé en moins d'une seconde : afficher la mention
+// tout de suite la faisait clignoter (et la ligne changer de hauteur) à chaque
+// ajout. Elle n'apparaît que si l'attente dure.
+const DELAI_MENTION_ATTENTE_MS = 2000;
+
+function MentionEnAttente() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const minuteur = window.setTimeout(() => setVisible(true), DELAI_MENTION_ATTENTE_MS);
+    return () => window.clearTimeout(minuteur);
+  }, []);
+  return visible ? <span className="text-caption text-ink-2">En attente de synchro</span> : null;
+}
+
 // Extrait de CoursesList pour être réutilisé tel quel par
 // ArchivedCoursesSection (mêmes mutations optimistes toggle/suppression pour
 // les articles archivés), sans import circulaire entre les deux fichiers.
@@ -88,12 +105,17 @@ function CourseItemRowBase({
       // L'article coché part tout de suite dans « Articles pris » (repliée) :
       // le toast « Annuler » est le filet d'un tap raté, affiché dès le geste.
       // `annulerCocheCourse` est autonome : la ligne aura déjà été démontée.
+      // Un seul toast de coche à la fois : en cochant une liste d'affilée, ils
+      // s'empilaient par-dessus les lignes et leurs « Annuler » recevaient les
+      // taps suivants. Un article plus ancien se décoche dans « Articles pris ».
+      if (!item.coche && dernierToastCoche !== null) dismissToast(dernierToastCoche);
       const toastId = item.coche
         ? null
         : showActionToast(`« ${item.libelle} » pris`, {
             ariaLabel: `Annuler : remettre « ${item.libelle} » à prendre`,
             onAction: () => void annulerCocheCourse(queryClient, item.id),
           });
+      if (toastId !== null) dernierToastCoche = toastId;
       return { previous, toastId };
     },
     onError: (_err, _vars, context) => {
@@ -265,7 +287,9 @@ function CourseItemRowBase({
       <div className="flex items-center gap-3">
         {/* Nom stable (le libellé) : `aria-pressed` annonce l'état coché. */}
         <div
-          className={enAttenteDeCreation ? "opacity-60" : ""}
+          // `flex` : sans lui, la boîte de ligne du bouton remontait la case de
+          // 3 px au-dessus du texte.
+          className={`flex ${enAttenteDeCreation ? "opacity-60" : ""}`}
           onKeyDown={(e) => {
             if (e.key === "F2") {
               e.preventDefault();
@@ -326,9 +350,7 @@ function CourseItemRowBase({
               </span>
             </button>
           )}
-          {enAttenteDeCreation && (
-            <span className="text-caption text-ink-2">En attente de synchro</span>
-          )}
+          {enAttenteDeCreation && <MentionEnAttente />}
           <span id={consigneId} className="sr-only">
             Appui long ou F2 pour renommer
           </span>
