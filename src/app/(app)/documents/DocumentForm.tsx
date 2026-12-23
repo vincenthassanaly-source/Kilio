@@ -12,6 +12,8 @@ import {
 import { SegmentedControl } from "@/components/SegmentedControl";
 import type { Tables } from "@/lib/supabase/types";
 import { errorText, input, label as labelClass, primaryButton } from "@/lib/ui";
+import { MASQUE_FICHIER } from "@/lib/documents/masques";
+import { useMasques } from "@/lib/actions/elementsMasques";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { MESSAGE_HORS_LIGNE, estErreurReseau } from "@/lib/actions/runAction";
 import { estPdf, genererApercuPdf } from "@/lib/pdf/apercuPdf";
@@ -202,7 +204,7 @@ export function DocumentForm({
       const taille = await compresserFormData(formData, ["fichiers", "fichier_recto", "fichier_verso"]);
       if (taille > TAILLE_MAX_REQUETE_OCTETS) {
         return {
-          error: `Fichiers trop lourds (${formatTaille(taille)}, maximum ${formatTaille(TAILLE_MAX_REQUETE_OCTETS)} par envoi) : ajoute-les en plusieurs fois, ou réduis la taille des PDF.`,
+          error: `Fichiers trop lourds (${formatTaille(taille)}, maximum ${formatTaille(TAILLE_MAX_REQUETE_OCTETS)} par envoi) : ajoute-les en plusieurs fois. Un PDF trop lourd passe par le bouton « Partager » de ton téléphone, vers Kilio.`,
         };
       }
       await ajouterApercusPdf(formData);
@@ -242,7 +244,8 @@ export function DocumentForm({
   const [existingFichiers, setExistingFichiers] = useState<Tables<"document_fichiers">[]>(
     document?.fichiers ?? []
   );
-  const [fichiersMasques, setFichiersMasques] = useState<ReadonlySet<string>>(() => new Set());
+  // Partagé avec la fiche : un fichier retiré n'y réapparaît pas pendant le délai « Annuler ».
+  const fichiersMasques = useMasques(MASQUE_FICHIER);
 
   useEffect(() => {
     if (prevPending.current && !pending && !state.error) {
@@ -298,13 +301,7 @@ export function DocumentForm({
     supprimerAvecAnnulation({
       texte: `${libelle} supprimé`,
       ariaLabel: `Annuler la suppression du ${libelle.toLowerCase()}`,
-      masquer: () => setFichiersMasques((m) => new Set(m).add(fichier.id)),
-      restaurer: () =>
-        setFichiersMasques((m) => {
-          const suivant = new Set(m);
-          suivant.delete(fichier.id);
-          return suivant;
-        }),
+      masque: { type: MASQUE_FICHIER, id: fichier.id },
       supprimer: () => deleteDocumentFichier(fichier.id),
       erreur: `Impossible de supprimer le ${libelle.toLowerCase()}. Réessaie.`,
       onSupprime: () => setExistingFichiers((fs) => fs.filter((f) => f.id !== fichier.id)),

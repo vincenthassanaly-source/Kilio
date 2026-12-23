@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { analyserDocumentVrac, appliquerTriVrac } from "@/app/actions/documents-vrac";
 import type { DocumentAvecFichiers } from "@/app/actions/documents";
+import { useBackClose } from "@/hooks/useBackClose";
 import { Modal } from "@/components/Modal";
 import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
@@ -174,6 +175,16 @@ export function TriVracModal({
     onClose();
   }
 
+  // Monté seulement fenêtre ouverte : le retour système la ferme, sans quitter Documents.
+  useBackClose(true, fermer);
+  const monte = useRef(true);
+  useEffect(() => {
+    monte.current = true;
+    return () => {
+      monte.current = false;
+    };
+  }, []);
+
   async function appliquer() {
     setErreurApplication(null);
     setEtape("application");
@@ -182,6 +193,7 @@ export function TriVracModal({
       { silencieux: true }
     );
     if (!resultat.ok) {
+      if (!monte.current) showErrorToast(resultat.error);
       setErreurApplication(resultat.error);
       setEtape("apercu");
       return;

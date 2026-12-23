@@ -1,10 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { deleteDocument, type DocumentAvecFichiers } from "@/app/actions/documents";
 import { DocumentForm } from "../DocumentForm";
+import { useBackClose } from "@/hooks/useBackClose";
+import { MASQUE_FICHIER } from "@/lib/documents/masques";
+import { useMasques } from "@/lib/actions/elementsMasques";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { actionsLigne, card, dangerButton, errorText, ghostButton, pillTag, primaryButton, secondaryButton, textButton } from "@/lib/ui";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
@@ -31,13 +34,21 @@ function PdfIcon() {
 }
 
 export function DocumentDetail({
-  document,
+  document: documentServeur,
   categories,
 }: {
   document: DocumentAvecFichiers;
   categories: string[];
 }) {
+  // Fichiers retirés depuis « Modifier », encore annulables : absents de la fiche aussi.
+  const fichiersMasques = useMasques(MASQUE_FICHIER);
+  const document = useMemo(
+    () => ({ ...documentServeur, fichiers: documentServeur.fichiers.filter((f) => !fichiersMasques.has(f.id)) }),
+    [documentServeur, fichiersMasques]
+  );
   const [editing, setEditing] = useState(false);
+  // Le retour système referme l'édition au lieu de quitter la fiche.
+  useBackClose(editing, () => setEditing(false));
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import type { DocumentAvecFichiers } from "@/app/actions/documents";
+import { useBackClose } from "@/hooks/useBackClose";
 import { DescriptionModal } from "./DescriptionModal";
 import { EtincelleIcon } from "@/components/EtincelleIcon";
 
@@ -19,6 +20,7 @@ const ICONE =
  */
 export function BoutonDescription({ document }: { document: DocumentAvecFichiers }) {
   const [ouvert, setOuvert] = useState(false);
+  useBackClose(ouvert, () => setOuvert(false));
   if (document.fichiers.length === 0) return null;
 
   return (

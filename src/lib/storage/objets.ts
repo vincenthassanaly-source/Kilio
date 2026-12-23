@@ -32,6 +32,10 @@ export function extraireCheminStorage(url: string, bucket: string): string | nul
  * l'URL publique ; lève une Error portant le message de Storage si l'envoi
  * échoue.
  */
+export class ImageIllisible extends Error {
+  name = "ImageIllisible";
+}
+
 export async function compresserEtUploaderImage(
   supabase: ClientStorage,
   bucket: string,
@@ -44,7 +48,11 @@ export async function compresserEtUploaderImage(
       withoutEnlargement: true,
     })
     .jpeg({ quality: IMAGE_JPEG_QUALITY })
-    .toBuffer();
+    .toBuffer()
+    .catch((err: unknown) => {
+      // Fichier abîmé ou format que sharp ne décode pas (HEIC) : réessayer n'y changera rien.
+      throw new ImageIllisible(err instanceof Error ? err.message : "image illisible");
+    });
 
   const chemin = `${crypto.randomUUID()}.jpg`;
 

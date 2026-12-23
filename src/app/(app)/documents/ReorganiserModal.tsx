@@ -7,6 +7,7 @@ import {
   proposerReorganisation,
   type ResultatProposition,
 } from "@/app/actions/documents-reorganisation";
+import { useBackClose } from "@/hooks/useBackClose";
 import { Modal } from "@/components/Modal";
 import { showActionToast, showErrorToast, showToast } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
@@ -41,6 +42,8 @@ export function ReorganiserModal({ categories, onClose }: { categories: string[]
   const [versChoisi, setVersChoisi] = useState<Record<string, string>>({});
   const [supprimerVides, setSupprimerVides] = useState(true);
   const arret = useRef(false);
+  // Monté seulement fenêtre ouverte : le retour système la ferme, sans quitter Documents.
+  useBackClose(true, onClose);
 
   useEffect(() => {
     arret.current = false;
@@ -109,6 +112,7 @@ export function ReorganiserModal({ categories, onClose }: { categories: string[]
       { silencieux: true }
     );
     if (!resultat.ok) {
+      if (arret.current) showErrorToast(resultat.error);
       setErreur(resultat.error);
       setEtape("apercu");
       return;
