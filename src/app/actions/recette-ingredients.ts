@@ -9,6 +9,15 @@ import { estUuid } from "@/lib/uuid";
 
 export type IngredientFormState = { error: string | null };
 
+/** Colonne numeric(7,2) : au-delà, l'écriture échouait avec un « Réessaie » trompeur. */
+const QUANTITE_MAX = 10_000;
+
+function erreurQuantite(quantite: number): string | null {
+  if (!Number.isFinite(quantite) || quantite < 0.01) return "La quantité doit être un nombre positif.";
+  if (quantite > QUANTITE_MAX) return "La quantité doit rester sous 10 000.";
+  return null;
+}
+
 export async function addIngredient(
   _prevState: IngredientFormState,
   formData: FormData
@@ -22,9 +31,8 @@ export async function addIngredient(
   if (!estUuid(aliment_id)) {
     return { error: "Aliment requis." };
   }
-  if (!Number.isFinite(quantite) || quantite <= 0) {
-    return { error: "La quantité doit être un nombre positif." };
-  }
+  const erreur = erreurQuantite(quantite);
+  if (erreur) return { error: erreur };
 
   const supabase = createAdminClient();
   const { error } = await supabase
@@ -54,9 +62,8 @@ export async function updateIngredient(
   quantite: number
 ): Promise<ActionResult> {
   if (!estUuid(id) || !estUuid(recette_id)) return fail("Ingrédient introuvable.");
-  if (!Number.isFinite(quantite) || quantite <= 0) {
-    return fail("La quantité doit être un nombre positif.");
-  }
+  const erreur = erreurQuantite(quantite);
+  if (erreur) return fail(erreur);
 
   const supabase = createAdminClient();
   const { error, count } = await supabase

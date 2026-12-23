@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import {
   addIngredient,
   removeIngredient,
   updateIngredient,
   type IngredientFormState,
 } from "@/app/actions/recette-ingredients";
+import { useFormulaireAction } from "@/hooks/useFormulaireAction";
 import type { Tables } from "@/lib/supabase/types";
 import {
   actionsLigne,
@@ -94,6 +95,7 @@ function IngredientLine({
             <button
               type="button"
               onClick={() => {
+                setError(null);
                 setQuantite(String(ingredient.quantite));
                 setEditing(false);
               }}
@@ -162,7 +164,7 @@ function AddIngredientForm({
   aliments: Tables<"aliments">[];
 }) {
   const uid = useId();
-  const [state, formAction, pending] = useActionState(addIngredient, initialState);
+  const { state, onSubmit, pending } = useFormulaireAction(addIngredient, initialState);
   const [alimentId, setAlimentId] = useState("");
   const [requete, setRequete] = useState("");
   const requeteDifferee = useDeferredValue(requete);
@@ -194,7 +196,7 @@ function AddIngredientForm({
   const selected = aliments.find((a) => a.id === alimentId);
 
   return (
-    <form ref={formRef} action={formAction} className="flex flex-col gap-2">
+    <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-2">
       <input type="hidden" name="recette_id" value={recetteId} />
       <input type="hidden" name="aliment_id" value={alimentId} />
       <input type="hidden" name="unite" value={selected?.unite ?? ""} />

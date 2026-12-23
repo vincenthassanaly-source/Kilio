@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useActionState, useEffect, useRef, useState } from "react";
+import { useId, useEffect, useRef, useState } from "react";
 import {
   createRecette,
   updateRecette,
   type RecetteFormState,
 } from "@/app/actions/recettes";
+import { useFormulaireAction } from "@/hooks/useFormulaireAction";
 import type { Enums, Tables } from "@/lib/supabase/types";
 import { errorText, input, label as labelClass, primaryButton } from "@/lib/ui";
 import { SegmentedControl } from "@/components/SegmentedControl";
@@ -60,7 +61,7 @@ export function RecetteForm({
   // Ids uniques par instance (T11) : formulaire rendu en ajout et en édition.
   const uid = useId();
   const action = recette ? updateRecette : createRecette;
-  const [state, formAction, pending] = useActionState(action, initialState);
+  const { state, onSubmit, pending } = useFormulaireAction(action, initialState);
   const prevPending = useRef(pending);
   const [source, setSource] = useState<Enums<"recette_source">>(recette?.source ?? "manuel");
   const [nutritionOpen, setNutritionOpen] = useState(
@@ -75,7 +76,7 @@ export function RecetteForm({
   }, [pending, state.error, onDone]);
 
   return (
-    <form action={formAction} className="flex flex-col gap-3">
+    <form onSubmit={onSubmit} className="flex flex-col gap-3">
       {recette && <input type="hidden" name="id" value={recette.id} />}
 
       <div className="flex flex-col gap-1">
