@@ -33,6 +33,7 @@ export async function getJoursLibresAutour(today: string): Promise<string[]> {
 function revalider() {
   revalidatePath("/aujourdhui");
   revalidatePath("/nutrition/journal");
+  revalidatePath("/nutrition/menus");
   revalidatePath("/nutrition/bilan");
   revalidatePath("/");
 }
