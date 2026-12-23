@@ -7,7 +7,6 @@ import {
   endOfWeek,
   format,
   isSameDay,
-  isSameMonth,
   isToday,
   startOfToday,
   startOfWeek,
@@ -20,6 +19,7 @@ import type { Evenement } from "@/app/actions/evenements";
 import { getCreneauxDuJour } from "@/lib/agenda/planning-travail";
 import { getBlocInterval, layoutChevauchements } from "@/lib/agenda/compute";
 import { PeriodHeader } from "./PeriodHeader";
+import { titrePeriode } from "./date-utils";
 import { parseISODate, toISODate } from "@/lib/date/iso";
 import {
   computeInitialScrollMinutes,
@@ -218,7 +218,7 @@ export function WeekView({
   return (
     <div className="flex flex-col gap-3">
       <PeriodHeader
-        title={`${format(weekStart, isSameMonth(weekStart, weekEnd) ? "d" : "d MMM", { locale: fr })} – ${format(weekEnd, "d MMM yyyy", { locale: fr })}`}
+        title={titrePeriode("semaine", selectedDate)}
         prevLabel="Semaine précédente"
         nextLabel="Semaine suivante"
         onPrev={() => onChangeDate(subWeeks(selectedDate, 1))}

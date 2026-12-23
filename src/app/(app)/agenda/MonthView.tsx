@@ -19,11 +19,15 @@ import { Skeleton } from "@/components/skeletons/Skeleton";
 import type { Evenement } from "@/app/actions/evenements";
 import { getCreneauxDuJour } from "@/lib/agenda/planning-travail";
 import { PeriodHeader } from "./PeriodHeader";
+import { titrePeriode } from "./date-utils";
 import { toISODate } from "@/lib/date/iso";
 
 type Tache = Tables<"taches">;
 
 const WEEKDAY_LABELS = ["L", "M", "M", "J", "V", "S", "D"];
+
+// Le nombre exact est dans le nom accessible de la case ; à l'écran, un seul chiffre tient.
+const compteur = (n: number) => (n > 9 ? "9+" : n);
 
 // "jour travaillé" n'est annoncé que si des créneaux de planning-travail
 // existent effectivement ce jour-là (cf. `jourTravaille` ci-dessous) : ne
@@ -97,8 +101,7 @@ export function MonthView({
   return (
     <div className="flex flex-col gap-3">
       <PeriodHeader
-        title={format(selectedDate, "MMMM yyyy", { locale: fr })}
-        capitalizeTitle
+        title={titrePeriode("mois", selectedDate)}
         prevLabel="Mois précédent"
         nextLabel="Mois suivant"
         onPrev={() => onChangeDate(subMonths(selectedDate, 1))}
@@ -135,18 +138,19 @@ export function MonthView({
               style={jourTravaille ? { backgroundColor: "var(--accent-planning-travail-soft)" } : undefined}
             >
               <span className={ferie ? "underline decoration-2 underline-offset-4" : undefined}>{format(day, "d")}</span>
+              {/* Deux compteurs côte à côte tiennent dans une case de 37 px (écran de 320 px). */}
               {(count > 0 || nbEvenements > 0) && (
                 <span className="flex max-w-full items-center gap-0.5">
                   {count > 0 && (
-                    <span className="flex items-center gap-0.5">
+                    <span className="flex items-center gap-px">
                       <span className="h-1.5 w-1.5 rounded-full bg-agenda" />
-                      {count > 1 && <span className="text-micro tabular-nums text-ink-2">{count}</span>}
+                      {count > 1 && <span className="text-micro tabular-nums text-ink-2">{compteur(count)}</span>}
                     </span>
                   )}
                   {nbEvenements > 0 && (
-                    <span className="flex items-center gap-0.5">
-                      <span className={`h-1.5 rounded-full bg-agenda ${count > 1 && nbEvenements > 1 ? "w-3" : "w-3.5"}`} />
-                      {nbEvenements > 1 && <span className="text-micro tabular-nums text-ink-2">{nbEvenements}</span>}
+                    <span className="flex items-center gap-px">
+                      <span className={`h-1.5 rounded-full bg-agenda ${count > 1 && nbEvenements > 1 ? "w-2" : "w-3.5"}`} />
+                      {nbEvenements > 1 && <span className="text-micro tabular-nums text-ink-2">{compteur(nbEvenements)}</span>}
                     </span>
                   )}
                 </span>

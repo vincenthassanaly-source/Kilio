@@ -141,3 +141,37 @@ test("vue Mois : légende limitée à ce qui s'affiche, message sur un mois vide
   await page.getByRole("button", { name: "Mois suivant" }).click();
   await expect(page.getByText("Rien de prévu ce mois-ci.")).toBeVisible();
 });
+
+// Next garde l'agenda en mémoire (<Activity>) quand on le quitte : un lien suivi
+// ensuite retrouvait l'ancien jour affiché.
+test("lien de la recherche après une première visite : ouvre le jour de l'événement", async ({ page }) => {
+  await ouvrirAgenda(page);
+  await choisirVue(page, "Mois");
+  await page.getByRole("button", { name: "Mois suivant" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Aujourd'hui" }).click();
+  const modeRecherche = page.getByRole("button", { name: "Mode recherche" });
+  await ouvrirPar(modeRecherche, page.getByPlaceholder(/echerch/));
+  await page.getByPlaceholder(/echerch/).fill("Rendez-vous");
+  await page.getByRole("link", { name: /Rendez-vous e2e/ }).or(page.getByRole("option", { name: /Rendez-vous e2e/ })).first().click();
+  await expect(grille(page).getByRole("button", { name: /Rendez-vous e2e/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/agenda$/);
+});
+
+test("grille Jour : le soir, « plus tôt » ramène au rendez-vous du matin", async ({ page }) => {
+  await ouvrirAgenda(page, "20:00");
+  const bouton = page.getByRole("button", { name: "1 plus tôt" });
+  await expect(bouton).toBeVisible();
+  await bouton.click();
+  await expect(grille(page).getByRole("button", { name: /Rendez-vous e2e/ })).toBeInViewport();
+  await expect(bouton).toHaveCount(0);
+});
+
+test("clavier : changer de jour garde le focus sur la flèche", async ({ page }) => {
+  await ouvrirAgenda(page);
+  const suivant = page.getByRole("button", { name: "Jour suivant" });
+  await expect(async () => {
+    await suivant.press("Enter");
+    await expect(page.getByRole("button", { name: "Aujourd'hui", exact: true })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(suivant).toBeFocused();
+});

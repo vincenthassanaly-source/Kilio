@@ -140,11 +140,15 @@ export async function updateEvenement(id: string, input: EvenementInput): Promis
   // Notes absentes de la demande : on ne touche pas à celles déjà enregistrées.
   const { notes, ...champs } = parsed.value;
   const supabase = createAdminClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("evenements")
     .update({ ...champs, ...(input.notes !== undefined ? { notes } : {}), updated_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
   if (error) return failServeur("updateEvenement", error, "Impossible de modifier l'événement. Réessaie.");
+  // Aucune ligne touchée : supprimé depuis un autre écran. Ne pas annoncer « modifié ».
+  if (!data) return fail("Cet événement n'existe plus : il a été supprimé entre-temps.");
 
   revalidateEvenements();
   return ok();

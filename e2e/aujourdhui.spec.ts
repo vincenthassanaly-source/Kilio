@@ -112,7 +112,7 @@ test("planifie une tâche sans heure dans un créneau libre", async ({ page }) =
 
   // La tâche porte maintenant une heure : plus de bouton « Planifier », un bloc dans la frise.
   await expect(page.getByRole("button", { name: "Planifier « Tâche e2e du jour »" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Tâche e2e du jour, de \d{2}:\d{2} à \d{2}:\d{2}/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^\d{2}:\d{2} – \d{2}:\d{2} Tâche e2e du jour, tâche/ })).toBeVisible();
 
   // « Annuler » rétablit la tâche ET expire le cache serveur des tâches (60 s
   // de fraîcheur) : sans cela, le test suivant relisait la tâche déjà planifiée

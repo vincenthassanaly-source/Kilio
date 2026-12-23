@@ -27,4 +27,13 @@ describe("ArchivedTasksSection", () => {
     render(<ArchivedTasksSection taches={taches} listes={[]} tags={[]} tacheEnSurbrillanceId="t30" />);
     expect(screen.getAllByTestId("carte")).toHaveLength(31);
   });
+
+  it("s'ouvre sur une tâche ciblée après l'affichage, et le reste une fois la surbrillance éteinte", () => {
+    const { rerender } = render(<ArchivedTasksSection taches={taches} listes={[]} tags={[]} />);
+    expect(screen.queryAllByTestId("carte")).toHaveLength(0);
+    rerender(<ArchivedTasksSection taches={taches} listes={[]} tags={[]} tacheEnSurbrillanceId="t30" />);
+    expect(screen.getAllByTestId("carte")).toHaveLength(31);
+    rerender(<ArchivedTasksSection taches={taches} listes={[]} tags={[]} />);
+    expect(screen.getAllByTestId("carte")).toHaveLength(31);
+  });
 });

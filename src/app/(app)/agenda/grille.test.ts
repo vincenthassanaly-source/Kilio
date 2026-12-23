@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { computeInitialScrollTop, heureAvantGrille, pxToMinutes, getTacheBlockStyle } from "./TimeGrid";
-import { majusculePremiere } from "./date-utils";
+import { blocsPlusTot, computeInitialScrollTop, heureAvantGrille, pxToMinutes, getTacheBlockStyle } from "./TimeGrid";
+import { majusculePremiere, titrePeriode } from "./date-utils";
 
 describe("heureAvantGrille", () => {
   it("détecte les heures avant 06h, y compris au format HH:MM:SS", () => {
@@ -80,5 +80,38 @@ describe("majusculePremiere", () => {
 
   it("accepte la chaîne vide", () => {
     expect(majusculePremiere("")).toBe("");
+  });
+});
+
+describe("blocsPlusTot", () => {
+  const matin = { start: 9 * 60, end: 10 * 60 };
+  const soir = { start: 18 * 60, end: 19 * 60 };
+  const haut = (heure: string) => getTacheBlockStyle({ heure, heure_fin: null }, 1)!.top;
+
+  it("compte les blocs entièrement au-dessus et vise le premier", () => {
+    const { nombre, cible } = blocsPlusTot([soir, matin, { start: 11 * 60, end: 12 * 60 }], 1, haut("16:00"));
+    expect(nombre).toBe(2);
+    expect(cible).toBeLessThanOrEqual(haut("09:00"));
+    expect(haut("09:00") - cible).toBeLessThan(20);
+  });
+
+  it("ne compte pas un bloc encore visible en partie", () => {
+    expect(blocsPlusTot([matin], 1, haut("09:30")).nombre).toBe(0);
+    expect(blocsPlusTot([matin], 1, 0).nombre).toBe(0);
+  });
+});
+
+describe("titrePeriode", () => {
+  it("n'écrit l'année d'un jour que hors de l'année en cours", () => {
+    const annee = new Date().getFullYear();
+    expect(titrePeriode("jour", new Date(annee, 5, 3))).toMatch(/3 juin$/);
+    expect(titrePeriode("jour", new Date(annee + 1, 5, 3))).toMatch(new RegExp(`3 juin ${annee + 1}$`));
+  });
+
+  it("semaine dans un seul mois ou à cheval, et mois", () => {
+    expect(titrePeriode("semaine", new Date(2026, 11, 23))).toBe("21 – 27 déc. 2026");
+    expect(titrePeriode("semaine", new Date(2026, 11, 30))).toBe("28 déc. – 3 janv. 2027");
+    expect(titrePeriode("mois", new Date(2026, 11, 23))).toBe("Décembre 2026");
+    expect(titrePeriode("liste", new Date(2026, 11, 23))).toBe("");
   });
 });

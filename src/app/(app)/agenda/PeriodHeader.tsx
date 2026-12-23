@@ -15,7 +15,6 @@ const TITRE_PERIODE = "font-display text-heading leading-tight font-semibold tra
 // l'en-tête ne saute jamais entre les deux états.
 export function PeriodHeader({
   title,
-  capitalizeTitle = false,
   prevLabel,
   nextLabel,
   onPrev,
@@ -24,7 +23,6 @@ export function PeriodHeader({
   onToday,
 }: {
   title: string;
-  capitalizeTitle?: boolean;
   prevLabel: string;
   nextLabel: string;
   onPrev: () => void;
@@ -33,13 +31,17 @@ export function PeriodHeader({
   onToday: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <button type="button" onClick={onPrev} className={navArrowButton} aria-label={prevLabel}>
+    // Flèches calées sur la première ligne du titre, pas sur le bloc titre + « Aujourd'hui ».
+    <div className="flex items-start justify-between gap-2">
+      <button type="button" onClick={onPrev} data-nav-periode="precedent" className={`${navArrowButton} shrink-0`} aria-label={prevLabel}>
         <ChevronIcon sens="gauche" size={18} />
       </button>
-      <div className="flex flex-col items-center gap-0.5">
+      <div className="flex min-w-0 flex-col items-center gap-0.5 pt-2">
         {/* Titre de la période : vrai titre de section (navigation par titres au lecteur d'écran). */}
-        <h2 className={`${TITRE_PERIODE} ${capitalizeTitle ? "capitalize" : ""}`}>{title}</h2>
+        {/* Focalisable par le code seulement : AgendaView y rend le focus quand le bouton utilisé a disparu. */}
+        <h2 tabIndex={-1} data-nav-periode="titre" className={`${TITRE_PERIODE} outline-none`}>
+          {title}
+        </h2>
         {showToday ? (
           <button
             type="button"
@@ -54,7 +56,7 @@ export function PeriodHeader({
           </span>
         )}
       </div>
-      <button type="button" onClick={onNext} className={navArrowButton} aria-label={nextLabel}>
+      <button type="button" onClick={onNext} data-nav-periode="suivant" className={`${navArrowButton} shrink-0`} aria-label={nextLabel}>
         <ChevronIcon sens="droite" size={18} />
       </button>
     </div>

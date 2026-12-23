@@ -118,7 +118,7 @@ describe("updateEvenement", () => {
   });
 
   it("met à jour la ligne ciblée avec updated_at", async () => {
-    const fake = brancher();
+    const fake = brancher(() => ({ data: { id: ID } }));
     expect(await updateEvenement(ID, base)).toMatchObject({ ok: true });
     const [maj] = ecritures(fake.appels, "evenements", "update");
     expect(maj.filtres).toContainEqual(["eq", "id", ID]);
@@ -128,6 +128,17 @@ describe("updateEvenement", () => {
   it("renvoie l'erreur Supabase", async () => {
     brancher(() => ({ error: { message: "ko" } }));
     expect(await updateEvenement(ID, base)).toEqual({ ok: false, error: "Impossible de modifier l'événement. Réessaie." });
+  });
+});
+
+describe("updateEvenement : événement supprimé entre-temps", () => {
+  it("le signale au lieu d'annoncer une modification", async () => {
+    brancher(() => ({ data: null }));
+    expect(await updateEvenement(ID, base)).toEqual({
+      ok: false,
+      error: "Cet événement n'existe plus : il a été supprimé entre-temps.",
+    });
+    expect(etat.revalidatePath).not.toHaveBeenCalled();
   });
 });
 

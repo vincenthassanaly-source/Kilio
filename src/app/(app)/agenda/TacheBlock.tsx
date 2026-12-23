@@ -114,9 +114,13 @@ export function TacheBlock({
   // priorité est annoncée en toutes lettres (le marqueur visuel est
   // `aria-hidden`, cf. ci-dessous).
   const interval = getBlocInterval(tache);
-  const ariaLabel = interval
-    ? `${tache.titre}, de ${formatHeureHHMM(interval.start)} à ${formatHeureHHMM(interval.end)}, ${prioriteStyle.label}`
-    : `${tache.titre}, ${prioriteStyle.label}`;
+  const plageVisible = !compact && Boolean(tache.heure_fin);
+  // Le nom accessible commence par le texte visible (WCAG 2.5.3), comme EvenementBlock.
+  const ariaLabel = [
+    label,
+    `tâche${interval && !plageVisible ? ` de ${formatHeureHHMM(interval.start)} à ${formatHeureHHMM(interval.end)}` : ""}`,
+    ...(tache.priorite === "aucune" ? [] : [prioriteStyle.label]),
+  ].join(", ");
 
   // Pas d'`overflow-hidden` sur le bouton (la troncature est portée par le
   // <span>) : le pseudo-élément `after:` étend la zone de tap verticalement,

@@ -1,7 +1,28 @@
+import { endOfWeek, format, isSameMonth, isSameYear, startOfWeek } from "date-fns";
+import { fr } from "date-fns/locale";
+
+export type ViewKey = "jour" | "semaine" | "mois" | "liste";
+
 // parseISODate/toISODate ont déménagé dans src/lib/date/iso.ts (partagées
 // avec habitudes/nutrition-journal, qui en avaient chacun leur
 // copie). Ne restent ici que les utilitaires propres aux échéances
 // (heure, pas date).
+
+/** Titre de la période affichée : en-tête de chaque vue et annonce aux lecteurs d'écran.
+ * La Liste n'a pas de période à parcourir. */
+export function titrePeriode(vue: ViewKey, date: Date): string {
+  if (vue === "jour") {
+    return majusculePremiere(
+      format(date, isSameYear(date, new Date()) ? "EEEE d MMMM" : "EEEE d MMMM yyyy", { locale: fr })
+    );
+  }
+  if (vue === "semaine") {
+    const debut = startOfWeek(date, { weekStartsOn: 1 });
+    const fin = endOfWeek(date, { weekStartsOn: 1 });
+    return `${format(debut, isSameMonth(debut, fin) ? "d" : "d MMM", { locale: fr })} – ${format(fin, "d MMM yyyy", { locale: fr })}`;
+  }
+  return vue === "mois" ? majusculePremiere(format(date, "MMMM yyyy", { locale: fr })) : "";
+}
 
 export function majusculePremiere(texte: string): string {
   return texte.charAt(0).toUpperCase() + texte.slice(1);

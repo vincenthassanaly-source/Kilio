@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { addDays } from "date-fns";
 import type { ReactNode } from "react";
 
 const actions = vi.hoisted(() => ({
@@ -12,6 +13,7 @@ const actions = vi.hoisted(() => ({
   getEvenements: vi.fn(),
   getJoursFeries: vi.fn(),
   recherche: "",
+  showToast: vi.fn(),
 }));
 
 vi.mock("@/app/actions/taches", () => ({
@@ -32,9 +34,31 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(actions.recherche),
 }));
+vi.mock("@/components/toast/toast-store", async (original) => ({
+  ...(await original<typeof import("@/components/toast/toast-store")>()),
+  showToast: actions.showToast,
+}));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
-vi.mock("../_accueil/EvenementForm", () => ({ EvenementForm: () => null }));
-vi.mock("./DayView", () => ({ DayView: ({ selectedDate }: { selectedDate: Date }) => <div data-testid="vue-jour">{selectedDate.toDateString()}</div> }));
+vi.mock("../_accueil/EvenementForm", () => ({ EvenementForm: ({ dateParDefaut }: { dateParDefaut: string }) => <div data-testid="formulaire">{dateParDefaut}</div> }));
+vi.mock("./DayView", () => ({
+  DayView: ({
+    selectedDate,
+    onChangeDate,
+    tacheEnSurbrillanceId,
+  }: {
+    selectedDate: Date;
+    onChangeDate: (date: Date) => void;
+    tacheEnSurbrillanceId: string | null;
+  }) => (
+    <div>
+      <div data-testid="vue-jour">{selectedDate.toDateString()}</div>
+      <div data-testid="surbrillance">{tacheEnSurbrillanceId ?? "aucune"}</div>
+      <button data-nav-periode="suivant" onClick={() => onChangeDate(new Date(selectedDate.getTime() + 86_400_000))}>
+        Jour suivant
+      </button>
+    </div>
+  ),
+}));
 vi.mock("./WeekView", () => ({ WeekView: () => <div data-testid="vue-semaine" /> }));
 vi.mock("./MonthView", () => ({ MonthView: () => <div data-testid="vue-mois" /> }));
 vi.mock("./ListView", () => ({ ListView: () => <div data-testid="vue-liste" /> }));
@@ -42,6 +66,7 @@ vi.mock("./ListView", () => ({ ListView: () => <div data-testid="vue-liste" /> }
 import { AgendaView } from "./AgendaView";
 import { memoriserVue } from "./vueMemorisee";
 import { makeTache } from "@/test/fixtures";
+import { toISODate } from "@/lib/date/iso";
 
 function Wrapper({ children, client }: { children: ReactNode; client: QueryClient }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -49,7 +74,7 @@ function Wrapper({ children, client }: { children: ReactNode; client: QueryClien
 
 function rendre() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<AgendaView />, { wrapper: ({ children }) => <Wrapper client={client}>{children}</Wrapper> });
+  return render(<AgendaView />, { wrapper: ({ children }) => <Wrapper client={client}>{children}</Wrapper> });
 }
 
 beforeEach(() => {
@@ -66,6 +91,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   vi.clearAllMocks();
 });
 
@@ -139,5 +165,108 @@ describe("AgendaView", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("lien suivi alors que l'agenda est déjà monté (écran gardé en mémoire) : ouvre la bonne date", async () => {
+    const { rerender } = rendre();
+    await screen.findByTestId("vue-jour");
+    fireEvent.click(screen.getByRole("button", { name: "Mois" }));
+    await screen.findByTestId("vue-mois");
+
+    actions.recherche = "date=2027-01-12";
+    rerender(<AgendaView />);
+    expect((await screen.findByTestId("vue-jour")).textContent).toBe(new Date(2027, 0, 12).toDateString());
+
+    // L'URL est nettoyée, puis le même lien est suivi une seconde fois.
+    actions.recherche = "";
+    rerender(<AgendaView />);
+    fireEvent.click(screen.getByRole("button", { name: "Jour suivant" }));
+    actions.recherche = "date=2027-01-12";
+    rerender(<AgendaView />);
+    expect(screen.getByTestId("vue-jour").textContent).toBe(new Date(2027, 0, 12).toDateString());
+  });
+
+  it("second lien de tâche : ouvre aussi son jour et la met en surbrillance", async () => {
+    actions.recherche = "tache=t1";
+    actions.getTachesAvecRelations.mockResolvedValue([
+      makeTache({ id: "t1", echeance: "2027-03-04" }),
+      makeTache({ id: "t2", echeance: "2027-05-06" }),
+    ]);
+    const { rerender } = rendre();
+    await waitFor(() => expect(screen.getByTestId("surbrillance").textContent).toBe("t1"));
+    actions.recherche = "";
+    rerender(<AgendaView />);
+    actions.recherche = "tache=t2";
+    rerender(<AgendaView />);
+    await waitFor(() => expect(screen.getByTestId("surbrillance").textContent).toBe("t2"));
+    expect(screen.getByTestId("vue-jour").textContent).toBe(new Date(2027, 4, 6).toDateString());
+  });
+
+  it("lien vers une tâche supprimée ou sans date : le dit au lieu de ne rien faire", async () => {
+    actions.recherche = "tache=disparue";
+    rendre();
+    await waitFor(() => expect(actions.showToast).toHaveBeenCalledWith(expect.stringMatching(/Tâche introuvable/)));
+  });
+
+  it("clavier : « Jour suivant » garde le focus et annonce le nouveau jour", async () => {
+    rendre();
+    const bouton = await screen.findByRole("button", { name: "Jour suivant" });
+    bouton.focus();
+    fireEvent.click(bouton);
+    const nouveau = screen.getByRole("button", { name: "Jour suivant" });
+    expect(nouveau).not.toBe(bouton);
+    expect(document.activeElement).toBe(nouveau);
+    expect(screen.getAllByRole("status").some((s) => /^\p{Lu}\p{L}+ \d+ /u.test(s.textContent ?? ""))).toBe(true);
+  });
+
+  it("depuis la Liste, « Événement » part d'aujourd'hui et non du jour laissé en vue Jour", async () => {
+    rendre();
+    await screen.findByTestId("vue-jour");
+    fireEvent.click(screen.getByRole("button", { name: "Jour suivant" }));
+    const ouvrir = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Ajouter une tâche ou un événement" }));
+      fireEvent.click(screen.getByRole("button", { name: "Événement" }));
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Liste" }));
+    ouvrir();
+    expect((await screen.findByTestId("formulaire")).textContent).toBe(toISODate(new Date()));
+  });
+
+  it("en vue Jour, « Événement » part du jour affiché", async () => {
+    rendre();
+    await screen.findByTestId("vue-jour");
+    fireEvent.click(screen.getByRole("button", { name: "Jour suivant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter une tâche ou un événement" }));
+    fireEvent.click(screen.getByRole("button", { name: "Événement" }));
+    expect((await screen.findByTestId("formulaire")).textContent).toBe(toISODate(addDays(new Date(), 1)));
+  });
+
+  it("Retour ferme le menu « + » au lieu de quitter l'agenda", async () => {
+    rendre();
+    await screen.findByTestId("vue-jour");
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter une tâche ou un événement" }));
+    expect(screen.getByRole("group", { name: "Ajouter" })).toBeTruthy();
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Ajouter" })).toBeNull());
+  });
+
+  it("ouvert hors ligne : le dit, sans erreur ni « Réessayer » inutile", async () => {
+    onlineManager.setOnline(false);
+    rendre();
+    expect(await screen.findByText(/Pas de connexion : l'agenda s'affichera/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Réessayer" })).toBeNull();
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByTestId("vue-jour")).toBeTruthy();
+  });
+
+  it("hors ligne sur un mois jamais chargé : annonce que ses événements manquent", async () => {
+    actions.recherche = "date=2026-12-10";
+    const { rerender } = rendre();
+    await screen.findByTestId("vue-jour");
+    await waitFor(() => expect(actions.getEvenements).toHaveBeenCalled());
+    onlineManager.setOnline(false);
+    actions.recherche = "date=2027-06-10";
+    rerender(<AgendaView />);
+    expect(await screen.findByText(/les événements de cette période s'afficheront/)).toBeTruthy();
   });
 });

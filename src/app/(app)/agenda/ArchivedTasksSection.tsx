@@ -26,10 +26,19 @@ export function ArchivedTasksSection({
 }) {
   // Fenêtrage : les 20 premières, puis « Voir plus ». La tâche ciblée par un
   // deep-link reste toujours dans la fenêtre initiale.
-  const [affichees, setAffichees] = useState(() => {
-    const index = taches.findIndex((t) => t.id === tacheEnSurbrillanceId);
-    return Math.max(PAGE, index + 1);
-  });
+  const fenetrePour = (id: string | null) => Math.max(PAGE, taches.findIndex((t) => t.id === id) + 1);
+  const [affichees, setAffichees] = useState(() => fenetrePour(tacheEnSurbrillanceId));
+  // La cible peut arriver après l'affichage (lien suivi alors que ce jour est déjà à
+  // l'écran) : la section se rouvre sur elle. Elle reste ouverte une fois la
+  // surbrillance éteinte (retour à null).
+  const [cible, setCible] = useState(tacheEnSurbrillanceId);
+  if (tacheEnSurbrillanceId !== null && tacheEnSurbrillanceId !== cible) {
+    setCible(tacheEnSurbrillanceId);
+    if (taches.some((t) => t.id === tacheEnSurbrillanceId)) {
+      setAffichees((n) => Math.max(n, fenetrePour(tacheEnSurbrillanceId)));
+    }
+  }
+  const cibleIci = taches.some((t) => t.id === cible);
 
   if (taches.length === 0) return null;
 
@@ -38,9 +47,10 @@ export function ArchivedTasksSection({
   return (
     <div className={card}>
       <SectionRepliable
+        key={cibleIci ? cible : "sans-cible"}
         titre="Tâches terminées"
         compteur={taches.length}
-        defautOuvert={taches.some((t) => t.id === tacheEnSurbrillanceId)}
+        defautOuvert={cibleIci}
       >
         <ul className="mt-2.5 flex flex-col gap-2.5">
           <AnimatePresence initial={false}>

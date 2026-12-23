@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -20,6 +20,7 @@ import { deleteEvenement, getEvenements, type Evenement } from "@/app/actions/ev
 import { getJoursFeries } from "@/app/actions/jours-feries";
 import { ferieParDate } from "@/lib/feries/compute";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
+import { useMasques } from "@/lib/actions/elementsMasques";
 import { EvenementForm } from "../_accueil/EvenementForm";
 import { queryKeys } from "@/lib/query/keys";
 import { dismissInfoToasts, showToast } from "@/components/toast/toast-store";
@@ -32,6 +33,7 @@ import { WeekView } from "./WeekView";
 import { MonthView } from "./MonthView";
 import { ListView } from "./ListView";
 import { abonnerVueMemorisee, lireVueMemorisee, memoriserVue } from "./vueMemorisee";
+import { titrePeriode, type ViewKey } from "./date-utils";
 import { parseISODate, toISODate } from "@/lib/date/iso";
 import { errorText, secondaryButton } from "@/lib/ui";
 import { Skeleton } from "@/components/skeletons/Skeleton";
@@ -44,8 +46,6 @@ const AddTaskForm = dynamic(() => import("../taches/AddTaskForm").then((m) => m.
 // Fraîcheur du planning de travail (voir le commentaire de la requête).
 const STALE_PLANNING_MS = 30_000;
 
-type ViewKey = "jour" | "semaine" | "mois" | "liste";
-
 const VIEWS: { key: ViewKey; label: string }[] = [
   { key: "jour", label: "Jour" },
   { key: "semaine", label: "Semaine" },
@@ -53,6 +53,20 @@ const VIEWS: { key: ViewKey; label: string }[] = [
   { key: "liste", label: "Liste" },
 ];
 const CLES_VUES = VIEWS.map((v) => v.key);
+
+// Durée de l'anneau de surbrillance d'une tâche (animation `tache-surbrillance`, 2,6 s) :
+// retirée ensuite, sinon le défilement vers la carte se rejouait en revenant sur ce jour.
+const DUREE_SURBRILLANCE_MS = 3000;
+
+// Événements dont la suppression est en cours d'annulation possible (store partagé `elementsMasques`).
+const TYPE_MASQUE = "evenement";
+
+/** Date d'un lien `?date=AAAA-MM-JJ` ; `null` si absente ou impossible (« 2026-13-45 »). */
+function dateDuLien(valeur: string | null): Date | null {
+  if (!valeur || !/^\d{4}-\d{2}-\d{2}$/.test(valeur)) return null;
+  const date = parseISODate(valeur);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
 
 // Choix du menu du FAB (Événement / Tâche) : même retour au tap que les autres boutons.
 const CHOIX_AJOUT =
@@ -84,6 +98,8 @@ export function AgendaView() {
     data: taches,
     isLoading: tachesLoading,
     isError: tachesError,
+    isPaused: tachesEnPause,
+    isFetching: tachesFetching,
     refetch: refetchTaches,
   } = useQuery({
     queryKey: queryKeys.taches,
@@ -137,13 +153,24 @@ export function AgendaView() {
     setVueChoisie(vue);
     memoriserVue(vue);
   }
-  // ?date=AAAA-MM-JJ : deep-link depuis la recherche globale (événements).
-  const [selectedDate, setSelectedDate] = useState<Date>(() => {
-    const dateParam = searchParams.get("date");
-    const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? parseISODate(dateParam) : null;
-    // Date impossible dans un lien (« 2026-13-45 ») : aujourd'hui, pas une page en erreur.
-    return date && !Number.isNaN(date.getTime()) ? date : startOfToday();
-  });
+  // Liens entrants : `?date=AAAA-MM-JJ` (recherche, événements) et `?tache=<id>`
+  // (notification, recherche). Next garde cet écran en mémoire quand on le quitte
+  // (<Activity>) : un lien suivi plus tard retrouve l'état existant, il faut donc
+  // le lire à chaque changement de l'URL et pas seulement au premier montage.
+  const dateLien = searchParams.get("date");
+  const tacheLien = searchParams.get("tache");
+  const [selectedDate, setSelectedDate] = useState<Date>(() => dateDuLien(dateLien) ?? startOfToday());
+  // Tâche visée par un lien, tant qu'elle n'a pas été retrouvée dans `taches`.
+  const [tacheCible, setTacheCible] = useState<string | null>(tacheLien);
+  const [lienVu, setLienVu] = useState({ date: dateLien, tache: tacheLien });
+  if (lienVu.date !== dateLien || lienVu.tache !== tacheLien) {
+    setLienVu({ date: dateLien, tache: tacheLien });
+    if (dateLien) {
+      setSelectedDate(dateDuLien(dateLien) ?? startOfToday());
+      setVueChoisie("jour");
+    }
+    if (tacheLien) setTacheCible(tacheLien);
+  }
   // App laissée ouverte : à minuit (ou au retour au premier plan le lendemain),
   // l'agenda resté sur « aujourd'hui » suit le nouveau jour. Un autre jour choisi
   // ne bouge pas.
@@ -158,6 +185,8 @@ export function AgendaView() {
     const auRetour = () => {
       if (!document.hidden) majJour();
     };
+    // Écran retrouvé après une autre page (gardé en mémoire par Next) : l'effet repart ici.
+    majJour();
     const minuteur = window.setInterval(majJour, 60_000);
     document.addEventListener("visibilitychange", auRetour);
     return () => {
@@ -172,7 +201,7 @@ export function AgendaView() {
   const [evenementForm, setEvenementForm] = useState<{ evenement?: Evenement; heure?: string } | null>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
   const premierChoixRef = useRef<HTMLButtonElement>(null);
-  const [evenementsMasques, setEvenementsMasques] = useState<ReadonlySet<string>>(() => new Set());
+  const evenementsMasques = useMasques(TYPE_MASQUE);
 
   // Événements du mois affiché, plus une semaine de marge de chaque côté (une
   // semaine à cheval sur deux mois reste complète). Les événements précédents
@@ -190,6 +219,7 @@ export function AgendaView() {
     isError: evenementsError,
     isPending: evenementsPending,
     isPlaceholderData: evenementsPlaceholder,
+    isPaused: evenementsEnPause,
     refetch: refetchEvenements,
   } = useQuery({
     queryKey: queryKeys.evenementsPlage(fenetreDebut, fenetreFin),
@@ -199,7 +229,10 @@ export function AgendaView() {
   // Tant que les événements ne sont pas réellement chargés (ou ont échoué),
   // l'agenda ne doit pas affirmer « journée libre ».
   const evenementsFiables = !evenementsError && !evenementsPending && !evenementsPlaceholder;
-  const evenementsEnChargement = !evenementsError && (evenementsPending || evenementsPlaceholder);
+  const evenementsAttendus = !evenementsError && (evenementsPending || evenementsPlaceholder);
+  // Hors ligne, la lecture attend le réseau : un squelette tournerait sans fin.
+  const evenementsHorsLigne = evenementsAttendus && evenementsEnPause;
+  const evenementsEnChargement = evenementsAttendus && !evenementsEnPause;
   const evenements = evenementsBruts.filter((e) => !evenementsMasques.has(e.id));
   // Jours fériés de la même fenêtre : informatifs, une panne de l'API ne bloque rien.
   const { data: joursFeries = [] } = useQuery({
@@ -209,47 +242,44 @@ export function AgendaView() {
     staleTime: 24 * 60 * 60 * 1000,
   });
   const feries = ferieParDate(joursFeries);
-  // Tâche ciblée par un deep-link de notification (?tache=<id>, cf.
-  // envoyer-rappels-taches). Contrairement à l'ancienne page Server
-  // Component, `taches` n'est plus disponible dès le tout premier rendu
-  // (chargement client via useQuery) : la date/mise en surbrillance sont
-  // donc appliquées dans un effet une fois `taches` chargé, plutôt que dans
-  // l'état initial. `deepLinkApplique` évite de ré-appliquer le deep-link
-  // après un refetch ultérieur (ex. retour en arrière dans la session).
+  // Carte mise en surbrillance (lien de notification, ou tap sur un bloc de la grille).
   const [tacheEnSurbrillanceId, setTacheEnSurbrillanceId] = useState<string | null>(null);
-  const deepLinkAppliqueRef = useRef(false);
-
   useEffect(() => {
-    if (deepLinkAppliqueRef.current || !taches) return;
-    const tacheDeepLinkId = searchParams.get("tache");
-    if (!tacheDeepLinkId) return;
-    deepLinkAppliqueRef.current = true;
-    const cible = taches.find((t) => t.id === tacheDeepLinkId && t.echeance);
-    if (cible) {
-      // Synchronisation ponctuelle depuis une donnée externe arrivée de
-      // façon asynchrone (premier chargement de `taches`), gardée par
-      // `deepLinkAppliqueRef` : ne s'exécute qu'une fois, pas un
-      // enchaînement de re-rendus.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSelectedDate(parseISODate(cible.echeance!));
-      // La carte en surbrillance n'existe que dans la vue Jour.
-      setVueChoisie("jour");
-      setTacheEnSurbrillanceId(cible.id);
+    if (tacheEnSurbrillanceId === null) return;
+    const minuteur = window.setTimeout(() => setTacheEnSurbrillanceId(null), DUREE_SURBRILLANCE_MS);
+    return () => window.clearTimeout(minuteur);
+  }, [tacheEnSurbrillanceId]);
+
+  // Ouvre le jour de la tâche visée par un lien dès qu'elle est dans `taches`
+  // (déjà là, ou après une lecture en cours).
+  useEffect(() => {
+    if (!tacheCible || !taches) return;
+    const cible = taches.find((t) => t.id === tacheCible);
+    if (!cible?.echeance && tachesFetching) return;
+    // Synchronisation ponctuelle avec une donnée arrivée de façon asynchrone :
+    // `tacheCible` repasse à null, l'effet ne s'enchaîne pas.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTacheCible(null);
+    if (!cible?.echeance) {
+      showToast("Tâche introuvable dans l'agenda : supprimée ou sans date.");
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taches]);
+    setSelectedDate(parseISODate(cible.echeance));
+    // La carte en surbrillance n'existe que dans la vue Jour.
+    setVueChoisie("jour");
+    setTacheEnSurbrillanceId(cible.id);
+  }, [taches, tacheCible, tachesFetching]);
 
-  // Nettoie le paramètre ?tache= de l'URL une fois lu ci-dessus, pour éviter
-  // que le comportement se répète à chaque re-render/navigation ultérieure
-  // dans la session (ex. retour en arrière, refetch de `taches`).
+  // Retire le lien de l'URL une fois lu, pour qu'il ne se rejoue pas (retour
+  // arrière, rechargement).
   useEffect(() => {
-    if (!searchParams.get("tache") && !searchParams.get("date")) return;
+    if (!tacheLien && !dateLien) return;
     const params = new URLSearchParams(searchParams.toString());
     params.delete("tache");
     params.delete("date");
     router.replace(params.toString() ? `/agenda?${params.toString()}` : "/agenda", { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [tacheLien, dateLien]);
   // Sens du dernier changement de période (1 = vers la suivante, -1 = vers
   // la précédente), pilote le sens de la transition CSS ci-dessous. Mis à
   // jour aussi bien par le swipe que par les flèches ‹/› déjà existantes
@@ -276,12 +306,16 @@ export function AgendaView() {
   const swipeIgnoreElRef = useRef<HTMLElement | null>(null);
   const swipeIgnoreScrollLeftDebutRef = useRef(0);
 
-  // Une seule entrée d'historique pour les deux fenêtres (jamais ouvertes en
-  // même temps) : Retour ferme la fenêtre au lieu de quitter l'agenda.
-  useBackClose(fabOpen || evenementForm !== null, () => {
+  // Une seule entrée d'historique pour le menu « + » et les deux fenêtres (jamais
+  // ouverts en même temps) : Retour les ferme au lieu de quitter l'agenda.
+  useBackClose(menuAjoutOpen || fabOpen || evenementForm !== null, () => {
+    setMenuAjoutOpen(false);
     setFabOpen(false);
     setEvenementForm(null);
   });
+
+  // Écran quitté menu ouvert : Next le garde en mémoire, le menu y serait encore ouvert au retour.
+  useLayoutEffect(() => () => setMenuAjoutOpen(false), []);
 
   useEffect(() => {
     if (!menuAjoutOpen) return;
@@ -295,7 +329,28 @@ export function AgendaView() {
     return () => window.removeEventListener("keydown", surEchap);
   }, [menuAjoutOpen]);
 
+  // Le conteneur de période est remonté à chaque changement (animation, défilement
+  // initial) : le bouton qui avait le focus disparaît avec lui. On le retrouve dans
+  // la nouvelle période, sinon le clavier repartirait du haut de la page.
+  const periodeRef = useRef<HTMLDivElement>(null);
+  const focusARendreRef = useRef<string | null>(null);
+  // Période annoncée aux lecteurs d'écran après « précédent », « suivant », un balayage ou un raccourci.
+  const [annonce, setAnnonce] = useState("");
+  const clePeriode = `${view}-${periodKey(view, selectedDate)}`;
+  function retenirFocus() {
+    const actif = document.activeElement;
+    if (!(actif instanceof HTMLElement) || !periodeRef.current?.contains(actif)) return;
+    focusARendreRef.current = actif.dataset.navPeriode ?? "titre";
+  }
+  useLayoutEffect(() => {
+    const cible = focusARendreRef.current;
+    focusARendreRef.current = null;
+    if (!cible || (document.activeElement && document.activeElement !== document.body)) return;
+    periodeRef.current?.querySelector<HTMLElement>(`[data-nav-periode="${cible}"]`)?.focus({ preventScroll: true });
+  }, [clePeriode]);
+
   function selectDay(date: Date) {
+    retenirFocus();
     setSelectedDate(date);
     setView("jour");
   }
@@ -322,23 +377,17 @@ export function AgendaView() {
     // La confirmation précédente (« Événement modifié ») serait périmée et
     // contradictoire sous « supprimé · Annuler » : on la retire.
     dismissInfoToasts();
-    const retirer = () =>
-      setEvenementsMasques((m) => {
-        const suivant = new Set(m);
-        suivant.delete(evenement.id);
-        return suivant;
-      });
     supprimerAvecAnnulation({
       texte: evenement.recurrence_frequence
         ? `« ${evenement.titre} » supprimé, avec toutes ses dates`
         : `« ${evenement.titre} » supprimé`,
       ariaLabel: `Annuler la suppression de « ${evenement.titre} »`,
-      masquer: () => setEvenementsMasques((m) => new Set(m).add(evenement.id)),
-      restaurer: retirer,
+      // Reste masqué après la suppression : une relecture en échec ne le fait pas réapparaître.
+      masque: { type: TYPE_MASQUE, id: evenement.id },
       supprimer: () => deleteEvenement(evenement.id),
       erreur: `Impossible de supprimer « ${evenement.titre} ». Réessaie.`,
       onSupprime: () => {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.evenements }).then(retirer);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.evenements });
       },
     });
   }
@@ -346,6 +395,10 @@ export function AgendaView() {
   function handleChangeDate(date: Date) {
     if (date.getTime() > selectedDate.getTime()) setDirection(1);
     else if (date.getTime() < selectedDate.getTime()) setDirection(-1);
+    if (periodKey(view, date) !== periodKey(view, selectedDate)) {
+      retenirFocus();
+      setAnnonce(titrePeriode(view, date));
+    }
     setSelectedDate(date);
   }
 
@@ -416,6 +469,13 @@ export function AgendaView() {
     }
   }
 
+  // Geste interrompu par le système (notification, défilement natif) : rien à conclure.
+  function gererToucheAnnulee() {
+    toucheDebutRef.current = null;
+    swipeAnnulePourGesteRef.current = false;
+    swipeIgnoreElRef.current = null;
+  }
+
   function gererToucheFin(e: React.TouchEvent<HTMLDivElement>) {
     // Un doigt levé alors qu'un autre reste posé : fin de pinch, pas swipe.
     if (e.touches.length > 0) return;
@@ -443,6 +503,10 @@ export function AgendaView() {
 
     changerPeriode(deltaX < 0 ? 1 : -1);
   }
+
+  // La Liste n'a pas de jour choisi : y ajouter part d'aujourd'hui, pas de la
+  // période laissée dans une autre vue (invisible ici).
+  const dateAjout = toISODate(view === "liste" ? startOfToday() : selectedDate);
 
   return (
     // pb-12 : les dernières cartes se dégagent du « + » flottant (comme Tâches).
@@ -519,7 +583,7 @@ export function AgendaView() {
             <AddTaskForm
               listes={listes}
               tags={tags}
-              defaultEcheance={toISODate(selectedDate)}
+              defaultEcheance={dateAjout}
               onDone={(_id, avertissement) => {
                 setFabOpen(false);
                 queryClient.invalidateQueries({ queryKey: queryKeys.taches });
@@ -541,7 +605,7 @@ export function AgendaView() {
           >
             <EvenementForm
               evenement={evenementForm.evenement}
-              dateParDefaut={toISODate(selectedDate)}
+              dateParDefaut={dateAjout}
               heureInitiale={evenementForm.heure}
               onSaved={() => {
                 setEvenementForm(null);
@@ -566,6 +630,15 @@ export function AgendaView() {
         glissant
       />
 
+      <p role="status" className="sr-only">
+        {annonce}
+      </p>
+
+      {evenementsHorsLigne && taches && (
+        <p role="status" className="text-center text-small text-ink-2">
+          Pas de connexion : les événements de cette période s&apos;afficheront au retour du réseau.
+        </p>
+      )}
       {evenementsError && (
         <ErrorInline
           message="Événements indisponibles : ceux affichés peuvent être incomplets."
@@ -583,6 +656,9 @@ export function AgendaView() {
           <Skeleton className="h-11 w-full rounded-2xl" />
           <Skeleton className="h-[55vh] w-full rounded-card" />
         </div>
+      ) : !taches && tachesEnPause ? (
+        // Hors ligne, TanStack Query attend le réseau puis reprend seul : « Réessayer » n'y ferait rien.
+        <ErrorInline niveau={2} message="Pas de connexion : l'agenda s'affichera au retour du réseau." />
       ) : etatListe === "erreur" || !taches ? (
         <div className="flex flex-col items-center gap-3 py-4 text-center" role="alert">
           <p className={errorText}>Erreur de chargement de l&apos;agenda. Réessaie.</p>
@@ -593,9 +669,15 @@ export function AgendaView() {
       ) : (
         <>
           {view !== "liste" && (
-            <div onTouchStart={gererToucheDebut} onTouchMove={gererToucheMove} onTouchEnd={gererToucheFin}>
+            <div
+              ref={periodeRef}
+              onTouchStart={gererToucheDebut}
+              onTouchMove={gererToucheMove}
+              onTouchEnd={gererToucheFin}
+              onTouchCancel={gererToucheAnnulee}
+            >
               <div
-                key={periodKey(view, selectedDate)}
+                key={clePeriode}
                 className={direction === 1 ? "agenda-glisse-suivant" : "agenda-glisse-precedent"}
               >
                 {view === "jour" && (
@@ -614,6 +696,7 @@ export function AgendaView() {
                     onSelectEvenement={(evenement) => setEvenementForm({ evenement })}
                     onCreerEvenement={(heure) => setEvenementForm({ heure })}
                     evenementsFiables={evenementsFiables}
+                    evenementsEnChargement={evenementsEnChargement}
                   />
                 )}
                 {view === "semaine" && (
@@ -661,6 +744,7 @@ export function AgendaView() {
               tags={tags}
               onSelectEvenement={(evenement) => setEvenementForm({ evenement })}
               fenetreEvenements={{ debut: fenetreDebut, fin: fenetreFin }}
+              evenementsFiables={evenementsFiables}
               evenementsEnChargement={evenementsEnChargement}
             />
           )}
