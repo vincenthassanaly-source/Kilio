@@ -250,6 +250,15 @@ describe("reorderNoteItems", () => {
     expect(etat.updateTag).toHaveBeenCalledWith("notes");
   });
 
+  it("sépare deux éléments de même position", async () => {
+    const egaux = [{ id: "a", position: 0 }, { id: "b", position: 0 }];
+    const fake = brancher((a) => (a.action === "select" ? { data: egaux } : undefined));
+    await reorderNoteItems(ID, "b", "haut");
+    expect(ecritures(fake.appels, "note_items", "update").map((m) => [m.payload, m.filtres[0]])).toEqual([
+      [{ position: 1 }, ["eq", "id", "a"]],
+    ]);
+  });
+
   it("ne fait rien aux extrémités ni pour un élément inconnu", async () => {
     const fake = brancher((a) => (a.action === "select" ? { data: items } : undefined));
     await reorderNoteItems(ID, "a", "haut");

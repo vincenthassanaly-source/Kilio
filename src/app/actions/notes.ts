@@ -47,7 +47,8 @@ function parseTagFields(formData: FormData): { tagIds: string[]; nouveauxNoms: s
     ...new Set(
       String(formData.get("nouveaux_tags") ?? "")
         .split(",")
-        .map((n) => n.trim())
+        // « #perso » tapé avec son dièse : l'affichage l'ajoute déjà.
+        .map((n) => n.trim().replace(/^#+\s*/, ""))
         .filter((n) => n && n.length <= LONGUEURS_NOTE.tag)
     ),
   ].slice(0, LONGUEURS_NOTE.tags);
@@ -162,9 +163,19 @@ export async function updateNote(
     return { error: tagError instanceof Error ? tagError.message : "Les tags n'ont pas pu être enregistrés. Réessaie." };
   }
 
-  // Les items d'une checklist existante sont gérés en direct depuis la
-  // carte/le formulaire d'édition via addNoteItem/toggleNoteItem/
-  // updateNoteItemLibelle/deleteNoteItem/reorderNoteItems, pas ici.
+  // Les items d'une checklist existante s'enregistrent au fil de l'eau ; seul
+  // celui tapé sans toucher « Ajouter » arrive avec le formulaire.
+  if (parsed.value.type === "checklist") {
+    try {
+      for (const libelle of parseItemLibelles(formData)) await insererItem(supabase, id, libelle);
+    } catch (itemError) {
+      console.error("updateNote items:", itemError);
+      revalidatePath("/notes");
+      updateTag(NOTES_TAG);
+      return { error: "Le dernier item n'a pas pu être ajouté. Réessaie." };
+    }
+  }
+
   revalidatePath("/notes");
   updateTag(NOTES_TAG);
   return { error: null };
@@ -194,14 +205,8 @@ export async function toggleEpingle(id: string, epingle: boolean) {
 
 // --- Items de checklist ---
 
-export async function addNoteItem(noteId: string, libelle: string) {
-  if (!estUuid(noteId)) throw new Error("Note introuvable.");
-  const trimmed = libelle.trim();
-  if (!trimmed) throw new Error("Le libellé de l'item est requis.");
-  if (trimmed.length > LONGUEURS_NOTE.item) throw new Error("Le libellé de l'item est trop long.");
-
-  const supabase = createAdminClient();
-
+/** Ajoute un item à la suite de la checklist. */
+async function insererItem(supabase: SupabaseClient, noteId: string, libelle: string) {
   const { data: dernier } = await supabase
     .from("note_items")
     .select("position")
@@ -212,9 +217,20 @@ export async function addNoteItem(noteId: string, libelle: string) {
 
   const { error } = await supabase
     .from("note_items")
-    .insert({ note_id: noteId, libelle: trimmed, position: (dernier?.position ?? -1) + 1 });
+    .insert({ note_id: noteId, libelle, position: (dernier?.position ?? -1) + 1 });
 
   if (error) throw new Error(error.message);
+}
+
+export async function addNoteItem(noteId: string, libelle: string) {
+  if (!estUuid(noteId)) throw new Error("Note introuvable.");
+  const trimmed = libelle.trim();
+  if (!trimmed) throw new Error("Le libellé de l'item est requis.");
+  if (trimmed.length > LONGUEURS_NOTE.item) throw new Error("Le libellé de l'item est trop long.");
+
+  const supabase = createAdminClient();
+
+  await insererItem(supabase, noteId, trimmed);
 
   revalidatePath("/notes");
   updateTag(NOTES_TAG);
@@ -279,16 +295,18 @@ export async function reorderNoteItems(noteId: string, id: string, direction: "h
   const voisinIndex = direction === "haut" ? index - 1 : index + 1;
   if (voisinIndex < 0 || voisinIndex >= items.length) return;
 
-  const actuel = items[index];
-  const voisin = items[voisinIndex];
-
-  const [{ error: err1 }, { error: err2 }] = await Promise.all([
-    supabase.from("note_items").update({ position: voisin.position }).eq("id", actuel.id),
-    supabase.from("note_items").update({ position: actuel.position }).eq("id", voisin.id),
-  ]);
-
-  if (err1) throw new Error(err1.message);
-  if (err2) throw new Error(err2.message);
+  // Positions recalculées d'après l'ordre voulu, pas échangées : deux items de
+  // même position (ajoutés en même temps) ne bougeaient jamais.
+  const ordre = items.map((item) => item.id);
+  [ordre[index], ordre[voisinIndex]] = [ordre[voisinIndex], ordre[index]];
+  const resultats = await Promise.all(
+    items.flatMap((item) => {
+      const position = ordre.indexOf(item.id);
+      return position === item.position ? [] : [supabase.from("note_items").update({ position }).eq("id", item.id)];
+    })
+  );
+  const echec = resultats.find((r) => r.error)?.error;
+  if (echec) throw new Error(echec.message);
 
   revalidatePath("/notes");
   updateTag(NOTES_TAG);

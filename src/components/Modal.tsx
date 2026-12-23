@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, type ReactNode } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion, useIsPresent, useReducedMotion } from "framer-motion";
 import { Portal } from "@/components/Portal";
 import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { useUneFois } from "@/hooks/useUneFois";
@@ -28,7 +28,13 @@ export function Modal({
   const reduceMotion = useReducedMotion() ?? false;
   const titreId = useId();
   const feuilleRef = useRef<HTMLDivElement>(null);
-  const fermer = useUneFois(onClose);
+  // Animation de sortie : la feuille est déjà fermée pour l'appelant. Un tap qui
+  // tombe encore dessus renvoyait le formulaire (fiche ajoutée en double) ; il
+  // est absorbé, sans atteindre l'écran derrière.
+  const present = useIsPresent();
+  const fermer = useUneFois(() => {
+    if (present) onClose();
+  });
   useDialogFocus(feuilleRef, fermer);
 
   return (
@@ -44,6 +50,7 @@ export function Modal({
         <motion.div
           ref={feuilleRef}
           tabIndex={-1}
+          inert={!present}
           initial={{ y: "100%" }}
           animate={{ y: 0 }}
           exit={{ y: "100%" }}

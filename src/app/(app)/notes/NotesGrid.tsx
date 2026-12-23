@@ -1,15 +1,16 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getNotesAvecRelations, type NoteAvecRelations } from "@/app/actions/notes";
 import { nombreDeColonnes, repartirEnColonnes } from "@/lib/notes/colonnes";
-import type { Tables } from "@/lib/supabase/types";
 import { getTags } from "@/app/actions/taches";
 import { normalizeSearch } from "@/lib/normalize";
 import { queryKeys } from "@/lib/query/keys";
+import { useMasques } from "@/lib/actions/elementsMasques";
 import { NoteCard } from "./NoteCard";
+import { MASQUE_NOTE, NoteFeuille, type ModeFeuille } from "./NoteFeuille";
 import { AddNoteToggle } from "./AddNoteToggle";
 import { GridSkeleton } from "@/components/skeletons/GridSkeleton";
 import { input, linkButton, pillTag, sectionTitle, zoneTapPill } from "@/lib/ui";
@@ -28,7 +29,7 @@ const PASTILLE_FILTRE_ACTIVE = "shrink-0 rounded-full bg-kcal-soft px-2.5 py-1 t
 // deuxième note est à droite de la première, plus sous toute la colonne
 // de gauche comme avec `columns-2`. Une seule colonne quand le texte est
 // agrandi et que la grille devient trop étroite (voir nombreDeColonnes).
-function GrilleNotes({ notes, tags }: { notes: NoteAvecRelations[]; tags: Tables<"tags">[] }) {
+function GrilleNotes({ notes, onOuvrir }: { notes: NoteAvecRelations[]; onOuvrir: (note: NoteAvecRelations) => void }) {
   const grilleRef = useRef<HTMLDivElement>(null);
   const [colonnes, setColonnes] = useState<1 | 2>(2);
 
@@ -51,7 +52,7 @@ function GrilleNotes({ notes, tags }: { notes: NoteAvecRelations[]; tags: Tables
         <ul key={index} className="flex min-w-0 flex-col gap-3">
           <AnimatePresence initial={false}>
             {colonne.map((note) => (
-              <NoteCard key={note.id} note={note} tags={tags} />
+              <NoteCard key={note.id} note={note} onOuvrir={onOuvrir} />
             ))}
           </AnimatePresence>
         </ul>
@@ -67,10 +68,21 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
   const [choixTags, setChoixTags] = useState<string[] | null>(null);
   const queryClient = useQueryClient();
 
-  const { data: notes, isLoading, isError, refetch } = useQuery({
+  const { data: toutes, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.notes,
     queryFn: getNotesAvecRelations,
   });
+  // Notes en cours de suppression (toast « Annuler » affiché) : retirées de la
+  // liste elle-même, donc sans trou dans la grille ni retour après un filtre.
+  const masques = useMasques(MASQUE_NOTE);
+  const notes = useMemo(
+    () => (toutes && masques.size > 0 ? toutes.filter((n) => !masques.has(n.id)) : toutes),
+    [toutes, masques]
+  );
+  // Feuille ouverte : gardée ici, pas dans la tuile (voir NoteFeuille). La copie
+  // prise à l'ouverture sert si la note quitte la liste pendant l'édition.
+  const [feuille, setFeuille] = useState<{ note: NoteAvecRelations; mode: ModeFeuille } | null>(null);
+  const ouvrir = useCallback((note: NoteAvecRelations) => setFeuille({ note, mode: "view" }), []);
   const { data: tags = [] } = useQuery({ queryKey: queryKeys.tags, queryFn: getTags });
 
   // `?tag=idees` : filtre actif dès que les tags sont chargés.
@@ -198,7 +210,7 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
               {epinglees.length > 0 && (
                 <section aria-labelledby="notes-epinglees" className="flex flex-col gap-2">
                   <h2 id="notes-epinglees" className={sectionTitle}>Épinglées</h2>
-                  <GrilleNotes notes={epinglees} tags={tags} />
+                  <GrilleNotes notes={epinglees} onOuvrir={ouvrir} />
                 </section>
               )}
               {autres.length > 0 && (
@@ -208,12 +220,21 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
                       Autres
                     </h2>
                   )}
-                  <GrilleNotes notes={autres} tags={tags} />
+                  <GrilleNotes notes={autres} onOuvrir={ouvrir} />
                 </section>
               )}
             </>
           )}
         </>
+      )}
+      {feuille && (
+        <NoteFeuille
+          key={feuille.note.id}
+          note={toutes?.find((n) => n.id === feuille.note.id) ?? feuille.note}
+          tags={tags}
+          mode={feuille.mode}
+          onMode={(mode) => setFeuille({ note: feuille.note, mode })}
+        />
       )}
     </div>
     </PullToRefresh>

@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
 import { NoteCard } from "./NoteCard";
+import { NoteFeuille, type ModeFeuille } from "./NoteFeuille";
 import { queryKeys } from "@/lib/query/keys";
 import { makeNote } from "@/test/fixtures";
 import type { NoteAvecRelations } from "@/app/actions/notes";
@@ -34,10 +36,20 @@ import { enqueueAction } from "@/lib/offline/queue";
 import { supprimerTaches } from "@/app/actions/taches";
 import { showActionToast } from "@/components/toast/toast-store";
 
+function NoteEtFeuille({ note }: { note: NoteAvecRelations }) {
+  const [mode, setMode] = useState<ModeFeuille>("closed");
+  return (
+    <>
+      <NoteCard note={note} onOuvrir={() => setMode("view")} />
+      <NoteFeuille note={note} tags={[]} mode={mode} onMode={setMode} />
+    </>
+  );
+}
+
 function renderWithClient(client: QueryClient, note: NoteAvecRelations) {
   return render(
     <QueryClientProvider client={client}>
-      <NoteCard note={note} tags={[]} />
+      <NoteEtFeuille note={note} />
     </QueryClientProvider>
   );
 }

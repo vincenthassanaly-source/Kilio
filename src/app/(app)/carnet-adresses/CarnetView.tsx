@@ -67,7 +67,8 @@ export function CarnetView() {
     queryClient.setQueryData<Contact[]>(queryKeys.contacts, (avant = []) =>
       [...avant.filter((c) => c.id !== contact.id), contact].sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
     );
-    fermer();
+    // Enregistrement terminé après coup : une autre fiche ouverte entre-temps reste ouverte.
+    setFeuille((courante) => (courante === feuille ? null : courante));
   }
 
   function supprimer(contact: Contact) {
@@ -115,7 +116,7 @@ export function CarnetView() {
               type="search"
               value={recherche}
               onChange={(e) => setRecherche(e.target.value)}
-              placeholder="Nom, rôle ou ville…"
+              placeholder="Nom, rôle, ville, numéro…"
               aria-label="Chercher un contact"
               autoComplete="off"
               enterKeyHint="search"
@@ -139,9 +140,9 @@ export function CarnetView() {
                   type="button"
                   onClick={() => setRole(r === roleActif ? "" : r)}
                   aria-pressed={r === roleActif}
-                  className={`${chipBase} ${zoneTapPill} whitespace-nowrap ${r === roleActif ? CHIP_ACTIF : CHIP_INACTIF}`}
+                  className={`${chipBase} ${zoneTapPill} max-w-60 ${r === roleActif ? CHIP_ACTIF : CHIP_INACTIF}`}
                 >
-                  {r}
+                  <span className="block truncate">{r}</span>
                 </button>
               ))}
             </div>
@@ -170,7 +171,7 @@ export function CarnetView() {
             <div className="flex flex-col gap-5">
               {grouperParRole(visibles).map((groupe, i) => (
                 <section key={groupe.role || "sans-role"} aria-labelledby={`${idSection}-${i}`} className="flex flex-col gap-2.5">
-                  <h2 id={`${idSection}-${i}`} className={sectionTitle}>
+                  <h2 id={`${idSection}-${i}`} className={`${sectionTitle} break-words`}>
                     {groupe.role || "Sans rôle"}
                   </h2>
                   <ul className="flex flex-col gap-2.5">

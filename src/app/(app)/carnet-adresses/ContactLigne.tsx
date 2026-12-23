@@ -51,15 +51,15 @@ export function ContactLigne({
       >
         <span className="flex items-start justify-between gap-2">
           <span className="min-w-0 break-words text-body font-semibold leading-snug text-ink">{contact.nom}</span>
-          <span className="mt-0.5 flex shrink-0 items-center gap-2">
-            {afficherRole && contact.role && <span className={pillTag}>{contact.role}</span>}
-            <span className="text-ink-3">
+          <span className="mt-0.5 flex max-w-[50%] shrink-0 items-center gap-2">
+            {afficherRole && contact.role && <span className={`${pillTag} min-w-0 truncate`}>{contact.role}</span>}
+            <span className="shrink-0 text-ink-3">
               <ModifierIcon size={16} />
             </span>
           </span>
         </span>
         {aDuDetail && (
-          <span id={idDetail} className="flex flex-col gap-1">
+          <span id={idDetail} className="flex min-w-0 flex-col gap-1 break-words">
             {contact.telephone && <span className={metaText}>{contact.telephone}</span>}
             {lieu && <span className="text-small text-ink-2 text-pretty">{lieu}</span>}
             {contact.note && <span className="line-clamp-2 text-small text-ink-3 text-pretty">{contact.note}</span>}

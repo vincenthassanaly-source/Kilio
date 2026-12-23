@@ -11,6 +11,8 @@ afterEach(cleanup);
 
 vi.mock("@/app/actions/notes", () => ({
   toggleNoteItem: vi.fn(),
+  deleteNote: vi.fn(),
+  toggleEpingle: vi.fn(),
   addNoteItem: vi.fn(),
   deleteNoteItem: vi.fn(),
   reorderNoteItems: vi.fn(),

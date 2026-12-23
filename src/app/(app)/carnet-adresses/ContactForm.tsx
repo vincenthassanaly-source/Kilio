@@ -1,12 +1,14 @@
 "use client";
 
-import { useId, useRef, useState, type HTMLInputTypeAttribute } from "react";
+import { useEffect, useId, useRef, useState, type HTMLInputTypeAttribute } from "react";
 import { creerContact, interpreterContact, modifierContact } from "@/app/actions/carnet-adresses";
+import { showErrorToast } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
 import {
   CONTACT_VIDE,
   LONGUEURS_MAX,
   LONGUEUR_MAX_PHRASE,
+  completerSaisie,
   nettoyerContact,
   versSaisie,
   type Contact,
@@ -85,6 +87,17 @@ export function ContactForm({
   const [erreur, setErreur] = useState<string | null>(null);
   const [erreurPhrase, setErreurPhrase] = useState<string | null>(null);
 
+  /** Dernière fiche lue dans la phrase : une nouvelle lecture peut la remplacer. */
+  const derniereLecture = useRef<ContactSaisie>(CONTACT_VIDE);
+  // Feuille refermée pendant l'envoi : l'échec s'annonce en toast, pas dans un formulaire disparu.
+  const monte = useRef(true);
+  useEffect(() => {
+    monte.current = true;
+    return () => {
+      monte.current = false;
+    };
+  }, []);
+
   const idChamp = (cle: Cle) => `${uid}-${cle}`;
   const idErreur = (cle: Cle) => `${uid}-${cle}-erreur`;
   const idAide = `${uid}-aide`;
@@ -112,7 +125,9 @@ export function ContactForm({
     });
     setLecture(false);
     if (resultat.ok) {
-      setChamps(resultat.data);
+      const avant = derniereLecture.current;
+      derniereLecture.current = resultat.data;
+      setChamps((saisie) => completerSaisie(saisie, resultat.data, avant));
       setErreurChamp(null);
       setPrerempli(true);
     } else {
@@ -144,7 +159,8 @@ export function ContactForm({
     });
     setEnvoi(false);
     if (resultat.ok) onEnregistre(resultat.data);
-    else setErreur(resultat.error);
+    else if (monte.current) setErreur(resultat.error);
+    else showErrorToast(resultat.error);
   }
 
   const messageErreur = (cle: Cle) =>

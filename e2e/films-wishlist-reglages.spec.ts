@@ -1,7 +1,7 @@
 // Parcours réels des modules Wishlist, Films, Séries, Collection, Revue et Réglages : saisies limites, pannes
 // simulées, retour système, relecture après enregistrement.
 import { expect, test, type Page } from "@playwright/test";
-import { ecritures, reinitialiserMock, simulerPanne } from "./ecritures";
+import { ecritures, reinitialiserMock, simulerPanneDurable } from "./ecritures";
 
 test.beforeEach(async () => reinitialiserMock());
 test.afterEach(async () => reinitialiserMock());
@@ -21,10 +21,10 @@ test("wishlist : ajout, panne, nom très long, modification, suppression annulé
   await feuille.getByRole("button", { name: "Ajouter", exact: true }).click();
   await expect(feuille.getByRole("alert")).toContainText("prix");
   await feuille.getByLabel(/Prix/).fill("1 200,50");
-  await simulerPanne({ tables: ["wishlist_items"] });
+  await simulerPanneDurable({ tables: ["wishlist_items"] });
   await feuille.getByRole("button", { name: "Ajouter", exact: true }).click();
   await expect(feuille.getByRole("alert")).toContainText("n'a pas pu être ajouté");
-  await simulerPanne();
+  await simulerPanneDurable();
   await feuille.getByRole("button", { name: "Ajouter", exact: true }).dblclick();
   await expect(feuille).toHaveCount(0);
   await expect(page.getByText("AnticonstitutionnellementAnti")).toHaveCount(1);
