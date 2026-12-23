@@ -91,9 +91,9 @@ test("fichier retiré puis « Enregistrer » : il ne réapparaît pas sur la fic
   await expect(page.getByRole("button", { name: "Agrandir le verso" })).toBeVisible();
   await page.getByRole("button", { name: "Modifier", exact: true }).click();
   await page.getByRole("button", { name: "Supprimer le verso" }).click();
-  // Entrée plutôt que « Enregistrer » : sur grand écran, le toast « Annuler » recouvre ce bouton
-  // pendant tout son délai, celui justement qu'on vérifie ici.
-  await page.getByLabel("Nom", { exact: true }).press("Enter");
+  // Le toast « Annuler » est encore affiché : il ne doit pas recouvrir ce bouton (cas du grand écran).
+  await expect(page.getByRole("button", { name: "Annuler la suppression du verso" })).toBeVisible();
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click({ timeout: 3000 });
   await expect(page.getByRole("button", { name: "Agrandir le recto" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Agrandir le verso" })).toHaveCount(0);
   await page.getByRole("button", { name: "Annuler la suppression du verso" }).click();

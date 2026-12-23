@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { placerMenu } from "@/lib/placerMenu";
 
 const item =
   "flex min-h-11 w-full items-center px-3.5 text-left text-body font-medium text-ink transition-colors hover:bg-surface-alt active:bg-surface-alt disabled:opacity-40 focus-visible:bg-surface-alt focus-visible:outline-none";
@@ -27,8 +28,10 @@ export function MenuHabitude({
 
   const choix = () => Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
 
-  useEffect(() => {
-    if (ouvert) choix()[0]?.focus();
+  useLayoutEffect(() => {
+    if (!ouvert) return;
+    placerMenu(menu.current);
+    choix()[0]?.focus();
   }, [ouvert]);
 
   useEffect(() => {
