@@ -3,8 +3,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import { ecritures, reinitialiserMock } from "./ecritures";
 
-test.beforeEach(async () => {
+test.beforeEach(async ({ page }) => {
   await reinitialiserMock();
+  // Réseau privé du rig : le navigateur s'y croit hors ligne et la file ne se rejouerait pas.
+  await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => true }));
 });
 
 const LONG = "https://exemple.fr/" + "a".repeat(180);

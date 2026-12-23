@@ -42,13 +42,14 @@ test("parti : le bouton Retour ferme le formulaire sans quitter Opinions", async
   await expect(page.getByRole("dialog", { name: "Nouveau parti" })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("dialog")).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Les partis" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Les partis", exact: true })).toBeVisible();
 });
 
 test("proposition : lu, favori, modification et suppression annulée", async ({ page }) => {
   await page.goto("/opinions?onglet=partis");
   await page.getByRole("button", { name: /^PE/ }).click();
-  await page.getByRole("checkbox", { name: "Lu" }).first().check();
+  await page.getByRole("checkbox", { name: "Lu" }).first().click();
+  await expect(page.getByRole("checkbox", { name: "Lu" }).first()).toBeChecked();
   await page.getByRole("button", { name: "Mettre en favori" }).first().click();
   await expect.poll(async () => (await ecritures("opinions_propositions", "PATCH")).length).toBe(2);
   await page.getByRole("button", { name: "Actions de la proposition" }).first().click();

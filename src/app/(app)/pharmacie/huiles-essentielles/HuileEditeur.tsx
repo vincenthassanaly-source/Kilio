@@ -77,6 +77,17 @@ function Champ({ libelle, children }: { libelle: string; children: ReactNode }) 
   );
 }
 
+/** Exécute `suite` une fois le prochain retour d'historique traité (ou après 400 ms s'il n'y en a pas). */
+function apresRetour(suite: () => void) {
+  const lancer = () => {
+    window.removeEventListener("popstate", lancer);
+    window.clearTimeout(secours);
+    window.setTimeout(suite, 0);
+  };
+  const secours = window.setTimeout(lancer, 400);
+  window.addEventListener("popstate", lancer);
+}
+
 function basculer(liste: string[], cle: string, actif: boolean): string[] {
   return actif ? [...liste.filter((c) => c !== cle), cle] : liste.filter((c) => c !== cle);
 }
@@ -120,8 +131,10 @@ export function HuileEditeur({ huile, huiles, onClose }: { huile?: PharmaHuile; 
       } else {
         showToast(huile ? "Fiche enregistrée" : "Huile ajoutée");
       }
+      // La fermeture retire l'entrée d'historique de la feuille (`history.back()`,
+      // asynchrone) : naviguer avant ce retour l'annulait, on restait sur la liste.
+      if (creee) apresRetour(() => router.push(`/pharmacie/huiles-essentielles/${creee.id}`));
       onClose();
-      if (creee) router.push(`/pharmacie/huiles-essentielles/${creee.id}`);
     });
   }
 
