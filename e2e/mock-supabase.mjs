@@ -516,6 +516,12 @@ function officineRpc(nom, a) {
   return null;
 }
 
+// Valeurs par défaut des colonnes, comme Postgres à l'insertion : sans elles, un menu
+// ajouté n'était ni « mangé » ni « à manger » et les filtres `.eq("mange", false)` l'écartaient.
+const VALEURS_PAR_DEFAUT = {
+  menus_repas: { mange: false, journal_repas_id: null },
+};
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
 
@@ -580,6 +586,7 @@ const server = http.createServer(async (req, res) => {
         id: randomUUID(),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
+        ...VALEURS_PAR_DEFAUT[table],
         ...row,
       }));
       // Un upsert sans `on_conflict` (supabase-js : clé primaire implicite)
