@@ -27,20 +27,49 @@ Journal d'avancement et cadre commun. Il sert à reprendre la mission après une
 - Rester dans son périmètre ; un problème hors périmètre est signalé, pas corrigé.
 - Compte rendu final (court) : branche et commits (SHA), bugs corrigés, choix appliqués, choix à laisser à Vincent, idées, non vérifié.
 
-## Lots
+## Bilan (2026-12-23 au matin)
 
-| Vague | Lot | Périmètre | État |
-|---|---|---|---|
-| 1 | A | Aujourd'hui, coque, barre du bas, Plus, saisie rapide et naturelle, recherche globale | à lancer |
-| 1 | B | Tâches, Agenda | à lancer |
-| 1 | C | Habitudes, Courses | à lancer |
-| 1 | D | Transversal : hors ligne, file de synchro, service worker, dates et fuseaux, notifications push, Edge Functions | à lancer |
-| 1 | E | Nutrition, recettes, Musculation | à lancer |
-| 2 | F | Pharmacie, Officine, Opinions | en attente |
-| 2 | G | Notes, Journal, Documents, Carnet d'adresses | en attente |
-| 2 | H | Collection, Films, Séries, Wishlist, Revue, Réglages | en attente |
-| 3 | I | Finitions visuelles transverses (mobile, texte agrandi, cibles tactiles, liste « à décider ») | en attente |
+Arrêt des agents Opus vers 3h (Paris) puis à nouveau ensuite : limite d'utilisation de 5 heures, puis limite **hebdomadaire** (remise à zéro le 24 décembre à 9h UTC).
 
-## Journal
+| Lot | Périmètre | État |
+|---|---|---|
+| A | Accueil, coque, saisie rapide, recherche, Plus | terminé, intégré |
+| B | Tâches, Agenda | terminé, intégré |
+| C | Habitudes, Courses | terminé, intégré |
+| D | Hors ligne, dates, notifications | terminé, intégré (Edge Functions à déployer) |
+| E | Nutrition, Musculation | interrompu après ses correctifs, intégré, sans compte rendu |
+| F | Pharmacie, Officine, Opinions | interrompu après ses correctifs, intégré, sans compte rendu |
+| G | Notes, Journal, Documents, Carnet d'adresses | **non fait** |
+| H | Collection, Films, Séries, Wishlist, Revue, Réglages | **non fait** |
+| I | Finitions visuelles transverses | **non fait** |
 
-- 2026-12-22 23:20 (Paris) : base de départ lint 0 erreur, typecheck 0 erreur, 3455 tests verts. Tâches planifiées « reprise » (horaire) et « rapport final » (8h21) créées.
+Aucune migration appliquée, aucune Edge Function déployée, aucune donnée touchée.
+
+## Principaux bugs corrigés
+
+- Données : notes d'événement effacées à la modification ; coches et séries d'habitudes fausses au-delà de 1000 entrées ; correction de séance qui pouvait supprimer des données ; rejeu hors ligne dans le désordre ou abandonné ; fiches en double (notes, huiles, opinions).
+- Dates : « aujourd'hui » après minuit ; récurrences du 29, 30 et 31 (tâches, calendrier exporté) ; changement d'heure ; échéances de révision en jours de Paris.
+- Calculs : ingrédient en pièces compté en grammes (3 œufs = 3 g) ; « 1.5 L » lu « 5 L » dans les Courses.
+- Usage : double tap ou double Échap qui quittait la page ; bandeau de séance par-dessus le bouton « + » ; recherche sensible aux accents ; saisie perdue après une erreur réseau.
+
+## À faire par toi (ou sur ton accord)
+
+1. **Edge Functions** à redéployer (les correctifs de notifications n'agissent qu'après) : `envoyer-rappels-taches`, `envoyer-briefing-matin`, `envoyer-rappel-vidage`, `envoyer-alertes-nutrition`, `envoyer-rappel-repos`, `nettoyage-auto`. Toutes avec `verify_jwt`. Ne pas toucher `envoyer-revue-hebdo`.
+2. **Migration** `supabase/migrations/20261222230000_taches_recurrence_jour.sql` (colonne facultative, non destructive) : sans elle, une tâche du 31 calée en février ne revient pas au 31.
+3. Vérifier que le cron `bilan-hebdo` ne tourne plus (sinon deux notifications hebdomadaires).
+
+## Choix pour toi
+
+- Corriger un jour passé depuis l'Historique des habitudes (recommandé).
+- Zones tactiles sous 44 px (coche de tâche 22 px, filtres 41 px).
+- Événements sur plusieurs jours ; modifier une seule date d'une série.
+- Proposer les notes dès la création d'un événement ; masquer les tâches terminées dans la recherche.
+- Fonctions déployées mais absentes du dépôt (`envoyer-bilan-hebdo`, `envoyer-rappels-documents`, `envoyer-rappels-seances`, `tmp-import-docs-balcons`) : à supprimer après vérification de leurs crons.
+
+## Choix appliqués (réversibles)
+
+Pastille « Hors ligne » en bas ; action hors ligne abandonnée après 24 h ; 15 min de tolérance sur les rappels ; minuit enregistré 23:59 ; Historique des habitudes arrêté au mois en cours ; objectif d'habitude entre 0,01 et 100 000.
+
+## Non vérifié
+
+Téléphone réel, vraies notifications push, vraie base, envoi réel de photos, Edge Functions sous Deno.
