@@ -83,10 +83,10 @@ test("textes très longs : rien ne déborde de l'écran", async ({ page }) => {
   const deborde = () =>
     page.evaluate(() => {
       const main = document.querySelector("main")!;
-      return [...main.querySelectorAll("li, li *, h2")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && !e.closest("[role=group]")).length;
+      return [...main.querySelectorAll("li, li *, h2")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && !e.closest("[role=group]")).map((e) => `${e.tagName} ${e.className}`.slice(0, 80));
     });
-  expect(await deborde()).toBe(0);
+  expect(await deborde()).toEqual([]);
   await page.getByRole("searchbox").fill("anticons");
   await expect(page.getByRole("button", { name: /Modifier Anticons/ })).toBeVisible();
-  expect(await deborde()).toBe(0);
+  expect(await deborde()).toEqual([]);
 });

@@ -52,7 +52,11 @@ export function ContactLigne({
         <span className="flex items-start justify-between gap-2">
           <span className="min-w-0 break-words text-body font-semibold leading-snug text-ink">{contact.nom}</span>
           <span className="mt-0.5 flex max-w-[50%] shrink-0 items-center gap-2">
-            {afficherRole && contact.role && <span className={`${pillTag} min-w-0 truncate`}>{contact.role}</span>}
+            {afficherRole && contact.role && (
+              <span className="min-w-0">
+                <span className={`${pillTag} block truncate`}>{contact.role}</span>
+              </span>
+            )}
             <span className="shrink-0 text-ink-3">
               <ModifierIcon size={16} />
             </span>

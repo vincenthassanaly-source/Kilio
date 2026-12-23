@@ -220,6 +220,7 @@ async function insererItem(supabase: SupabaseClient, noteId: string, libelle: st
     .insert({ note_id: noteId, libelle, position: (dernier?.position ?? -1) + 1 });
 
   if (error) throw new Error(error.message);
+  updateTag(NOTES_TAG);
 }
 
 export async function addNoteItem(noteId: string, libelle: string) {
@@ -233,7 +234,6 @@ export async function addNoteItem(noteId: string, libelle: string) {
   await insererItem(supabase, noteId, trimmed);
 
   revalidatePath("/notes");
-  updateTag(NOTES_TAG);
 }
 
 export async function toggleNoteItem(id: string, coche: boolean) {

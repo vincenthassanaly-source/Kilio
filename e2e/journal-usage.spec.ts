@@ -17,7 +17,7 @@ async function ajouterNote(page: Page, texte: string) {
 }
 async function ouvrirTexte(page: Page) {
   await page.getByRole("button", { name: "Plus d'actions" }).click();
-  await page.getByRole("menuitem", { name: /texte du jour/i }).click();
+  await page.getByRole("menuitem", { name: "Voir le texte" }).click();
   await expect(page.getByRole("dialog", { name: "Texte du jour" })).toBeVisible();
 }
 
@@ -57,7 +57,7 @@ test("texte supprimé, écran rouvert, note ajoutée : la note n'est pas emport�
   await page.getByRole("dialog").getByRole("button", { name: "Supprimer le texte" }).click();
   await page.getByRole("link", { name: "Calendrier" }).click();
   await expect(page.getByRole("heading", { name: "Calendrier" })).toBeVisible();
-  await page.getByRole("link", { name: "Journal", exact: true }).click();
+  await page.getByRole("link", { name: "Retour vers Journal" }).click();
   await ajouterNote(page, "Nouvelle note");
   await page.waitForTimeout(7000);
   expect((await ecritures("feuilles_vidage", "PATCH")).some((p) => p.transcription === null)).toBe(false);

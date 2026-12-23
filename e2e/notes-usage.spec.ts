@@ -24,6 +24,8 @@ async function creer(page: Page, titre: string, items?: string[]) {
   await expect(page.getByRole("button", { name: `Ouvrir la note ${titre}` })).toBeVisible();
 }
 const editer = async (page: Page, titre: string) => {
+  // Une tuile qui change de colonne est affichée deux fois le temps de son animation.
+  await expect(page.getByRole("button", { name: `Ouvrir la note ${titre}` })).toHaveCount(1);
   await page.getByRole("button", { name: `Ouvrir la note ${titre}` }).click();
   await page.getByRole("button", { name: "Modifier", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Modifier la note" })).toBeVisible();
@@ -57,6 +59,7 @@ test("supprimer une note ne ferme pas une autre note en cours d'édition", async
 test("une note supprimée ne réapparaît pas en filtrant la liste", async ({ page }) => {
   await page.goto("/notes", { waitUntil: "networkidle" });
   const t = nom("Jetable");
+  await creer(page, nom("Gardée"));
   await creer(page, t);
   await page.getByRole("button", { name: `Ouvrir la note ${t}` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Supprimer" }).click();

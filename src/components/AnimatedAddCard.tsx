@@ -1,7 +1,14 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion";
 import type { ReactNode } from "react";
+
+// Formulaire en train de se refermer : un tap de plus sur « Ajouter » pendant
+// l'animation l'envoyait une seconde fois (note en double).
+function Contenu({ children }: { children: ReactNode }) {
+  const present = useIsPresent();
+  return <div inert={!present}>{children}</div>;
+}
 
 // Anime la bascule entre le bouton "+ Ajouter" fermé (`trigger`) et le
 // formulaire ouvert (`children`) des 14 écrans qui partagent ce pattern
@@ -28,7 +35,7 @@ export function AnimatedAddCard({
     <AnimatePresence mode="wait" initial={false}>
       {open ? (
         <motion.div key="content" initial={initial} animate={animate} exit={exit} transition={transition}>
-          {children}
+          <Contenu>{children}</Contenu>
         </motion.div>
       ) : (
         <motion.div key="trigger" initial={initial} animate={animate} exit={exit} transition={transition}>

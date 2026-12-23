@@ -154,7 +154,7 @@ function NoteCardImpl({ note, onOuvrir }: { note: NoteAvecRelations; onOuvrir: (
             aria-hidden="true"
             className="text-left"
           >
-            <p className="line-clamp-6 whitespace-pre-wrap text-label text-ink-2">{note.contenu}</p>
+            <p className="line-clamp-6 whitespace-pre-wrap break-words text-label text-ink-2">{note.contenu}</p>
           </button>
         )
       ) : (
