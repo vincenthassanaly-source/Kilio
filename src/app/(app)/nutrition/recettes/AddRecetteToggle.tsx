@@ -27,7 +27,7 @@ export function AddRecetteToggle() {
   );
 
   return (
-    <AnimatedAddCard open={open} trigger={trigger}>
+    <AnimatedAddCard open={open} trigger={trigger} onEchap={() => setOpen(false)}>
       <div className={card}>
         <RecetteForm />
         <button type="button" onClick={() => setOpen(false)} className={`mt-2 ${textButton}`}>

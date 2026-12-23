@@ -1,10 +1,26 @@
 "use client";
 
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { motion, useIsPresent, useReducedMotion } from "framer-motion";
 import { Portal } from "@/components/Portal";
 import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { useUneFois } from "@/hooks/useUneFois";
+
+let feuillesOuvertes = 0;
+
+/** `data-feuille` sur <html> tant qu'une feuille est ouverte : les toasts passent alors en haut (globals.css), ils recouvraient ses boutons. */
+function useSignalerFeuille(ouverte: boolean) {
+  useLayoutEffect(() => {
+    if (!ouverte) return;
+    const { dataset } = document.documentElement;
+    feuillesOuvertes += 1;
+    dataset.feuille = "";
+    return () => {
+      feuillesOuvertes -= 1;
+      if (feuillesOuvertes === 0) delete dataset.feuille;
+    };
+  }, [ouverte]);
+}
 
 // Feuille du bas : glissée depuis le bas + fondu du fond, sur le modèle de
 // ToastHost.tsx (déjà animé via framer-motion). Ces props `initial`/`exit`
@@ -32,6 +48,7 @@ export function Modal({
   // tombe encore dessus renvoyait le formulaire (fiche ajoutée en double) ; il
   // est absorbé, sans atteindre l'écran derrière.
   const present = useIsPresent();
+  useSignalerFeuille(present);
   const fermer = useUneFois(() => {
     if (present) onClose();
   });

@@ -46,7 +46,7 @@ export function AddCollectionToggle({ onSaved }: { onSaved?: () => void }) {
   );
 
   return (
-    <AnimatedAddCard open={open} trigger={trigger}>
+    <AnimatedAddCard open={open} trigger={trigger} onEchap={() => setOpen(false)}>
       <form action={formAction} className={`${card} flex flex-col gap-3`}>
         <input name="nom" aria-label="Nom de la collection" autoFocus required maxLength={NOM_COLLECTION_MAX} value={nom} onChange={(e) => {
             setNom(e.target.value);
