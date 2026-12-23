@@ -23,13 +23,15 @@ export function seanceInitiale(file: string[]): EtatSeance {
 }
 
 /**
- * Note la carte en tête de file : « À revoir » la renvoie en fin de séance,
- * les autres notes la retirent. L'état reçu n'est pas modifié, ce qui permet
+ * Note la carte affichée (la tête de file, ou `carteId` si les cartes du début
+ * ont disparu entre-temps) : « À revoir » la renvoie en fin de séance, les
+ * autres notes la retirent. L'état reçu n'est pas modifié, ce qui permet
  * de le garder tel quel pour l'annulation.
  */
-export function noterEnTete(etat: EtatSeance, note: NoteRevision): EtatSeance {
+export function noterEnTete(etat: EtatSeance, note: NoteRevision, carteId?: string): EtatSeance {
   if (etat.file.length === 0) return etat;
-  const [tete, ...reste] = etat.file;
+  const tete = carteId ?? etat.file[0];
+  const reste = etat.file.filter((id) => id !== tete);
   return {
     file: note === "a-revoir" ? [...reste, tete] : reste,
     fait: note === "a-revoir" ? etat.fait : etat.fait + 1,

@@ -6,9 +6,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { noterCarte } from "@/app/actions/pharmacie";
 import { TransitionLink } from "@/components/TransitionLink";
 import { dismissToast, showActionToast, showErrorToast } from "@/components/toast/toast-store";
-import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { useMasques } from "@/lib/actions/elementsMasques";
+import { estPannePassagere } from "@/lib/network";
+import { enqueueAction } from "@/lib/offline/queue";
 import { card, linkButton, primaryButton, screenTitle, secondaryButton } from "@/lib/ui";
-import { formaterDelai } from "@/lib/pharmacie/format";
+import { queryKeys } from "@/lib/query/keys";
+import { formaterDelai, pluriel } from "@/lib/pharmacie/format";
+import { oublierNote, retenirNote } from "@/lib/pharmacie/notesLocales";
 import { etatSm2, noterEnTete, seanceInitiale, type EtatSeance } from "@/lib/pharmacie/seanceRevision";
 import { cartesARevoir } from "@/lib/pharmacie/selecteurs";
 import { NOTES_REVISION, prochainEtatCarte, type NoteRevision } from "@/lib/pharmacie/srs";
@@ -27,6 +31,10 @@ const TAILLE_SEANCE = 20;
 // serveur qu'à son expiration (ou dès la carte suivante, ou en quittant
 // l'écran). Rien à défaire côté serveur, en ligne comme hors ligne.
 const DELAI_ANNULATION_MS = 6000;
+
+// « Voir la réponse » et les notes occupent la même place : le second tap d'un
+// double tap tombait sur une note (ou révélait la carte suivante). On l'ignore.
+const DELAI_DOUBLE_TAP_MS = 350;
 
 const LIBELLES: Record<NoteRevision, string> = {
   "a-revoir": "À revoir",
@@ -72,16 +80,13 @@ type NoteEnAttente = {
   toastId: number;
 };
 
-async function envoyerNote(carteId: string, note: NoteRevision, quand: string) {
-  try {
-    await noterCarte(carteId, note, quand);
-  } catch (err) {
-    if (isNetworkError(err)) {
-      await enqueueAction("pharmacie", "noterCarte", [carteId, note, quand]);
-    } else {
-      showErrorToast("La note n'a pas pu être enregistrée.");
-    }
-  }
+const mettreEnFile = (p: { carteId: string; note: NoteRevision; quand: string }) =>
+  enqueueAction("pharmacie", "noterCarte", [p.carteId, p.note, p.quand]);
+
+function cartesDeSeance(cartes: PharmaSnapshot["cartes"]): string[] {
+  return cartesARevoir(cartes, new Date())
+    .slice(0, TAILLE_SEANCE)
+    .map((c) => c.id);
 }
 
 function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
@@ -89,14 +94,10 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
   // File figée au montage : noter une carte modifie l'instantané (et donc la
   // liste « à réviser ») sans réordonner la séance en cours.
   const [etat, setEtat] = useState<EtatSeance>(() =>
-    seanceInitiale(
-      cartesARevoir(snapshot.cartes, new Date())
-        .slice(0, TAILLE_SEANCE)
-        .map((c) => c.id)
-    )
+    seanceInitiale(cartesDeSeance(snapshot.cartes))
   );
-  const [total] = useState(etat.file.length);
-  const [revele, setRevele] = useState(false);
+  // Carte dont la réponse est affichée : si elle disparaît, la suivante arrive cachée.
+  const [reveleeId, setReveleeId] = useState<string | null>(null);
   const [enEdition, setEnEdition] = useState<PharmaNotion | null>(null);
   const enAttente = useRef<NoteEnAttente | null>(null);
   // « Voir la réponse » et les boutons de note se remplacent : le bouton touché
@@ -105,31 +106,67 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
   const focusApresAction = useRef(false);
   const notesRef = useRef<HTMLUListElement>(null);
   const voirRef = useRef<HTMLButtonElement>(null);
-  const finRef = useRef<HTMLAnchorElement>(null);
+  const finRef = useRef<HTMLElement | null>(null);
+  const dernierGeste = useRef(0);
+  // Notions en cours de suppression (toast « Annuler » encore affiché) : leurs cartes sont passées.
+  const notionsMasquees = useMasques("pharma-notion");
 
   const cartes = useMemo(() => new Map(snapshot.cartes.map((c) => [c.id, c])), [snapshot.cartes]);
-  const carte = etat.file.length > 0 ? cartes.get(etat.file[0]) : undefined;
+  // Une carte peut disparaître en cours de séance (notion supprimée ici ou depuis
+  // le chat) : on passe à la suivante, la séance ne s'arrête pas là.
+  const file = etat.file.filter((id) => {
+    const c = cartes.get(id);
+    return c !== undefined && !(c.notion_id && notionsMasquees.has(c.notion_id));
+  });
+  const carte = file.length > 0 ? cartes.get(file[0]) : undefined;
+  const revele = carte !== undefined && reveleeId === carte.id;
+  const total = etat.fait + file.length;
+
+  const envoyerNote = useCallback(
+    async (p: { carteId: string; note: NoteRevision; quand: string }) => {
+      try {
+        await noterCarte(p.carteId, p.note, p.quand);
+      } catch (err) {
+        // `noterCarte` est idempotente : une réponse perdue ou un déploiement en
+        // cours se rejoue sans risque de compter la note deux fois.
+        if (estPannePassagere(err)) {
+          await mettreEnFile(p);
+          return;
+        }
+        oublierNote(p.carteId, p.quand);
+        showErrorToast("La note n'a pas pu être enregistrée : la carte reste à réviser.");
+        void queryClient.invalidateQueries({ queryKey: queryKeys.pharmacie });
+      }
+    },
+    [queryClient]
+  );
 
   // Envoie tout de suite la note encore annulable (carte suivante notée, écran
   // quitté, onglet masqué) : elle n'est jamais perdue.
-  const envoyerEnAttente = useCallback(() => {
-    const p = enAttente.current;
-    if (!p) return;
-    enAttente.current = null;
-    clearTimeout(p.timer);
-    dismissToast(p.toastId);
-    void envoyerNote(p.carteId, p.note, p.quand);
-  }, []);
+  const envoyerEnAttente = useCallback(
+    (envoyer: (p: NoteEnAttente) => Promise<unknown> = envoyerNote) => {
+      const p = enAttente.current;
+      if (!p) return;
+      enAttente.current = null;
+      clearTimeout(p.timer);
+      dismissToast(p.toastId);
+      void envoyer(p);
+    },
+    [envoyerNote]
+  );
 
   useEffect(() => {
     const auMasquage = () => {
       if (document.visibilityState === "hidden") envoyerEnAttente();
     };
     document.addEventListener("visibilitychange", auMasquage);
-    window.addEventListener("pagehide", envoyerEnAttente);
+    // Page rechargée ou fermée : le navigateur coupe la requête en route. La note
+    // part dans la file locale, rejouée à la prochaine ouverture.
+    const auDepart = () => envoyerEnAttente(mettreEnFile);
+    window.addEventListener("pagehide", auDepart);
     return () => {
       document.removeEventListener("visibilitychange", auMasquage);
-      window.removeEventListener("pagehide", envoyerEnAttente);
+      window.removeEventListener("pagehide", auDepart);
       envoyerEnAttente();
     };
   }, [envoyerEnAttente]);
@@ -149,6 +186,13 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
     focusApresAction.current = document.activeElement === e.currentTarget;
   }
 
+  /** Second tap d'un double tap (jamais le clavier, dont le clic a `detail` 0). */
+  function doubleTap(e: React.MouseEvent<HTMLElement>): boolean {
+    if (e.detail > 0 && e.timeStamp - dernierGeste.current < DELAI_DOUBLE_TAP_MS) return true;
+    dernierGeste.current = e.timeStamp;
+    return false;
+  }
+
   if (total === 0) {
     return (
       <div className={`${card} flex flex-col gap-1`} role="status">
@@ -159,12 +203,15 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
   }
 
   if (!carte) {
+    // Cartes au-delà de la taille d'une séance : on enchaîne sans repasser par l'accueil.
+    const restantes = cartesARevoir(snapshot.cartes, new Date()).length;
     return (
       <div className={`${card} flex flex-col gap-4`} role="status">
         <div>
           <p className="kl-in font-display text-heading font-bold text-ink">Séance terminée, bien joué.</p>
           <p className="text-label text-ink-2">
             {etat.fait} carte{etat.fait > 1 ? "s" : ""} revue{etat.fait > 1 ? "s" : ""}.
+            {restantes > 0 && ` Encore ${pluriel(restantes, "carte")} à réviser aujourd'hui.`}
           </p>
         </div>
         <ul className="grid grid-cols-4 gap-2 text-center">
@@ -175,7 +222,29 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
             </li>
           ))}
         </ul>
-        <TransitionLink ref={finRef} href="/pharmacie" className={`${primaryButton} text-center`}>
+        {restantes > 0 && (
+          <button
+            ref={(el) => {
+              finRef.current = el;
+            }}
+            type="button"
+            onClick={(e) => {
+              suivreFocus(e);
+              envoyerEnAttente();
+              setEtat(seanceInitiale(cartesDeSeance(snapshot.cartes)));
+            }}
+            className={`${primaryButton} min-h-12 w-full`}
+          >
+            Continuer
+          </button>
+        )}
+        <TransitionLink
+          ref={(el) => {
+            if (restantes === 0) finRef.current = el;
+          }}
+          href="/pharmacie"
+          className={`${restantes > 0 ? `${secondaryButton} hover:bg-surface-alt` : primaryButton} text-center`}
+        >
           Retour à la Pharmacie
         </TransitionLink>
       </div>
@@ -189,6 +258,7 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
   const progression = Math.round((etat.fait / total) * 100);
 
   function noter(note: NoteRevision, e: React.MouseEvent<HTMLButtonElement>) {
+    if (doubleTap(e)) return;
     suivreFocus(e);
     envoyerEnAttente();
     const maintenant = new Date();
@@ -200,8 +270,9 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
 
     // Optimiste : la séance avance tout de suite, l'écriture part à la fin du
     // délai d'annulation (ou dans la file hors ligne si le réseau manque).
-    setRevele(false);
-    setEtat(noterEnTete(etatAvant, note));
+    setReveleeId(null);
+    setEtat(noterEnTete(etatAvant, note, carteId));
+    retenirNote({ carteId, note, quand });
     modifierSnapshot(queryClient, (s) => ({
       ...s,
       cartes: s.cartes.map((c) => (c.id === carteId ? { ...c, ...suivant } : c)),
@@ -215,9 +286,10 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
         if (!p || p.toastId !== toastId) return;
         enAttente.current = null;
         clearTimeout(p.timer);
+        oublierNote(carteId, quand);
         // Retour à la carte précédente, réponse affichée : état SM-2 et file restaurés.
         setEtat(etatAvant);
-        setRevele(true);
+        setReveleeId(carteId);
         modifierSnapshot(queryClient, (s) => ({
           ...s,
           cartes: s.cartes.map((c) => (c.id === carteId ? { ...c, ...sm2Avant } : c)),
@@ -227,7 +299,7 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
     const timer = setTimeout(() => {
       if (enAttente.current?.toastId !== toastId) return;
       enAttente.current = null;
-      void envoyerNote(carteId, note, quand);
+      void envoyerNote({ carteId, note, quand });
     }, DELAI_ANNULATION_MS);
     enAttente.current = { carteId, note, quand, timer, toastId };
   }
@@ -303,8 +375,9 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
           ref={voirRef}
           type="button"
           onClick={(e) => {
+            if (doubleTap(e)) return;
             suivreFocus(e);
-            setRevele(true);
+            setReveleeId(carteCourante.id);
           }}
           className={`${primaryButton} min-h-12 w-full`}
         >
