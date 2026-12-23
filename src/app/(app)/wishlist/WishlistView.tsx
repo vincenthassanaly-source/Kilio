@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getEnvies, supprimerEnvie } from "@/app/actions/wishlist";
+import { supprimerEnvie } from "@/app/actions/wishlist";
 import { ErrorInline } from "@/components/ErrorInline";
 import { PlusIcon } from "@/components/icons";
 import { Modal } from "@/components/Modal";
@@ -12,10 +12,10 @@ import { Skeleton } from "@/components/skeletons/Skeleton";
 import { useBackClose } from "@/hooks/useBackClose";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { useMasques } from "@/lib/actions/elementsMasques";
-import { lireResultat } from "@/lib/films/lire";
 import { queryKeys } from "@/lib/query/keys";
-import { addCard, addCardIcon, addCardSousTitre, addCardTitre, emptyState, zoneTapPill } from "@/lib/ui";
+import { addCard, addCardIcon, addCardSousTitre, addCardTitre, emptyState, textButton, zoneTapPill } from "@/lib/ui";
 import {
+  cleTexte,
   destinatairesConnus,
   estCadeau,
   etiquettesConnues,
@@ -24,6 +24,7 @@ import {
   type Envie,
   type Tri,
 } from "@/lib/wishlist/envies";
+import { MESSAGE_SANS_RESEAU, chargerEnvies } from "./chargerEnvies";
 import { EnvieForm } from "./EnvieForm";
 import { EnvieLigne } from "./EnvieLigne";
 import { CHIP_ACTIF, CHIP_BASE, CHIP_INACTIF } from "./pastilles";
@@ -81,8 +82,13 @@ function PastillesFiltre({
   );
 }
 
-/** `null` : feuille fermée ; `"nouveau"` : création ; une envie : modification. */
-type Feuille = Envie | "nouveau" | null;
+/**
+ * Feuille ouverte (`envie` à `null` : création), ou `null` si elle est fermée.
+ * `ouverture` change à chaque ouverture : rouvrir pendant l'animation de fermeture
+ * repart d'un formulaire neuf, au lieu de garder la saisie de l'article précédent,
+ * et un envoi lent ne referme que sa propre feuille.
+ */
+type Feuille = { envie: Envie | null; ouverture: number } | null;
 
 export function WishlistView() {
   const queryClient = useQueryClient();
@@ -90,9 +96,10 @@ export function WishlistView() {
   const [etiquette, setEtiquette] = useState("");
   const [pour, setPour] = useState("");
   const [feuille, setFeuille] = useState<Feuille>(null);
+  const ouvertures = useRef(0);
   const masques = useMasques(TYPE_MASQUE);
 
-  const requete = useQuery({ queryKey: queryKeys.wishlist, queryFn: () => lireResultat(getEnvies()) });
+  const requete = useQuery({ queryKey: queryKeys.wishlist, queryFn: chargerEnvies });
 
   // Un article en cours de suppression (toast « Annuler ») disparaît tout de suite.
   const envies = useMemo(() => (requete.data ?? []).filter((e) => !masques.has(e.id)), [requete.data, masques]);
@@ -100,21 +107,35 @@ export function WishlistView() {
   const destinataires = useMemo(() => destinatairesConnus(envies), [envies]);
   // Une étiquette ou un destinataire choisi qui n'existe plus (dernier article
   // supprimé) ne filtre plus rien. Le filtre par personne n'existe qu'avec « Cadeaux ».
-  const etiquetteActive = etiquettes.find((e) => e === etiquette) ?? "";
+  const etiquetteActive = etiquettes.find((e) => cleTexte(e) === cleTexte(etiquette)) ?? "";
   const cadeauxActif = etiquetteActive !== "" && estCadeau([etiquetteActive]);
-  const pourActif = cadeauxActif ? (destinataires.find((d) => d === pour) ?? "") : "";
+  const pourActif = cadeauxActif ? (destinataires.find((d) => cleTexte(d) === cleTexte(pour)) ?? "") : "";
   const visibles = useMemo(
     () => trierEnvies(filtrerEnvies(envies, etiquetteActive, pourActif), tri),
     [envies, etiquetteActive, pourActif, tri]
   );
 
+  // Annoncé aux lecteurs d'écran : la liste change sans que le focus bouge.
+  const annonceFiltre = etiquetteActive ? `${visibles.length} article${visibles.length > 1 ? "s" : ""}` : "";
+
+  const ouvrir = (envie: Envie | null) => setFeuille({ envie, ouverture: ++ouvertures.current });
   const fermer = () => setFeuille(null);
   // Le retour système ferme la feuille au lieu de quitter l'écran.
   useBackClose(feuille !== null, fermer);
 
-  function apresEnregistrement(envie: Envie) {
-    queryClient.setQueryData<Envie[]>(queryKeys.wishlist, (avant = []) => [envie, ...avant.filter((e) => e.id !== envie.id)]);
-    fermer();
+  async function apresEnregistrement(envie: Envie, origine: NonNullable<Feuille>) {
+    setFeuille((f) => (f?.ouverture === origine.ouverture ? null : f));
+    // Un nouvel article caché par le filtre en cours semblerait perdu.
+    if (origine.envie === null && filtrerEnvies([envie], etiquetteActive, pourActif).length === 0) {
+      setEtiquette("");
+      setPour("");
+    }
+    // Une lecture partie avant l'écriture ne doit pas effacer le changement. Si la
+    // liste n'est pas encore chargée, on ne crée pas un cache d'un seul article qui
+    // cacherait les autres : la relecture suffit.
+    await queryClient.cancelQueries({ queryKey: queryKeys.wishlist });
+    queryClient.setQueryData<Envie[]>(queryKeys.wishlist, (avant) => avant && [envie, ...avant.filter((e) => e.id !== envie.id)]);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.wishlist });
   }
 
   function supprimer(envie: Envie) {
@@ -131,7 +152,7 @@ export function WishlistView() {
 
   return (
     <div className="flex flex-col gap-3">
-      <button type="button" onClick={() => setFeuille("nouveau")} className={addCard}>
+      <button type="button" onClick={() => ouvrir(null)} className={addCard}>
         <span className={addCardIcon}>
           <PlusIcon />
         </span>
@@ -144,7 +165,20 @@ export function WishlistView() {
         </span>
       </button>
 
-      {requete.error ? (
+      {/* Une relecture ratée ne cache pas les articles déjà chargés : elle se signale au-dessus. */}
+      {requete.data && requete.isError && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-x-3 text-small text-ink-2">
+          <p>La liste n&apos;est peut-être pas à jour.</p>
+          <button type="button" onClick={() => void requete.refetch()} className={textButton}>
+            Réessayer
+          </button>
+        </div>
+      )}
+
+      {!requete.data && requete.isPaused ? (
+        // Hors ligne, TanStack Query attend le réseau puis reprend seul.
+        <ErrorInline niveau={2} message={MESSAGE_SANS_RESEAU} />
+      ) : !requete.data && requete.error ? (
         <ErrorInline niveau={2} message={requete.error.message} retry={() => void requete.refetch()} />
       ) : !requete.data ? (
         <div className="flex flex-col gap-3" aria-hidden="true">
@@ -177,12 +211,15 @@ export function WishlistView() {
               )}
             </div>
           )}
+          <p role="status" className="sr-only">
+            {annonceFiltre}
+          </p>
           {visibles.length === 0 ? (
             <p className={emptyState}>Aucun article ne correspond à ce filtre.</p>
           ) : (
             <ul className="flex flex-col gap-2.5">
               {visibles.map((envie) => (
-                <EnvieLigne key={envie.id} envie={envie} onOuvrir={() => setFeuille(envie)} />
+                <EnvieLigne key={envie.id} envie={envie} onOuvrir={() => ouvrir(envie)} />
               ))}
             </ul>
           )}
@@ -191,13 +228,14 @@ export function WishlistView() {
 
       <AnimatePresence>
         {feuille !== null && (
-          <Modal key="feuille-envie" title={feuille === "nouveau" ? "Nouvel article" : "Modifier l'article"} onClose={fermer}>
+          <Modal key="feuille-envie" title={feuille.envie ? "Modifier l'article" : "Nouvel article"} onClose={fermer}>
             <EnvieForm
-              envie={feuille === "nouveau" ? null : feuille}
+              key={feuille.ouverture}
+              envie={feuille.envie}
               etiquettesConnues={etiquettes}
               destinatairesConnus={destinataires}
               onFerme={fermer}
-              onEnregistre={apresEnregistrement}
+              onEnregistre={(envie) => void apresEnregistrement(envie, feuille)}
               onSupprimer={supprimer}
             />
           </Modal>

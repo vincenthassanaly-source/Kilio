@@ -75,7 +75,7 @@ export async function creerEnvie(formData: FormData): Promise<ActionResult<Envie
       imageUrl = await compresserEtUploaderImage(supabase, BUCKET, Buffer.from(await fichier.arrayBuffer()));
     } catch (e) {
       console.error("creerEnvie (photo):", e instanceof Error ? e.message : e);
-      return fail("La photo n'a pas pu être envoyée. Réessaie.");
+      return fail("La photo n'a pas pu être envoyée. Réessaie, ou choisis-en une autre.");
     }
   }
 
@@ -122,7 +122,7 @@ export async function modifierEnvie(id: string, formData: FormData): Promise<Act
       nouvelleUrl = await compresserEtUploaderImage(supabase, BUCKET, Buffer.from(await fichier.arrayBuffer()));
     } catch (e) {
       console.error("modifierEnvie (photo):", e instanceof Error ? e.message : e);
-      return fail("La photo n'a pas pu être envoyée. Réessaie.");
+      return fail("La photo n'a pas pu être envoyée. Réessaie, ou choisis-en une autre.");
     }
     imageUrl = nouvelleUrl;
   } else if (retirerPhoto) {
@@ -149,13 +149,14 @@ export async function modifierEnvie(id: string, formData: FormData): Promise<Act
 export async function supprimerEnvie(id: string): Promise<ActionResult> {
   if (!estUuid(id)) return fail("Article introuvable.");
   const supabase = createAdminClient();
-  const { data: avant } = await supabase.from("wishlist_items").select("image_url").eq("id", id).maybeSingle();
-  const { error } = await supabase.from("wishlist_items").delete().eq("id", id);
+  // La ligne supprimée rend l'adresse de sa photo : pas de lecture préalable, dont
+  // l'échec laissait le fichier orphelin dans le Storage.
+  const { data: supprimees, error } = await supabase.from("wishlist_items").delete().eq("id", id).select("image_url");
   if (error) {
     console.error("supprimerEnvie:", error.message);
     return fail("L'article n'a pas pu être supprimé. Réessaie.");
   }
-  await retirerPhotoStockee(supabase, avant?.image_url ?? null);
+  await retirerPhotoStockee(supabase, supprimees?.[0]?.image_url ?? null);
   revalidateWishlist();
   return ok();
 }
