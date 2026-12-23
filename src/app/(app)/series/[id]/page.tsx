@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { getFiche } from "@/app/actions/films";
 import { lireResultat } from "@/lib/films/lire";
+import { MESSAGES_TMDB } from "@/lib/films/tmdb";
 import { queryKeys } from "@/lib/query/keys";
 import { makeServerQueryClient } from "@/lib/query/server-client";
 import { FicheFilmView } from "../../films/[id]/FicheFilmView";
@@ -16,7 +17,11 @@ export default async function FichePage({ params }: { params: Promise<{ id: stri
 
   await connection();
   const queryClient = makeServerQueryClient();
-  await queryClient.prefetchQuery({ queryKey: queryKeys.filmsFiche("serie", id), queryFn: () => lireResultat(getFiche("serie", id)) });
+  const cle = queryKeys.filmsFiche("serie", id);
+  await queryClient.prefetchQuery({ queryKey: cle, queryFn: () => lireResultat(getFiche("serie", id)) });
+  // Série inconnue de TMDB : définitif, donc 404. Toute autre erreur (TMDB ou base en panne) est
+  // passagère : le client relit la fiche et propose « Réessayer ».
+  if (queryClient.getQueryState(cle)?.error?.message === MESSAGES_TMDB.introuvable) notFound();
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
