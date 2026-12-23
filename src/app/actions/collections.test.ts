@@ -511,7 +511,7 @@ describe("rattacherPhotoACollection", () => {
   it("renvoie l'erreur d'insertion sans rediriger", async () => {
     brancher((a) => (a.action === "insert" ? { error: { message: "insert ko" } } : undefined));
     expect(await rattacherPhotoACollection(etatInitial, form({ collection_id: ID, url: "https://x/a.jpg" }))).toEqual({
-      error: "insert ko",
+      error: "L'ajout à la collection a échoué. Réessaie.",
     });
     expect(etat.redirect).not.toHaveBeenCalled();
   });
@@ -519,8 +519,40 @@ describe("rattacherPhotoACollection", () => {
   it("renvoie l'erreur de création de la collection sans rien rattacher", async () => {
     const fake = brancher((a) => (a.table === "collections" && a.action === "insert" ? { error: { message: "création ko" } } : undefined));
     expect(await rattacherPhotoACollection(etatInitial, form({ nouvelle_collection: "X", url: "https://x/a.jpg" }))).toEqual({
-      error: "création ko",
+      error: "L'ajout à la collection a échoué. Réessaie.",
     });
     expect(ecritures(fake.appels, "collection_items")).toHaveLength(0);
+  });
+});
+
+describe("doublons et noms démesurés", () => {
+  const existantes: Repondre = (a) => (a.table === "collections" && a.action === "select" && !a.terminal ? { data: [{ id: ID, nom: "Été 2026" }] } : undefined);
+
+  it("createCollection refuse un nom déjà pris, sans tenir compte des accents ni de la casse", async () => {
+    const fake = brancher(existantes);
+    expect((await createCollection({ error: null }, form({ nom: " ete  2026 " }))).error).toContain("déjà");
+    expect(ecritures(fake.appels, "collections", "insert")).toHaveLength(0);
+  });
+
+  it("createCollection borne la longueur du nom", async () => {
+    const fake = brancher((a) => (a.action === "insert" ? { data: { id: ID } } : undefined));
+    await createCollection({ error: null }, form({ nom: "x".repeat(500) }));
+    expect((ecritures(fake.appels, "collections", "insert")[0].payload as { nom: string }).nom).toHaveLength(80);
+  });
+
+  it("un partage vers un nom déjà pris range dans la collection existante", async () => {
+    const fake = brancher(existantes);
+    etat.metadonnees.mockResolvedValue(null);
+    await expect(
+      rattacherPhotoACollection({ error: null }, form({ nouvelle_collection: "été 2026", video_url: "https://youtu.be/a", video_type: "youtube" }))
+    ).rejects.toThrow(`REDIRECT:/collection/${ID}`);
+    expect(ecritures(fake.appels, "collections", "insert")).toHaveLength(0);
+  });
+
+  it("ajouterLienVideo refuse une vidéo déjà présente", async () => {
+    const fake = brancher((a) => (a.table === "collection_items" && a.action === "select" && !a.terminal ? { data: [{ id: "v" }] } : undefined));
+    etat.metadonnees.mockResolvedValue({ type: "youtube", url: "https://youtu.be/a", titre: "", thumbnailUrl: "" });
+    expect(await ajouterLienVideo(ID, "https://youtu.be/a")).toMatchObject({ ok: false, error: "Cette vidéo est déjà dans la collection." });
+    expect(ecritures(fake.appels, "collection_items", "insert")).toHaveLength(0);
   });
 });

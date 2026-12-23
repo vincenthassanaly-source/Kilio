@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { deleteCollectionItem, rafraichirMiniatureVideo } from "@/app/actions/collections";
 import { queryKeys } from "@/lib/query/keys";
+import { useMasques } from "@/lib/actions/elementsMasques";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { FadeInImage } from "@/components/FadeInImage";
 import { indexDepart, videosDuFil } from "@/lib/collection/fil";
@@ -21,6 +22,8 @@ const ImageLightbox = dynamic(() => import("@/components/ImageLightbox").then((m
 const VideoFeed = dynamic(() => import("@/components/VideoFeed").then((m) => m.VideoFeed), {
   ssr: false,
 });
+
+const TYPE_MASQUE = "collection-item";
 
 function TiktokIcon() {
   return (
@@ -70,7 +73,8 @@ export function PhotosGrid({
   // suppression retirait le fichier du Storage en un tap, sans retour
   // possible). L'appel serveur n'a lieu qu'à l'expiration du toast ;
   // « Annuler » réaffiche simplement la photo, rien n'a encore été effacé.
-  const [masquees, setMasquees] = useState<ReadonlySet<string>>(() => new Set());
+  // Registre partagé : la photo reste masquée si on quitte puis rouvre la collection pendant ce délai.
+  const masquees = useMasques(TYPE_MASQUE);
   const visibles = photos.filter((p) => !masquees.has(p.id));
   // Fil plein écran : toutes les vidéos de la collection, dans l'ordre de la grille.
   const videos = videosDuFil(visibles);
@@ -105,13 +109,7 @@ export function PhotosGrid({
     supprimerAvecAnnulation({
       texte: `${libelle} supprimée`,
       ariaLabel: `Annuler la suppression de la ${libelle.toLowerCase()}`,
-      masquer: () => setMasquees((m) => new Set(m).add(photo.id)),
-      restaurer: () =>
-        setMasquees((m) => {
-          const suivant = new Set(m);
-          suivant.delete(photo.id);
-          return suivant;
-        }),
+      masque: { type: TYPE_MASQUE, id: photo.id },
       supprimer: () => deleteCollectionItem(photo.id),
       erreur: `Impossible de supprimer la ${libelle.toLowerCase()}. Réessaie.`,
       onSupprime: () => {

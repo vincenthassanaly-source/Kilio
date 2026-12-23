@@ -1,5 +1,7 @@
 "use server";
 
+import { NOM_COLLECTION_MAX } from "@/lib/collection/nom";
+import { normalizeSearch } from "@/lib/normalize";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import sharp from "sharp";
@@ -156,6 +158,18 @@ export async function getCollectionAvecPhotos(id: string): Promise<CollectionAve
   return { ...collection, photos: collection_items };
 }
 
+/** Nom nettoyé et borné : au-delà, il ne tient plus dans les titres ni les listes de choix. */
+function nettoyerNom(brut: string): string {
+  return brut.replace(/\s+/g, " ").trim().slice(0, NOM_COLLECTION_MAX);
+}
+
+/** Collection qui porte déjà ce nom (casse et accents ignorés). Une lecture en échec ne bloque pas l'ajout. */
+async function collectionDuMemeNom(supabase: SupabaseClient, nom: string): Promise<string | null> {
+  const { data } = await supabase.from("collections").select("id, nom");
+  const cle = normalizeSearch(nom);
+  return (Array.isArray(data) ? data : []).find((c) => normalizeSearch(c.nom) === cle)?.id ?? null;
+}
+
 async function creerCollection(supabase: SupabaseClient, nom: string): Promise<string> {
   const { data: derniere } = await supabase
     .from("collections")
@@ -180,10 +194,11 @@ export async function createCollection(
   _prevState: CollectionFormState,
   formData: FormData
 ): Promise<CollectionFormState> {
-  const nom = String(formData.get("nom") ?? "").trim();
+  const nom = nettoyerNom(String(formData.get("nom") ?? ""));
   if (!nom) return { error: "Le nom est requis." };
 
   const supabase = createAdminClient();
+  if (await collectionDuMemeNom(supabase, nom)) return { error: `Une collection s'appelle déjà « ${nom} ».` };
 
   try {
     await creerCollection(supabase, nom);
@@ -198,7 +213,7 @@ export async function createCollection(
 }
 
 export async function renameCollection(id: string, nom: string) {
-  const trimmed = nom.trim();
+  const trimmed = nettoyerNom(nom);
   if (!trimmed) throw new Error("Le nom est requis.");
 
   const supabase = createAdminClient();
@@ -280,6 +295,14 @@ export async function ajouterLienVideo(collectionId: string, url: string): Promi
   if (!metadonnees) return fail("Lien TikTok ou YouTube invalide ou introuvable.");
 
   const supabase = createAdminClient();
+
+  const { data: deja } = await supabase
+    .from("collection_items")
+    .select("id")
+    .eq("collection_id", collectionId)
+    .eq("url", metadonnees.url)
+    .limit(1);
+  if (Array.isArray(deja) && deja.length > 0) return fail("Cette vidéo est déjà dans la collection.");
 
   const { data: derniere } = await supabase
     .from("collection_items")
@@ -414,7 +437,7 @@ export async function rattacherPhotoACollection(
   formData: FormData
 ): Promise<RattacherPhotoFormState> {
   const collectionIdChoisie = String(formData.get("collection_id") ?? "").trim();
-  const nouvelleCollectionNom = String(formData.get("nouvelle_collection") ?? "").trim();
+  const nouvelleCollectionNom = nettoyerNom(String(formData.get("nouvelle_collection") ?? ""));
   const urls = formData.getAll("url").map(String).filter(Boolean);
   const videoUrl = String(formData.get("video_url") ?? "").trim();
   const videoThumbnail = String(formData.get("video_thumbnail") ?? "").trim();
@@ -441,8 +464,10 @@ export async function rattacherPhotoACollection(
     if (collectionIdChoisie) {
       collectionId = collectionIdChoisie;
     } else {
-      collectionId = await creerCollection(supabase, nouvelleCollectionNom);
-      collectionCreee = true;
+      // Nom déjà pris : on range dans cette collection plutôt que d'en créer une seconde identique.
+      const existante = await collectionDuMemeNom(supabase, nouvelleCollectionNom);
+      collectionId = existante ?? (await creerCollection(supabase, nouvelleCollectionNom));
+      collectionCreee = !existante;
     }
 
     const { data: derniere } = await supabase
@@ -482,7 +507,8 @@ export async function rattacherPhotoACollection(
       if (nettoyage) console.error("rattacherPhotoACollection: collection vide non supprimée", nettoyage);
       revalidateCollectionsPaths();
     }
-    return { error: err instanceof Error ? err.message : "Erreur lors de l'ajout." };
+    console.error("rattacherPhotoACollection:", err instanceof Error ? err.message : err);
+    return { error: "L'ajout à la collection a échoué. Réessaie." };
   }
 
   revalidateCollectionsPaths(collectionId);

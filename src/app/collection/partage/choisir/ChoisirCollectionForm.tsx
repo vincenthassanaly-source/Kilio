@@ -3,6 +3,7 @@
 import { useId, useActionState, useEffect, useRef, useState } from "react";
 import { rattacherPhotoACollection, type RattacherPhotoFormState } from "@/app/actions/collections";
 import { suggererCollection } from "@/app/actions/collection-rangement";
+import { NOM_COLLECTION_MAX } from "@/lib/collection/nom";
 import { runAction } from "@/lib/actions/runAction";
 import type { TypeVideo } from "@/lib/collection/video";
 import { LigneChoix } from "@/components/ListeChoix";
@@ -130,6 +131,7 @@ export function ChoisirCollectionForm({
             setCollectionId(null);
           }}
           placeholder="Nom de la collection"
+          maxLength={NOM_COLLECTION_MAX}
           className={input}
         />
       </div>

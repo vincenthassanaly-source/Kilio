@@ -73,7 +73,10 @@ export function AddPhotoButton({
   const [videoPending, startVideoTransition] = useTransition();
   const [videoError, setVideoError] = useState<string | null>(null);
   // Cohérent avec AddCollectionToggle : le geste retour ferme le formulaire.
-  useBackClose(videoOpen, () => setVideoOpen(false));
+  useBackClose(videoOpen, () => {
+    setVideoOpen(false);
+    setVideoError(null);
+  });
 
   // Résolue une fois la collection rechargée : `onAjoute` lit alors les
   // éléments à jour dans le cache.
@@ -136,7 +139,10 @@ export function AddPhotoButton({
   function handleAjouterVideo(e: React.FormEvent) {
     e.preventDefault();
     const lien = videoUrl.trim();
-    if (!lien) return;
+    if (!lien) {
+      setVideoError("Colle un lien TikTok ou YouTube.");
+      return;
+    }
 
     setVideoError(null);
     setError(null);
@@ -217,7 +223,10 @@ export function AddPhotoButton({
             inputMode="url"
             aria-label="Lien TikTok ou YouTube"
             value={videoUrl}
-            onChange={(e) => setVideoUrl(e.target.value)}
+            onChange={(e) => {
+              setVideoUrl(e.target.value);
+              setVideoError(null);
+            }}
             placeholder="https://www.tiktok.com/… ou https://youtube.com/…"
             disabled={videoPending}
             className={`${input} min-w-[12rem] flex-1`}
