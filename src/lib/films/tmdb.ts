@@ -23,7 +23,8 @@ import {
   type Media,
 } from "./types";
 
-const BASE = "https://api.themoviedb.org/3";
+// E2E_TMDB_URL : faux TMDB du rig local (e2e/mock-supabase.mjs), jamais posée sur Vercel.
+const BASE = process.env.E2E_TMDB_URL ?? "https://api.themoviedb.org/3";
 const DELAI_MS = 6000;
 
 export type CodeErreurTmdb = "cle_manquante" | "cle_refusee" | "introuvable" | "indisponible";

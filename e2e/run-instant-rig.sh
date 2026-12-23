@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 PORT="${PORT:-3100}"
 MOCK_PORT="${MOCK_SUPABASE_PORT:-54321}"
 export E2E_SUPABASE_URL="http://localhost:${MOCK_PORT}"
+export E2E_TMDB_URL="http://localhost:${MOCK_PORT}/tmdb" TMDB_API_KEY=e2e-dummy
 export SUPABASE_SERVICE_ROLE_KEY="${SUPABASE_SERVICE_ROLE_KEY:-e2e-dummy}"
 export EXPOSE_TESTING_API=1
 # Le verrou biométrique de « Journal » ne se simule pas dans un navigateur de test.
