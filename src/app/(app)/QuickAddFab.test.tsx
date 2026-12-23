@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { QuickAddFab } from "./QuickAddFab";
@@ -41,5 +41,12 @@ describe("QuickAddFab", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ajouter un événement" }));
 
     expect(await screen.findByText("formulaire événement")).toBeInTheDocument();
+  });
+
+  it("Échap referme l'éventail", async () => {
+    monter();
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ajouter" }).getAttribute("aria-expanded")).toBe("false"));
   });
 });
