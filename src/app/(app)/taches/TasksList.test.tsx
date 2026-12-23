@@ -53,11 +53,11 @@ vi.mock("@dnd-kit/sortable", async (importOriginal) => {
 });
 
 import { enregistrerOrdreTaches } from "@/app/actions/taches";
-import { showToast } from "@/components/toast/toast-store";
+import { showErrorToast } from "@/components/toast/toast-store";
 
 vi.mock("@/components/toast/toast-store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/toast/toast-store")>();
-  return { ...actual, showToast: vi.fn() };
+  return { ...actual, showErrorToast: vi.fn() };
 });
 
 function buildDragEndEvent(activeId: string, overId: string): DragEndEvent {
@@ -109,8 +109,13 @@ describe("TasksList.SortableTachesList.handleDragEnd (CLICK-PATH-303)", () => {
     await waitFor(() => expect(capturedOnDragEnd).toBeDefined());
     await capturedOnDragEnd!(buildDragEndEvent("a", "b"));
 
-    expect(calls).toEqual(["cancelQueries", "setQueryData", "enregistrerOrdreTaches", "invalidateQueries"]);
-    expect(showToast).toHaveBeenCalledWith("Échec de la réorganisation, réessaie.");
+    // Second setQueryData : l'échec remet l'ordre d'avant (hors ligne, l'actualisation reste en attente).
+    expect(calls).toEqual(["cancelQueries", "setQueryData", "enregistrerOrdreTaches", "setQueryData", "invalidateQueries"]);
+    expect(client.getQueryData<{ id: string; ordre: number }[]>(queryKeys.taches)?.map((t) => [t.id, t.ordre])).toEqual([
+      ["a", 0],
+      ["b", 1],
+    ]);
+    expect(showErrorToast).toHaveBeenCalledWith("L'ordre des tâches n'a pas pu être enregistré. Réessaie.");
   });
 
   it("invalide aussi dans le `finally` quand l'enregistrement serveur réussit", async () => {

@@ -7,8 +7,11 @@ import { queryKeys } from "@/lib/query/keys";
 import type { Tables } from "@/lib/supabase/types";
 import { errorText, input, label as labelClass, primaryButton } from "@/lib/ui";
 import { CouleurPicker } from "./CouleurPicker";
+import { sansPageErreur } from "./envoiFormulaire";
 
 const initialState: ListeFormState = { error: null };
+const creer = sansPageErreur(createListe);
+const modifier = sansPageErreur(updateListe);
 
 export function AddListeForm({
   liste,
@@ -19,7 +22,7 @@ export function AddListeForm({
 }) {
   // Ids uniques par instance (T11) : formulaire rendu en ajout et en édition.
   const uid = useId();
-  const action = liste ? updateListe : createListe;
+  const action = liste ? modifier : creer;
   const queryClient = useQueryClient();
   const [state, formAction, pending] = useActionState(action, initialState);
   const prevPending = useRef(pending);
@@ -55,7 +58,7 @@ export function AddListeForm({
         <label htmlFor={`${uid}-nom`} className={labelClass}>
           Nom
         </label>
-        <input id={`${uid}-nom`} name="nom" required defaultValue={liste?.nom} className={input} />
+        <input id={`${uid}-nom`} name="nom" required autoFocus={!liste} autoComplete="off" defaultValue={liste?.nom} className={input} />
       </div>
 
       <CouleurPicker defaultValue={liste?.couleur} />

@@ -19,12 +19,16 @@ export function TasksList({
   onToggleSelect,
   onEnterSelect,
   grouperParJour = false,
+  aujourdhui,
 }: {
   taches: TacheAvecRelations[];
   listes: Tables<"listes_taches">[];
   tags: Tables<"tags">[];
   // Insère un séparateur de date entre les jours (vue « 7 jours », triée par échéance).
   grouperParJour?: boolean;
+  // Jour courant, tenu par l'écran : les cartes sont mémoïsées, sans lui elles
+  // garderaient « Aujourd'hui » et l'absence de retard de la veille après minuit.
+  aujourdhui?: string;
   // Texte de l'état vide propre à la vue active (filtre, jour, liste) ; repli
   // générique si absent.
   messageVide?: React.ReactNode;
@@ -58,13 +62,16 @@ export function TasksList({
   return (
     <>
       {aDesTachesDuJour && (
-        <p className="mb-2.5 text-small text-ink-2">
+        <p className="text-small text-ink-2">
           Les tâches éphémères non cochées sont supprimées à la fin de la journée.
         </p>
       )}
+      {actives.length === 0 && !selectionMode && (
+        <p className="py-4 text-center text-label text-ink-2">Il ne reste rien à cocher ici.</p>
+      )}
       {actives.length > 0 &&
         (reordonnable && !selectionMode ? (
-          <SortableTachesList actives={actives} listes={listes} tags={tags} highlightedId={highlightedId} onEnterSelect={onEnterSelect} />
+          <SortableTachesList actives={actives} listes={listes} tags={tags} highlightedId={highlightedId} onEnterSelect={onEnterSelect} aujourdhui={aujourdhui} />
         ) : (
           <ul className="flex flex-col gap-2.5">
             <AnimatePresence initial={false}>
@@ -75,6 +82,7 @@ export function TasksList({
                     tache={tache}
                     listes={listes}
                     tags={tags}
+                    aujourdhui={aujourdhui}
                     highlighted={tache.id === highlightedId}
                     selectionMode={selectionMode}
                     selected={selectionIds?.has(tache.id) ?? false}
@@ -85,7 +93,7 @@ export function TasksList({
                 if (!grouperParJour || (i > 0 && actives[i - 1].echeance === tache.echeance)) return [carte];
                 return [
                   <li key={`jour-${tache.echeance ?? "sans"}`} className="px-1 pt-1.5 text-small font-semibold text-ink-2 first:pt-0">
-                    <h3>{tache.echeance ? formatEcheance(tache.echeance) : "Sans échéance"}</h3>
+                    <h3>{tache.echeance ? formatEcheance(tache.echeance, aujourdhui) : "Sans échéance"}</h3>
                   </li>,
                   carte,
                 ];
@@ -120,6 +128,7 @@ export function TasksList({
                   tache={tache}
                   listes={listes}
                   tags={tags}
+                  aujourdhui={aujourdhui}
                   selectionMode={selectionMode}
                   selected={selectionIds?.has(tache.id) ?? false}
                   onToggleSelect={onToggleSelect}

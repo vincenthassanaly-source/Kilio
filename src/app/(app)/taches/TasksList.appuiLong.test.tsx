@@ -90,6 +90,27 @@ describe("TaskCard : entrer en sélection (appui long)", () => {
     expect(onEnterSelect).toHaveBeenCalledWith("t1");
   });
 
+  it("un appui long dans le champ d'ajout de sous-tâche (coller) n'entre pas en sélection", () => {
+    const onEnterSelect = vi.fn();
+    const sous = { id: "s1", tache_id: "t1", titre: "Chargeur", fait: false, termine_le: null, ordre: 0, created_at: "" };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TasksList
+          taches={[makeTache({ id: "t1", titre: "Valise", sous_taches: [sous] })]}
+          listes={[]}
+          tags={[]}
+          onEnterSelect={onEnterSelect}
+        />
+      </QueryClientProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Sous-tâches :/ }));
+    fireEvent.pointerDown(screen.getByLabelText("Nouvelle sous-tâche"), { pointerType: "touch", isPrimary: true, clientX: 10, clientY: 10 });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(onEnterSelect).not.toHaveBeenCalled();
+  });
+
   it("sans onEnterSelect (Agenda), aucun geste ni bouton de sélection", () => {
     monter(undefined);
     expect(screen.queryByRole("button", { name: /Sélectionner «/ })).toBeNull();

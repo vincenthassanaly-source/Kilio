@@ -33,7 +33,7 @@ import {
   type ComptesParListe,
   type TacheAvecRelations,
 } from "@/lib/taches/lecture";
-import { idsValides } from "@/lib/taches/selection";
+import { idsValides, messageSelectionInvalide } from "@/lib/taches/selection";
 import {
   TACHE_IMAGES_BUCKET,
   TACHE_IMAGE_JPEG_QUALITY,
@@ -205,6 +205,9 @@ export async function updateTache(
     .select("*")
     .eq("id", id)
     .single();
+  // Aucune ligne : supprimée entre-temps (autre appareil, tâche éphémère).
+  // Réessayer n'y changerait rien.
+  if (fetchError?.code === "PGRST116") return { error: "Cette tâche n'existe plus : elle a été supprimée entre-temps." };
   if (fetchError) {
     return { error: failServeur("updateTache", fetchError, "Impossible de relire la tâche. Réessaie.").error };
   }
@@ -441,19 +444,25 @@ export async function deleteTache(id: string) {
 // Annule une coche : remet `fait` et l'échéance telles que l'écran les
 // montrait avant. Pour une récurrente, cocher avait avancé l'échéance : la
 // restaurer évite de perdre l'occurrence. `sousTachesFaites` : les sous-tâches
-// que l'avance d'occurrence avait décochées, à recocher. Sans échéance fournie,
+// que l'avance d'occurrence avait décochées, à recocher. `recurrenceJour` : jour
+// du mois retenu (29 à 31) que la coche avait effacé, à remettre s'il existait. Sans échéance fournie,
 // seule la case change.
 export async function annulerCochage(
   id: string,
   fait: boolean,
   echeance?: string | null,
-  sousTachesFaites: string[] = []
+  sousTachesFaites: string[] = [],
+  recurrenceJour?: number
 ): Promise<ActionResult> {
   if (!estUuid(id) || !sousTachesFaites.every(estUuid)) return fail("Tâche introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase
     .from("taches")
-    .update({ fait, ...(echeance !== undefined ? { echeance, rappel_envoye_le: null, rappel_reporte_jusqua: null } : {}) })
+    .update({
+      fait,
+      ...(echeance !== undefined ? { echeance, rappel_envoye_le: null, rappel_reporte_jusqua: null } : {}),
+      ...(recurrenceJour !== undefined ? { recurrence_jour: recurrenceJour } : {}),
+    })
     .eq("id", id);
   if (error) return failServeur("annulerCochage", error, "Impossible de mettre à jour la tâche. Réessaie.");
   if (sousTachesFaites.length > 0) {
@@ -484,7 +493,7 @@ export type EtatTacheRestaurable = {
 // zéro : une tâche déplacée doit pouvoir rappeler à sa nouvelle date.
 export async function reporterTaches(ids: string[], echeance: string): Promise<ActionResult> {
   const valides = idsValides(ids);
-  if (!valides) return fail("Sélection invalide.");
+  if (!valides) return fail(messageSelectionInvalide(ids));
   if (!DATE_REGEX.test(echeance)) return fail("Date invalide.");
   const supabase = createAdminClient();
   const { error } = await supabase
@@ -500,7 +509,7 @@ export async function reporterTaches(ids: string[], echeance: string): Promise<A
 // (`ordre` est commun aux listes), en conservant leur ordre relatif.
 export async function deplacerTaches(ids: string[], listeId: string): Promise<ActionResult> {
   const valides = idsValides(ids);
-  if (!valides) return fail("Sélection invalide.");
+  if (!valides) return fail(messageSelectionInvalide(ids));
   if (!estUuid(listeId)) return fail("Liste introuvable.");
   const supabase = createAdminClient();
 
@@ -619,7 +628,7 @@ export async function restaurerPlanification(id: string, etat: EtatPlanification
 
 export async function supprimerTaches(ids: string[]): Promise<ActionResult> {
   const valides = idsValides(ids);
-  if (!valides) return fail("Sélection invalide.");
+  if (!valides) return fail(messageSelectionInvalide(ids));
   const supabase = createAdminClient();
   try {
     await supprimerImagesStorageDeTaches(supabase, valides);
@@ -642,6 +651,7 @@ export async function supprimerTaches(ids: string[]): Promise<ActionResult> {
 // a effectivement changé.
 export async function enregistrerOrdreTaches(updates: { id: string; ordre: number }[]) {
   if (updates.length === 0) return;
+  if (!updates.every((u) => estUuid(u.id) && Number.isInteger(u.ordre))) throw new Error("Ordre invalide.");
 
   const supabase = createAdminClient();
 

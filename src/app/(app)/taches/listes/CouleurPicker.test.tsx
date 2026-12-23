@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { CouleurPicker } from "./CouleurPicker";
 
 afterEach(() => cleanup());
@@ -18,5 +18,19 @@ describe("CouleurPicker", () => {
     }
     const visuel = radios[1].firstElementChild as HTMLElement;
     expect(visuel.className).toContain("h-7");
+  });
+
+  it("un seul arrêt de tabulation, les flèches changent la couleur envoyée", () => {
+    const { container } = render(<CouleurPicker />);
+    const radios = screen.getAllByRole("radio");
+    const arrets = () => radios.filter((r) => r.tabIndex === 0);
+    expect(arrets()).toEqual([radios[0]]);
+    fireEvent.keyDown(radios[0], { key: "ArrowRight" });
+    expect(document.activeElement).toBe(radios[1]);
+    expect(arrets()).toEqual([radios[1]]);
+    expect((container.querySelector('input[name="couleur"]') as HTMLInputElement).value).toBe("#00794d");
+    fireEvent.keyDown(radios[1], { key: "ArrowLeft" });
+    fireEvent.keyDown(radios[0], { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(radios.at(-1));
   });
 });

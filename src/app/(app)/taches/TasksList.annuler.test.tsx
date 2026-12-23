@@ -1,6 +1,6 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TasksList } from "./TasksList";
@@ -18,6 +18,8 @@ vi.mock("@/app/actions/taches", () => ({
   reordonnerSousTaches: vi.fn(),
   toggleSousTache: vi.fn(),
   setTacheFait: vi.fn(),
+  updateTache: vi.fn(),
+  createTache: vi.fn(),
 }));
 vi.mock("@/lib/offline/queue", () => ({
   enqueueAction: vi.fn(),
@@ -121,4 +123,41 @@ describe("TaskCard : annuler une coche", () => {
 
     await waitFor(() => expect(annulerCochage).toHaveBeenCalledWith("t1", false, "2026-09-30"));
   });
+});
+
+describe("TaskCard : après la suppression", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("la carte ne revient pas en fantôme quand la liste en cache n'a pas pu être actualisée", async () => {
+    vi.mocked(deleteTache).mockResolvedValue(undefined);
+    monter();
+    await userEvent.click(screen.getByRole("button", { name: /Appeler le dentiste.*\(modifier\)/ }));
+    const supprimer = await screen.findByRole("button", { name: "Supprimer" });
+    vi.useFakeTimers();
+    fireEvent.click(supprimer);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7000);
+    });
+    expect(deleteTache).toHaveBeenCalledWith("t1");
+    // Le cache contient toujours la tâche (aucune requête n'a pu le rafraîchir).
+    expect(screen.queryByText("Appeler le dentiste")).toBeNull();
+  });
+});
+
+it("mensuelle du 31 calée sur le 28 : « Annuler » rend aussi le jour retenu", async () => {
+  vi.clearAllMocks();
+  vi.mocked(setTacheFait).mockResolvedValue(undefined);
+  vi.mocked(annulerCochage).mockResolvedValue({ ok: true, data: undefined });
+  monter(makeTache({ id: "t1", titre: "Virement", echeance: "2026-02-28", recurrence_frequence: "mensuel", recurrence_jour: 31 }));
+
+  await userEvent.click(screen.getByRole("button", { name: "Marquer « Virement » comme fait" }));
+  await waitFor(() => expect(() => toastAvecAction("« Virement » faite")).not.toThrow());
+  act(() => toastAvecAction("« Virement » faite").onAction());
+
+  await waitFor(() => expect(annulerCochage).toHaveBeenCalledWith("t1", false, "2026-02-28", [], 31));
 });

@@ -39,7 +39,7 @@ afterEach(() => {
 function supprimerListeMaison() {
   vi.mocked(deleteListe).mockResolvedValue({ error: null });
   monter(<ListesManager listes={LISTES} comptes={COMPTES} />);
-  fireEvent.click(screen.getAllByRole("button", { name: "Modifier" })[1]);
+  fireEvent.click(screen.getAllByRole("button", { name: /^Modifier/ })[1]);
   fireEvent.click(screen.getByRole("button", { name: "Supprimer la liste" }));
 }
 
@@ -73,7 +73,7 @@ describe("ListesManager : suppression avec annulation différée", () => {
   it("si le contenu a changé entre-temps, rien n'est supprimé : la liste revient avec un message", async () => {
     vi.mocked(deleteListe).mockResolvedValue({ error: null, confirmation: { total: 4, faites: 1 } });
     monter(<ListesManager listes={LISTES} comptes={COMPTES} />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Modifier" })[1]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Modifier/ })[1]);
     fireEvent.click(screen.getByRole("button", { name: "Supprimer la liste" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6100);
@@ -87,7 +87,7 @@ describe("TagsManager : suppression avec annulation différée", () => {
   function supprimerTag() {
     vi.mocked(deleteTag).mockResolvedValue(undefined);
     monter(<TagsManager tags={TAGS} />);
-    fireEvent.click(screen.getByRole("button", { name: "Modifier" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Modifier/ }));
     fireEvent.click(screen.getByRole("button", { name: "Supprimer" }));
   }
 
@@ -116,4 +116,17 @@ describe("TagsManager : suppression avec annulation différée", () => {
     });
     expect(deleteTag).toHaveBeenCalledWith("t1");
   });
+});
+
+it("Retour referme la modification d'une liste au lieu de quitter l'écran", () => {
+  vi.useRealTimers();
+  monter(<ListesManager listes={LISTES} comptes={COMPTES} />);
+  fireEvent.click(screen.getByRole("button", { name: "Modifier Maison" }));
+  expect(screen.getByText("Formulaire")).toBeInTheDocument();
+  act(() => {
+    window.history.replaceState(null, "");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(screen.queryByText("Formulaire")).not.toBeInTheDocument();
+  expect(screen.getByText("Maison")).toBeInTheDocument();
 });

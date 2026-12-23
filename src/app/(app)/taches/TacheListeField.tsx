@@ -21,6 +21,9 @@ export function TacheListeField({
       </span>
       <input type="hidden" name="liste_id" value={listeChoisie ?? listes[0]?.id ?? ""} />
       <div role="group" aria-labelledby={`${uid}-liste_id`} className="flex flex-wrap gap-2">
+        {listes.length === 0 && (
+          <p className="text-small text-ink-2">Listes pas encore chargées. Vérifie ta connexion si elles n&apos;arrivent pas.</p>
+        )}
         {listes.map((liste) => {
           const actif = (listeChoisie ?? listes[0]?.id) === liste.id;
           return (

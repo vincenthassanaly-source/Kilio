@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 import { label as labelClass } from "@/lib/ui";
 
 // Pastilles proposées pour les listes et les tags. Les couleurs sont stockées
@@ -42,17 +42,31 @@ export function CouleurPicker({ name = "couleur", defaultValue }: { name?: strin
     ...COULEURS,
   ];
 
+  // Groupe de boutons radio : un seul arrêt de tabulation (la pastille choisie),
+  // les flèches changent de couleur.
+  const valeurs = ["", ...options.map((c) => c.hex)];
+  const choisi = Math.max(0, valeurs.findIndex((v) => v.toLowerCase() === valeur.toLowerCase()));
+  function auClavier(e: KeyboardEvent<HTMLDivElement>) {
+    const pas = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!pas) return;
+    e.preventDefault();
+    const suivant = (choisi + pas + valeurs.length) % valeurs.length;
+    setValeur(valeurs[suivant]);
+    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[suivant]?.focus();
+  }
+
   return (
     <div className="flex flex-col gap-1">
       <span id={`${uid}-couleur`} className={labelClass}>
         Couleur (optionnel)
       </span>
       <input type="hidden" name={name} value={valeur} />
-      <div role="radiogroup" aria-labelledby={`${uid}-couleur`} className="flex flex-wrap gap-1">
+      <div role="radiogroup" aria-labelledby={`${uid}-couleur`} onKeyDown={auClavier} className="flex flex-wrap gap-1">
         <button
           type="button"
           role="radio"
           aria-checked={valeur === ""}
+          tabIndex={choisi === 0 ? 0 : -1}
           aria-label="Aucune couleur"
           onClick={() => setValeur("")}
           className={bouton}
@@ -69,7 +83,7 @@ export function CouleurPicker({ name = "couleur", defaultValue }: { name?: strin
             </svg>
           </span>
         </button>
-        {options.map((c) => {
+        {options.map((c, i) => {
           const actif = valeur.toLowerCase() === c.hex.toLowerCase();
           return (
             <button
@@ -77,6 +91,7 @@ export function CouleurPicker({ name = "couleur", defaultValue }: { name?: strin
               type="button"
               role="radio"
               aria-checked={actif}
+              tabIndex={choisi === i + 1 ? 0 : -1}
               aria-label={c.nom}
               onClick={() => setValeur(c.hex)}
               className={bouton}

@@ -252,6 +252,11 @@ describe("updateTache", () => {
     expect(await updateTache({ error: null }, form(champs))).toEqual({ error: "Impossible de relire la tâche. Réessaie." });
   });
 
+  it("dit que la tâche n'existe plus quand elle a été supprimée entre-temps", async () => {
+    brancher((a) => (a.action === "select" ? { error: { message: "0 rows", code: "PGRST116" } } : undefined));
+    expect((await updateTache({ error: null }, form(champs))).error).toMatch(/n'existe plus/);
+  });
+
   it("conserve le rappel déjà envoyé quand date, heure et rappel sont inchangés", async () => {
     const fake = brancher(lecture());
     expect(await updateTache({ error: null }, form(champs))).toEqual({ error: null });

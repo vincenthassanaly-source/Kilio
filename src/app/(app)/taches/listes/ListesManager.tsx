@@ -4,9 +4,10 @@ import { useState, useTransition } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { deleteListe, reordonnerListes } from "@/app/actions/taches";
 import type { Tables } from "@/lib/supabase/types";
-import { dangerButton, ghostButton, listCard, nameText, textButton } from "@/lib/ui";
+import { dangerButton, ghostButton, listCard, nameTextComplet, textButton } from "@/lib/ui";
 import { libelleNombreTaches } from "@/lib/taches/compute";
 import { queryKeys } from "@/lib/query/keys";
+import { useBackClose } from "@/hooks/useBackClose";
 import { AddListeForm } from "./AddListeForm";
 import { IconeDescendre, IconeMonter } from "../iconesOrdre";
 import { runAction } from "@/lib/actions/runAction";
@@ -33,6 +34,8 @@ function ListeRow({
   compte: CompteTaches;
 }) {
   const [editing, setEditing] = useState(false);
+  // Retour referme l'édition, comme pour l'ajout, au lieu de quitter l'écran.
+  useBackClose(editing, () => setEditing(false));
   const [isPending, startTransition] = useTransition();
   const queryClient = useQueryClient();
 
@@ -106,7 +109,7 @@ function ListeRow({
             aria-hidden="true"
           />
           <div className="flex min-w-0 flex-col">
-            <p className={nameText}>{liste.nom}</p>
+            <p className={`${nameTextComplet} min-w-0`}>{liste.nom}</p>
             <span className="text-caption text-ink-2">{libelleNombreTaches(compte.total)}</span>
           </div>
         </div>
@@ -129,7 +132,7 @@ function ListeRow({
           >
             <IconeDescendre />
           </button>
-          <button type="button" onClick={() => setEditing(true)} className={`${ghostButton} ml-1`}>
+          <button type="button" onClick={() => setEditing(true)} className={`${ghostButton} ml-1`} aria-label={`Modifier ${liste.nom}`}>
             Modifier
           </button>
         </div>

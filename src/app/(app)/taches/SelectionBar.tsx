@@ -5,7 +5,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   deplacerTaches,
   restaurerTaches,
-  supprimerTaches,
   type EtatTacheRestaurable,
   type TacheAvecRelations,
 } from "@/app/actions/taches";
@@ -18,6 +17,7 @@ import type { CibleReport } from "@/lib/taches/compute";
 import { masquerTaches, reafficherTaches } from "@/lib/taches/masquees";
 import type { Tables } from "@/lib/supabase/types";
 import { dangerButton, ghostButton } from "@/lib/ui";
+import { supprimerTachesOuEnFile } from "./suppressionHorsLigne";
 import { LIBELLES_REPORT, useReporterTaches } from "./useReporterTaches";
 
 const linkButtonSel =
@@ -117,10 +117,11 @@ export function SelectionBar({
       ariaLabel: `Annuler la suppression de ${pluriel(liste.length)}`,
       masquer: () => masquerTaches(liste),
       restaurer: () => reafficherTaches(liste),
-      supprimer: () => supprimerTaches(liste),
+      supprimer: () => supprimerTachesOuEnFile(liste),
       erreur: `Impossible de supprimer ${pluriel(liste.length)}. Réessaie.`,
-      onSupprime: () => {
-        void invalidate().then(() => reafficherTaches(liste));
+      // Les cartes restent masquées pour de bon, voir TaskCard.
+      onSupprime: (data) => {
+        if (!(data as { enfile?: boolean } | undefined)?.enfile) void invalidate();
       },
     });
   }
@@ -138,8 +139,8 @@ export function SelectionBar({
         <p className="min-w-0 flex-1 text-label font-semibold text-ink" aria-live="polite">
           {vide ? "Touche des tâches pour les choisir" : pluriel(nombre) + (nombre > 1 ? " sélectionnées" : " sélectionnée")}
         </p>
-        {nombre < toutesLesIds.length && (
-          <button type="button" onClick={() => onToutSelectionner(toutesLesIds)} className={linkButtonSel}>
+        {toutesLesIds.some((id) => !ids.has(id)) && (
+          <button type="button" onClick={() => onToutSelectionner([...new Set([...ids, ...toutesLesIds])])} className={linkButtonSel}>
             Tout sélectionner
           </button>
         )}
@@ -155,13 +156,13 @@ export function SelectionBar({
         </button>
       </div>
 
-      {panneau === "reporter" && (
+      {!vide && panneau === "reporter" && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Reporter à">
           {REPORTS.map(({ cible, label }) => (
             <button
               key={cible}
               type="button"
-              disabled={vide || pending}
+              disabled={pending}
               onClick={() => reporter(cible)}
               className={`${ghostButton} disabled:opacity-40`}
             >
@@ -171,13 +172,13 @@ export function SelectionBar({
         </div>
       )}
 
-      {panneau === "liste" && (
+      {!vide && panneau === "liste" && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Déplacer vers la liste">
           {listes.map((liste) => (
             <button
               key={liste.id}
               type="button"
-              disabled={vide || pending}
+              disabled={pending}
               onClick={() => deplacer(liste.id, liste.nom)}
               className={`${ghostButton} disabled:opacity-40`}
             >
@@ -207,7 +208,7 @@ export function SelectionBar({
         >
           Changer de liste
         </button>
-        <button type="button" disabled={vide || pending} onClick={supprimer} className={dangerButton}>
+        <button type="button" disabled={pending} onClick={supprimer} className={dangerButton}>
           Supprimer
         </button>
       </div>

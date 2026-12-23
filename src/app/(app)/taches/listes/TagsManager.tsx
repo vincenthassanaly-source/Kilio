@@ -3,15 +3,18 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query/keys";
+import { useBackClose } from "@/hooks/useBackClose";
 import { deleteTag } from "@/app/actions/taches";
 import type { Tables } from "@/lib/supabase/types";
-import { dangerButton, ghostButton, listCard, nameText, textButton } from "@/lib/ui";
+import { dangerButton, ghostButton, listCard, nameTextComplet, textButton } from "@/lib/ui";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { AddTagForm } from "./AddTagForm";
 
 function TagRow({ tag }: { tag: Tables<"tags"> }) {
   const [editing, setEditing] = useState(false);
+  // Retour referme l'édition, comme pour l'ajout, au lieu de quitter l'écran.
+  useBackClose(editing, () => setEditing(false));
   const queryClient = useQueryClient();
 
   if (editing) {
@@ -50,7 +53,7 @@ function TagRow({ tag }: { tag: Tables<"tags"> }) {
   }
 
   return (
-    <li className={`${listCard} flex-row items-center justify-between`}>
+    <li className={`${listCard} flex-row items-center justify-between gap-2`}>
       <div className="flex min-w-0 items-center gap-2.5">
         {/* Pastille neutre sans couleur : noms alignés, comme les listes. */}
         <span
@@ -58,9 +61,9 @@ function TagRow({ tag }: { tag: Tables<"tags"> }) {
           style={{ backgroundColor: tag.couleur ?? "var(--ink-3)" }}
           aria-hidden="true"
         />
-        <p className={nameText}>#{tag.nom}</p>
+        <p className={`${nameTextComplet} min-w-0`}>#{tag.nom}</p>
       </div>
-      <button type="button" onClick={() => setEditing(true)} className={ghostButton}>
+      <button type="button" onClick={() => setEditing(true)} className={`${ghostButton} shrink-0`} aria-label={`Modifier #${tag.nom}`}>
         Modifier
       </button>
     </li>

@@ -201,6 +201,12 @@ describe("annulerCochage", () => {
     });
   });
 
+  it("remet le jour du mois retenu quand la coche l'avait effacé", async () => {
+    const fake = brancher();
+    await annulerCochage(ID1, false, "2026-02-28", [], 31);
+    expect(ecritures(fake.appels, "taches", "update")[0].payload).toMatchObject({ echeance: "2026-02-28", recurrence_jour: 31 });
+  });
+
   it("recoche les sous-tâches que la récurrence avait décochées", async () => {
     const fake = brancher();
     expect(await annulerCochage(ID1, false, "2026-10-09", [ID2])).toMatchObject({ ok: true });
@@ -234,7 +240,7 @@ describe("actions groupées", () => {
 
   it("refuse plus de 200 tâches d'un coup", async () => {
     const ids = Array.from({ length: 201 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
-    expect(await supprimerTaches(ids)).toEqual({ ok: false, error: "Sélection invalide." });
+    expect(await supprimerTaches(ids)).toEqual({ ok: false, error: "Pas plus de 200 tâches à la fois. Réduis la sélection." });
   });
 
   it("supprimerTaches supprime par lot et remonte l'erreur", async () => {
@@ -367,6 +373,13 @@ describe("planification", () => {
 });
 
 describe("enregistrerOrdreTaches", () => {
+  it("refuse un id ou un ordre invalide sans rien écrire", async () => {
+    const fake = brancher();
+    await expect(enregistrerOrdreTaches([{ id: "x", ordre: 0 }])).rejects.toThrow("Ordre invalide.");
+    await expect(enregistrerOrdreTaches([{ id: ID1, ordre: 1.5 }])).rejects.toThrow("Ordre invalide.");
+    expect(fake.appels).toHaveLength(0);
+  });
+
   it("ne fait rien sans modification", async () => {
     const fake = brancher();
     await enregistrerOrdreTaches([]);

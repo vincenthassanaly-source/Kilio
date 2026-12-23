@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { TachesView } from "./TachesView";
 import { queryKeys } from "@/lib/query/keys";
 import { makeTache } from "@/test/fixtures";
 import { aujourdhuiISO } from "@/lib/date/recurrence";
+import { masquerTaches, reafficherTaches } from "@/lib/taches/masquees";
 
 vi.mock("@/app/actions/taches", () => ({
   getTachesAvecRelations: vi.fn(),
@@ -39,6 +40,7 @@ function monter(donneesEnCache: boolean) {
       <TachesView />
     </QueryClientProvider>
   );
+  return client;
 }
 
 describe("TachesView : actualisation en échec (CLICK-PATH T03)", () => {
@@ -133,5 +135,85 @@ describe("TachesView : cible du bouton « Effacer la recherche »", () => {
     expect(bouton.className).toContain("after:-left-0.5");
     expect(bouton.className).toContain("after:-right-2.5");
     expect(bouton.className).not.toContain("after:-inset-2");
+  });
+});
+
+describe("TachesView : recherche, filtres et comptes", () => {
+  const hier = new Date(Date.now() - 86_400_000).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  const loin = new Date(Date.now() + 40 * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  const MAISON = { id: "l1", nom: "Maison", couleur: null, ordre: 0, created_at: "", updated_at: "" };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // jsdom ne connaît pas scrollIntoView (menu des listes).
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.mocked(getListes).mockResolvedValue([MAISON]);
+    vi.mocked(getTags).mockResolvedValue([]);
+    vi.mocked(getTachesAvecRelations).mockResolvedValue([
+      makeTache({ id: "a", titre: "Rendre les livres", echeance: hier }),
+      makeTache({ id: "b", titre: "Réserver le train", echeance: loin }),
+    ]);
+  });
+  afterEach(() => reafficherTaches(["a"]));
+
+  it("propose les résultats des autres vues quand la vue courante n'en a pas", async () => {
+    monter(false);
+    await screen.findByText(/Rendre les livres/);
+    fireEvent.change(screen.getByLabelText("Rechercher une tâche"), { target: { value: "train " } });
+    expect(screen.getByText(/Aucune tâche ne correspond à « train » dans À faire\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Voir 1 résultat dans toutes les tâches" }));
+    expect(screen.getByText(/Réserver le train/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tout" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("sans aucun résultat nulle part, ne renvoie pas vers une autre vue", async () => {
+    monter(false);
+    await screen.findByText(/Rendre les livres/);
+    fireEvent.change(screen.getByLabelText("Rechercher une tâche"), { target: { value: "zzz" } });
+    expect(screen.getByText("Aucune tâche ne correspond à « zzz ».")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /dans toutes les tâches/ })).toBeNull();
+  });
+
+  it("« Effacer la recherche » rend le focus au champ", async () => {
+    monter(false);
+    await screen.findByText(/Rendre les livres/);
+    const champ = screen.getByLabelText("Rechercher une tâche");
+    fireEvent.change(champ, { target: { value: "livres" } });
+    fireEvent.click(screen.getByRole("button", { name: "Effacer la recherche" }));
+    expect(document.activeElement).toBe(champ);
+  });
+
+  it("ne dit pas « Tout est à jour » quand un filtre cache le retard", async () => {
+    monter(false);
+    await screen.findByText(/Rendre les livres/);
+    fireEvent.click(screen.getByRole("button", { name: "En retard, 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filtres et tri" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Haute" }));
+    expect(screen.queryByText("Rien en retard. Tout est à jour.")).toBeNull();
+    expect(screen.getByText("Rien en retard avec ces filtres.")).toBeTruthy();
+  });
+
+  it("une tâche en cours de suppression ne compte plus dans le badge de retard", async () => {
+    monter(false);
+    await screen.findByRole("button", { name: "En retard, 1" });
+    act(() => masquerTaches(["a"]));
+    expect(screen.queryByRole("button", { name: "En retard, 1" })).toBeNull();
+    expect(screen.getByRole("button", { name: "En retard" })).toBeTruthy();
+  });
+
+  it("revient à « Toutes » quand la liste filtrée n'existe plus", async () => {
+    vi.mocked(getTachesAvecRelations).mockResolvedValue([
+      makeTache({ id: "a", titre: "Rendre les livres", echeance: hier }),
+      makeTache({ id: "c", titre: "Peindre", echeance: hier, liste_id: "l1" }),
+    ]);
+    const client = monter(false);
+    await screen.findByText(/Peindre/);
+    fireEvent.click(await screen.findByRole("button", { name: "Liste : Toutes" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Maison" }));
+    // AnimatePresence garde la carte le temps de sa sortie : on lit le compte annoncé.
+    expect(screen.getByText("1 tâche affichée")).toBeTruthy();
+    act(() => void client.setQueryData(queryKeys.listes, [{ ...MAISON, id: "l2", nom: "Travail" }]));
+    expect(await screen.findByRole("button", { name: "Liste : Toutes" })).toBeTruthy();
+    expect(screen.getByText("2 tâches affichées")).toBeTruthy();
   });
 });
