@@ -6,6 +6,7 @@ import { lisserVitesse, pasInertie } from "@/lib/vidage/inertie";
 import {
   LARGEUR_LOGIQUE,
   creerTrait,
+  indicesActuels,
   traitsTouches,
   type Epaisseur,
   type PointBrut,
@@ -35,6 +36,8 @@ type Trace = {
   mode: Outil;
   epaisseur: Epaisseur;
   points: PointBrut[];
+  /** Traits au début du geste : `effaces` contient des indices de CE tableau. */
+  traits: Trait[];
   effaces: Set<number>;
   doigt: boolean;
 };
@@ -188,7 +191,7 @@ export function FeuilleCanvas({ traits, hauteur, outil, epaisseur, ecritAuDoigt,
     const t = trace.current;
     if (!t) return;
     const avant = t.effaces.size;
-    for (const indice of traitsTouches(vue.current.traits, x, y, RAYON_GOMME)) t.effaces.add(indice);
+    for (const indice of traitsTouches(t.traits, x, y, RAYON_GOMME)) t.effaces.add(indice);
     if (t.effaces.size === avant || rafGomme.current) return;
     rafGomme.current = requestAnimationFrame(() => {
       rafGomme.current = 0;
@@ -262,6 +265,7 @@ export function FeuilleCanvas({ traits, hauteur, outil, epaisseur, ecritAuDoigt,
       mode: gomme ? "gomme" : "stylo",
       epaisseur: v.epaisseur,
       points: [point],
+      traits: v.traits,
       effaces: new Set(),
       doigt: e.pointerType === "touch",
     };
@@ -311,7 +315,7 @@ export function FeuilleCanvas({ traits, hauteur, outil, epaisseur, ecritAuDoigt,
     trace.current = null;
     const v = vue.current;
     if (t.mode === "gomme") {
-      if (t.effaces.size > 0) v.onGomme([...t.effaces]);
+      if (t.effaces.size > 0) v.onGomme(indicesActuels(t.traits, v.traits, [...t.effaces]));
       else rafraichir(true);
       return;
     }

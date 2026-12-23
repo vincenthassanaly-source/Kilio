@@ -19,7 +19,7 @@ vi.mock("@/lib/vidage/local", () => ({
   fusionnerTraits: (a: unknown[]) => a,
   lireFeuilleLocale: async () => null,
   memoriserFeuilleServeur: vi.fn(),
-  synchroniserFeuilles: vi.fn(),
+  synchroniserFeuilles: async () => ({ envoyees: 0, restantes: 0, refus: [] }),
 }));
 vi.mock("@/lib/vidage/apercu", () => ({ genererApercu: vi.fn(), genererTranches: vi.fn() }));
 vi.mock("./FeuilleCanvas", () => ({ FeuilleCanvas: () => null }));
@@ -43,7 +43,7 @@ function monter(retour: { href: string; libelle: string }) {
     ok: true,
     data: { jour: JOUR, traits: [], hauteur: 600, apercuUrl: null, updatedAt: null, transcription: null },
   } as never);
-  render(<FeuilleView jour={JOUR} aujourdhui={JOUR} retour={retour} />);
+  render(<FeuilleView jour={JOUR} retour={retour} />);
 }
 
 afterEach(() => {

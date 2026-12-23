@@ -11,6 +11,7 @@ import {
   traitsTouches,
   validerFeuille,
   type Trait,
+  indicesActuels,
 } from "./traits";
 
 describe("creerTrait", () => {
@@ -143,5 +144,21 @@ describe("validerFeuille", () => {
   it("refuse une entrée qui n'est pas un objet", () => {
     expect(validerFeuille(null).ok).toBe(false);
     expect(validerFeuille({ traits: "x", hauteur: 2000 }).ok).toBe(false);
+  });
+});
+
+describe("indicesActuels", () => {
+  const a: Trait = { e: 1, p: [1, 1, 50, 2, 2, 50] };
+  const b: Trait = { e: 1, p: [3, 3, 50, 4, 4, 50] };
+  const c: Trait = { e: 1, p: [5, 5, 50, 6, 6, 50] };
+
+  it("vise les mêmes traits quand la feuille a changé pendant le coup de gomme", () => {
+    expect(indicesActuels([a, b], [c, a, b], [0])).toEqual([1]);
+    expect(indicesActuels([a, b], [c, b], [0, 1])).toEqual([1]);
+  });
+
+  it("ne change rien sur une feuille inchangée", () => {
+    const traits = [a, b];
+    expect(indicesActuels(traits, traits, [1])).toEqual([1]);
   });
 });

@@ -433,7 +433,9 @@ function matchOne(row, column, expr) {
   const dot = expr.indexOf(".");
   const op = expr.slice(0, dot);
   const raw = expr.slice(dot + 1);
-  const v = lireColonne(row, column);
+  let v = lireColonne(row, column);
+  // Colonne jsonb comparée à un tableau JSON (« traits=eq.[] »).
+  if (raw.startsWith("[") && Array.isArray(v)) v = JSON.stringify(v);
   let ok;
   switch (op) {
     case "eq": ok = v !== null && v !== undefined && String(v) === raw; break;
