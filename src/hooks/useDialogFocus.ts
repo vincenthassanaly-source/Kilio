@@ -11,7 +11,8 @@ const FOCUSABLES =
  *   pas ouvrir le clavier virtuel d'un champ sur mobile) ;
  * - Tab / Maj+Tab restent piégés dans le dialogue ;
  * - Échap ferme ;
- * - à la fermeture, le focus revient à l'élément qui l'avait ouvert.
+ * - à la fermeture, le focus revient à l'élément qui l'avait ouvert, sauf si
+ *   un autre dialogue l'a pris entre-temps.
  * Le conteneur doit porter `tabIndex={-1}`.
  */
 export function useDialogFocus(ref: RefObject<HTMLElement | null>, onClose: () => void) {
@@ -61,6 +62,11 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, onClose: () =
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      // Un dialogue peut finir de se fermer (animation) alors que le suivant est
+      // déjà ouvert : lui reprendre le focus coupait la frappe en cours.
+      const actif = document.activeElement;
+      const autreDialogue = actif?.closest('[role="dialog"], [role="alertdialog"]');
+      if (autreDialogue && autreDialogue !== conteneur) return;
       if (precedent && document.contains(precedent)) precedent.focus({ preventScroll: true });
     };
   }, [ref]);

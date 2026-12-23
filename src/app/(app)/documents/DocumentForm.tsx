@@ -195,6 +195,9 @@ export function DocumentForm({
   // Ids uniques par instance (T11) : formulaire rendu en ajout et en édition.
   const uid = useId();
   const action = document ? updateDocument : createDocument;
+  // Enregistré, fermeture imminente : le bouton redevient actif un instant avant
+  // qu'onDone ne ferme, un tap à ce moment enregistrait une seconde fois.
+  const enregistre = useRef(false);
   // Photos compressées côté client avant l'envoi (vague 1, point
   // « uploads ») : recto + verso bruts dépassaient le plafond de 4 Mo des
   // Server Actions (requête rejetée, error boundary). Contrat T1 : toute
@@ -208,7 +211,9 @@ export function DocumentForm({
         };
       }
       await ajouterApercusPdf(formData);
-      return await action(precedent, formData);
+      const resultat = await action(precedent, formData);
+      if (!resultat.error && onDone) enregistre.current = true;
+      return resultat;
     } catch (err) {
       console.error("Échec de l'enregistrement du document", err);
       // « Failed to fetch » / « Load failed » surviennent aussi en ligne
@@ -326,6 +331,7 @@ export function DocumentForm({
       // champs ; la validation native (`required`) s'applique toujours.
       onSubmit={(e) => {
         e.preventDefault();
+        if (enregistre.current) return;
         const formData = new FormData(e.currentTarget);
         startTransition(() => formAction(formData));
       }}

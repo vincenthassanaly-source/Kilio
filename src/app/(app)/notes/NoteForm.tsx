@@ -349,11 +349,16 @@ export function NoteForm({
   const actionServeur = note ? updateNote : createNote;
   // Envoi impossible (hors ligne, erreur réseau) : erreur de formulaire en
   // français au lieu d'une exception jusqu'à error.tsx, saisie conservée.
+  // Enregistré, fermeture imminente : le bouton redevient actif un instant avant
+  // qu'onDone ne ferme, un tap à ce moment enregistrait une seconde fois.
+  const enregistre = useRef(false);
   const action = async (prevState: NoteFormState, formData: FormData): Promise<NoteFormState> => {
     const messageReseau = "Connexion impossible : la note n'a pas été enregistrée. Vérifie ta connexion et réessaie.";
     if (typeof navigator !== "undefined" && navigator.onLine === false) return { error: messageReseau };
     try {
-      return await actionServeur(prevState, formData);
+      const resultat = await actionServeur(prevState, formData);
+      if (!resultat.error && onDone) enregistre.current = true;
+      return resultat;
     } catch (err) {
       if (isNetworkError(err)) return { error: messageReseau };
       // Serveur en panne ou app mise à jour entre-temps : lever remplaçait
@@ -392,7 +397,7 @@ export function NoteForm({
   // AddTaskForm). formAction est appelé dans une transition pour garder `pending`.
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (pending) return;
+    if (pending || enregistre.current) return;
     const formData = new FormData(e.currentTarget);
     startTransition(() => {
       formAction(formData);
