@@ -60,3 +60,14 @@ test("chaque page a son titre", async ({ page }) => {
     await expect(page).toHaveTitle(titre);
   }
 });
+
+test("Bilan en texte agrandi à 360 px : les ronds de la semaine ne se chevauchent pas", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/nutrition/bilan");
+  await page.addStyleTag({ content: "html { font-size: 20px !important }" });
+  const ronds = page.locator(".grid-cols-7").first().locator("a > span.rounded-full");
+  await expect(ronds).toHaveCount(7);
+  for (let i = 1; i < 7; i++) {
+    expect((await cadre(ronds.nth(i))).gauche).toBeGreaterThanOrEqual((await cadre(ronds.nth(i - 1))).droite);
+  }
+});

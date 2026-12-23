@@ -131,7 +131,7 @@ export function BandeSemaine({ jours }: { jours: JourBilan[] }) {
             >
               {estAujourdhui ? "Auj." : jourSemaine}
             </span>
-            <CercleStatut jour={jour} />
+            <CercleStatut jour={jour} className="aspect-square w-full max-w-9" />
           </TransitionLink>
         );
       })}
