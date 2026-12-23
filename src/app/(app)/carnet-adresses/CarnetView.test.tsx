@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { creerContact, getContacts, interpreterContact } from "@/app/actions/carnet-adresses";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { creerContact, getContacts, interpreterContact, modifierContact } from "@/app/actions/carnet-adresses";
 import { CONTACT_VIDE, type Contact } from "@/lib/carnet-adresses/contacts";
+import { getToasts } from "@/components/toast/toast-store";
+import { queryKeys } from "@/lib/query/keys";
 import { CarnetView } from "./CarnetView";
 
 vi.mock("@/app/actions/carnet-adresses", () => ({
@@ -44,11 +46,19 @@ const CONTACTS: Contact[] = [
 
 function afficher() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const vue = render(
     <QueryClientProvider client={client}>
       <CarnetView />
     </QueryClientProvider>
   );
+  return { ...vue, client };
+}
+
+/** Promesse résolue à la main, pour agir pendant un appel serveur. */
+function enAttente<T>() {
+  let resoudre!: (valeur: T) => void;
+  const promesse = new Promise<T>((r) => (resoudre = r));
+  return { promesse, resoudre };
 }
 
 beforeEach(() => {
@@ -57,6 +67,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   vi.clearAllMocks();
 });
 
@@ -187,5 +198,127 @@ describe("CarnetView — ajout", () => {
 
     expect(await within(feuille).findByRole("alert")).toHaveTextContent("Je n'ai pas trouvé de nom de contact");
     expect(within(feuille).getByLabelText("Nom")).toHaveValue("");
+  });
+});
+
+describe("CarnetView — réseau", () => {
+  it("garde la liste affichée quand une relecture échoue", async () => {
+    const { client } = afficher();
+    await screen.findByRole("button", { name: "Modifier Lucie Donati" });
+
+    vi.mocked(getContacts).mockResolvedValue({ ok: false, error: "Impossible de charger le carnet d'adresses. Réessaie." });
+    await client.invalidateQueries({ queryKey: queryKeys.contacts });
+
+    expect(await screen.findByText(/Actualisation impossible/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Appeler Lucie Donati" })).toBeInTheDocument();
+  });
+
+  it("remplace le message technique d'une coupure réseau", async () => {
+    vi.mocked(getContacts).mockRejectedValue(new TypeError("Failed to fetch"));
+    afficher();
+    expect(await screen.findByText(/Pas de connexion : impossible de charger/)).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
+  });
+
+  it("explique l'attente hors ligne, puis charge au retour du réseau", async () => {
+    onlineManager.setOnline(false);
+    afficher();
+    expect(await screen.findByText(/dès le retour du réseau/)).toBeInTheDocument();
+
+    onlineManager.setOnline(true);
+    expect(await screen.findByRole("button", { name: "Modifier Lucie Donati" })).toBeInTheDocument();
+  });
+
+  it("ne présente pas un contact ajouté comme tout le carnet quand la liste n'a pas pu être lue", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getContacts).mockResolvedValueOnce({ ok: false, error: "Impossible de charger le carnet d'adresses. Réessaie." });
+    const nouveau = contact({ id: "5", nom: "Marie Durand" });
+    vi.mocked(creerContact).mockResolvedValue({ ok: true, data: nouveau });
+    afficher();
+    await screen.findByRole("button", { name: "Réessayer" });
+
+    vi.mocked(getContacts).mockResolvedValue({ ok: true, data: [...CONTACTS, nouveau] });
+    await user.click(screen.getByRole("button", { name: /Ajouter un contact/ }));
+    const feuille = await screen.findByRole("dialog", { name: "Nouveau contact" });
+    await user.type(within(feuille).getByLabelText("Nom"), "Marie Durand");
+    await user.click(within(feuille).getByRole("button", { name: "Ajouter" }));
+
+    expect(await screen.findByRole("button", { name: "Modifier Marie Durand" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Modifier Lucie Donati" })).toBeInTheDocument();
+  });
+});
+
+describe("CarnetView — enchaînements", () => {
+  it("lève le filtre qui cacherait le contact ajouté", async () => {
+    const user = userEvent.setup();
+    vi.mocked(creerContact).mockResolvedValue({ ok: true, data: contact({ id: "5", nom: "Marie Durand", role: "Kiné" }) });
+    afficher();
+    await screen.findByRole("button", { name: "Modifier Lucie Donati" });
+    await user.click(screen.getByRole("button", { name: "Dentiste" }));
+
+    await user.click(screen.getByRole("button", { name: /Ajouter un contact/ }));
+    const feuille = await screen.findByRole("dialog", { name: "Nouveau contact" });
+    await user.type(within(feuille).getByLabelText("Nom"), "Marie Durand");
+    await user.click(within(feuille).getByRole("button", { name: "Ajouter" }));
+
+    expect(await screen.findByRole("button", { name: "Modifier Marie Durand" })).toBeInTheDocument();
+  });
+
+  it("ne referme pas une autre fiche quand un envoi se termine après la fermeture de la sienne", async () => {
+    const user = userEvent.setup();
+    const envoi = enAttente<Awaited<ReturnType<typeof modifierContact>>>();
+    vi.mocked(modifierContact).mockReturnValue(envoi.promesse);
+    afficher();
+    await user.click(await screen.findByRole("button", { name: "Modifier Lucie Donati" }));
+    let feuille = await screen.findByRole("dialog");
+    await user.click(within(feuille).getByRole("button", { name: "Enregistrer" }));
+    await user.click(within(feuille).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Modifier Paul Martin" }));
+    feuille = await screen.findByRole("dialog");
+    envoi.resoudre({ ok: true, data: { ...CONTACTS[0], nom: "Lucie Donati-Roux" } });
+
+    expect(await screen.findByText("Lucie Donati-Roux")).toBeInTheDocument();
+    // Laisse à une fermeture fautive le temps de finir son animation de sortie.
+    await new Promise((r) => setTimeout(r, 800));
+    expect(within(screen.getByRole("dialog")).getByLabelText("Nom")).toHaveValue("Paul Martin");
+  });
+
+  it("signale par un toast l'échec d'un envoi dont la feuille est fermée", async () => {
+    const user = userEvent.setup();
+    const envoi = enAttente<Awaited<ReturnType<typeof modifierContact>>>();
+    vi.mocked(modifierContact).mockReturnValue(envoi.promesse);
+    afficher();
+    await user.click(await screen.findByRole("button", { name: "Modifier Lucie Donati" }));
+    const feuille = await screen.findByRole("dialog");
+    await user.click(within(feuille).getByRole("button", { name: "Enregistrer" }));
+    await user.click(within(feuille).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    envoi.resoudre({ ok: false, error: "Échec de test" });
+    await waitFor(() => expect(getToasts()).toContainEqual(expect.objectContaining({ text: "Échec de test", tone: "error" })));
+  });
+
+  it("garde ce qui a été tapé à la main, mais pas les restes d'une phrase précédente", async () => {
+    const user = userEvent.setup();
+    vi.mocked(interpreterContact)
+      .mockResolvedValueOnce({ ok: true, data: { ...CONTACT_VIDE, nom: "Marie Durand", telephone: "06 98 76 54 32" } })
+      .mockResolvedValueOnce({ ok: true, data: { ...CONTACT_VIDE, nom: "Paul Plombier" } });
+    afficher();
+    await screen.findByRole("button", { name: "Modifier Lucie Donati" });
+    await user.click(screen.getByRole("button", { name: /Ajouter un contact/ }));
+    const feuille = await screen.findByRole("dialog", { name: "Nouveau contact" });
+    const phrase = within(feuille).getByLabelText("Décris le contact en une phrase");
+
+    await user.type(within(feuille).getByLabelText("Note"), "Ferme le jeudi");
+    await user.type(phrase, "Marie{Enter}");
+    await waitFor(() => expect(within(feuille).getByLabelText("Téléphone")).toHaveValue("06 98 76 54 32"));
+    expect(within(feuille).getByLabelText("Note")).toHaveValue("Ferme le jeudi");
+
+    await user.type(phrase, " Paul{Enter}");
+    await waitFor(() => expect(within(feuille).getByLabelText("Nom")).toHaveValue("Paul Plombier"));
+    expect(within(feuille).getByLabelText("Téléphone")).toHaveValue("");
+    expect(within(feuille).getByLabelText("Note")).toHaveValue("Ferme le jeudi");
   });
 });
