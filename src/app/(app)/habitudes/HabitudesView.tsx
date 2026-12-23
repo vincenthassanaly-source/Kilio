@@ -10,9 +10,11 @@ import { TYPE_MASQUE_HABITUDE } from "@/lib/habitudes/compute";
 import { AddHabitudeToggle } from "./AddHabitudeToggle";
 import { HabitudeCard } from "./HabitudeCard";
 import { ArchivesView } from "./ArchivesView";
+import { AttenteReseau } from "./AttenteReseau";
 import { HistoriqueView } from "./HistoriqueView";
 import { HabitudesVides } from "./HabitudesVides";
 import { HabitudesListeSkeleton } from "./HabitudesSkeleton";
+import { VerifierJour } from "@/components/VerifierJour";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { ErrorInline } from "@/components/ErrorInline";
@@ -32,13 +34,14 @@ export function HabitudesView({ today }: { today: string }) {
   const [ajoutOuvert, setAjoutOuvert] = useState(false);
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isError: echecLecture, refetch } = useQuery({
+  const { data, isLoading, isPaused, isError: echecLecture, refetch } = useQuery({
     queryKey: queryKeys.habitudes(today),
     queryFn: () => getHabitudesDuJour(today),
   });
   // Une relecture qui échoue garde la liste déjà affichée : l'erreur ne la
   // remplace que s'il n'y a rien à montrer.
   const isError = echecLecture && !data;
+  const attenteReseau = isPaused && !data;
   // Habitudes archivées dont le délai « Annuler » court encore : store partagé,
   // pas un état de la carte, sinon elles réapparaissaient en changeant d'onglet.
   const masquees = useMasques(TYPE_MASQUE_HABITUDE);
@@ -46,6 +49,9 @@ export function HabitudesView({ today }: { today: string }) {
 
   return (
     <>
+    {/* Écran rouvert depuis la copie hors ligne de la veille : sans cela, les
+        coches continuaient de partir sur hier après le retour du réseau. */}
+    <VerifierJour today={today} />
     <PullToRefresh
       onRefresh={async () => {
         // L'onglet affiché peut être l'Historique ou les Archives.
@@ -71,7 +77,9 @@ export function HabitudesView({ today }: { today: string }) {
       {view === "aujourdhui" && (
         // pb-20 : la dernière carte (et son menu « … ») reste dégagée du « + » flottant.
         <div className="flex flex-col gap-4 pb-20">
-          {isLoading ? (
+          {attenteReseau ? (
+            <AttenteReseau />
+          ) : isLoading ? (
             <HabitudesListeSkeleton />
           ) : isError ? (
             <ErrorInline message="Impossible de charger les habitudes." retry={() => refetch()} />
@@ -90,7 +98,11 @@ export function HabitudesView({ today }: { today: string }) {
       )}
 
       {view === "historique" && (
-        <HistoriqueView habitudes={habitudes} isError={isError} isLoading={isLoading} onRetry={() => refetch()} />
+        attenteReseau ? (
+          <AttenteReseau />
+        ) : (
+          <HistoriqueView habitudes={habitudes} isError={isError} isLoading={isLoading} onRetry={() => refetch()} />
+        )
       )}
 
       {view === "archives" && <ArchivesView />}

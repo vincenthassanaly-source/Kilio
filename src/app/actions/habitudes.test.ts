@@ -12,6 +12,7 @@ import {
   creerHabitude,
   desarchiverHabitude,
   enregistrerEntreeHabitude,
+  getHabitudesArchivees,
   getHabitudesDuJour,
   getHistoriqueHabitude,
   modifierHabitude,
@@ -93,9 +94,17 @@ describe("creerHabitude", () => {
     });
   });
 
-  it("renvoie l'erreur Supabase sans expirer le cache", async () => {
+  it("n'insère rien si l'ordre n'a pas pu être lu (elle partirait en tête de liste)", async () => {
+    const fake = brancher((a) => (a.action === "select" ? { error: { message: "ko" } } : undefined));
+    expect((await creerHabitude({ error: null }, form({ nom: "Lire", type: "boolean" }))).error).toMatch(/Réessaie/);
+    expect(ecritures(fake.appels, "habitudes", "insert")).toHaveLength(0);
+  });
+
+  it("en erreur, message en français sans expirer le cache", async () => {
     brancher((a) => (a.action === "insert" ? { error: { message: "ko" } } : undefined));
-    expect(await creerHabitude({ error: null }, form({ nom: "Lire", type: "boolean" }))).toEqual({ error: "ko" });
+    expect(await creerHabitude({ error: null }, form({ nom: "Lire", type: "boolean" }))).toEqual({
+      error: "Impossible d'ajouter l'habitude. Réessaie.",
+    });
     expect(etat.updateTag).not.toHaveBeenCalled();
   });
 });
@@ -119,9 +128,11 @@ describe("modifierHabitude", () => {
     expect(etat.updateTag).toHaveBeenCalledWith("habitudes");
   });
 
-  it("renvoie l'erreur Supabase", async () => {
+  it("en erreur, message en français", async () => {
     brancher(() => ({ error: { message: "ko" } }));
-    expect(await modifierHabitude({ error: null }, form({ id: ID, nom: "Lire", type: "boolean" }))).toEqual({ error: "ko" });
+    expect(await modifierHabitude({ error: null }, form({ id: ID, nom: "Lire", type: "boolean" }))).toEqual({
+      error: "Impossible d'enregistrer l'habitude. Réessaie.",
+    });
   });
 });
 
@@ -319,6 +330,16 @@ describe("getHabitudesDuJour", () => {
           : undefined
     );
     await expect(getHabitudesDuJour(date)).rejects.toThrow("entrées ko");
+  });
+});
+
+describe("getHabitudesArchivees", () => {
+  it("ne lit que les archivées, la plus récente d'abord, et lève sur erreur", async () => {
+    const fake = brancher(() => ({ data: [{ id: ID }] }));
+    expect(await getHabitudesArchivees()).toEqual([{ id: ID }]);
+    expect(fake.appels[0].filtres).toContainEqual(["eq", "actif", false]);
+    brancher(() => ({ error: { message: "ko" } }));
+    await expect(getHabitudesArchivees()).rejects.toThrow("ko");
   });
 });
 

@@ -76,6 +76,19 @@ export function estFait(habitude: HabitudeCalcul, valeur: number | undefined): b
   return true;
 }
 
+/**
+ * Habitude après une nouvelle valeur du jour, avant la réponse du serveur : le
+ * compteur « X / Y cette semaine » suit la coche (hors ligne, il restait faux
+ * jusqu'à la synchronisation). La série, elle, reste calculée par le serveur.
+ */
+export function appliquerValeurDuJour<
+  T extends HabitudeCalcul & { faitsCetteSemaine: number; entreeDuJour: { valeur: number } | null },
+>(habitude: T, valeur: number): T {
+  if (habitude.frequence_hebdo == null) return habitude;
+  const ecart = Number(estFait(habitude, valeur)) - Number(estFait(habitude, habitude.entreeDuJour?.valeur));
+  return { ...habitude, faitsCetteSemaine: Math.max(0, habitude.faitsCetteSemaine + ecart) };
+}
+
 function joursFaitsParSemaine(
   habitude: HabitudeCalcul,
   entriesParDate: Map<string, number>,

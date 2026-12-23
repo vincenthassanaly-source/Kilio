@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("@/app/actions/habitudes", () => ({
   getHabitudesDuJour: vi.fn(),
@@ -12,7 +12,14 @@ vi.mock("@/app/actions/habitudes", () => ({
   creerHabitude: vi.fn(),
   modifierHabitude: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("@/lib/rafraichissement", () => ({
+  rafraichirQuandJoignable: (rafraichir: () => void) => {
+    rafraichir();
+    return () => {};
+  },
+}));
 // Dexie a besoin d'IndexedDB, absent de jsdom.
 vi.mock("@/lib/offline/queue", async () => ({
   enqueueAction: vi.fn().mockResolvedValue(undefined),
@@ -42,11 +49,11 @@ const eau = (valeur: number | null) =>
     entreeDuJour: valeur === null ? null : { id: "e", habitude_id: "h-eau", date: today, valeur },
   });
 
-function rendre() {
+function rendre(jour = today) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <HabitudesView today={today} />
+      <HabitudesView today={jour} />
     </QueryClientProvider>
   );
   return qc;
@@ -124,6 +131,95 @@ describe("HabitudesView", () => {
     expect(document.querySelector("[aria-live=polite]")!.textContent).toBe(titre);
     fireEvent.click(screen.getByRole("button", { name: "Mois précédent" }));
     expect(suivant).toHaveAttribute("aria-disabled", "false");
+  });
+});
+
+describe("Coches rapprochées", () => {
+  const etat = (nom: string) => screen.getByRole("button", { name: nom }).getAttribute("aria-pressed");
+  const appuyer = (nom: string) => act(async () => void fireEvent.click(screen.getByRole("button", { name: nom })));
+
+  it("une coche en cours d'envoi ne se décoche pas quand une autre se termine", async () => {
+    vi.mocked(getHabitudesDuJour).mockResolvedValue([habitude("h1", "Lire"), habitude("h2", "Courir")]);
+    const fins: (() => void)[] = [];
+    vi.mocked(enregistrerEntreeHabitude).mockImplementation(() => new Promise<void>((r) => void fins.push(r)));
+    rendre();
+    await screen.findByText("Lire");
+    await appuyer("Lire");
+    await appuyer("Courir");
+    await waitFor(() => expect(fins).toHaveLength(2));
+    await act(async () => fins[0]());
+    // Pas de relecture : elle rendrait « Courir » pas encore enregistrée.
+    expect(getHabitudesDuJour).toHaveBeenCalledTimes(1);
+    expect(etat("Courir")).toBe("true");
+    await act(async () => fins[1]());
+    await waitFor(() => expect(getHabitudesDuJour).toHaveBeenCalledTimes(2));
+  });
+
+  it("un second tap pendant l'envoi compte, et part après le premier", async () => {
+    vi.mocked(getHabitudesDuJour).mockResolvedValue([habitude("h1", "Lire")]);
+    const fins: (() => void)[] = [];
+    vi.mocked(enregistrerEntreeHabitude).mockImplementation(() => new Promise<void>((r) => void fins.push(r)));
+    rendre();
+    await screen.findByText("Lire");
+    await appuyer("Lire");
+    await waitFor(() => expect(etat("Lire")).toBe("true"));
+    await appuyer("Lire");
+    await waitFor(() => expect(etat("Lire")).toBe("false"));
+    expect(enregistrerEntreeHabitude).toHaveBeenCalledTimes(1);
+    await act(async () => fins[0]());
+    await waitFor(() => expect(enregistrerEntreeHabitude).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(enregistrerEntreeHabitude).mock.calls.map((c) => c[2])).toEqual([1, 0]);
+    await act(async () => fins[1]());
+  });
+
+  it("l'échec d'un premier tap n'écrase pas le second, plus récent", async () => {
+    vi.mocked(getHabitudesDuJour).mockResolvedValueOnce([habitude("h1", "Lire", { entreeDuJour: { valeur: 1 } })]);
+    vi.mocked(getHabitudesDuJour).mockReturnValue(new Promise(() => {}));
+    let echouer: (e: Error) => void = () => {};
+    vi.mocked(enregistrerEntreeHabitude)
+      .mockImplementationOnce(() => new Promise((_, rejeter) => void (echouer = rejeter)))
+      .mockReturnValue(new Promise(() => {}));
+    rendre();
+    await screen.findByText("Lire");
+    for (const attendu of ["false", "true", "false"]) {
+      await appuyer("Lire");
+      await waitFor(() => expect(etat("Lire")).toBe(attendu));
+    }
+    await act(async () => echouer(new Error("panne")));
+    await waitFor(() => expect(getToasts().some((t) => t.tone === "error")).toBe(true));
+    expect(etat("Lire")).toBe("false");
+  });
+
+  it("hors ligne, le compteur de la semaine suit la coche", async () => {
+    vi.mocked(getHabitudesDuJour).mockResolvedValue([
+      habitude("h1", "Étirements", { frequence_hebdo: 3, faitsCetteSemaine: 1 }),
+    ]);
+    vi.mocked(enregistrerEntreeHabitude).mockRejectedValue(new Error("Failed to fetch"));
+    rendre();
+    await screen.findByText("1 / 3 cette semaine");
+    await appuyer("Étirements");
+    expect(await screen.findByText("2 / 3 cette semaine")).toBeInTheDocument();
+  });
+});
+
+describe("Jour et réseau", () => {
+  it("un écran resté sur la veille redemande le jour au serveur", async () => {
+    vi.mocked(getHabitudesDuJour).mockResolvedValue([]);
+    rendre("2020-01-01");
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("hors ligne sans données, n'affirme pas qu'il n'y a aucune habitude", async () => {
+    onlineManager.setOnline(false);
+    try {
+      rendre();
+      expect(await screen.findByText(/Pas de connexion/)).toBeInTheDocument();
+      expect(screen.queryByText(/Aucune habitude/)).toBeNull();
+      onglet("Historique");
+      expect(await screen.findByText(/Pas de connexion/)).toBeInTheDocument();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });
 

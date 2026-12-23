@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ArchivesView } from "./ArchivesView";
 
 vi.mock("@/app/actions/habitudes", () => ({ getHabitudesArchivees: vi.fn(), desarchiverHabitude: vi.fn() }));
@@ -57,9 +57,43 @@ describe("ArchivesView", () => {
     vi.mocked(desarchiverHabitude).mockResolvedValue({ ok: true, data: undefined });
     rendre();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Désarchiver" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Désarchiver « Lecture »" }));
 
     await waitFor(() => expect(desarchiverHabitude).toHaveBeenCalledWith("h1"));
     await waitFor(() => expect(getHabitudesArchivees).toHaveBeenCalledTimes(2));
+  });
+
+  it("la ligne désarchivée part tout de suite, sans attendre la relecture", async () => {
+    vi.mocked(getHabitudesArchivees).mockResolvedValueOnce([
+      archivee("h1", "Lecture", "2026-11-05"),
+      archivee("h2", "Méditation", null),
+    ]);
+    vi.mocked(getHabitudesArchivees).mockReturnValue(new Promise(() => {}));
+    vi.mocked(desarchiverHabitude).mockResolvedValue({ ok: true, data: undefined });
+    rendre();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Désarchiver « Lecture »" }));
+    await waitFor(() => expect(screen.queryByText("Lecture")).toBeNull());
+    expect(screen.getByText("Méditation")).toBeInTheDocument();
+  });
+
+  it("en échec, la ligne reste et le bouton redevient actif", async () => {
+    vi.mocked(getHabitudesArchivees).mockResolvedValue([archivee("h1", "Lecture", "2026-11-05")]);
+    vi.mocked(desarchiverHabitude).mockResolvedValue({ ok: false, error: "ko" });
+    rendre();
+    fireEvent.click(await screen.findByRole("button", { name: "Désarchiver « Lecture »" }));
+    await waitFor(() => expect(desarchiverHabitude).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Désarchiver « Lecture »" })).toBeEnabled());
+  });
+
+  it("hors ligne sans rien en mémoire, n'affirme pas qu'il n'y a aucune archive", async () => {
+    onlineManager.setOnline(false);
+    try {
+      rendre();
+      expect(await screen.findByText(/Pas de connexion/)).toBeInTheDocument();
+      expect(screen.queryByText("Aucune habitude archivée.")).toBeNull();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });
