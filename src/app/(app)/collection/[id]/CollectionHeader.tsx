@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { deleteCollection, renameCollection } from "@/app/actions/collections";
 import { queryKeys } from "@/lib/query/keys";
 import { runAction } from "@/lib/actions/runAction";
+import { NOM_COLLECTION_MAX } from "@/lib/collection/nom";
 import { useBackClose } from "@/hooks/useBackClose";
 import type { Tables } from "@/lib/supabase/types";
 import { dangerButton, errorText, ghostButton, input, primaryButton, textButton } from "@/lib/ui";
@@ -74,6 +75,7 @@ export function CollectionHeader({ collection }: { collection: Tables<"collectio
           <input
             autoFocus
             aria-label="Nom de la collection"
+            maxLength={NOM_COLLECTION_MAX}
             value={nom}
             onChange={(e) => setNom(e.target.value)}
             className={`${input} w-full`}

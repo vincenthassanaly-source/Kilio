@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { screenTitle } from "@/lib/ui";
 import { getToday } from "../../today";
 import { CalendrierView } from "../CalendrierView";
 import { VerrouGate } from "../VerrouGate";
+
+export const metadata: Metadata = { title: "Calendrier du Journal" };
 
 async function CalendrierDuJour() {
   return (

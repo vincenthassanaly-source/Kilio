@@ -6,8 +6,8 @@ export default function ListesTachesLoading() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className={screenTitle}>Listes &amp; tags</h1>
         <BackLink href="/taches">Tâches</BackLink>
+        <h1 className={screenTitle}>Listes &amp; tags</h1>
       </div>
 
       <div className="flex flex-col gap-2.5">

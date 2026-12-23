@@ -26,7 +26,7 @@ export function AddTagToggle() {
   );
 
   return (
-    <AnimatedAddCard open={open} trigger={trigger}>
+    <AnimatedAddCard open={open} trigger={trigger} onEchap={() => setOpen(false)}>
       <div className={card}>
         <AddTagForm onDone={() => setOpen(false)} />
         <button

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CONTACT_VIDE,
+  completerSaisie,
   filtrerContacts,
   grouperParRole,
   lienItineraire,
@@ -111,6 +112,30 @@ describe("filtrerContacts", () => {
   it("combine recherche et rôle", () => {
     expect(filtrerContacts(liste, "pain", "Dentiste").map((c) => c.nom)).toEqual(["Jean Philippe Pain"]);
     expect(filtrerContacts(liste, "pain", "Médecin du sport")).toEqual([]);
+  });
+});
+
+describe("filtrerContacts : mots et numéros", () => {
+  const liste = [
+    contact({ nom: "Marie Durand", role: "Kiné", ville: "Martigues", telephone: "+33 6 12 34 56 78", adresse: "12 rue du Port" }),
+    contact({ nom: "Paul Martin", role: "Plombier", ville: "Istres", telephone: "04.42.00.00.00" }),
+  ];
+  it.each(["durand marie", "kine martigues", "0612345678", "06 12", "+33612", "rue du port"])("« %s » trouve Marie seule", (q) => {
+    expect(filtrerContacts(liste, q, "").map((c) => c.nom)).toEqual(["Marie Durand"]);
+  });
+});
+
+describe("completerSaisie", () => {
+  it("garde ce qui a été tapé, remplace ce que la lecture précédente avait mis", () => {
+    const lue1 = { ...CONTACT_VIDE, nom: "Marie", ville: "Istres" };
+    const tapee = { ...CONTACT_VIDE, telephone: "0612345678" };
+    const apres1 = completerSaisie(tapee, lue1, CONTACT_VIDE);
+    expect(apres1).toEqual({ ...lue1, telephone: "0612345678" });
+    expect(completerSaisie(apres1, { ...CONTACT_VIDE, nom: "Marie Durand" }, lue1)).toEqual({
+      ...CONTACT_VIDE,
+      nom: "Marie Durand",
+      telephone: "0612345678",
+    });
   });
 });
 

@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { screenTitle } from "@/lib/ui";
 import { BasculeMedia } from "./BasculeMedia";
 import { FilmsView } from "./FilmsView";
+
+export const metadata: Metadata = { title: "Films" };
 
 // Shell serveur : le titre est statique (coquille instantanée) ; les films, la
 // liste et les plateformes sont chargés côté client via TanStack Query.

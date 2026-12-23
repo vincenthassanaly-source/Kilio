@@ -16,6 +16,7 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { TransitionLink } from "@/components/TransitionLink";
+import { useBackClose } from "@/hooks/useBackClose";
 import { runAction } from "@/lib/actions/runAction";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { genererApercu, genererTranches } from "@/lib/vidage/apercu";
@@ -48,6 +49,11 @@ import { MenuFeuille } from "./MenuFeuille";
 import { SaisieClavier } from "./SaisieClavier";
 import { TranscriptionDialog } from "./TranscriptionDialog";
 import { BackLink } from "@/components/BackLink";
+
+// Suppressions du texte du jour encore annulables, par jour. Hors du composant : le délai continue si
+// l'écran est quitté puis rouvert (Calendrier, reverrouillage), et une note ajoutée alors doit encore
+// pouvoir l'annuler, sinon elle partirait avec l'ancien texte.
+const suppressionsTexte = new Map<string, { annuler: () => void }>();
 
 type Dialogue = "proposition" | "texte" | "effacer" | null;
 type Mode = "stylo" | "clavier";
@@ -159,6 +165,27 @@ export function FeuilleView({ jour, retour }: Props) {
   const [proposition, setProposition] = useState<string | null>(null);
   const [enTranscription, setEnTranscription] = useState(false);
 
+  // Texte du jour pas encore lu : serveur muet à l'ouverture, ou pas interrogé car la feuille locale
+  // attendait son envoi. Sans relecture, « Texte du jour » manquait au menu alors qu'il existe.
+  const [texteInconnu, setTexteInconnu] = useState(false);
+  useEffect(() => {
+    if (!texteInconnu) return;
+    let actif = true;
+    const lire = () =>
+      void chargerServeur(jour).then((serveur) => {
+        if (!actif || !serveur) return;
+        setTexteInconnu(false);
+        setTranscription((courant) => courant ?? serveur.transcription);
+      });
+    lire();
+    window.addEventListener("online", lire);
+    return () => {
+      actif = false;
+      window.removeEventListener("online", lire);
+    };
+  }, [texteInconnu, jour]);
+  useBackClose(dialogue === "effacer", () => setDialogue(null));
+
   const derniersEcrits = useRef<Trait[] | null>(null);
   const traitsCourants = useRef<Trait[]>([]);
   const minuteurApercu = useRef<number | undefined>(undefined);
@@ -191,6 +218,7 @@ export function FeuilleView({ jour, retour }: Props) {
       baseInconnue.current = choix.source === "vide" || (local?.a_envoyer === 1 && local.base_inconnue === 1);
       setHistorique(historiqueVide(choix.traits));
       setTranscription(serveur?.transcription ?? null);
+      setTexteInconnu(serveur === null);
       setPret(true);
       // À chaque ouverture : l'aperçu du calendrier se refait à partir des traits, donc
       // une vignette abîmée (ou d'une ancienne version) se répare en ouvrant la feuille.
@@ -325,7 +353,7 @@ export function FeuilleView({ jour, retour }: Props) {
   // Valider ajoute le texte au texte du jour puis vide la feuille, sans retour possible (pas
   // d'historique : le manuscrit n'est pas gardé).
   async function validerProposition(texte: string): Promise<boolean> {
-    suppressionTexte.current?.annuler();
+    suppressionsTexte.get(jour)?.annuler();
     const resultat = await runAction(() => validerTranscription(jour, texte), {
       erreur: "Le texte n'a pas pu être ajouté. Réessaie.",
     });
@@ -341,7 +369,7 @@ export function FeuilleView({ jour, retour }: Props) {
 
   // Note tapée au clavier : elle rejoint le texte du jour, la feuille n'est pas touchée.
   async function ajouterNote(texte: string): Promise<boolean> {
-    suppressionTexte.current?.annuler();
+    suppressionsTexte.get(jour)?.annuler();
     const resultat = await runAction(() => ajouterTexte(jour, texte), { erreur: "Le texte n'a pas pu être ajouté. Réessaie." });
     if (!resultat.ok) return false;
     setTranscription(resultat.data.texte);
@@ -350,30 +378,30 @@ export function FeuilleView({ jour, retour }: Props) {
   }
 
   // Fermer la fenêtre du texte du jour enregistre les corrections ; si l'enregistrement échoue, elle reste ouverte.
-  async function fermerTexte(texte: string) {
+  async function fermerTexte(texte: string): Promise<boolean> {
     if (texte === transcription) {
       setDialogue(null);
-      return;
+      return true;
     }
     const resultat = await runAction(() => enregistrerTranscription(jour, texte), {
       erreur: "Le texte n'a pas pu être enregistré. Réessaie.",
     });
-    if (!resultat.ok) return;
+    if (!resultat.ok) return false;
     const propre = texte.trim();
     setTranscription(propre === "" ? null : propre);
     setDialogue(null);
     showToast(propre === "" ? "Texte supprimé" : "Texte enregistré");
+    return true;
   }
 
   // Suppression différée du texte du jour : il disparaît tout de suite, « Annuler »
   // le ramène pendant le délai du toast, le serveur n'est appelé qu'ensuite. Si du
   // texte est ajouté entre-temps (note, transcription), la suppression est annulée
   // d'office : elle emporterait aussi ce nouveau texte, qui rejoint l'ancien côté serveur.
-  const suppressionTexte = useRef<{ annuler: () => void } | null>(null);
   function supprimerTexte() {
     const avant = transcription;
     if (avant === null) return;
-    suppressionTexte.current = supprimerAvecAnnulation({
+    const suppression = supprimerAvecAnnulation({
       texte: "Texte du jour supprimé",
       ariaLabel: "Annuler la suppression du texte du jour",
       masquer: () => {
@@ -384,6 +412,7 @@ export function FeuilleView({ jour, retour }: Props) {
       supprimer: () => supprimerTranscription(jour),
       erreur: "Le texte n'a pas pu être supprimé. Réessaie.",
     });
+    suppressionsTexte.set(jour, suppression);
   }
 
   const statut = enTranscription
@@ -478,7 +507,7 @@ export function FeuilleView({ jour, retour }: Props) {
         open={dialogue === "proposition" ? proposition !== null : dialogue === "texte" && transcription !== null}
         mode={dialogue === "proposition" ? "proposition" : "texte"}
         texte={(dialogue === "proposition" ? proposition : transcription) ?? ""}
-        onFermer={(texte) => (dialogue === "proposition" ? fermerProposition() : void fermerTexte(texte))}
+        onFermer={(texte) => (dialogue === "proposition" ? fermerProposition() : fermerTexte(texte))}
         onValider={validerProposition}
         onSupprimer={supprimerTexte}
       />

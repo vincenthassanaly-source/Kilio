@@ -20,7 +20,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Kilio",
+  // Chaque page donne son nom : onglet, historique et lecteur d'écran au changement d'écran.
+  title: { default: "Kilio", template: "%s · Kilio" },
   description: "Liste de courses, recettes, suivi calorique et placard",
   manifest: "/manifest.json",
   // App personnelle : pas d'indexation.

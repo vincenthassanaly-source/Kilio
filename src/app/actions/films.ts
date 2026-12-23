@@ -455,17 +455,41 @@ export async function changerStatutFilm(media: Media, id: number, statut: Statut
   return ok();
 }
 
-export async function retirerDeLaListe(media: Media, id: number): Promise<ActionResult> {
+/** De quoi remettre un titre retiré exactement comme il était. */
+export type OrigineFilm = { statut: StatutFilm; ajouteLe: string | null; vuLe: string | null };
+
+/** Retire un titre et rend la ligne supprimée (`null` si elle n'existait déjà plus). */
+export async function retirerDeLaListe(media: Media, id: number): Promise<ActionResult<OrigineFilm | null>> {
   if (!estMedia(media) || !idValide(id)) return fail("Titre invalide.");
-  const { error } = await createAdminClient().from("films_watchlist").delete().eq("media", media).eq("tmdb_id", id);
+  const { data, error } = await createAdminClient()
+    .from("films_watchlist")
+    .delete()
+    .eq("media", media)
+    .eq("tmdb_id", id)
+    .select("statut, created_at, vu_le")
+    .maybeSingle();
   if (error) return fail(messageBase(error));
   revalider(media, id);
-  return ok();
+  return ok(data ? { statut: estStatutFilm(data.statut) ? data.statut : "a_voir", ajouteLe: data.created_at, vuLe: data.vu_le } : null);
 }
 
-/** Remet un titre retiré dans la liste avec son statut d'origine (action « Annuler » du toast). */
-export async function restaurerDansLaListe(film: FilmAAjouter, statut: StatutFilm): Promise<ActionResult> {
+const estDate = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v));
+
+/** Remet un titre retiré dans la liste avec son statut et ses dates d'origine (action « Annuler » du toast). */
+export async function restaurerDansLaListe(film: FilmAAjouter, origine: OrigineFilm): Promise<ActionResult> {
   const ajout = await ajouterALaListe(film);
   if (!ajout.ok) return ajout;
-  return statut === "vu" ? changerStatutFilm(film.media, film.id, "vu") : ok();
+  const vu = origine?.statut === "vu";
+  const { error } = await createAdminClient()
+    .from("films_watchlist")
+    .update({
+      statut: vu ? "vu" : "a_voir",
+      vu_le: vu ? (estDate(origine.vuLe) ? origine.vuLe : new Date().toISOString()) : null,
+      ...(estDate(origine?.ajouteLe) ? { created_at: origine.ajouteLe } : {}),
+    })
+    .eq("media", film.media)
+    .eq("tmdb_id", film.id);
+  if (error) return fail(messageBase(error));
+  revalider(film.media, film.id);
+  return ok();
 }

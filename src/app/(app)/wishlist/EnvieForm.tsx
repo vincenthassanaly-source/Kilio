@@ -18,7 +18,7 @@ import {
   type Envie,
   type EnvieSaisie,
 } from "@/lib/wishlist/envies";
-import { EtiquettesChamp } from "./EtiquettesChamp";
+import { CHAMP_BROUILLON, EtiquettesChamp } from "./EtiquettesChamp";
 import { AppareilPhotoIcon, ArticleIcon } from "./icones";
 
 /** Champ que vise une erreur de saisie : le message s'affiche sous lui et le focus y revient. */
@@ -53,10 +53,12 @@ export function EnvieForm({
   /** Destinataires de cadeaux déjà saisis, proposés à la saisie. */
   destinatairesConnus: readonly string[];
   onFerme: () => void;
-  onEnregistre: (envie: Envie) => void;
+  /** `source` : l'article modifié, `null` pour une création. */
+  onEnregistre: (envie: Envie, source: Envie | null) => void;
   onSupprimer: (envie: Envie) => void;
 }) {
   const uid = useId();
+  const [idCreation] = useState(() => crypto.randomUUID());
   const [champs, setChamps] = useState<EnvieSaisie>(envie ? versSaisie(envie) : ENVIE_VIDE);
   // La photo choisie et son aperçu local (URL d'objet, libérée dès qu'elle
   // change et à la fermeture de la feuille).
@@ -95,10 +97,12 @@ export function EnvieForm({
     setChampErreur(message ? champ : null);
   }
 
-  async function enregistrer(e: React.FormEvent) {
+  async function enregistrer(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (envoi) return;
-    const propre = nettoyerEnvie(champs);
+    // Étiquette tapée sans « Ajouter » : sur téléphone, toucher « Enregistrer » ne fait pas sortir du champ.
+    const brouillon = String(new FormData(e.currentTarget).get(CHAMP_BROUILLON) ?? "");
+    const propre = nettoyerEnvie({ ...champs, etiquettes: [...champs.etiquettes, brouillon] });
     if (!propre.ok) {
       const champ = champFautif(champs);
       signaler(propre.erreur, champ);
@@ -109,6 +113,7 @@ export function EnvieForm({
     signaler(null);
 
     const formData = new FormData();
+    if (!envie) formData.set("id", idCreation);
     formData.set("nom", champs.nom);
     formData.set("prix", champs.prix);
     for (const etiquette of propre.valeur.etiquettes) formData.append("etiquette", etiquette);
@@ -134,7 +139,7 @@ export function EnvieForm({
       erreur: envie ? "L'article n'a pas pu être enregistré. Réessaie." : "L'article n'a pas pu être ajouté. Réessaie.",
     });
     setEnvoi(false);
-    if (resultat.ok) onEnregistre(resultat.data);
+    if (resultat.ok) onEnregistre(resultat.data, envie);
     else signaler(resultat.error);
   }
 
@@ -281,7 +286,7 @@ export function EnvieForm({
         {envoi ? (envie ? "Enregistrement…" : "Ajout…") : envie ? "Enregistrer" : "Ajouter"}
       </button>
       <div className="flex items-center justify-between gap-3">
-        <button type="button" onClick={onFerme} className={textButton}>
+        <button type="button" onClick={onFerme} disabled={envoi} className={`${textButton} disabled:opacity-60`}>
           Annuler
         </button>
         {envie && (

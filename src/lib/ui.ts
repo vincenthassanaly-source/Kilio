@@ -67,7 +67,7 @@ export const ghostButtonIcone = `${ghostButton} inline-flex min-w-11 items-cente
 // ailleurs dans l'app) qu'on ne modifie pas pour ne pas grossir tous ses
 // autres usages.
 export const navArrowButton =
-  `flex h-11 w-11 items-center justify-center rounded-xl border border-line text-ink transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] hover:bg-surface-alt disabled:opacity-40 ${focusRing}`;
+  `flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line text-ink transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] hover:bg-surface-alt disabled:opacity-40 ${focusRing}`;
 export const dangerButton =
   `${zoneTap44} rounded-xl border border-alert/30 px-2.5 py-1.5 text-label font-medium text-alert transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] disabled:opacity-60 ${focusRing}`;
 // Confirmation d'une action sans retour (« Supprimer », retour arrière qui efface des semaines) : bouton rouge plein
@@ -87,7 +87,7 @@ export const linkButton = `relative after:absolute after:-inset-x-2 after:-inset
 // Le pseudo-élément déborde de 8 px en haut et en bas ; les conteneurs qui
 // l'utilisent gardent donc au moins 16 px entre deux rangées de pills pour ne
 // jamais chevaucher la zone du voisin.
-export const zoneTapPill = "relative after:absolute after:inset-x-0 after:-inset-y-2";
+export const zoneTapPill = "relative after:absolute after:inset-x-0 after:-inset-y-2.5";
 
 // Action texte seule d'une tuile (Modifier, Supprimer…) : pas de contour, pour que
 // deux boutons bordés n'écrasent pas chaque tuile d'une grille ; zone de tap de 44 px

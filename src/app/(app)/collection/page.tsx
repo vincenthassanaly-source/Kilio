@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { screenTitle } from "@/lib/ui";
 import { CollectionsGrid } from "./CollectionsGrid";
+
+export const metadata: Metadata = { title: "Collection" };
 
 // « Réorganiser » appelle Gemini une fois sur toute la collection (jusqu'à 50 s) :
 // au-delà du plafond par défaut d'une fonction.

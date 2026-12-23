@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import type { DocumentAvecFichiers } from "@/app/actions/documents";
+import { useBackClose } from "@/hooks/useBackClose";
 import { DescriptionModal } from "./DescriptionModal";
 import { EtincelleIcon } from "@/components/EtincelleIcon";
 
@@ -11,7 +12,7 @@ import { EtincelleIcon } from "@/components/EtincelleIcon";
 // (aria-label, avec le nom du document) et en info-bulle (title). Contour
 // `control-border`, comme « Modifier » posé à côté (`--line` passait sous 3:1).
 const ICONE =
-  "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-control-border text-ink-2 transition-[color,background-color,transform] active:scale-[0.97] hover:bg-surface-alt hover:text-ink after:absolute after:-inset-1 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-control-border text-ink-2 transition-[color,background-color,transform] active:scale-[0.97] hover:bg-surface-alt hover:text-ink after:absolute after:-inset-[5px] after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
 /**
  * Bouton « Description par l'IA » d'un document : ouvre une fenêtre où Gemini
@@ -19,6 +20,7 @@ const ICONE =
  */
 export function BoutonDescription({ document }: { document: DocumentAvecFichiers }) {
   const [ouvert, setOuvert] = useState(false);
+  useBackClose(ouvert, () => setOuvert(false));
   if (document.fichiers.length === 0) return null;
 
   return (

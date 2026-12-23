@@ -30,7 +30,7 @@ export function AddHabitudeToggle({
         aria-label="Ajouter une habitude"
         aria-haspopup="dialog"
         className="fixed right-[max(1rem,calc(50%-20rem))] z-40 flex h-14 w-14 items-center justify-center rounded-full bg-kcal text-on-kcal shadow-float transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
-        style={{ bottom: "calc(env(safe-area-inset-bottom) + 90px)", viewTransitionName: "fab" }}
+        style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.625rem + var(--decalage-seance, 0px))", viewTransitionName: "fab" }}
       >
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
           <path d="M12 5v14M5 12h14" />

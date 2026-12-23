@@ -8,6 +8,7 @@ import { errorText, input } from "@/lib/ui";
 import type { Tables } from "@/lib/supabase/types";
 import { showToast } from "@/components/toast/toast-store";
 import { DependsOnNotifications } from "./NotificationsContext";
+import { estHeure, useHeureDifferee } from "./heure";
 import { MESSAGE_HEURE_ENREGISTREE, Pastille, ReglageDetail, ReglageEntete } from "./ReglageUi";
 
 function VidageIcon() {
@@ -32,15 +33,13 @@ export function VidageRow({ reglages }: { reglages: Pick<Tables<"reglages_briefi
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
-  function persister(suivant: Etat) {
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(suivant.heure)) {
-      setEtat(enregistre);
-      return;
-    }
+  function persister(demande: Etat) {
+    // Heure vide ou incomplète : la dernière enregistrée, sans bloquer le reste du changement.
+    const suivant = estHeure(demande.heure) ? demande : { ...demande, heure: enregistre.heure };
+    setEtat(suivant);
     if (suivant.actif === enregistre.actif && suivant.heure === enregistre.heure) return;
     const precedent = enregistre;
     setError(null);
-    setEtat(suivant);
     setEnregistre(suivant);
     startTransition(async () => {
       const resultat = await runAction(() => updateReglagesVidage(suivant.actif, suivant.heure), {
@@ -56,6 +55,13 @@ export function VidageRow({ reglages }: { reglages: Pick<Tables<"reglages_briefi
     });
   }
 
+  const differee = useHeureDifferee((heure) => persister({ ...etat, heure }));
+  /** Changement venu d'un geste : l'enregistrement différé de l'heure n'a plus lieu d'être. */
+  function valider(demande: Etat) {
+    differee.annuler();
+    persister(demande);
+  }
+
   return (
     <DependsOnNotifications>
       <div className="flex flex-col gap-2 border-t border-line py-3.5">
@@ -69,7 +75,7 @@ export function VidageRow({ reglages }: { reglages: Pick<Tables<"reglages_briefi
           action={
             <Switch
               checked={etat.actif}
-              onToggle={() => persister({ ...etat, actif: !etat.actif })}
+              onToggle={() => valider({ ...etat, actif: !etat.actif })}
               label="Rappel du soir pour le Journal"
             />
           }
@@ -89,8 +95,11 @@ export function VidageRow({ reglages }: { reglages: Pick<Tables<"reglages_briefi
                 id="heure-vidage"
                 type="time"
                 value={etat.heure}
-                onChange={(e) => setEtat({ ...etat, heure: e.target.value })}
-                onBlur={(e) => persister({ ...etat, heure: e.target.value })}
+                onChange={(e) => {
+                    setEtat({ ...etat, heure: e.target.value });
+                    differee.programmer(e.target.value);
+                  }}
+                onBlur={(e) => valider({ ...etat, heure: e.target.value })}
                 className={`${input} min-h-11 w-28 shrink-0 text-center tabular-nums`}
               />
             </div>

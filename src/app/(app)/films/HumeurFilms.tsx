@@ -105,7 +105,7 @@ export function HumeurFilms({ media, mesIds }: { media: Media; mesIds: ReadonlyS
           <h2 className={sectionTitle}>Pour ton envie</h2>
           {resultat.compris.length > 0 && <p className={metaText}>Compris : {resultat.compris.join(" · ")}</p>}
           {!resultat.plateformesAppliquees && (
-            <p className="text-small text-ink-2 text-pretty">Résultats hors de tes plateformes : la disponibilité est indiquée sous chaque film.</p>
+            <p className="text-small text-ink-2 text-pretty">Résultats hors de tes plateformes : la disponibilité est indiquée sous chaque {media === "serie" ? "série" : "film"}.</p>
           )}
 
           {resultat.films.length === 0 ? (

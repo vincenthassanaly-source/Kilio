@@ -8,6 +8,7 @@ import { errorText, input } from "@/lib/ui";
 import type { Tables } from "@/lib/supabase/types";
 import { showToast } from "@/components/toast/toast-store";
 import { DependsOnNotifications } from "./NotificationsContext";
+import { estHeure, useHeureDifferee } from "./heure";
 import { MESSAGE_HEURE_ENREGISTREE, Pastille, ReglageDetail, ReglageEntete } from "./ReglageUi";
 
 // 0 = dimanche, comme Date#getDay et la colonne revue_jour.
@@ -33,15 +34,13 @@ export function RevueHebdoRow({ reglages }: { reglages: Pick<Tables<"reglages_br
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
-  function persister(suivant: Etat) {
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(suivant.heure)) {
-      setEtat(enregistre);
-      return;
-    }
+  function persister(demande: Etat) {
+    // Heure vide ou incomplète : la dernière enregistrée, sans bloquer le reste du changement.
+    const suivant = estHeure(demande.heure) ? demande : { ...demande, heure: enregistre.heure };
+    setEtat(suivant);
     if (suivant.actif === enregistre.actif && suivant.jour === enregistre.jour && suivant.heure === enregistre.heure) return;
     const precedent = enregistre;
     setError(null);
-    setEtat(suivant);
     setEnregistre(suivant);
     startTransition(async () => {
       const resultat = await runAction(() => updateReglagesRevue(suivant.actif, suivant.jour, suivant.heure), {
@@ -57,6 +56,13 @@ export function RevueHebdoRow({ reglages }: { reglages: Pick<Tables<"reglages_br
     });
   }
 
+  const differee = useHeureDifferee((heure) => persister({ ...etat, heure }));
+  /** Changement venu d'un geste : l'enregistrement différé de l'heure n'a plus lieu d'être. */
+  function valider(demande: Etat) {
+    differee.annuler();
+    persister(demande);
+  }
+
   return (
     <DependsOnNotifications>
       <div className="flex flex-col gap-2 border-t border-line py-3.5">
@@ -70,7 +76,7 @@ export function RevueHebdoRow({ reglages }: { reglages: Pick<Tables<"reglages_br
           action={
             <Switch
               checked={etat.actif}
-              onToggle={() => persister({ ...etat, actif: !etat.actif })}
+              onToggle={() => valider({ ...etat, actif: !etat.actif })}
               label="Rappel de la revue hebdomadaire"
             />
           }
@@ -90,7 +96,7 @@ export function RevueHebdoRow({ reglages }: { reglages: Pick<Tables<"reglages_br
                 <select
                   id="jour-revue"
                   value={etat.jour}
-                  onChange={(e) => persister({ ...etat, jour: Number(e.target.value) })}
+                  onChange={(e) => valider({ ...etat, jour: Number(e.target.value) })}
                   className={`${input} min-h-11 min-w-0 flex-1`}
                 >
                   {JOURS.map((nom, i) => (
@@ -103,8 +109,11 @@ export function RevueHebdoRow({ reglages }: { reglages: Pick<Tables<"reglages_br
                   type="time"
                   aria-label="Heure du rappel de revue"
                   value={etat.heure}
-                  onChange={(e) => setEtat({ ...etat, heure: e.target.value })}
-                  onBlur={(e) => persister({ ...etat, heure: e.target.value })}
+                  onChange={(e) => {
+                    setEtat({ ...etat, heure: e.target.value });
+                    differee.programmer(e.target.value);
+                  }}
+                  onBlur={(e) => valider({ ...etat, heure: e.target.value })}
                   className={`${input} min-h-11 w-28 shrink-0 text-center tabular-nums`}
                 />
               </div>

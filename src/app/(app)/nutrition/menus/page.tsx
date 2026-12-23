@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { NutritionSubNav } from "@/components/NutritionSubNav";
 import { CardSkeleton } from "@/components/skeletons/CardSkeleton";
@@ -6,6 +7,8 @@ import { eyebrow, screenTitle } from "@/lib/ui";
 import { MenusSemaine } from "./MenusSemaine";
 import { MenusNavigation, MenusSemaineLibelle, NavigationSemaine } from "./NavigationSemaine";
 import type { MenusSearchParams } from "./semaine";
+
+export const metadata: Metadata = { title: "Menus" };
 
 // La page elle-même ne lit ni l'URL, ni la date, ni Supabase : sous-navigation,
 // titre et cadre de navigation par semaine forment la coquille, instantanée au

@@ -19,6 +19,7 @@ flags = struct.unpack("16sH14s", fcntl.ioctl(s, 0x8913, ifr))[1]
 fcntl.ioctl(s, 0x8914, struct.pack("16sH14s", b"lo", flags | 1, b""))
 PY
 export E2E_SUPABASE_URL=http://localhost:54321 SUPABASE_SERVICE_ROLE_KEY=e2e-dummy
+export E2E_TMDB_URL=http://localhost:54321/tmdb TMDB_API_KEY=e2e-dummy
 export EXPOSE_TESTING_API=1 E2E_VERROU_DESACTIVE=1 NEXT_TELEMETRY_DISABLED=1
 # Sandbox cloud : le Chromium préinstallé n'a pas la révision attendue par le
 # Playwright du dépôt ; on l'expose sous le chemin attendu (sans rien installer).

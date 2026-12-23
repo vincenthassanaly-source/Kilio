@@ -12,6 +12,8 @@ import {
 import { SegmentedControl } from "@/components/SegmentedControl";
 import type { Tables } from "@/lib/supabase/types";
 import { errorText, input, label as labelClass, primaryButton } from "@/lib/ui";
+import { MASQUE_FICHIER } from "@/lib/documents/masques";
+import { useMasques } from "@/lib/actions/elementsMasques";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { MESSAGE_HORS_LIGNE, estErreurReseau } from "@/lib/actions/runAction";
 import { estPdf, genererApercuPdf } from "@/lib/pdf/apercuPdf";
@@ -193,6 +195,9 @@ export function DocumentForm({
   // Ids uniques par instance (T11) : formulaire rendu en ajout et en édition.
   const uid = useId();
   const action = document ? updateDocument : createDocument;
+  // Enregistré, fermeture imminente : le bouton redevient actif un instant avant
+  // qu'onDone ne ferme, un tap à ce moment enregistrait une seconde fois.
+  const enregistre = useRef(false);
   // Photos compressées côté client avant l'envoi (vague 1, point
   // « uploads ») : recto + verso bruts dépassaient le plafond de 4 Mo des
   // Server Actions (requête rejetée, error boundary). Contrat T1 : toute
@@ -202,11 +207,13 @@ export function DocumentForm({
       const taille = await compresserFormData(formData, ["fichiers", "fichier_recto", "fichier_verso"]);
       if (taille > TAILLE_MAX_REQUETE_OCTETS) {
         return {
-          error: `Fichiers trop lourds (${formatTaille(taille)}, maximum ${formatTaille(TAILLE_MAX_REQUETE_OCTETS)} par envoi) : ajoute-les en plusieurs fois, ou réduis la taille des PDF.`,
+          error: `Fichiers trop lourds (${formatTaille(taille)}, maximum ${formatTaille(TAILLE_MAX_REQUETE_OCTETS)} par envoi) : ajoute-les en plusieurs fois. Un PDF trop lourd passe par le bouton « Partager » de ton téléphone, vers Kilio.`,
         };
       }
       await ajouterApercusPdf(formData);
-      return await action(precedent, formData);
+      const resultat = await action(precedent, formData);
+      if (!resultat.error && onDone) enregistre.current = true;
+      return resultat;
     } catch (err) {
       console.error("Échec de l'enregistrement du document", err);
       // « Failed to fetch » / « Load failed » surviennent aussi en ligne
@@ -242,7 +249,8 @@ export function DocumentForm({
   const [existingFichiers, setExistingFichiers] = useState<Tables<"document_fichiers">[]>(
     document?.fichiers ?? []
   );
-  const [fichiersMasques, setFichiersMasques] = useState<ReadonlySet<string>>(() => new Set());
+  // Partagé avec la fiche : un fichier retiré n'y réapparaît pas pendant le délai « Annuler ».
+  const fichiersMasques = useMasques(MASQUE_FICHIER);
 
   useEffect(() => {
     if (prevPending.current && !pending && !state.error) {
@@ -298,13 +306,7 @@ export function DocumentForm({
     supprimerAvecAnnulation({
       texte: `${libelle} supprimé`,
       ariaLabel: `Annuler la suppression du ${libelle.toLowerCase()}`,
-      masquer: () => setFichiersMasques((m) => new Set(m).add(fichier.id)),
-      restaurer: () =>
-        setFichiersMasques((m) => {
-          const suivant = new Set(m);
-          suivant.delete(fichier.id);
-          return suivant;
-        }),
+      masque: { type: MASQUE_FICHIER, id: fichier.id },
       supprimer: () => deleteDocumentFichier(fichier.id),
       erreur: `Impossible de supprimer le ${libelle.toLowerCase()}. Réessaie.`,
       onSupprime: () => setExistingFichiers((fs) => fs.filter((f) => f.id !== fichier.id)),
@@ -329,6 +331,7 @@ export function DocumentForm({
       // champs ; la validation native (`required`) s'applique toujours.
       onSubmit={(e) => {
         e.preventDefault();
+        if (enregistre.current) return;
         const formData = new FormData(e.currentTarget);
         startTransition(() => formAction(formData));
       }}

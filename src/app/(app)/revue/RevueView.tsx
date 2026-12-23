@@ -81,18 +81,20 @@ export function RevueView({ today }: { today: string }) {
   );
   const sansDate = nbSansDate(liste);
 
-  if (tachesQuery.isLoading) return <RevueSquelette />;
+  // Agenda compris : sans lui, l'écran annoncerait « 0 rendez-vous » et des jours « Libre » à tort.
+  if (tachesQuery.isLoading || passesQuery.isLoading || avenirQuery.isLoading) return <RevueSquelette />;
 
   // Sans tâches ni agenda, les étapes afficheraient des zéros et « Rien en
   // retard » : un état faux. On le dit plutôt, avec de quoi réessayer.
-  if (tachesQuery.isError || passesQuery.isError || avenirQuery.isError) {
+  // Une relecture en échec garde les données déjà affichées.
+  if (!taches || !passesQuery.data || !evenementsAvenir) {
     return (
       <ErrorInline
         message="Impossible de charger la revue."
         retry={() => {
-          if (tachesQuery.isError) void tachesQuery.refetch();
-          if (passesQuery.isError) void passesQuery.refetch();
-          if (avenirQuery.isError) void avenirQuery.refetch();
+          if (!taches) void tachesQuery.refetch();
+          if (!passesQuery.data) void passesQuery.refetch();
+          if (!evenementsAvenir) void avenirQuery.refetch();
         }}
       />
     );
@@ -107,7 +109,7 @@ export function RevueView({ today }: { today: string }) {
         </h2>
         <div className={`${card} flex flex-col gap-3`}>
           <div className="flex gap-2">
-            <Chiffre valeur={bilan.terminees.length} libelle="tâches terminées" />
+            <Chiffre valeur={bilan.terminees.length} libelle={bilan.terminees.length === 1 ? "tâche terminée" : "tâches terminées"} />
             <Chiffre valeur={evenementsPasses.length} libelle="rendez-vous" />
             <Chiffre valeur={bilan.nbEnRetard} libelle="en retard" alerte />
           </div>

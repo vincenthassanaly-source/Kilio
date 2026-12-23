@@ -341,6 +341,10 @@ input::placeholder,
 textarea::placeholder {
   color: var(--ink-3);
 }
+/* Indication trop longue pour le champ (360 px, texte agrandi) : « … » plutôt qu'un mot coupé net. */
+input:placeholder-shown {
+  text-overflow: ellipsis;
+}
 
 /* Surfaces du navigateur aux couleurs de l'app : sélection de texte, curseur de
    saisie et contrôles natifs (cases, radios, curseurs) prennent le vert Kcal au
@@ -365,6 +369,28 @@ textarea,
    du bas et les boutons flottants s'effacent pour ne pas couvrir la saisie. */
 html[data-saisie] [data-masquer-saisie] {
   display: none;
+}
+
+/* Toasts : au-dessus de la barre du bas et du « + ». Feuille ouverte (Modal pose
+   data-feuille sur <html>) : en haut, dans la bande que la feuille (85dvh au plus)
+   laisse libre. Grand écran : dans la marge à gauche de la colonne centrée. */
+.zone-toasts {
+  bottom: calc(env(safe-area-inset-bottom) + 10.5rem + var(--decalage-seance, 0px));
+}
+html[data-feuille] .zone-toasts {
+  top: calc(env(safe-area-inset-top) + 0.75rem);
+  bottom: auto;
+}
+@media (min-width: 1280px) {
+  .zone-toasts,
+  html[data-feuille] .zone-toasts {
+    top: auto;
+    right: auto;
+    bottom: 1.5rem;
+    align-items: flex-start;
+    /* Marge de part et d'autre de la colonne max-w-2xl (42rem). */
+    width: calc((100vw - 42rem) / 2);
+  }
 }
 
 ::-webkit-scrollbar {

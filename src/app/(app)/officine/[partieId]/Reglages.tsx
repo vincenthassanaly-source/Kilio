@@ -540,10 +540,10 @@ export function Reglages({
           <label htmlFor="partie-nom" className={label}>
             Nom de la partie
           </label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <input
               id="partie-nom"
-              className={`${input} min-w-0 flex-1`}
+              className={`${input} min-w-0 flex-[1_1_12rem]`}
               value={nom}
               onChange={(e) => setNom(e.target.value)}
               maxLength={LONGUEUR_MAX_NOM}

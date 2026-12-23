@@ -187,7 +187,9 @@ export function AssistantRevueModal({
 
   function appliquer(choisies: PropositionReplanification[]) {
     setErreurApplication(null);
-    setEtat({ phase: "application", propositions: choisies });
+    // La liste entière reste affichée (cases décochées comprises) : un échec permet de réessayer sans rien perdre.
+    const propositions = etat.phase === "replanification" ? etat.propositions : choisies;
+    setEtat({ phase: "application", propositions });
     void runAction(() => appliquerReplanification(choisies.map((p) => ({ id: p.id, echeance: p.nouvelle }))), {
       silencieux: true,
       erreur: "La replanification n'a pas pu être appliquée. Réessaie.",
@@ -197,7 +199,7 @@ export function AssistantRevueModal({
         return;
       }
       setErreurApplication(r.error);
-      setEtat({ phase: "replanification", propositions: choisies });
+      setEtat({ phase: "replanification", propositions });
     });
   }
 

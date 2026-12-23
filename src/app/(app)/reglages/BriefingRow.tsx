@@ -8,6 +8,7 @@ import { errorText, input } from "@/lib/ui";
 import type { Tables } from "@/lib/supabase/types";
 import { showToast } from "@/components/toast/toast-store";
 import { DependsOnNotifications } from "./NotificationsContext";
+import { estHeure, useHeureDifferee } from "./heure";
 import { MESSAGE_HEURE_ENREGISTREE, Pastille, ReglageDetail, ReglageEntete } from "./ReglageUi";
 
 function BriefingIcon() {
@@ -51,18 +52,23 @@ export function BriefingRow({ reglages }: { reglages: Pick<Tables<"reglages_brie
 
   function toggle() {
     const suivant = !actif;
+    // L'heure affichée part avec l'interrupteur, même si le champ est encore actif.
+    differee.annuler();
+    const retenue = estHeure(heure) ? heure : heureEnregistree;
     setActif(suivant);
-    persister(suivant, heureEnregistree, actif, heureEnregistree);
+    setHeure(retenue);
+    persister(suivant, retenue, actif, heureEnregistree);
   }
 
   function validerHeure(valeur: string) {
     if (valeur === heureEnregistree) return;
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(valeur)) {
+    if (!estHeure(valeur)) {
       setHeure(heureEnregistree);
       return;
     }
     persister(actif, valeur, actif, heureEnregistree);
   }
+  const differee = useHeureDifferee(validerHeure);
 
   return (
     <DependsOnNotifications>
@@ -91,8 +97,14 @@ export function BriefingRow({ reglages }: { reglages: Pick<Tables<"reglages_brie
                 id="heure-briefing"
                 type="time"
                 value={heure}
-                onChange={(e) => setHeure(e.target.value)}
-                onBlur={(e) => validerHeure(e.target.value)}
+                onChange={(e) => {
+                  setHeure(e.target.value);
+                  differee.programmer(e.target.value);
+                }}
+                onBlur={(e) => {
+                  differee.annuler();
+                  validerHeure(e.target.value);
+                }}
                 className={`${input} min-h-11 w-28 shrink-0 text-center tabular-nums`}
               />
             </div>

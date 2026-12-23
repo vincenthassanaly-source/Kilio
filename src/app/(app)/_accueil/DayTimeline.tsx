@@ -72,9 +72,9 @@ function GrilleJournee({
               type="button"
               onClick={() => onSelectEvenement(e)}
               aria-label={`Événement journée entière ${e.titre}. Modifier`}
-              className="relative min-h-9 max-w-[260px] truncate rounded-lg bg-agenda px-3 py-1.5 text-caption font-semibold text-on-agenda after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+              className="relative min-h-9 max-w-[260px] rounded-lg bg-agenda px-3 py-1.5 text-caption font-semibold text-on-agenda after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
             >
-              {e.titre}
+              <span className="block truncate">{e.titre}</span>
             </button>
           ))}
         </div>

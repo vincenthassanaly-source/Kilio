@@ -234,7 +234,9 @@ export function AddCourseForm({
     } else if (e.key === "Enter" && suggestionActiveIndex >= 0) {
       e.preventDefault();
       handleSuggestionSelect(suggestions[suggestionActiveIndex]);
-    } else if (e.key === "Escape") {
+    } else if (e.key === "Escape" && suggestionActiveIndex >= 0) {
+      // Premier Échap : quitte la suggestion choisie ; le suivant referme la carte.
+      e.preventDefault();
       setSuggestionActiveIndex(-1);
     }
   }

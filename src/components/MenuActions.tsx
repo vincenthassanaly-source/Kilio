@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { placerMenu } from "@/lib/placerMenu";
 
 export type ActionMenu = {
   libelle: string;
@@ -37,8 +38,10 @@ export function MenuActions({
 
   const choixActifs = () => Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
 
-  useEffect(() => {
-    if (ouvert) choixActifs()[0]?.focus();
+  useLayoutEffect(() => {
+    if (!ouvert) return;
+    placerMenu(menu.current);
+    choixActifs()[0]?.focus();
   }, [ouvert]);
 
   useEffect(() => {

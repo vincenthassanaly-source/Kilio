@@ -14,8 +14,8 @@ import { seanceFlottanteMasquee } from "@/lib/navigation/immersif";
 
 const URL_SEANCE = "/musculation/seance";
 
-/** Hauteur du bandeau (≈ 62 px) et écart avec ce qui flotte au-dessus. */
-const HAUTEUR_BANDEAU = 76;
+/** Hauteur du bandeau (≈ 62 px) et écart avec ce qui flotte au-dessus. En rem, comme la barre du bas : suit le texte agrandi. */
+const HAUTEUR_BANDEAU = "4.75rem";
 
 const boutonAction =
   "flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-kcal px-3.5 text-label font-semibold text-on-kcal transition-[opacity,transform] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
@@ -96,7 +96,7 @@ export function SeanceFlottante() {
   useEffect(() => {
     if (!visible) return;
     const { style } = document.documentElement;
-    style.setProperty("--decalage-seance", `${HAUTEUR_BANDEAU}px`);
+    style.setProperty("--decalage-seance", HAUTEUR_BANDEAU);
     return () => {
       style.removeProperty("--decalage-seance");
     };
@@ -141,7 +141,7 @@ export function SeanceFlottante() {
       transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       // Au-dessus de la barre du bas (≈ 66 px de haut + 14 px de marge) + 8 px d'écart.
       className="fixed inset-x-0 z-40 flex justify-center px-3"
-      style={{ bottom: "calc(env(safe-area-inset-bottom) + 88px)", viewTransitionName: "seance-flottante" }}
+      style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.5rem)", viewTransitionName: "seance-flottante" }}
     >
       <div className="relative flex w-full max-w-md items-center gap-2 overflow-hidden rounded-card border border-line bg-surface p-2 pl-0 shadow-float">
         <Link

@@ -5,6 +5,7 @@ import { updateReglagesNettoyage } from "@/app/actions/nettoyage";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Switch } from "@/components/Switch";
 import { useBackClose } from "@/hooks/useBackClose";
+import { useUneFois } from "@/hooks/useUneFois";
 import { showToast } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
 import { errorText, input } from "@/lib/ui";
@@ -30,11 +31,16 @@ function NettoyageIcon() {
   );
 }
 
+/** Dix ans : au-delà, c'est une faute de frappe (et la base finit par refuser le nombre). */
+const DELAI_MAX_JOURS = 3650;
+
 function formatDerniereExecution(iso: string) {
   return new Date(iso).toLocaleDateString("fr-FR", {
     day: "numeric",
     month: "short",
     year: "numeric",
+    // Serveur en UTC, téléphone à Paris : sans fuseau, la date pouvait changer d'un jour à l'hydratation.
+    timeZone: "Europe/Paris",
   });
 }
 
@@ -92,13 +98,16 @@ export function NettoyageAutoRow({ reglages }: { reglages: Tables<"reglages_nett
   function confirmerActivation() {
     setActif(true);
     persister(true, delaiEnregistre, false, delaiEnregistre);
-    history.back();
+    setConfirmationOuverte(false);
   }
+  // Un second tap pendant l'animation de fermeture est ignoré.
+  const confirmerUneFois = useUneFois(confirmerActivation);
 
   function validerDelai() {
     const parsed = Number(delaiJours);
-    if (!Number.isInteger(parsed) || parsed < 1) {
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > DELAI_MAX_JOURS) {
       setDelaiJours(String(delaiEnregistre));
+      if (parsed > DELAI_MAX_JOURS) setError(`Le délai va de 1 à ${DELAI_MAX_JOURS} jours.`);
       return;
     }
     // « 07 » devient « 7 » ; un blur sans changement n'envoie rien.
@@ -134,9 +143,13 @@ export function NettoyageAutoRow({ reglages }: { reglages: Tables<"reglages_nett
               type="number"
               inputMode="numeric"
               min={1}
+              max={DELAI_MAX_JOURS}
               step={1}
               value={delaiJours}
-              onChange={(e) => setDelaiJours(e.target.value)}
+              onChange={(e) => {
+                setDelaiJours(e.target.value);
+                setError(null);
+              }}
               onBlur={validerDelai}
               className={`${input} min-h-11 w-16 shrink-0 text-center tabular-nums`}
             />
@@ -158,8 +171,8 @@ export function NettoyageAutoRow({ reglages }: { reglages: Tables<"reglages_nett
         open={confirmationOuverte}
         titre="Activer le nettoyage automatique ?"
         confirmer="Activer le nettoyage"
-        onConfirm={confirmerActivation}
-        onClose={() => history.back()}
+        onConfirm={confirmerUneFois}
+        onClose={() => setConfirmationOuverte(false)}
       >
         <p>
           Une fois par jour, Kilio supprimera <strong className="text-ink">définitivement</strong> ce qui est terminé

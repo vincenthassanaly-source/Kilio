@@ -31,7 +31,10 @@ function lireFormulaire(formData: FormData) {
   const photo = formData.get("photo");
   const fichier = photo instanceof File && photo.size > 0 ? photo : null;
   const retirerPhoto = formData.get("retirer_photo") === "1";
-  return { saisie: { nom, prix, etiquettes, pour }, fichier, retirerPhoto };
+  // Identifiant choisi par le formulaire : renvoyer la même saisie après une coupure ne crée pas de doublon.
+  const idSaisi = String(formData.get("id") ?? "");
+  const id = estUuid(idSaisi) ? idSaisi : null;
+  return { saisie: { nom, prix, etiquettes, pour }, fichier, retirerPhoto, id };
 }
 
 function erreurPhoto(fichier: File): string | null {
@@ -60,7 +63,7 @@ export async function getEnvies(): Promise<ActionResult<Envie[]>> {
 }
 
 export async function creerEnvie(formData: FormData): Promise<ActionResult<Envie>> {
-  const { saisie, fichier } = lireFormulaire(formData);
+  const { saisie, fichier, id } = lireFormulaire(formData);
   const propre = nettoyerEnvie(saisie);
   if (!propre.ok) return fail(propre.erreur);
   if (fichier) {
@@ -81,12 +84,14 @@ export async function creerEnvie(formData: FormData): Promise<ActionResult<Envie
 
   const { data, error } = await supabase
     .from("wishlist_items")
-    .insert({ ...propre.valeur, image_url: imageUrl })
+    .insert({ ...(id ? { id } : {}), ...propre.valeur, image_url: imageUrl })
     .select("*")
     .single();
   if (error || !data) {
-    console.error("creerEnvie:", error?.message);
     await retirerPhotoStockee(supabase, imageUrl);
+    // 23505 : le premier envoi avait abouti sans que la réponse arrive. On applique la saisie à cet article.
+    if (id && error?.code === "23505") return modifierEnvie(id, formData);
+    console.error("creerEnvie:", error?.message);
     return fail("L'article n'a pas pu être ajouté. Réessaie.");
   }
   revalidateWishlist();

@@ -39,7 +39,7 @@ export function AddCardToggle({
   );
 
   return (
-    <AnimatedAddCard open={open} trigger={trigger}>
+    <AnimatedAddCard open={open} trigger={trigger} onEchap={() => setOpen(false)}>
       <div className={card}>
         {children(fermer)}
         <button type="button" onClick={fermer} className={annulerClassName}>

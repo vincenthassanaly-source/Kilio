@@ -47,7 +47,7 @@ const ONGLETS: { value: OngletOpinions; label: string }[] = [
 ];
 
 // Filtres compacts : deux listes côte à côte, sur une seule rangée.
-const filtreCompact = `${input} min-h-11 min-w-0 flex-1 py-2 text-small`;
+const filtreCompact = `${input} min-h-11 min-w-0 flex-[1_1_9rem] py-2 text-small`;
 
 const LIBELLE_FILTRE_STATUT: Record<Statut, string> = { brouillon: "Brouillons", validee: "Validées", rejetee: "Rejetées" };
 
@@ -209,7 +209,7 @@ export function OpinionsView() {
               )}
             </form>
 
-            <div className="flex gap-2" role="group" aria-label="Filtres">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtres">
               <select
                 className={filtreCompact}
                 aria-label="Filtrer par statut"

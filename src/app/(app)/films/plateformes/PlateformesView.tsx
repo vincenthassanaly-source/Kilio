@@ -42,6 +42,8 @@ export function PlateformesView() {
   }, [fournisseurs.data, recherche, toutAfficher, mesIds]);
 
   async function basculer(f: Fournisseur, actif: boolean) {
+    // Une relecture partie avant ce tap ne doit pas ramener l'ancien réglage.
+    void queryClient.cancelQueries({ queryKey: queryKeys.filmsPlateformes });
     queryClient.setQueryData<Fournisseur[]>(queryKeys.filmsPlateformes, (avant = []) =>
       actif ? [...avant.filter((x) => x.id !== f.id), f] : avant.filter((x) => x.id !== f.id)
     );
@@ -52,7 +54,8 @@ export function PlateformesView() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.films });
   }
 
-  const erreur = fournisseurs.error ?? choisies.error;
+  // Une relecture en échec garde la liste déjà affichée.
+  const erreur = (fournisseurs.data ? null : fournisseurs.error) ?? (choisies.data ? null : choisies.error);
   const total = fournisseurs.data?.length ?? 0;
 
   return (

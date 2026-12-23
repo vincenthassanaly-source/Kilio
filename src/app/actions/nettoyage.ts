@@ -25,8 +25,8 @@ export async function getReglagesNettoyage(): Promise<ReglagesNettoyage> {
 
 // Contrat `ActionResult` (T1).
 export async function updateReglagesNettoyage(actif: boolean, delaiJours: number): Promise<ActionResult> {
-  if (!Number.isInteger(delaiJours) || delaiJours < 1) {
-    return fail("Le délai doit être un nombre entier de jours supérieur ou égal à 1.");
+  if (!Number.isInteger(delaiJours) || delaiJours < 1 || delaiJours > 3650) {
+    return fail("Le délai doit être un nombre entier de jours, de 1 à 3650.");
   }
 
   const supabase = createAdminClient();

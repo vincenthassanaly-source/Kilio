@@ -1,13 +1,12 @@
 "use client";
 
-import { useId, useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useId, useActionState, useEffect, useRef, useState, useTransition, type Ref } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   addNoteItem,
   createNote,
   deleteNoteItem,
   reorderNoteItems,
-  toggleNoteItem,
   updateNote,
   updateNoteItemLibelle,
   type NoteAvecRelations,
@@ -17,14 +16,13 @@ import { queryKeys } from "@/lib/query/keys";
 import { isNetworkError } from "@/lib/network";
 import { runAction } from "@/lib/actions/runAction";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
-import { showToast } from "@/components/toast/toast-store";
-import { vibrate } from "@/lib/haptics";
 import type { Enums, Tables } from "@/lib/supabase/types";
 import { NOTE_PALETTE, estCouleurValide, type NoteCouleur } from "@/lib/notes/palette";
 import { CheckToggle } from "@/components/CheckToggle";
 import { errorText, ghostButton, ghostButtonIcone, input, label as labelClass, primaryButton, zoneTapPill } from "@/lib/ui";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { LONGUEURS_NOTE } from "@/lib/notes/saisie";
+import { useCocheItem } from "./useCocheItem";
 
 // Pictogrammes des boutons de ligne (monter, descendre, retirer) : tracé
 // unique, à la place des glyphes ↑ ↓ × qui dépendent de la police (le ×
@@ -72,7 +70,7 @@ const BOUTON_AJOUTER_ITEM = `${ghostButton} h-11 shrink-0 !py-0 disabled:opacity
 // Pastille de couleur : 36 px visibles, zone de tap portée à 44 px, anneau de
 // focus clavier (ces boutons n'en avaient aucun), retour au tap.
 const PASTILLE_COULEUR =
-  "relative h-9 w-9 rounded-full border-2 transition-transform duration-150 ease-[var(--ease-out)] after:absolute after:-inset-1 active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+  "relative h-9 w-9 rounded-full border-2 transition-transform duration-150 ease-[var(--ease-out)] after:absolute after:-inset-[6px] active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 // Pastille choisie : anneau d'encre détaché, comme CouleurPicker (Tâches) ;
 // la bordure verte collée se perdait sur les teintes pastel.
 const PASTILLE_CHOISIE = "ring-2 ring-ink ring-offset-2 ring-offset-surface";
@@ -83,11 +81,11 @@ const initialState: NoteFormState = { error: null };
 // chaque action (toggle/renommer/réordonner/supprimer) part immédiatement
 // via startTransition, indépendamment du bouton "Enregistrer" du formulaire
 // — même pattern que SousTachesList dans src/app/(app)/taches/TasksList.tsx.
-function NoteItemsEditor({ noteId, items: tousItems }: { noteId: string; items: Tables<"note_items">[] }) {
+function NoteItemsEditor({ note }: { note: NoteAvecRelations }) {
   const [nouvelItem, setNouvelItem] = useState("");
   // Items retirés en attente de suppression (toast « Annuler » en cours).
   const [masques, setMasques] = useState<ReadonlySet<string>>(new Set());
-  const items = tousItems.filter((i) => !masques.has(i.id));
+  const items = note.items.filter((i) => !masques.has(i.id));
   function basculerMasque(id: string, masque: boolean) {
     setMasques((prev) => {
       const next = new Set(prev);
@@ -97,62 +95,40 @@ function NoteItemsEditor({ noteId, items: tousItems }: { noteId: string; items: 
     });
   }
   const champRef = useRef<HTMLInputElement>(null);
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
   const queryClient = useQueryClient();
+  const cocheItem = useCocheItem(note);
 
   function invalidate() {
     queryClient.invalidateQueries({ queryKey: queryKeys.notes });
   }
 
-  // Même pattern optimiste que NoteCard.itemMutation (hors formulaire) :
-  // sans lui, cocher un item ici n'était visuellement réactif qu'après un
-  // aller-retour serveur complet, alors que le même geste sur la tuile est
-  // instantané (CLICK-PATH-602).
-  const toggleMutation = useMutation({
-    mutationFn: ({ itemId, coche }: { itemId: string; coche: boolean }) => {
-      vibrate();
-      return toggleNoteItem(itemId, coche);
-    },
-    onMutate: async ({ itemId, coche }) => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.notes });
-      const previous = queryClient.getQueryData<NoteAvecRelations[]>(queryKeys.notes);
-      queryClient.setQueryData<NoteAvecRelations[]>(queryKeys.notes, (old) =>
-        old?.map((n) =>
-          n.id === noteId
-            ? { ...n, items: n.items.map((i) => (i.id === itemId ? { ...i, coche } : i)) }
-            : n
-        )
-      );
-      return { previous };
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previous) queryClient.setQueryData(queryKeys.notes, context.previous);
-      showToast("L'item n'a pas pu être coché. Réessaie.");
-    },
-    onSettled: invalidate,
-  });
-
   // Contrat T1 : chaque écriture passe par `runAction`, qui transforme une
   // exception (réseau, serveur) en toast `role="alert"` au lieu de faire
   // basculer tout l'éditeur sur error.tsx.
-  function executer(action: () => Promise<unknown>, erreur: string, onOk?: () => void) {
+  // Aucun bouton n'est désactivé pendant l'envoi : les Server Actions partent
+  // l'une après l'autre, et un bouton désactivé par le renommage du champ que
+  // l'on quitte avalait le tap qui le visait.
+  function executer(action: () => Promise<unknown>, erreur: string, onError?: () => void) {
     startTransition(async () => {
-      const resultat = await runAction(action, { erreur });
-      if (resultat.ok) {
-        onOk?.();
-        invalidate();
-      }
+      const resultat = await runAction(action, { erreur, onError });
+      if (resultat.ok) invalidate();
     });
   }
 
   function ajouter() {
     const trimmed = nouvelItem.trim();
     if (!trimmed) return;
-    // Champ vidé seulement après succès : un échec garde la saisie.
-    executer(() => addNoteItem(noteId, trimmed), "L'item n'a pas pu être ajouté. Réessaie.", () => {
-      setNouvelItem("");
-      champRef.current?.focus();
-    });
+    // Champ vidé tout de suite : une seconde touche Entrée ajoutait l'item deux
+    // fois, et le suivant, tapé pendant l'envoi, était effacé. Un échec rend la
+    // saisie, sauf si autre chose a été tapé depuis.
+    setNouvelItem("");
+    champRef.current?.focus();
+    executer(
+      () => addNoteItem(note.id, trimmed),
+      `« ${trimmed} » n'a pas pu être ajouté. Réessaie.`,
+      () => setNouvelItem((courant) => courant || trimmed)
+    );
   }
 
   return (
@@ -161,7 +137,7 @@ function NoteItemsEditor({ noteId, items: tousItems }: { noteId: string; items: 
         <div key={item.id} className="flex items-center gap-1.5">
           <CheckToggle
             checked={item.coche}
-            onToggle={() => toggleMutation.mutate({ itemId: item.id, coche: !item.coche })}
+            onToggle={() => cocheItem.mutate({ itemId: item.id, coche: !item.coche })}
             label={item.coche ? `Décocher « ${item.libelle} »` : `Cocher « ${item.libelle} »`}
             size={20}
             // `flex flex-col gap-1.5` (6px) entre lignes : hitSlop réduit, voir
@@ -181,6 +157,8 @@ function NoteItemsEditor({ noteId, items: tousItems }: { noteId: string; items: 
             }}
             onBlur={(e) => {
               const value = e.target.value.trim();
+              // Champ vidé : l'item garde son libellé (« × » le supprime), on le réaffiche.
+              if (!value) e.target.value = item.libelle;
               if (value && value !== item.libelle) {
                 executer(
                   () => updateNoteItemLibelle(item.id, value),
@@ -192,9 +170,9 @@ function NoteItemsEditor({ noteId, items: tousItems }: { noteId: string; items: 
           />
           <button
             type="button"
-            disabled={isPending || index === 0}
+            disabled={index === 0}
             onClick={() =>
-              executer(() => reorderNoteItems(noteId, item.id, "haut"), "L'ordre n'a pas pu être modifié. Réessaie.")
+              executer(() => reorderNoteItems(note.id, item.id, "haut"), "L'ordre n'a pas pu être modifié. Réessaie.")
             }
             className={BOUTON_LIGNE}
             aria-label={`Monter « ${item.libelle} »`}
@@ -203,9 +181,9 @@ function NoteItemsEditor({ noteId, items: tousItems }: { noteId: string; items: 
           </button>
           <button
             type="button"
-            disabled={isPending || index === items.length - 1}
+            disabled={index === items.length - 1}
             onClick={() =>
-              executer(() => reorderNoteItems(noteId, item.id, "bas"), "L'ordre n'a pas pu être modifié. Réessaie.")
+              executer(() => reorderNoteItems(note.id, item.id, "bas"), "L'ordre n'a pas pu être modifié. Réessaie.")
             }
             className={BOUTON_LIGNE}
             aria-label={`Descendre « ${item.libelle} »`}
@@ -214,7 +192,6 @@ function NoteItemsEditor({ noteId, items: tousItems }: { noteId: string; items: 
           </button>
           <button
             type="button"
-            disabled={isPending}
             onClick={() =>
               // Suppression différée : l'item disparaît, « Annuler » le ramène
               // pendant le délai ; deleteNoteItem ne part qu'ensuite.
@@ -236,6 +213,8 @@ function NoteItemsEditor({ noteId, items: tousItems }: { noteId: string; items: 
           </button>
         </div>
       ))}
+      {/* Item tapé sans toucher « Ajouter » : « Enregistrer » l'emporte (voir updateNote). */}
+      {nouvelItem.trim() && <input type="hidden" name="item_libelle" value={nouvelItem.trim()} />}
       <div className="flex items-center gap-2">
         <input
           ref={champRef}
@@ -255,7 +234,7 @@ function NoteItemsEditor({ noteId, items: tousItems }: { noteId: string; items: 
         <button
           type="button"
           onClick={ajouter}
-          disabled={isPending || !nouvelItem.trim()}
+          disabled={!nouvelItem.trim()}
           aria-label="Ajouter l'item"
           className={BOUTON_AJOUTER_ITEM}
         >
@@ -347,30 +326,45 @@ export type NoteInitiale = {
   nouveauxTags: string[];
 };
 
+/** Saisie d'une modification fermée sans enregistrer, remise en place par « Reprendre ». */
+export type NoteReprise = { titre: string; contenu: string };
+
 export function NoteForm({
   note,
   tags,
   onDone,
   initial,
+  reprise,
+  formRef,
 }: {
   note?: NoteAvecRelations;
   tags: Tables<"tags">[];
   onDone?: () => void;
   initial?: NoteInitiale;
+  reprise?: NoteReprise;
+  formRef?: Ref<HTMLFormElement>;
 }) {
   // Ids uniques par instance (T11) : formulaire rendu en ajout et en édition.
   const uid = useId();
   const actionServeur = note ? updateNote : createNote;
   // Envoi impossible (hors ligne, erreur réseau) : erreur de formulaire en
   // français au lieu d'une exception jusqu'à error.tsx, saisie conservée.
+  // Enregistré, fermeture imminente : le bouton redevient actif un instant avant
+  // qu'onDone ne ferme, un tap à ce moment enregistrait une seconde fois.
+  const enregistre = useRef(false);
   const action = async (prevState: NoteFormState, formData: FormData): Promise<NoteFormState> => {
     const messageReseau = "Connexion impossible : la note n'a pas été enregistrée. Vérifie ta connexion et réessaie.";
     if (typeof navigator !== "undefined" && navigator.onLine === false) return { error: messageReseau };
     try {
-      return await actionServeur(prevState, formData);
+      const resultat = await actionServeur(prevState, formData);
+      if (!resultat.error && onDone) enregistre.current = true;
+      return resultat;
     } catch (err) {
       if (isNetworkError(err)) return { error: messageReseau };
-      throw err;
+      // Serveur en panne ou app mise à jour entre-temps : lever remplaçait
+      // l'écran par error.tsx et emportait le texte tapé.
+      console.error("Échec de l'enregistrement de la note", err);
+      return { error: "La note n'a pas pu être enregistrée. Réessaie." };
     }
   };
   const [state, formAction, pending] = useActionState(action, initialState);
@@ -384,7 +378,7 @@ export function NoteForm({
   const [tagIds, setTagIds] = useState<string[]>(note?.tags.map((t) => t.id) ?? initial?.tagIds ?? []);
   const [draftItems, setDraftItems] = useState<string[]>(initial?.items ?? []);
   // Contrôlé : passer de Texte à Checklist démonte le champ, la saisie doit survivre.
-  const [contenu, setContenu] = useState(note?.contenu ?? initial?.contenu ?? "");
+  const [contenu, setContenu] = useState(reprise?.contenu ?? note?.contenu ?? initial?.contenu ?? "");
 
   useEffect(() => {
     if (prevPending.current && !pending && !state.error) {
@@ -403,7 +397,7 @@ export function NoteForm({
   // AddTaskForm). formAction est appelé dans une transition pour garder `pending`.
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (pending) return;
+    if (pending || enregistre.current) return;
     const formData = new FormData(e.currentTarget);
     startTransition(() => {
       formAction(formData);
@@ -411,7 +405,7 @@ export function NoteForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+    <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-3">
       {note && <input type="hidden" name="id" value={note.id} />}
       <input type="hidden" name="type" value={type} />
       <input type="hidden" name="couleur" value={couleur ?? ""} />
@@ -442,7 +436,7 @@ export function NoteForm({
           name="titre"
           maxLength={LONGUEURS_NOTE.titre}
           required={type === "texte"}
-          defaultValue={note?.titre ?? initial?.titre}
+          defaultValue={reprise?.titre ?? note?.titre ?? initial?.titre}
           className={input}
         />
       </div>
@@ -468,7 +462,7 @@ export function NoteForm({
           {note ? (
             <>
               <p className="text-small text-ink-2">Chaque item s&apos;enregistre tout de suite.</p>
-              <NoteItemsEditor noteId={note.id} items={note.items} />
+              <NoteItemsEditor note={note} />
             </>
           ) : (
             <NoteItemsDraft items={draftItems} onChange={setDraftItems} />

@@ -25,7 +25,7 @@ export function AddCourseToggle() {
   );
 
   return (
-    <AnimatedAddCard open={open} trigger={trigger}>
+    <AnimatedAddCard open={open} trigger={trigger} onEchap={() => setOpen(false)}>
       <div className={card}>
         <AddCourseForm />
         {/* Le formulaire reste ouvert après chaque ajout (#1) : ce bouton

@@ -38,7 +38,7 @@ const OPTIONS_TRI: readonly { value: Tri; label: string }[] = [
 /**
  * Rangée de pastilles « Tous » + une par valeur ; toucher la pastille active retire le filtre.
  * Le fondu du bord droit signale les pastilles hors écran (il ne couvre que la marge sinon).
- * Le défilement horizontal rogne aussi en vertical : `py-2` (compensé par `-my-2`)
+ * Le défilement horizontal rogne aussi en vertical : `py-2.5` (compensé par `-my-2.5`)
  * laisse la place à la zone de tap étendue (`zoneTapPill`) et à l'anneau de focus.
  */
 function PastillesFiltre({
@@ -57,7 +57,7 @@ function PastillesFiltre({
   onChoisir: (valeur: string) => void;
 }) {
   return (
-    <div role="group" aria-label={libelle} className="-mx-4 -my-2 flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)]">
+    <div role="group" aria-label={libelle} className="-mx-4 -my-2.5 flex gap-2 overflow-x-auto px-4 py-2.5 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)]">
       <button
         type="button"
         onClick={() => onChoisir("")}
@@ -112,9 +112,18 @@ export function WishlistView() {
   // Le retour système ferme la feuille au lieu de quitter l'écran.
   useBackClose(feuille !== null, fermer);
 
-  function apresEnregistrement(envie: Envie) {
-    queryClient.setQueryData<Envie[]>(queryKeys.wishlist, (avant = []) => [envie, ...avant.filter((e) => e.id !== envie.id)]);
-    fermer();
+  function apresEnregistrement(envie: Envie, source: Envie | null) {
+    // Liste pas encore chargée (ajout fait très vite) : la créer ici masquerait tous les autres articles.
+    void queryClient.cancelQueries({ queryKey: queryKeys.wishlist });
+    queryClient.setQueryData<Envie[]>(queryKeys.wishlist, (avant) => avant && [envie, ...avant.filter((e) => e.id !== envie.id)]);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.wishlist });
+    // Le nouvel article doit se voir : un filtre qui le cacherait est retiré.
+    if (!source && filtrerEnvies([envie], etiquetteActive, pourActif).length === 0) {
+      setEtiquette("");
+      setPour("");
+    }
+    // Feuille refermée pendant l'envoi puis une autre ouverte : ne pas fermer celle-ci.
+    setFeuille((f) => (f === (source ?? "nouveau") ? null : f));
   }
 
   function supprimer(envie: Envie) {
@@ -144,7 +153,7 @@ export function WishlistView() {
         </span>
       </button>
 
-      {requete.error ? (
+      {requete.error && !requete.data ? (
         <ErrorInline niveau={2} message={requete.error.message} retry={() => void requete.refetch()} />
       ) : !requete.data ? (
         <div className="flex flex-col gap-3" aria-hidden="true">

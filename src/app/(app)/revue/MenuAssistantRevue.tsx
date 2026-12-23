@@ -6,6 +6,7 @@ import { AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { showToast } from "@/components/toast/toast-store";
 import { EtincelleIcon } from "@/components/EtincelleIcon";
+import { useBackClose } from "@/hooks/useBackClose";
 import { queryKeys } from "@/lib/query/keys";
 import { secondaryButton } from "@/lib/ui";
 import type { ModeAssistantRevue } from "./AssistantRevueModal";
@@ -33,6 +34,8 @@ export function MenuAssistantRevue({ peutReplanifier }: { peutReplanifier: boole
   const [mode, setMode] = useState<ModeAssistantRevue | null>(null);
   const idListe = useId();
   const queryClient = useQueryClient();
+  // Le retour système ferme la fenêtre au lieu de quitter la Revue.
+  useBackClose(mode !== null, () => setMode(null));
 
   const actions = ACTIONS.filter((a) => a.mode !== "replanifier" || peutReplanifier);
 

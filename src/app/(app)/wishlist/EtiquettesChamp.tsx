@@ -5,6 +5,9 @@ import { LONGUEUR_MAX_ETIQUETTE, MAX_ETIQUETTES, cleTexte, nettoyerEtiquettes } 
 import { input, label, secondaryButton, zoneTapPill } from "@/lib/ui";
 import { CHIP_ACTIF, CHIP_BASE, CHIP_INACTIF } from "./pastilles";
 
+/** Nom du champ « Nouvelle étiquette » dans le formulaire. */
+export const CHAMP_BROUILLON = "etiquette-brouillon";
+
 /**
  * Étiquettes d'un article : les étiquettes déjà utilisées s'affichent en
  * pastilles à cocher d'un tap, un champ en crée une nouvelle (Entrée, « Ajouter »
@@ -79,6 +82,7 @@ export function EtiquettesChamp({
       <div className="flex gap-2">
         <input
           id={`${uid}-nouvelle`}
+          name={CHAMP_BROUILLON}
           value={brouillon}
           onChange={(e) => setBrouillon(e.target.value)}
           onKeyDown={(e) => {

@@ -140,20 +140,42 @@ export function rolesConnus(contacts: readonly Pick<Contact, "role">[]): string[
     .map((r) => r.libelle);
 }
 
+/** Chiffres d'un numéro, préfixe français ramené à 0 (« +33 6 12 » se cherche comme « 06 12 »). */
+const chiffres = (texte: string) => texte.replace(/^\s*(?:\+|00)33\s*(?:\(0\))?/, "0").replace(/\D/g, "");
+
 /**
- * Contacts dont le nom, le rôle, la ville ou la note contient la recherche, et
- * qui portent le rôle choisi (`role` vide = tous). Triés par nom.
+ * Contacts dont la fiche (nom, rôle, coordonnées, note) contient chaque mot
+ * cherché, dans n'importe quel ordre, ou dont le numéro contient les chiffres
+ * tapés, espacés ou non. `role` vide = tous. Triés par nom.
  */
 export function filtrerContacts(contacts: readonly Contact[], recherche: string, role: string): Contact[] {
-  const q = normalizeSearch(recherche);
+  const mots = normalizeSearch(recherche).split(/\s+/).filter(Boolean);
+  const numero = /^[+()\d\s.-]+$/.test(recherche) ? chiffres(recherche) : "";
   const roleCle = role ? cleRole(role) : "";
   return contacts
     .filter((c) => {
       if (roleCle && cleRole(c.role ?? "") !== roleCle) return false;
-      if (!q) return true;
-      return normalizeSearch([c.nom, c.role, c.ville, c.note].filter(Boolean).join(" ")).includes(q);
+      if (mots.length === 0) return true;
+      if (numero && c.telephone && chiffres(c.telephone).includes(numero)) return true;
+      const fiche = normalizeSearch(
+        [c.nom, c.role, c.telephone, c.email, c.adresse, c.ville, c.note].filter(Boolean).join(" ")
+      );
+      return mots.every((mot) => fiche.includes(mot));
     })
     .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+}
+
+/**
+ * Fiche lue dans une phrase, posée sur la saisie en cours : elle ne remplace que
+ * les champs vides ou remplis par la lecture précédente (`avant`), jamais ce que
+ * Vincent a tapé lui-même.
+ */
+export function completerSaisie(saisie: ContactSaisie, lue: ContactSaisie, avant: ContactSaisie): ContactSaisie {
+  const resultat = { ...saisie };
+  for (const cle of Object.keys(CONTACT_VIDE) as (keyof ContactSaisie)[]) {
+    if (saisie[cle].trim() === "" || saisie[cle] === avant[cle]) resultat[cle] = lue[cle];
+  }
+  return resultat;
 }
 
 export type GroupeContacts = { role: string; contacts: Contact[] };

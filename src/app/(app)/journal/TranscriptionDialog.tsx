@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, useIsPresent } from "framer-motion";
+import { useBackClose } from "@/hooks/useBackClose";
 import { Modal } from "@/components/Modal";
 import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { dangerButton, input, primaryButton, secondaryButton } from "@/lib/ui";
@@ -15,7 +16,8 @@ type Props = {
   mode: "proposition" | "texte";
   texte: string;
   /** Appelé à la fermeture avec le texte du champ : en mode « texte », l'appelant enregistre s'il a changé. */
-  onFermer: (texte: string) => void;
+  /** Promesse fausse : l'enregistrement a échoué, la fenêtre reste ouverte. */
+  onFermer: (texte: string) => void | Promise<boolean>;
   /** Mode « proposition » : ajoute le texte (corrigé) au texte du jour et vide la feuille. */
   onValider: (texte: string) => Promise<boolean>;
   /** Mode « texte » : supprimer le texte du jour. */
@@ -36,6 +38,16 @@ function Corps({ mode, texte, onFermer, onValider, onSupprimer }: Omit<Props, "o
   useEffect(() => {
     presentRef.current = present;
   }, [present]);
+
+  // Retour système : ferme la fenêtre (et enregistre) au lieu de quitter le Journal avec les
+  // corrections. Si l'enregistrement échoue, elle reste ouverte : le retour est réarmé.
+  const [retourArme, setRetourArme] = useState(true);
+  useBackClose(retourArme, () => {
+    setRetourArme(false);
+    void Promise.resolve(onFermer(valeur)).then((fermee) => {
+      if (fermee === false) setRetourArme(true);
+    });
+  });
 
   async function copier() {
     try {
@@ -61,7 +73,7 @@ function Corps({ mode, texte, onFermer, onValider, onSupprimer }: Omit<Props, "o
   }
 
   return (
-    <Modal title={proposition ? "Texte transcrit" : "Texte du jour"} onClose={() => onFermer(valeur)}>
+    <Modal title={proposition ? "Texte transcrit" : "Texte du jour"} onClose={() => void onFermer(valeur)}>
       <div className="flex flex-col gap-3">
         <label htmlFor="texte-transcrit" className="sr-only">
           {proposition ? "Texte transcrit" : "Texte du jour"}

@@ -269,6 +269,22 @@ fixtures.pharma_he_huiles = [
   },
 ];
 
+// Modules Wishlist et Films : quelques lignes pour trier, filtrer, cocher et retirer.
+const article = (n, nom, champs) => ({ id: uuid(1200 + n), nom, prix_estime: null, etiquettes: [], pour: null, image_url: null, created_at: `2026-11-0${n}T08:00:00+00:00`, updated_at: ts, ...champs });
+fixtures.wishlist_items = [
+  article(1, "Lampe de bureau", { prix_estime: 49.9, etiquettes: ["Maison"] }),
+  article(2, "Livre de cuisine", { prix_estime: 25, etiquettes: ["Cadeaux"], pour: "Anouk" }),
+  article(3, "Casque audio", {}),
+];
+const titreListe = (n, media, titre, statut, champs) => ({ tmdb_id: n, media, titre, annee: 2020, affiche: null, statut, genres: [18], note: 7.5, vu_le: null, created_at: `2026-10-0${n % 10}T08:00:00+00:00`, ...champs });
+fixtures.films_watchlist = [
+  titreListe(101, "film", "Film à voir", "a_voir"),
+  titreListe(102, "film", "Film déjà vu", "vu", { vu_le: "2026-10-20T08:00:00+00:00", genres: [35] }),
+  titreListe(103, "film", "Autre film à voir", "a_voir", { note: 6, genres: [18, 35] }),
+  titreListe(101, "serie", "Série à voir", "a_voir"),
+];
+fixtures.films_plateformes = [{ fournisseur_id: 8, nom: "Netflix", logo: null }];
+
 // Embeds PostgREST (`alias:table(...)`) : reconstitués à la lecture à partir
 // des clés étrangères, uniquement si la requête les demande dans `select`.
 const pick = (table, id) => (id ? fixtures[table]?.find((r) => r.id === id) ?? null : null);
@@ -335,6 +351,9 @@ const RELATIONS = {
     notes_tags: (r) =>
       (fixtures.notes_tags ?? []).filter((nt) => nt.note_id === r.id).map((nt) => ({ tag: pick("tags", nt.tag_id) })),
   },
+  documents: {
+    document_fichiers: (r) => (fixtures.document_fichiers ?? []).filter((f) => f.document_id === r.id).sort((a, b) => a.ordre - b.ordre),
+  },
   opinions_partis: {
     opinions_programmes: (r) =>
       (fixtures.opinions_programmes ?? [])
@@ -361,6 +380,26 @@ function withRelations(table, rows, select) {
     return out;
   });
 }
+
+// Module Carnet d'adresses et module Documents (identifiants UUID : les Server Actions les vérifient).
+const idDoc = (n) => `d0c00000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+fixtures.contacts = [
+  { nom: "Marie Durand", role: "Kiné", telephone: "06 12 34 56 78", email: "marie@exemple.fr", adresse: "12 rue du Port", ville: "Martigues", note: "Sur rendez-vous" },
+  { nom: "Paul Martin", role: "Plombier", telephone: "04 42 00 00 00", email: null, adresse: null, ville: "Istres", note: null },
+  { nom: "Zoé Bernard", role: null, telephone: null, email: null, adresse: null, ville: null, note: null },
+].map((c, i) => ({ id: `c0a00000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, created_at: ts, updated_at: ts, ...c }));
+fixtures.documents_categories = ["Administratif", "Assurance", "Santé"].map((nom, i) => ({ id: idDoc(100 + i), nom, created_at: ts }));
+fixtures.documents = [
+  { id: idDoc(1), nom: "Carte d'identité", categorie: "Administratif", notes: null, en_vrac: false },
+  { id: idDoc(2), nom: "Attestation habitation", categorie: "Assurance", notes: "Contrat 1234", en_vrac: false },
+  { id: idDoc(3), nom: "scan_0001", categorie: null, notes: null, en_vrac: true },
+].map((d) => ({ created_at: ts, updated_at: ts, ...d }));
+fixtures.document_fichiers = [
+  { id: idDoc(11), document_id: idDoc(1), role: "recto", ordre: 0 },
+  { id: idDoc(12), document_id: idDoc(1), role: "verso", ordre: 1 },
+  { id: idDoc(13), document_id: idDoc(2), role: null, ordre: 0 },
+  { id: idDoc(14), document_id: idDoc(3), role: null, ordre: 0 },
+].map((f) => ({ created_at: ts, apercu_url: null, empreinte: null, fichier_type: "image", url: `http://localhost:54321/storage/v1/object/public/documents-fichiers/${f.id}.jpg`, ...f }));
 
 const initialFixtures = JSON.parse(JSON.stringify(fixtures));
 
@@ -493,11 +532,15 @@ function decouperConditions(texte) {
 // Valeurs par défaut des colonnes (DEFAULT en base) que l'app n'envoie pas à la
 // création : sans elles, une ligne créée pendant un test disparaît des lectures filtrées.
 const DEFAUTS = {
+  documents: { categorie: null, notes: null, en_vrac: false },
+  document_fichiers: { apercu_url: null, empreinte: null, role: null },
   opinions_idees: { statut: "brouillon", conviction: "plutot", arguments_pour: "", arguments_contre: "", source: "", theme: null, proposition_id: null },
   opinions_propositions: { termes: [], lu: false, favori: false },
   habitudes: { actif: true, archivee_le: null },
   courses_items: { coche: false, termine_le: null },
   menus_repas: { mange: false, journal_repas_id: null },
+  films_watchlist: { statut: "a_voir", vu_le: null, genres: null, note: null },
+  collection_items: { type: "photo", titre: null, description: null, thumbnail_url: null },
 };
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 function applyFilters(rows, params) {
@@ -546,10 +589,16 @@ function readBody(req) {
   });
 }
 
-/** Retire les lignes et, pour les tables de sport, leurs lignes filles (`on delete cascade`). */
+const CASCADES = {
+  ...CASCADES_SPORT,
+  notes: [["note_items", "note_id"], ["notes_tags", "note_id"]],
+  documents: [["document_fichiers", "document_id"]],
+};
+
+/** Retire les lignes et leurs lignes filles (`on delete cascade`). */
 function supprimerEnCascade(table, cibles) {
   fixtures[table] = (fixtures[table] ?? []).filter((row) => !cibles.has(row));
-  for (const [fille, cle] of CASCADES_SPORT[table] ?? []) {
+  for (const [fille, cle] of CASCADES[table] ?? []) {
     const ids = new Set([...cibles].map((r) => r.id));
     supprimerEnCascade(fille, new Set((fixtures[fille] ?? []).filter((r) => ids.has(r[cle]))));
   }
@@ -616,15 +665,120 @@ function officineRpc(nom, a) {
   return null;
 }
 
+// Faux TMDB (E2E_TMDB_URL) : assez de titres pour paginer. Une recherche « panne… » répond 503, « rien… » ne trouve
+// rien, « ailleurs… » trouve quarante pages de titres absents de toute plateforme.
+const GENRES_TMDB = [{ id: 35, name: "Comédie" }, { id: 18, name: "Drame" }, { id: 53, name: "Thriller" }];
+const FOURNISSEURS_TMDB = ["Netflix", "Canal+", "Disney Plus", "Arte", "OCS", ...Array.from({ length: 25 }, (_, i) => `Chaîne ${i + 1}`)].map((nom, i) => ({
+  provider_id: i === 0 ? 8 : 200 + i, provider_name: nom, logo_path: null, display_priority: i,
+}));
+function titreTmdb(id, segment, nom = `Titre ${id}`) {
+  const date = `${2000 + (id % 25)}-05-01`;
+  return {
+    id, overview: "Un résumé.", poster_path: null, vote_average: 5 + (id % 5), vote_count: 500, genre_ids: [18],
+    ...(segment === "movie" ? { title: nom, release_date: date } : { name: nom, first_air_date: date }),
+  };
+}
+function repondreTmdb(chemin, params) {
+  const page = Number(params.get("page") ?? 1);
+  const pageDe = (segment, base, total, nom) => ({
+    page, total_pages: total, results: Array.from({ length: 20 }, (_, i) => titreTmdb(base + (page - 1) * 20 + i, segment, nom && `${nom} ${(page - 1) * 20 + i + 1}`)),
+  });
+  let m;
+  if ((m = /^\/genre\/(movie|tv)\/list$/.exec(chemin))) return { genres: GENRES_TMDB };
+  if (/^\/watch\/providers\/(movie|tv)$/.test(chemin)) return { results: FOURNISSEURS_TMDB };
+  if ((m = /^\/discover\/(movie|tv)$/.exec(chemin))) return pageDe(m[1], 1000, 3);
+  if ((m = /^\/search\/(movie|tv)$/.exec(chemin))) {
+    const q = params.get("query") ?? "";
+    if (q.startsWith("panne")) return null;
+    if (q.startsWith("rien")) return { page: 1, total_pages: 1, results: [] };
+    if (q.startsWith("ailleurs")) return pageDe(m[1], 5001, 40, q);
+    return pageDe(m[1], 2000, 2, q);
+  }
+  if ((m = /^\/(movie|tv)\/(\d+)\/recommendations$/.exec(chemin))) return pageDe(m[1], 3000, 1);
+  if ((m = /^\/(movie|tv)\/(\d+)$/.exec(chemin))) {
+    const id = Number(m[2]);
+    if (id >= 900_000) return { introuvable: true };
+    const surNetflix = id < 5000 && id % 2 === 1;
+    return {
+      ...titreTmdb(id, m[1]), genres: [GENRES_TMDB[1]], runtime: 90 + (id % 60), episode_run_time: [45], number_of_seasons: 2, tagline: "",
+      "watch/providers": { results: { FR: { link: "https://www.justwatch.com/fr", ...(surNetflix ? { flatrate: [FOURNISSEURS_TMDB[0]] } : { rent: [FOURNISSEURS_TMDB[1]] }) } } },
+    };
+  }
+  return { introuvable: true };
+}
+
+// Pannes simulées, deux formes :
+//  - GET /__panne?table=notes&methode=PATCH&fois=1 : les prochaines requêtes
+//    correspondantes échouent (500) ; `table=storage` vise le stockage.
+//  - GET /__panne?tables=a,b ou ?tmdb=1 : échec durable ; sans paramètre, tout remarche.
+let pannes = [];
+let pannesDurables = { tables: new Set(), tmdb: false };
+function panne(table, methode) {
+  const p = pannes.find((x) => x.table === table && (!x.methode || x.methode === methode) && x.fois > 0);
+  if (!p) return false;
+  p.fois -= 1;
+  return true;
+}
+
+// Stockage : envoi, suppression et lecture publique, en mémoire (seule la liste
+// des objets présents est utile aux tests : GET /__objets).
+const objets = new Map();
+async function stockage(req, res, url) {
+  const morceaux = [];
+  for await (const m of req) morceaux.push(m);
+  if (panne("storage", req.method)) return send(res, 500, { message: "panne simulée" });
+  const chemin = decodeURIComponent(url.pathname.replace(/^\/storage\/v1\/object\//, ""));
+  if (req.method === "GET" || req.method === "HEAD") {
+    const objet = objets.get(chemin.replace(/^public\//, ""));
+    if (!objet) return send(res, 404, { message: "Object not found" });
+    res.writeHead(200, { "content-type": objet.type, "access-control-allow-origin": "*" }).end(objet.octets);
+    return;
+  }
+  if (req.method === "DELETE") {
+    const { prefixes = [] } = JSON.parse(Buffer.concat(morceaux).toString() || "{}");
+    for (const p of prefixes) objets.delete(`${chemin}/${p}`);
+    return send(res, 200, prefixes.map((name) => ({ name })));
+  }
+  if (chemin.startsWith("sign/")) return send(res, 200, { signedURL: `/object/public/${chemin.slice(5)}?token=e2e` });
+  objets.set(chemin, { type: req.headers["content-type"] ?? "application/octet-stream", octets: Buffer.concat(morceaux) });
+  send(res, 200, { Key: chemin, Id: randomUUID() });
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
+
+  if (url.pathname === "/__panne") {
+    const q = url.searchParams;
+    if (q.has("table")) pannes.push({ table: q.get("table"), methode: q.get("methode"), fois: Number(q.get("fois") ?? 1) });
+    else pannesDurables = { tables: new Set((q.get("tables") ?? "").split(",").filter(Boolean)), tmdb: q.has("tmdb") };
+    res.writeHead(204).end();
+    return;
+  }
+  if (url.pathname === "/__objets") {
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify([...objets.keys()]));
+    return;
+  }
+  if (url.pathname.startsWith("/storage/v1/object/")) {
+    await stockage(req, res, url);
+    return;
+  }
 
   // Remise à zéro des fixtures entre deux tests de mutation.
   if (url.pathname === "/__reset") {
     for (const key of Object.keys(fixtures)) delete fixtures[key];
     Object.assign(fixtures, JSON.parse(JSON.stringify(initialFixtures)));
     writes.length = 0;
+    pannes = [];
+    pannesDurables = { tables: new Set(), tmdb: false };
+    objets.clear();
     res.writeHead(204).end();
+    return;
+  }
+  if (url.pathname.startsWith("/tmdb/")) {
+    const corps = pannesDurables.tmdb ? null : repondreTmdb(url.pathname.slice("/tmdb".length), url.searchParams);
+    if (corps === null) send(res, 503, { status_message: "indisponible" });
+    else if (corps.introuvable) send(res, 404, { status_message: "introuvable" });
+    else send(res, 200, corps);
     return;
   }
   if (url.pathname === "/__writes") {
@@ -641,6 +795,11 @@ const server = http.createServer(async (req, res) => {
   const wantsObject = (req.headers.accept ?? "").includes("vnd.pgrst.object");
   const body = req.method === "GET" || req.method === "HEAD" ? null : await readBody(req);
   const params = url.searchParams;
+
+  if (pannesDurables.tables.has(table) || panne(table, req.method)) {
+    send(res, 500, { code: "XX000", message: "panne simulée" });
+    return;
+  }
 
   if (isRpc) {
     const sortie = officineRpc(table, body);
@@ -690,6 +849,8 @@ const server = http.createServer(async (req, res) => {
       result = [];
       for (const row of inserted) {
         const existing = conflict ? rows.findIndex((r) => conflict.every((c) => String(r[c]) === String(row[c]))) : -1;
+        // `ignoreDuplicates` : la ligne existante ne bouge pas et n'est pas rendue.
+        if (existing >= 0 && /ignore-duplicates/.test(req.headers.prefer ?? "")) continue;
         if (existing >= 0) {
           rows[existing] = { ...rows[existing], ...row, id: rows[existing].id };
           result.push(rows[existing]);

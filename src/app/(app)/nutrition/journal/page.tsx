@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { eyebrow, screenTitle } from "@/lib/ui";
 import { NutritionSubNav } from "@/components/NutritionSubNav";
@@ -6,6 +7,8 @@ import { JourNavigation } from "./JournalNavigationJour";
 import { JournalJourSkeleton } from "./JournalJourSkeleton";
 import { JournalDateLibelle, JournalJour, JournalJourNavigation } from "./JournalJour";
 import type { JournalSearchParams } from "./jour";
+
+export const metadata: Metadata = { title: "Carnet alimentaire" };
 
 // La page elle-même ne lit ni l'URL, ni la date, ni Supabase : sous-navigation,
 // titre et cadre de navigation par jour forment la coquille, instantanée au

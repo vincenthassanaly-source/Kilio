@@ -31,7 +31,12 @@ export function SaisieClavier({ jour, onAjouter }: Props) {
   async function ajouter() {
     setEnCours(true);
     try {
-      if (await onAjouter(valeur)) modifier("");
+      const envoye = valeur;
+      if (await onAjouter(envoye)) {
+        // Ce qui a été tapé pendant l'envoi reste dans le champ.
+        const courant = lireBrouillon(jour);
+        modifier(courant.startsWith(envoye) ? courant.slice(envoye.length).trimStart() : courant);
+      }
     } finally {
       setEnCours(false);
       // « Ajouter » s'est désactivé pendant l'envoi (et le reste, champ vidé) : le focus revient

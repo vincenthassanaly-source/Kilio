@@ -86,6 +86,10 @@ async function uploaderFichier(
       url = await compresserEtUploaderImage(supabase, DOCUMENTS_FICHIERS_BUCKET, buffer);
     } catch (err) {
       console.error("uploaderFichier (image):", err);
+      // Comparé par nom : l'erreur vient de lib/storage/objets.ts (ImageIllisible).
+      if (err instanceof Error && err.name === "ImageIllisible") {
+        throw new Error(`« ${fichier.name} » est illisible : image abîmée ou format non pris en charge. Envoie-la en JPEG ou PNG.`);
+      }
       throw new Error("L'image n'a pas pu être envoyée. Réessaie.");
     }
     return { url, fichier_type: "image", apercu_url: null };
@@ -110,6 +114,29 @@ async function uploaderFichier(
   } = supabase.storage.from(DOCUMENTS_FICHIERS_BUCKET).getPublicUrl(chemin);
 
   return { url: publicUrl, fichier_type: "pdf", apercu_url: await uploaderApercu(supabase, apercu) };
+}
+
+// Retire du stockage des fichiers envoyés mais jamais rattachés à un document.
+async function retirerUploades(supabase: SupabaseClient, uploades: FichierUploade[]) {
+  const chemins = uploades
+    .flatMap((u) => [u.url, u.apercu_url])
+    .map((u) => (u ? extraireCheminStorage(u) : null))
+    .filter((c): c is string => c !== null);
+  if (chemins.length === 0) return;
+  const erreur = await retirerObjetsStorage(supabase, DOCUMENTS_FICHIERS_BUCKET, chemins);
+  if (erreur) console.error("retirerUploades: fichiers non supprimés", erreur);
+}
+
+// Tout ou rien : si un seul fichier est refusé, ceux déjà envoyés sont retirés.
+async function uploaderTous(supabase: SupabaseClient, envois: Promise<FichierUploade>[]): Promise<FichierUploade[]> {
+  const resultats = await Promise.allSettled(envois);
+  const reussis = resultats.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const refus = resultats.find((r) => r.status === "rejected");
+  if (refus) {
+    await retirerUploades(supabase, reussis);
+    throw refus.reason;
+  }
+  return reussis;
 }
 
 // Upload un ou plusieurs fichiers et insère une ligne document_fichiers par
@@ -153,7 +180,8 @@ async function uploadDocumentFichiers(documentId: string, formData: FormData) {
   // `apercu:<champ>` par fichier recto/verso, `apercu:fichiers:<n>` pour le
   // n-ième fichier (hors fichiers vides) du sélecteur générique.
   if (rectoVerso.length > 0) {
-    const uploades = await Promise.all(
+    const uploades = await uploaderTous(
+      supabase,
       rectoVerso.map(({ role, fichier }) =>
         uploaderFichier(supabase, fichier, fichierOuNull(formData.get(`apercu:fichier_${role}`)))
       )
@@ -170,6 +198,7 @@ async function uploadDocumentFichiers(documentId: string, formData: FormData) {
       }))
     );
     if (insertError) {
+      await retirerUploades(supabase, uploades);
       console.error("uploadDocumentFichiers:", insertError.message);
       throw new Error("Les fichiers n'ont pas pu être enregistrés. Réessaie.");
     }
@@ -178,7 +207,8 @@ async function uploadDocumentFichiers(documentId: string, formData: FormData) {
   const ordreFichiersDepart = ordreDepart + rectoVerso.length;
 
   if (fichiers.length > 0) {
-    const uploades = await Promise.all(
+    const uploades = await uploaderTous(
+      supabase,
       fichiers.map((fichier, index) =>
         uploaderFichier(supabase, fichier, fichierOuNull(formData.get(`apercu:fichiers:${index}`)))
       )
@@ -194,6 +224,7 @@ async function uploadDocumentFichiers(documentId: string, formData: FormData) {
       }))
     );
     if (insertError) {
+      await retirerUploades(supabase, uploades);
       console.error("uploadDocumentFichiers:", insertError.message);
       throw new Error("Les fichiers n'ont pas pu être enregistrés. Réessaie.");
     }

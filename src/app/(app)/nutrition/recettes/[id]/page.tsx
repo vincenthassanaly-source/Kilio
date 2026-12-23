@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -8,6 +9,8 @@ import { IngredientsLibresManager } from "./IngredientsLibresManager";
 import { EtapesManager } from "./EtapesManager";
 import { hasNutritionOverride, nutritionFromOverride, nutritionRecette } from "@/lib/nutrition/compute";
 import { pillTag, sectionTitle } from "@/lib/ui";
+
+export const metadata: Metadata = { title: "Recette" };
 
 export default async function RecetteDetailPage({
   params,

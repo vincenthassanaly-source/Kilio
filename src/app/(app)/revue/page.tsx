@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { getEvenements } from "@/app/actions/evenements";
 import { getSyntheseSemaine } from "@/app/actions/sante";
@@ -9,6 +10,8 @@ import { screenTitle } from "@/lib/ui";
 import { getToday } from "../today";
 import { RevueView } from "./RevueView";
 import { BackLink } from "@/components/BackLink";
+
+export const metadata: Metadata = { title: "Revue de la semaine" };
 
 // Shell serveur : tâches et événements préchargés puis hydratés côté client,
 // sur les mêmes clés que Aujourd'hui et l'Agenda (cocher ou reporter ici met

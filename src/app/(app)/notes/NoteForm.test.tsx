@@ -11,6 +11,8 @@ afterEach(cleanup);
 
 vi.mock("@/app/actions/notes", () => ({
   toggleNoteItem: vi.fn(),
+  deleteNote: vi.fn(),
+  toggleEpingle: vi.fn(),
   addNoteItem: vi.fn(),
   deleteNoteItem: vi.fn(),
   reorderNoteItems: vi.fn(),
@@ -19,7 +21,7 @@ vi.mock("@/app/actions/notes", () => ({
   createNote: vi.fn(),
 }));
 
-import { toggleNoteItem, updateNote, updateNoteItemLibelle } from "@/app/actions/notes";
+import { createNote, toggleNoteItem, updateNote, updateNoteItemLibelle } from "@/app/actions/notes";
 
 // Harnais reproduisant le flux réel (NotesGrid -> useQuery(queryKeys.notes)
 // -> NoteCard/NoteForm reçoivent `note` en prop) : sans lui, l'écriture
@@ -97,6 +99,25 @@ describe("NoteForm - renommage d'item", () => {
 
     await waitFor(() => expect(updateNoteItemLibelle).toHaveBeenCalledWith("item-1", "Œufs bio"));
     expect(updateNote).not.toHaveBeenCalled();
+  });
+
+  it("un tap entre la réussite et la fermeture n'enregistre pas une seconde fois", async () => {
+    vi.mocked(createNote).mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve({ error: null }), 30))
+    );
+    const onDone = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NoteForm tags={[]} onDone={onDone} />
+      </QueryClientProvider>
+    );
+    await userEvent.type(screen.getByLabelText(/^Titre/), "Titre");
+    await userEvent.type(screen.getByLabelText("Contenu"), "Texte");
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter" }));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(createNote).toHaveBeenCalledTimes(1);
   });
 
   it("pastilles de couleur : la sélection est annoncée par aria-pressed", () => {

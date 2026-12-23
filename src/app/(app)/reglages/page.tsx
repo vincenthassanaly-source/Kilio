@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getReglagesBriefing } from "@/app/actions/briefing";
 import { getReglagesNettoyage } from "@/app/actions/nettoyage";
@@ -14,6 +15,8 @@ import { Pastille, ReglageEntete } from "./ReglageUi";
 import { VidageRow } from "./VidageRow";
 import { BackLink } from "@/components/BackLink";
 import { HREF_PLUS_EDITION } from "../plus/paramEdition";
+
+export const metadata: Metadata = { title: "Réglages" };
 
 function NavigationIcon() {
   return (

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
@@ -8,6 +9,8 @@ import { HabitudesView } from "./HabitudesView";
 import { HabitudesSkeleton } from "./HabitudesSkeleton";
 import { screenTitle } from "@/lib/ui";
 import { aujourdhuiParis } from "@/lib/date/paris";
+
+export const metadata: Metadata = { title: "Habitudes" };
 
 // La date du jour est une donnée de requête : lue après connection(), sous
 // <Suspense>, pour que le titre reste dans la coquille statique.

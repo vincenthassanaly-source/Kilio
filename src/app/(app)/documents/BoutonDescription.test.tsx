@@ -39,7 +39,7 @@ describe("BoutonDescription", () => {
     // Même gabarit que « Remettre en vrac » : 36 px avec une zone de toucher de 44 px.
     expect(bouton.className).toContain("h-9");
     expect(bouton.className).toContain("w-9");
-    expect(bouton.className).toContain("after:-inset-1");
+    expect(bouton.className).toContain("after:-inset-[5px]");
   });
 
   it("ouvre une fenêtre avec le résumé et les puces", async () => {

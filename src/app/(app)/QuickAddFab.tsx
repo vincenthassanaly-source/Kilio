@@ -239,7 +239,7 @@ export function QuickAddFab({ directTask }: { directTask?: DirectTaskOptions }) 
       <div
         data-masquer-saisie
         className="pointer-events-none fixed right-[max(1rem,calc(50%-20rem))] z-40 flex flex-col-reverse items-end gap-3"
-        style={{ bottom: "calc(env(safe-area-inset-bottom) + 90px + var(--decalage-seance, 0px))", viewTransitionName: "fab" }}
+        style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.625rem + var(--decalage-seance, 0px))", viewTransitionName: "fab" }}
       >
         <button
           type="button"

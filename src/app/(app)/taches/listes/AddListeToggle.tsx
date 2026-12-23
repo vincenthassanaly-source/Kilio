@@ -26,7 +26,7 @@ export function AddListeToggle() {
   );
 
   return (
-    <AnimatedAddCard open={open} trigger={trigger}>
+    <AnimatedAddCard open={open} trigger={trigger} onEchap={() => setOpen(false)}>
       <div className={card}>
         <AddListeForm onDone={() => setOpen(false)} />
         <button

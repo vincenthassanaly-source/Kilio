@@ -14,7 +14,9 @@ function getServerSnapshot() {
 
 /** Empile de courts toasts d'erreur discrets en bas d'écran (au-dessus de la
  * bottom nav), utilisés pour signaler le rollback silencieux d'une mutation
- * optimiste. Montée une seule fois dans src/app/providers.tsx. */
+ * optimiste. Montée une seule fois dans src/app/providers.tsx. Position dans
+ * globals.css (`.zone-toasts`) : en haut quand une feuille est ouverte, dans la
+ * marge gauche sur grand écran, pour ne jamais recouvrir les boutons d'un formulaire. */
 export function ToastHost() {
   const items = useSyncExternalStore(subscribeToasts, getToasts, getServerSnapshot);
   const reduceMotion = useReducedMotion() ?? false;
@@ -23,8 +25,7 @@ export function ToastHost() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 px-4"
-      style={{ bottom: "calc(env(safe-area-inset-bottom) + 168px + var(--decalage-seance, 0px))" }}
+      className="zone-toasts pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 px-4"
     >
       <AnimatePresence>
         {items.map((toast) =>
@@ -41,9 +42,9 @@ export function ToastHost() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.96 }}
               transition={{ duration: reduceMotion ? 0 : 0.18 }}
-              className="pointer-events-auto flex max-w-[90vw] items-center gap-1 rounded-full border border-line bg-surface py-1 pl-4 pr-1 text-small font-medium text-ink shadow-card"
+              className="pointer-events-auto flex max-w-[90vw] items-center gap-1 rounded-full xl:max-w-full xl:rounded-row border border-line bg-surface py-1 pl-4 pr-1 text-small font-medium text-ink shadow-card"
             >
-              <span className="truncate">{toast.text}</span>
+              <span className="truncate xl:whitespace-normal xl:break-words">{toast.text}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -67,7 +68,7 @@ export function ToastHost() {
               onClick={() => dismissToast(toast.id)}
               aria-label={`${toast.text} — appuyer pour masquer`}
               role={toast.tone === "error" ? "alert" : undefined}
-              className={`pointer-events-auto flex max-w-[90vw] items-center gap-2 rounded-full border bg-surface px-4 py-2 text-left text-small font-medium text-ink shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${
+              className={`pointer-events-auto flex max-w-[90vw] items-center gap-2 rounded-full xl:max-w-full xl:rounded-row border bg-surface px-4 py-2 text-left text-small font-medium text-ink shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal ${
                 toast.tone === "error" ? "border-alert/40" : "border-line"
               }`}
             >

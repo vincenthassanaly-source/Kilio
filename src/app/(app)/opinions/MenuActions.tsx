@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { placerMenu } from "@/lib/placerMenu";
 
 export type ActionMenu = {
   libelle: string;
@@ -37,8 +38,10 @@ export function MenuActions({ libelle, actions }: { libelle: string; actions: re
     Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
 
   // À l'ouverture, le focus va au premier choix (clavier et lecteur d'écran).
-  useEffect(() => {
-    if (ouvert) elementsActifs()[0]?.focus();
+  useLayoutEffect(() => {
+    if (!ouvert) return;
+    placerMenu(menu.current);
+    elementsActifs()[0]?.focus();
   }, [ouvert]);
 
   // Toucher ailleurs ferme le menu.

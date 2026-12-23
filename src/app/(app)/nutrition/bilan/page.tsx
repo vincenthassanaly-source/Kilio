@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { NutritionSubNav } from "@/components/NutritionSubNav";
 import { PullToRefresh } from "@/components/PullToRefresh";
@@ -5,6 +6,8 @@ import { Skeleton } from "@/components/skeletons/Skeleton";
 import { card, screenTitle } from "@/lib/ui";
 import { BilanContenu } from "./BilanContenu";
 import { BilanSante } from "./BilanSante";
+
+export const metadata: Metadata = { title: "Bilan" };
 
 // Coquille statique (sous-navigation + titre) ; le contenu dépend de la date
 // du jour et de Supabase, il arrive en streaming sous <Suspense>.

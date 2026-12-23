@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { screenTitle } from "@/lib/ui";
 import { OngletsPharmacie } from "../OngletsPharmacie";
 import { PharmacieSkeleton } from "../EtatSnapshot";
 import { ReferentielAccueil } from "./ReferentielAccueil";
+
+export const metadata: Metadata = { title: "Référentiel" };
 
 export default function ReferentielPage() {
   return (
