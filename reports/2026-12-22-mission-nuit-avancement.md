@@ -73,3 +73,17 @@ Pastille « Hors ligne » en bas ; action hors ligne abandonnée après 24 h ; 1
 ## Non vérifié
 
 Téléphone réel, vraies notifications push, vraie base, envoi réel de photos, Edge Functions sous Deno.
+
+## Mission 2 (2026-12-23) : finir les modules puis les finitions
+
+Cadre : mêmes règles que la mission 1, sauf que tout arrive dans une PR **non fusionnée** (Vincent fusionne en le demandant). Ni migration ni déploiement par les agents. Agents Opus.
+
+| Lot | Contenu | Branche | État |
+|---|---|---|---|
+| G | Notes, Journal, Documents, Carnet d'adresses | nuit2/lot-g | lancé |
+| H | Collection, Films, Séries, Wishlist, Revue, Réglages | nuit2/lot-h | lancé |
+| I | Finitions visuelles transverses (mobile, texte agrandi, cibles tactiles, liste « à décider ») | nuit2/lot-i | après G et H |
+
+Base : 7ed7e479. Déclencheur de reprise : trig_01NbAGeJVoDcGcQ4vSmwi7zt (à désactiver à la fin).
+
+Fonctions Edge redéployées le 2026-12-23 : envoyer-rappels-taches, envoyer-briefing-matin, envoyer-rappel-vidage, envoyer-alertes-nutrition, envoyer-rappel-repos, nettoyage-auto (verify_jwt conservé). envoyer-revue-hebdo non touchée.
