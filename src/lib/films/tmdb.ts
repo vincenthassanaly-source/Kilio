@@ -150,7 +150,7 @@ export function criteresDecouverte(filtres: FiltresFilms, fournisseurIds: readon
   if (fournisseurIds.length > 0) {
     p.set("watch_region", REGION);
     p.set("with_watch_monetization_types", "flatrate");
-    p.set("with_watch_providers", fournisseurIds.join("|"));
+    p.set("with_watch_providers", [...fournisseurIds].sort((a, b) => a - b).join("|"));
   }
   return p.toString();
 }

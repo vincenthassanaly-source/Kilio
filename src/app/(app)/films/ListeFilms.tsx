@@ -8,12 +8,13 @@ import { ErrorInline } from "@/components/ErrorInline";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { TransitionLink } from "@/components/TransitionLink";
 import { filtrerParGenres, genresDisponibles, grouperParGenre } from "@/lib/films/categories";
-import { lireResultat } from "@/lib/films/lire";
+import { lireAffichable } from "@/lib/films/lireAffichable";
 import { basculerTri, CRITERES_TRI, estInversible, trierFilms, type ReglageTri } from "@/lib/films/tri";
 import { CHEMIN_MEDIA, LIBELLE_MEDIA, LIBELLE_STATUT, type FilmWatchlist, type Genre, type Media, type StatutFilm } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
-import { actionTuile, emptyState, metaText, pillTag, sectionTitle, zoneTapPill } from "@/lib/ui";
+import { actionTuile, emptyState, metaText, pillTag, sectionTitle, textButton, zoneTapPill } from "@/lib/ui";
 import { AfficheFilm } from "./AfficheFilm";
+import { AttenteReseau } from "./AttenteReseau";
 import { lireEtatFilms, memoriserEtatFilms, type VueListe } from "./etatFilms";
 import { LigneDispo } from "./LigneDispo";
 import { SqueletteFilms } from "./SqueletteFilms";
@@ -129,8 +130,8 @@ export function ListeFilms({ media, onDecouvrir }: { media: Media; onDecouvrir: 
   const { marquer, retirer } = useActionsFilms(media);
   const [vue, setVue] = useState<VueListe>(() => lireEtatFilms(media).vueListe);
   const [genresChoisis, setGenresChoisis] = useState<number[]>(() => lireEtatFilms(media).genresListe);
-  const liste = useQuery({ queryKey: queryKeys.filmsListe(media), queryFn: () => lireResultat(getWatchlist(media)) });
-  const catalogue = useQuery({ queryKey: queryKeys.filmsGenres(media), queryFn: () => lireResultat(getGenres(media)), staleTime: 24 * 3600_000 });
+  const liste = useQuery({ queryKey: queryKeys.filmsListe(media), queryFn: () => lireAffichable(getWatchlist(media)) });
+  const catalogue = useQuery({ queryKey: queryKeys.filmsGenres(media), queryFn: () => lireAffichable(getGenres(media)), staleTime: 24 * 3600_000 });
   const libelle = LIBELLE_MEDIA[media];
 
   const mesIds = useMemo(() => new Set(liste.data?.mesPlateformes ?? []), [liste.data]);
@@ -184,6 +185,9 @@ export function ListeFilms({ media, onDecouvrir }: { media: Media; onDecouvrir: 
   const actifs = useMemo(() => genresChoisis.filter((id) => genres.some((g) => g.id === id)), [genresChoisis, genres]);
   const affiches = useMemo(() => filtrerParGenres(dansOnglet, actifs), [dansOnglet, actifs]);
   const sections = useMemo(() => (vue === "categories" ? grouperParGenre(affiches, nomsGenres) : []), [vue, affiches, nomsGenres]);
+  // Sans le nom des genres, tout tomberait dans « Sans catégorie » : la liste plate reste affichée en attendant.
+  const parCategorie = vue === "categories" && !!catalogue.data;
+  const effectif = (n: number) => (liste.data ? ` · ${n}` : "");
 
   function rendreLignes(films: FilmWatchlist[]) {
     return films.map((film) => {
@@ -208,8 +212,8 @@ export function ListeFilms({ media, onDecouvrir }: { media: Media; onDecouvrir: 
         onChange={choisir}
         glissant
         options={[
-          { value: "a_voir", label: `${LIBELLE_STATUT.a_voir} · ${aVoir.length}` },
-          { value: "vu", label: `${LIBELLE_STATUT.vu} · ${vus.length}` },
+          { value: "a_voir", label: `${LIBELLE_STATUT.a_voir}${effectif(aVoir.length)}` },
+          { value: "vu", label: `${LIBELLE_STATUT.vu}${effectif(vus.length)}` },
         ]}
       />
 
@@ -235,9 +239,21 @@ export function ListeFilms({ media, onDecouvrir }: { media: Media; onDecouvrir: 
         />
       )}
 
-      {liste.isError ? (
+      {vue === "categories" && catalogue.isError && !catalogue.data && dansOnglet.length > 0 && (
+        <p className="text-small text-ink-2">
+          Catégories indisponibles.{" "}
+          <button type="button" onClick={() => void catalogue.refetch()} className={textButton}>
+            Réessayer
+          </button>
+        </p>
+      )}
+
+      {/* Une relecture en échec ne masque pas la liste déjà chargée. */}
+      {liste.isError && !liste.data ? (
         <ErrorInline niveau={2} message={liste.error.message} retry={() => void liste.refetch()} />
-      ) : liste.isLoading ? (
+      ) : liste.isPaused && !liste.data ? (
+        <AttenteReseau />
+      ) : liste.isPending ? (
         <SqueletteFilms count={4} />
       ) : dansOnglet.length > 0 && affiches.length === 0 ? (
         <div className={emptyState}>
@@ -262,13 +278,13 @@ export function ListeFilms({ media, onDecouvrir }: { media: Media; onDecouvrir: 
           )}
         </div>
       ) : (
-        vue === "categories" ? (
+        parCategorie ? (
           <div className="flex flex-col gap-5">
             {sections.map((section) => (
               <section key={section.id} aria-labelledby={`categorie-${section.id}`} className="flex flex-col gap-2.5">
-                <h3 id={`categorie-${section.id}`} className={sectionTitle}>
+                <h2 id={`categorie-${section.id}`} className={sectionTitle}>
                   {section.titre} <span className={metaText}>· {section.films.length}</span>
-                </h3>
+                </h2>
                 <ul className="flex flex-col gap-2.5">{rendreLignes(section.films)}</ul>
               </section>
             ))}

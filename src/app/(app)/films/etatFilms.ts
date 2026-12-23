@@ -1,3 +1,4 @@
+import type { ResultatHumeur } from "@/app/actions/films";
 import { TRI_PAR_DEFAUT, type ReglageTri } from "@/lib/films/tri";
 import { FILTRES_VIDES, type FiltresFilms, type Media, type StatutFilm } from "@/lib/films/types";
 
@@ -6,11 +7,15 @@ export type OngletFilms = "decouvrir" | "liste";
 /** Présentation de « Ma liste » : liste plate ou une section par catégorie (genre). */
 export type VueListe = "liste" | "categories";
 
+/** « Décris ton envie » : la proposition reste affichée en revenant d'une fiche (la refaire coûterait un appel à l'IA). */
+type EtatHumeur = { ouvert: boolean; envie: string; resultat: ResultatHumeur | null };
+
 type EtatFilms = {
   onglet: OngletFilms;
   sousOnglet: StatutFilm;
   saisie: string;
   filtres: FiltresFilms;
+  humeur: EtatHumeur;
   vueListe: VueListe;
   /** Genres cochés dans « Ma liste » (filtre en ET). */
   genresListe: number[];
@@ -18,7 +23,7 @@ type EtatFilms = {
   tris: Record<StatutFilm, ReglageTri>;
 };
 
-const ETAT_INITIAL: EtatFilms = { onglet: "decouvrir", sousOnglet: "a_voir", saisie: "", filtres: FILTRES_VIDES, vueListe: "liste", genresListe: [], tris: { a_voir: TRI_PAR_DEFAUT, vu: TRI_PAR_DEFAUT } };
+const ETAT_INITIAL: EtatFilms = { onglet: "decouvrir", sousOnglet: "a_voir", saisie: "", filtres: FILTRES_VIDES, humeur: { ouvert: false, envie: "", resultat: null }, vueListe: "liste", genresListe: [], tris: { a_voir: TRI_PAR_DEFAUT, vu: TRI_PAR_DEFAUT } };
 
 // Mémoire de l'écran le temps d'une session : en revenant d'une fiche, on retrouve
 // l'onglet, la recherche et les filtres. Un état par type (les filtres d'une série ne
@@ -34,4 +39,15 @@ export function lireEtatFilms(media: Media): EtatFilms {
 
 export function memoriserEtatFilms(media: Media, partiel: Partial<EtatFilms>): void {
   etats[media] = { ...etats[media], ...partiel };
+}
+
+// Dernier type consulté : « Mes plateformes » est commun aux deux et doit ramener d'où l'on vient.
+let dernierMedia: Media = "film";
+
+export function lireDernierMedia(): Media {
+  return dernierMedia;
+}
+
+export function memoriserDernierMedia(media: Media): void {
+  dernierMedia = media;
 }
