@@ -339,8 +339,10 @@ export async function deleteCollectionItem(itemId: string) {
     .from("collection_items")
     .select("url, thumbnail_url, collection_id")
     .eq("id", itemId)
-    .single();
+    .maybeSingle();
   if (fetchError) throw new Error(fetchError.message);
+  // Déjà supprimé (autre onglet, second envoi) : le but est atteint, pas d'erreur à montrer.
+  if (!item) return;
 
   const chemins = [
     extraireCheminStorage(item.url),

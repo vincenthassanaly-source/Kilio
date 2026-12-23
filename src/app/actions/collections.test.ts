@@ -271,6 +271,14 @@ describe("deleteCollectionItem", () => {
     expect(fake.stockage).toHaveLength(0);
   });
 
+  it("un élément déjà supprimé n'est pas une erreur", async () => {
+    const fake = brancher((a) =>
+      a.action === "select" ? (a.terminal === "single" ? { error: { message: "0 rows" } } : { data: null }) : undefined
+    );
+    await deleteCollectionItem(ID);
+    expect(ecritures(fake.appels, "collection_items", "delete")).toHaveLength(0);
+  });
+
   it("lève les erreurs de lecture, de stockage et de suppression", async () => {
     brancher((a) => (a.action === "select" ? { error: { message: "lecture ko" } } : undefined));
     await expect(deleteCollectionItem(ID)).rejects.toThrow("lecture ko");
