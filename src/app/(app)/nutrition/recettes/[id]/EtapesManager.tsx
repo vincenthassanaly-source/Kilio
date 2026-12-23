@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addEtape, removeEtape, updateEtape, type EtapeFormState } from "@/app/actions/recette-etapes";
 import { useFormulaireAction } from "@/hooks/useFormulaireAction";
 import type { Tables } from "@/lib/supabase/types";
@@ -12,135 +12,127 @@ import {
   nameTextComplet,
   primaryButton,
 } from "@/lib/ui";
-import { runAction } from "@/lib/actions/runAction";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { ligneAvecControles } from "../../styles";
 import { boutonSupprimerLigne } from "../../suppressionLigne";
+import { useEditionLigne } from "./useEditionLigne";
 
 type EtapeRow = Tables<"recette_etapes">;
 
 function EtapeLine({ etape, index, recetteId }: { etape: EtapeRow; index: number; recetteId: string }) {
-  const [editing, setEditing] = useState(false);
   const [titre, setTitre] = useState(etape.titre ?? "");
   const [consigne, setConsigne] = useState(etape.consigne);
   const [astuce, setAstuce] = useState(etape.astuce ?? "");
-  const [isPending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const { edition, erreur, enCours, formulaire, boutonModifier, ouvrir, fermer, enregistrer } = useEditionLigne(() => {
+    setTitre(etape.titre ?? "");
+    setConsigne(etape.consigne);
+    setAstuce(etape.astuce ?? "");
+  });
 
   return (
-    <li className={`${ligneAvecControles} flex flex-col gap-2`}>
-      <div className="flex flex-col gap-2">
-        <div className="min-w-0">
-          {editing ? (
-            <div className="flex flex-col gap-2">
-              <input
-                type="text"
-                value={titre}
-                onChange={(e) => setTitre(e.target.value)}
-                placeholder="Titre (optionnel)"
-                aria-label="Titre de l'étape (optionnel)"
-                className={input}
-              />
-              <textarea
-                value={consigne}
-                onChange={(e) => setConsigne(e.target.value)}
-                rows={3}
-                placeholder="Consigne"
-                aria-label="Consigne de l'étape"
-                className={input}
-              />
-              <textarea
-                value={astuce}
-                onChange={(e) => setAstuce(e.target.value)}
-                rows={2}
-                placeholder="Astuce du chef (optionnel)"
-                aria-label="Astuce du chef (optionnel)"
-                className={input}
-              />
-            </div>
-          ) : (
-            <>
-              <p className={nameTextComplet}>
-                Étape {index + 1}
-                {etape.titre ? ` — ${etape.titre}` : ""}
+    <li className={ligneAvecControles}>
+      <form
+        ref={formulaire}
+        noValidate
+        onSubmit={enregistrer(() => updateEtape(etape.id, recetteId, titre, consigne, astuce))}
+        className="flex flex-col gap-2"
+      >
+        <div className="flex flex-col gap-2">
+          <div className="min-w-0">
+            {edition ? (
+              <div className="flex flex-col gap-2">
+                <input
+                  type="text"
+                  value={titre}
+                  onChange={(e) => setTitre(e.target.value)}
+                  placeholder="Titre (optionnel)"
+                  aria-label="Titre de l'étape (optionnel)"
+                  className={input}
+                />
+                <textarea
+                  value={consigne}
+                  onChange={(e) => setConsigne(e.target.value)}
+                  rows={3}
+                  placeholder="Consigne"
+                  aria-label="Consigne de l'étape"
+                  className={input}
+                />
+                <textarea
+                  value={astuce}
+                  onChange={(e) => setAstuce(e.target.value)}
+                  rows={2}
+                  placeholder="Astuce du chef (optionnel)"
+                  aria-label="Astuce du chef (optionnel)"
+                  className={input}
+                />
+              </div>
+            ) : (
+              <>
+                <p className={nameTextComplet}>
+                  Étape {index + 1}
+                  {etape.titre ? ` — ${etape.titre}` : ""}
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-small text-ink">{etape.consigne}</p>
+                {etape.astuce && (
+                  <p className="mt-1 text-caption italic text-ink-2">Astuce : {etape.astuce}</p>
+                )}
+              </>
+            )}
+            {erreur && (
+              <p className={errorText} role="alert">
+                {erreur}
               </p>
-              <p className="mt-1 whitespace-pre-wrap text-small text-ink">{etape.consigne}</p>
-              {etape.astuce && (
-                <p className="mt-1 text-caption italic text-ink-2">Astuce : {etape.astuce}</p>
-              )}
-            </>
-          )}
-          {error && (
-            <p className={errorText} role="alert">
-              {error}
-            </p>
-          )}
+            )}
+          </div>
+          <div className={actionsLigne}>
+            {/* Clés : sans elles, React réutilise le bouton « Modifier » en
+                « Enregistrer » pendant le clic, qui soumettrait le formulaire. */}
+            {edition ? (
+              <>
+                <button key="enregistrer" type="submit" disabled={enCours} className={ghostButton}>
+                  {enCours ? "Enregistrement…" : "Enregistrer"}
+                </button>
+                <button key="annuler" type="button" disabled={enCours} onClick={fermer} className={ghostButton}>
+                  Annuler
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  key="modifier"
+                  ref={boutonModifier}
+                  type="button"
+                  onClick={ouvrir}
+                  aria-label={`Modifier l'étape ${index + 1}`}
+                  className={ghostButton}
+                >
+                  Modifier
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    // Suppression différée : l'étape disparaît tout de suite (les
+                    // suivantes se renumérotent), « Annuler » la ramène pendant le
+                    // délai du toast.
+                    supprimerAvecAnnulation({
+                      texte: `Étape ${index + 1} supprimée`,
+                      ariaLabel: `Annuler la suppression de l'étape ${index + 1}`,
+                      masque: { type: "recette-etape", id: etape.id },
+                      supprimer: () => removeEtape(etape.id, recetteId),
+                      erreur: `Impossible de supprimer l'étape ${index + 1}. Réessaie.`,
+                    })
+                  }
+                  aria-label={`Supprimer l'étape ${index + 1}`}
+                  className={boutonSupprimerLigne}
+                >
+                  Supprimer
+                </button>
+              </>
+            )}
+          </div>
         </div>
-        <div className={actionsLigne}>
-          {editing ? (
-            <>
-              <button
-                type="button"
-                disabled={isPending}
-                onClick={() => {
-                  setError(null);
-                  startTransition(async () => {
-                    // `runAction` : l'échec (retourné ou réseau) devient un message,
-                    // jamais une exception qui remonterait à l'écran d'erreur.
-                    const resultat = await runAction(() => updateEtape(etape.id, recetteId, titre, consigne, astuce), {
-                      silencieux: true,
-                    });
-                    if (resultat.ok) setEditing(false);
-                    else setError(resultat.error);
-                  });
-                }}
-                className={ghostButton}
-              >
-                {isPending ? "Enregistrement…" : "Enregistrer"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setTitre(etape.titre ?? "");
-                  setConsigne(etape.consigne);
-                  setAstuce(etape.astuce ?? "");
-                  setEditing(false);
-                }}
-                className={ghostButton}
-              >
-                Annuler
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" onClick={() => setEditing(true)} className={ghostButton}>
-                Modifier
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  // Suppression différée : l'étape disparaît tout de suite (les
-                  // suivantes se renumérotent), « Annuler » la ramène pendant le
-                  // délai du toast.
-                  supprimerAvecAnnulation({
-                    texte: `Étape ${index + 1} supprimée`,
-                    ariaLabel: `Annuler la suppression de l'étape ${index + 1}`,
-                    masque: { type: "recette-etape", id: etape.id },
-                    supprimer: () => removeEtape(etape.id, recetteId),
-                    erreur: `Impossible de supprimer l'étape ${index + 1}. Réessaie.`,
-                  })
-                }
-                aria-label={`Supprimer l'étape ${index + 1}`}
-                className={boutonSupprimerLigne}
-              >
-                Supprimer
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+      </form>
     </li>
   );
 }

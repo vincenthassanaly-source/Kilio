@@ -3,9 +3,11 @@ import { CRENEAUX_MENU } from "@/lib/menus/compute";
 import {
   addNutrition,
   cleCatalogue,
+  cleRecherche,
   extraireRecents,
   hasNutritionOverride,
   MOMENTS_REPAS,
+  momentActuel,
   momentParDefaut,
   nutritionAliment,
   nutritionFromOverride,
@@ -191,8 +193,8 @@ describe("rechercherCatalogue", () => {
   // retrouve donc pas "Œuf". Documenté ici tel quel (pas un bug qu'on nous
   // a demandé de corriger), à corriger via un remplacement œ/æ -> oe/ae
   // explicite dans `normalizeSearch` si ça gêne en usage réel.
-  it("ne retrouve pas 'œuf' en tapant 'oeuf' (limite connue de la normalisation)", () => {
-    expect(rechercherCatalogue(items, "oeuf").map((i) => i.id)).toEqual([]);
+  it("retrouve « Œuf » en tapant « oeuf »", () => {
+    expect(rechercherCatalogue(items, "oeuf").map((i) => i.id)).toEqual(["oeuf"]);
   });
 
   it("cherche aussi dans la catégorie de l'aliment", () => {
@@ -329,5 +331,18 @@ describe("pasSaisie", () => {
       par100: zeroNutrition(),
     };
     expect(pasSaisie(riz, "grammes")).toBe(10);
+  });
+});
+
+describe("cleRecherche / momentActuel", () => {
+  it("« oeuf » trouve « Œuf », et inversement", () => {
+    expect(cleRecherche("Œufs brouillés")).toBe("oeufs brouilles");
+    expect(cleRecherche("OEUF")).toBe(cleRecherche("œuf"));
+  });
+
+  it("lit l'heure de Paris, pas celle du serveur (UTC)", () => {
+    // 10 h 30 UTC = 11 h 30 à Paris en hiver : déjeuner.
+    expect(momentActuel(new Date("2026-12-23T10:30:00Z"))).toBe("dejeuner");
+    expect(momentActuel(new Date("2026-12-23T17:15:00Z"))).toBe("diner");
   });
 });

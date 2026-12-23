@@ -2,12 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { supprimerMesure } from "@/app/actions/sante";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { queryKeys } from "@/lib/query/keys";
 import { nombreFr, type Mesure } from "@/lib/sante/compute";
 import { boutonSupprimerLigne } from "../suppressionLigne";
+import { noterSuppressionReleve, oublierSuppressionReleve, supprimerReleve } from "./suppressionsReleves";
 
 const libelleDate = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -42,14 +42,16 @@ export function ReleveListe({ mesures }: { mesures: Mesure[] }) {
   // ramène pendant le délai du toast ; le serveur n'est appelé qu'ensuite.
   function supprimer(mesure: Mesure) {
     const date = libelleDate(mesure.date);
-    supprimerAvecAnnulation({
+    const { annuler } = supprimerAvecAnnulation({
       texte: `Relevé du ${date} supprimé`,
       ariaLabel: `Annuler la suppression du relevé du ${date}`,
       masque: { type: "mesure", id: mesure.date },
-      supprimer: () => supprimerMesure(mesure.date),
+      restaurer: () => oublierSuppressionReleve(mesure.date),
+      supprimer: () => supprimerReleve(mesure.date),
       erreur: `Impossible de supprimer le relevé du ${date}. Réessaie.`,
       onSupprime: () => void rafraichir(),
     });
+    noterSuppressionReleve(mesure.date, annuler);
   }
 
   const visibles = mesures.filter((m) => !masques.has(m.date));

@@ -169,5 +169,10 @@ export async function deleteRecette(id: string) {
   // part après le délai, parfois depuis un autre écran. C'est l'écran de la
   // recette qui renvoie vers la liste au moment du geste.
   revalidatePath("/nutrition/recettes");
+  // Ses repas partent avec elle (clés étrangères `on delete cascade`).
+  revalidatePath("/nutrition/journal");
+  revalidatePath("/nutrition/bilan");
+  revalidatePath("/nutrition/menus");
+  revalidatePath("/");
   updateTag(RECETTES_TAG);
 }

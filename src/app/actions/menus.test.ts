@@ -33,7 +33,7 @@ beforeEach(() => {
 
 describe("updateMenuEntry", () => {
   it("corrige un repas planifié sans toucher au Carnet quand il n'est pas mangé", async () => {
-    const fake = brancher();
+    const fake = brancher(() => ({ data: { journal_repas_id: null } }));
     expect(await updateMenuEntry({ error: null }, form(saisie))).toEqual({ error: null, ok: true });
     const [maj] = ecritures(fake.appels, "menus_repas", "update");
     expect(maj.payload).toEqual({ quantite: 1.5, moment: "diner", aliment_id: null, recette_id: RECETTE });
@@ -49,6 +49,14 @@ describe("updateMenuEntry", () => {
     expect(journal.payload).toEqual({ quantite: 1.5, moment: "diner", aliment_id: null, recette_id: RECETTE });
     expect(journal.filtres).toContainEqual(["eq", "id", JOURNAL]);
     expect(etat.revalidatePath).toHaveBeenCalledWith("/nutrition/journal");
+  });
+
+  it("n'annonce pas « modifié » quand le repas a été retiré du menu entre-temps", async () => {
+    brancher();
+    expect(await updateMenuEntry({ error: null }, form(saisie))).toEqual({
+      error: "Ce repas n'existe plus dans le menu. Actualise la page.",
+    });
+    expect(etat.revalidatePath).not.toHaveBeenCalled();
   });
 
   it("refuse un id invalide et renvoie un message lisible en cas d'échec", async () => {

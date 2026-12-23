@@ -59,8 +59,9 @@ export async function updateMenuEntry(_prevState: JournalFormState, formData: Fo
     .select("journal_repas_id")
     .maybeSingle();
   if (error) return { error: "Le repas n'a pas pu être modifié. Réessaie." };
+  if (!repas) return { error: "Ce repas n'existe plus dans le menu. Actualise la page." };
 
-  if (repas?.journal_repas_id) {
+  if (repas.journal_repas_id) {
     const { error: erreurJournal } = await supabase
       .from("journal_repas")
       .update({ quantite, moment, aliment_id, recette_id })

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useDeferredValue, useId, useMemo, useState, type ReactNode } from "react";
+import { useActionState, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { addJournalEntry, getCatalogueJournal, type JournalFormState } from "@/app/actions/journal";
 import { MESSAGE_HORS_LIGNE } from "@/lib/actions/runAction";
@@ -9,7 +9,7 @@ import {
   MOMENTS_REPAS,
   MOMENT_LABELS,
   cleCatalogue,
-  momentParDefaut,
+  momentActuel,
   nutritionSaisie,
   pasSaisie,
   QUANTITE_MAX_ALIMENT,
@@ -39,6 +39,15 @@ const libelleAjoutJournal = (moment: MomentRepas) => `Ajouter ${AJOUT_LABELS[mom
  * `quantite` la quantité stockée (g/ml ou portions).
  */
 export type EditionRepas = { id: string; cle: string; quantite: number; moment: MomentRepas };
+
+/** Place le focus sur l'élément au montage de l'étape, quand `actif`. */
+function useFocusEtape<T extends HTMLElement>(actif: boolean) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    if (actif) ref.current?.focus();
+  }, [actif]);
+  return ref;
+}
 
 function arrondir(n: number) {
   return Math.round(n * 10) / 10;
@@ -116,20 +125,24 @@ function EtapeChoix({
   moment,
   momentFige,
   requeteInitiale,
+  reprendreFocus,
   onMoment,
   onChoisir,
 }: {
   moment: MomentRepas;
   momentFige: boolean;
   requeteInitiale: string;
+  /** Vrai au retour depuis le dosage : le bouton touché a disparu avec le focus. */
+  reprendreFocus: boolean;
   onMoment: (m: MomentRepas) => void;
   onChoisir: (item: CatalogueItem, recent?: SaisieRecente) => void;
 }) {
   const champId = useId();
+  const conteneur = useFocusEtape<HTMLDivElement>(reprendreFocus);
   const [requete, setRequete] = useState(requeteInitiale);
   // La liste filtrée suit la frappe sans la ralentir (rerender-use-deferred-value).
   const requeteDifferee = useDeferredValue(requete);
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+  const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: queryKeys.catalogueJournal,
     queryFn: getCatalogueJournal,
     staleTime: 5 * 60_000,
@@ -151,7 +164,13 @@ function EtapeChoix({
   const enRecherche = requete.trim().length > 0;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div
+      ref={conteneur}
+      tabIndex={-1}
+      role="group"
+      aria-label="Choisir un aliment ou une recette"
+      className="flex flex-col gap-3 focus:outline-none"
+    >
       {!momentFige && <ChoixMoment moment={moment} onChange={onMoment} />}
 
       <label htmlFor={champId} className="sr-only">
@@ -176,7 +195,8 @@ function EtapeChoix({
             <li key={i} className="h-[52px] animate-pulse rounded-2xl bg-surface-alt" />
           ))}
         </ul>
-      ) : isError || !data ? (
+      ) : !data ? (
+        // Un rafraîchissement en échec garde le catalogue déjà chargé (hors ligne).
         <div className="flex flex-col items-start gap-2 py-2" role="alert">
           <p className="text-small text-ink-2">Le catalogue n&apos;a pas pu être chargé. Vérifie la connexion.</p>
           <button
@@ -191,7 +211,7 @@ function EtapeChoix({
       ) : enRecherche ? (
         resultats.length === 0 ? (
           <p className="py-3 text-small text-ink-2">
-            Aucun aliment ni recette pour « {requete.trim()} ».
+            Aucun aliment ni recette pour « {requete.trim()} ». Pour ajouter un aliment, demande-le à Claude dans le chat.
           </p>
         ) : (
           <ul className="-mx-1 flex flex-col" aria-label="Résultats">
@@ -232,6 +252,7 @@ function EtapeQuantite({
   item,
   recent,
   idEdition,
+  reprendreFocus = false,
   moment,
   momentFige,
   date,
@@ -245,6 +266,8 @@ function EtapeQuantite({
   recent?: SaisieRecente;
   /** Ligne corrigée : envoyée en champ `id`, le bouton devient « Enregistrer ». */
   idEdition?: string;
+  /** Vrai en arrivant de la liste : la ligne touchée a disparu avec le focus. */
+  reprendreFocus?: boolean;
   moment: MomentRepas;
   momentFige: boolean;
   date?: string;
@@ -257,6 +280,7 @@ function EtapeQuantite({
   const champId = useId();
   const erreurId = useId();
   const quantiteErreurId = useId();
+  const titre = useFocusEtape<HTMLParagraphElement>(reprendreFocus);
   const depart = saisieParDefaut(item, recent);
   const [mode, setMode] = useState<ModeSaisie>(depart.mode);
   // Texte brut du champ (accepte « 1,5 ») ; la valeur numérique en dérive.
@@ -291,6 +315,8 @@ function EtapeQuantite({
   );
 
   function ajuster(delta: number) {
+    // Au-delà du plafond, on y revient (repartir de 0 perdrait la saisie).
+    if (tropGrand) return setTexte(String(maxSaisie).replace(".", ","));
     const base = valide ? valeur : 0;
     const suivant = Math.min(maxSaisie, Math.max(pas, arrondir(base + delta)));
     setTexte(String(suivant).replace(".", ","));
@@ -329,7 +355,9 @@ function EtapeQuantite({
           <ChevronIcon sens="gauche" size={18} />
         </button>
         <div className="min-w-0">
-          <p className="truncate text-body font-semibold text-ink">{item.nom}</p>
+          <p ref={titre} tabIndex={-1} className={`${nameTextComplet} font-semibold focus:outline-none`}>
+            {item.nom}
+          </p>
           <p className="truncate text-caption text-ink-2">{referenceKcal(item)}</p>
         </div>
       </div>
@@ -340,7 +368,7 @@ function EtapeQuantite({
         <SegmentedControl
           ariaLabel="Unité de saisie"
           taille="sm"
-          className="self-start"
+          className="w-56 self-start"
           options={[
             { value: "piece", label: "Pièces" },
             { value: "grammes", label: item.unite === "ml" ? "ml" : "Grammes" },
@@ -443,7 +471,7 @@ function EtapeEdition({
   edition: EditionRepas;
   children: (item: CatalogueItem, recent: SaisieRecente) => ReactNode;
 }) {
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+  const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: queryKeys.catalogueJournal,
     queryFn: getCatalogueJournal,
     staleTime: 5 * 60_000,
@@ -453,7 +481,7 @@ function EtapeEdition({
   if (isLoading) {
     return <div className="h-64 animate-pulse rounded-2xl bg-surface-alt" aria-busy="true" aria-label="Chargement du repas" />;
   }
-  if (isError || !data) {
+  if (!data) {
     return (
       <div className="flex flex-col items-start gap-2 py-2" role="alert">
         <p className="text-small text-ink-2">Le repas n&apos;a pas pu être chargé. Vérifie la connexion.</p>
@@ -510,12 +538,15 @@ export function AjoutRepasPanneau({
   const [moment, setMoment] = useState<MomentRepas>(() => {
     if (edition) return edition.moment;
     if (depart?.moment) return depart.moment;
-    const maintenant = new Date();
-    return momentParDefaut(maintenant.getHours() + maintenant.getMinutes() / 60);
+    return momentActuel();
   });
   const [choix, setChoix] = useState<{ item: CatalogueItem; recent?: SaisieRecente } | null>(
     depart?.item ? { item: depart.item, recent: depart.recent } : null
   );
+
+  // Faux à l'ouverture (la feuille place elle-même le focus), vrai dès qu'on
+  // passe d'une étape à l'autre.
+  const [etapeChangee, setEtapeChangee] = useState(false);
 
   // En correction, la flèche de retour permet de changer d'aliment : la ligne garde son id.
   const [changerItem, setChangerItem] = useState(false);
@@ -534,7 +565,10 @@ export function AjoutRepasPanneau({
             action={action}
             libelleAjout={libelleAjout}
             onMoment={setMoment}
-            onRetour={() => setChangerItem(true)}
+            onRetour={() => {
+              setEtapeChangee(true);
+              setChangerItem(true);
+            }}
             onAjoute={onAjoute}
           />
         )}
@@ -548,13 +582,17 @@ export function AjoutRepasPanneau({
       item={choix.item}
       recent={choix.recent}
       idEdition={edition?.id}
+      reprendreFocus={etapeChangee}
       moment={moment}
       momentFige={momentFige}
       date={date}
       action={action}
       libelleAjout={libelleAjout}
       onMoment={setMoment}
-      onRetour={() => setChoix(null)}
+      onRetour={() => {
+        setEtapeChangee(true);
+        setChoix(null);
+      }}
       onAjoute={onAjoute}
     />
   ) : (
@@ -562,8 +600,12 @@ export function AjoutRepasPanneau({
       moment={moment}
       momentFige={momentFige}
       requeteInitiale={depart?.requete ?? ""}
+      reprendreFocus={etapeChangee}
       onMoment={setMoment}
-      onChoisir={(item, recent) => setChoix({ item, recent })}
+      onChoisir={(item, recent) => {
+        setEtapeChangee(true);
+        setChoix({ item, recent });
+      }}
     />
   );
 }

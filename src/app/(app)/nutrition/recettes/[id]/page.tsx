@@ -5,7 +5,9 @@ import { RecetteHeader } from "./RecetteHeader";
 import { RecetteMacros } from "./RecetteMacros";
 import { IngredientManager } from "./IngredientManager";
 import { IngredientsLibresManager } from "./IngredientsLibresManager";
-import { EtapesManager } from "./EtapesManager";
+import { EtapesSection } from "./EtapesSection";
+import { SynchroCatalogue } from "./SynchroCatalogue";
+import { estUuid } from "@/lib/uuid";
 import { hasNutritionOverride, nutritionFromOverride, nutritionRecette } from "@/lib/nutrition/compute";
 import { pillTag, sectionTitle } from "@/lib/ui";
 
@@ -15,11 +17,12 @@ export default async function RecetteDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  // Adresse abîmée : Postgres refuserait l'identifiant, ce n'est pas une panne.
+  if (!estUuid(id)) notFound();
   await connection();
   const supabase = createAdminClient();
 
-  const [{ data: recette }, { data: ingredients }, { data: aliments }, { data: ingredientsLibres }, { data: etapes }] =
-    await Promise.all([
+  const lectures = await Promise.all([
       supabase.from("recettes").select("*").eq("id", id).maybeSingle(),
       supabase
         .from("recette_ingredients")
@@ -33,7 +36,26 @@ export default async function RecetteDetailPage({
         .eq("recette_id", id)
         .order("ordre"),
       supabase.from("recette_etapes").select("*").eq("recette_id", id).order("ordre"),
+      supabase.from("journal_repas").select("id").eq("recette_id", id),
+      supabase.from("menus_repas").select("id").eq("recette_id", id),
     ]);
+  const [
+    { data: recette },
+    { data: ingredients },
+    { data: aliments },
+    { data: ingredientsLibres },
+    { data: etapes },
+    { data: repasCarnet },
+    { data: repasMenus },
+  ] = lectures;
+
+  // Une panne ne doit pas se lire comme « recette introuvable » ni « aucun
+  // ingrédient » : l'écran d'erreur propose « Réessayer ».
+  const erreur = lectures.find((l) => l.error)?.error;
+  if (erreur) {
+    console.error("Recette : lecture impossible", erreur);
+    throw new Error("Recette illisible");
+  }
 
   if (!recette) {
     notFound();
@@ -41,7 +63,6 @@ export default async function RecetteDetailPage({
 
   const isHelloFresh = recette.source === "hellofresh";
   const hasIngredientsLibres = (ingredientsLibres ?? []).length > 0;
-  const hasEtapes = (etapes ?? []).length > 0;
   const overridden = hasNutritionOverride(recette);
   const perPortion = overridden
     ? nutritionFromOverride(recette, 1)
@@ -50,7 +71,8 @@ export default async function RecetteDetailPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <RecetteHeader recette={recette} />
+      <RecetteHeader recette={recette} nbCarnet={repasCarnet?.length ?? 0} nbMenus={repasMenus?.length ?? 0} />
+      <SynchroCatalogue id={recette.id} nom={recette.nom} parPortion={perPortion} />
       {showMacros && <RecetteMacros recetteId={recette.id} nom={recette.nom} perPortion={perPortion} detail={overridden ? recette : undefined} />}
 
       {recette.ustensiles && recette.ustensiles.length > 0 && (
@@ -85,12 +107,7 @@ export default async function RecetteDetailPage({
         )}
       </div>
 
-      {(isHelloFresh || hasEtapes) && (
-        <div className="flex flex-col gap-3">
-          <h2 className={sectionTitle}>Étapes</h2>
-          <EtapesManager recetteId={id} etapes={etapes ?? []} />
-        </div>
-      )}
+      <EtapesSection recetteId={id} etapes={etapes ?? []} toujours={isHelloFresh} />
     </div>
   );
 }

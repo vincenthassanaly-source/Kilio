@@ -1,12 +1,14 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
-const db: { recettes: Row | null; libres: Row[]; etapes: Row[]; liens: Row[] } = {
+const ID = "11111111-1111-4111-8111-111111111111";
+const db: { recettes: Row | null; libres: Row[]; etapes: Row[]; liens: Row[]; panne: string | null } = {
   recettes: null,
   libres: [],
   etapes: [],
   liens: [],
+  panne: null,
 };
 
 vi.mock("next/navigation", () => ({
@@ -19,6 +21,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => {
       const result = () => {
+        if (table === db.panne) return { data: null, error: { message: "panne" } };
         if (table === "recettes") return { data: db.recettes };
         if (table === "recette_ingredients") return { data: db.liens };
         if (table === "recette_ingredients_libres") return { data: db.libres };
@@ -30,11 +33,14 @@ vi.mock("@/lib/supabase/admin", () => ({
       chain.eq = () => chain;
       chain.order = () => Promise.resolve(result());
       chain.maybeSingle = () => Promise.resolve(result());
+      // Comptes de repas : la requête est attendue sans `.order()`.
+      chain.then = (ok: (v: unknown) => unknown) => Promise.resolve(result()).then(ok);
       return chain;
     },
   }),
 }));
 vi.mock("./RecetteHeader", () => ({ RecetteHeader: () => null }));
+vi.mock("./SynchroCatalogue", () => ({ SynchroCatalogue: () => null }));
 vi.mock("./RecetteMacros", () => ({ RecetteMacros: () => null }));
 vi.mock("./IngredientManager", () => ({
   IngredientManager: ({ hideEmptyMessage }: { hideEmptyMessage?: boolean }) => (
@@ -48,12 +54,12 @@ vi.mock("./EtapesManager", () => ({ EtapesManager: () => <div data-testid="etape
 
 import RecetteDetailPage from "./page";
 
-async function renderPage() {
-  const ui = await RecetteDetailPage({ params: Promise.resolve({ id: "r1" }) });
+async function renderPage(id = ID) {
+  const ui = await RecetteDetailPage({ params: Promise.resolve({ id }) });
   render(ui);
 }
 
-const base = { id: "r1", nom: "R", portions: 2, temps_prepa_min: null };
+const base = { id: ID, nom: "R", portions: 2, temps_prepa_min: null };
 
 afterEach(cleanup);
 
@@ -62,6 +68,7 @@ beforeEach(() => {
   db.libres = [];
   db.etapes = [];
   db.liens = [];
+  db.panne = null;
 });
 
 describe("RecetteDetailPage", () => {
@@ -94,4 +101,27 @@ describe("RecetteDetailPage", () => {
     expect(screen.getByTestId("etapes")).toBeTruthy();
     expect(screen.queryByTestId("liens")).toBeNull();
   });
+
+  it("manuel sans étape : un bouton ouvre la section pour en ajouter", async () => {
+    db.recettes = { ...base, source: "manuel", ustensiles: null };
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter des étapes" }));
+    expect(screen.getByRole("heading", { name: "Étapes" })).toHaveFocus();
+    expect(screen.getByTestId("etapes")).toBeTruthy();
+  });
+
+  it("identifiant illisible ou recette absente : introuvable", async () => {
+    await expect(renderPage("abc")).rejects.toThrow("notFound");
+    await expect(renderPage()).rejects.toThrow("notFound");
+  });
+
+  it.each(["recettes", "recette_ingredients", "aliments"])(
+    "panne de lecture (%s) : une erreur, pas « introuvable » ni une recette vide",
+    async (table) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      db.recettes = { ...base, source: "manuel", ustensiles: null };
+      db.panne = table;
+      await expect(renderPage()).rejects.toThrow("Recette illisible");
+    }
+  );
 });

@@ -9,6 +9,8 @@ import { runAction } from "@/lib/actions/runAction";
 import { queryKeys } from "@/lib/query/keys";
 import { nombreFr, type Mesure } from "@/lib/sante/compute";
 import { errorText, input, label, primaryButton } from "@/lib/ui";
+import { reafficherElement } from "@/lib/actions/elementsMasques";
+import { solderSuppressionReleve } from "./suppressionsReleves";
 
 /** « 82,4 » ou « 82.4 » → 82.4 ; vide → null ; illisible → NaN (refusé par l'action). */
 function lireDecimal(texte: string): number | null {
@@ -33,6 +35,8 @@ export function PeseeForm({ today, mesures, compact = false }: { today: string; 
   const [taille, setTaille] = useState("");
   const [date, setDate] = useState(today);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Champ en cause, quand l'erreur en désigne un : annoncé avec lui.
+  const [champErreur, setChampErreur] = useState<"poids" | "taille" | null>(null);
   const [pending, startTransition] = useTransition();
   // Ids par instance : le formulaire vit dans la carte d'Aujourd'hui et dans le Bilan.
   const uid = useId();
@@ -51,18 +55,29 @@ export function PeseeForm({ today, mesures, compact = false }: { today: string; 
   function enregistrer(e: FormEvent) {
     e.preventDefault();
     setErreur(null);
+    setChampErreur(null);
     const poidsKg = lireDecimal(poids);
     const tourTailleCm = lireDecimal(taille);
     // Texte illisible (« abc », « 82,4,1 ») : dit la plage et le format attendus
     // plutôt que le message de plage de l'action, qui ne parle pas du format.
-    if (poidsKg !== null && Number.isNaN(poidsKg)) return setErreur(MESSAGE_POIDS_ILLISIBLE);
-    if (tourTailleCm !== null && Number.isNaN(tourTailleCm)) return setErreur(MESSAGE_TAILLE_ILLISIBLE);
+    if (poidsKg !== null && Number.isNaN(poidsKg)) {
+      setChampErreur("poids");
+      return setErreur(MESSAGE_POIDS_ILLISIBLE);
+    }
+    if (tourTailleCm !== null && Number.isNaN(tourTailleCm)) {
+      setChampErreur("taille");
+      return setErreur(MESSAGE_TAILLE_ILLISIBLE);
+    }
     startTransition(async () => {
+      const suppression = await solderSuppressionReleve(date);
+      if (!suppression.ok) return setErreur(suppression.error);
       const resultat = await runAction(
         () => enregistrerMesure({ date, poidsKg, tourTailleCm }),
         { silencieux: true, onError: setErreur }
       );
       if (!resultat.ok) return;
+      // Relevé de cette date supprimé plus tôt dans la session : il était masqué.
+      reafficherElement("mesure", date);
       setPoids("");
       setTaille("");
       setDate(today);
@@ -84,6 +99,8 @@ export function PeseeForm({ today, mesures, compact = false }: { today: string; 
               inputMode="decimal"
               autoComplete="off"
               value={poids}
+              aria-invalid={champErreur === "poids" || undefined}
+              aria-describedby={champErreur === "poids" ? `${uid}-erreur` : undefined}
               onChange={(e) => setPoids(e.target.value)}
               placeholder={dernierPoids !== null ? nombreFr(dernierPoids, 1) : "82,4"}
               className={`${input} min-h-11 tabular-nums`}
@@ -98,6 +115,8 @@ export function PeseeForm({ today, mesures, compact = false }: { today: string; 
               inputMode="decimal"
               autoComplete="off"
               value={taille}
+              aria-invalid={champErreur === "taille" || undefined}
+              aria-describedby={champErreur === "taille" ? `${uid}-erreur` : undefined}
               onChange={(e) => setTaille(e.target.value)}
               placeholder={dernierTour !== null ? nombreFr(dernierTour, 1) : "91,0"}
               className={`${input} min-h-11 tabular-nums`}
@@ -120,7 +139,7 @@ export function PeseeForm({ today, mesures, compact = false }: { today: string; 
           </div>
         )}
         {erreur && (
-          <p role="alert" className={errorText}>
+          <p id={`${uid}-erreur`} role="alert" className={errorText}>
             {erreur}
           </p>
         )}

@@ -37,6 +37,8 @@ describe("PeseeForm", () => {
 
     const alerte = (await screen.findByRole("alert")).textContent ?? "";
     expect(alerte).toContain("30 et 300 kg");
+    expect(screen.getByLabelText("Poids (kg)")).toHaveAccessibleDescription(alerte);
+    expect(screen.getByLabelText("Tour de taille (cm)")).not.toHaveAttribute("aria-invalid");
     expect(alerte).toContain("virgule ou un point");
     expect(enregistrerMesure).not.toHaveBeenCalled();
   });

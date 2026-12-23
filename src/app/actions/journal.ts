@@ -178,6 +178,7 @@ export async function addJournalEntry(
   if (error) return { error: "Le repas n'a pas pu être ajouté. Réessaie." };
 
   revalidatePath("/nutrition/journal");
+  revalidatePath("/nutrition/bilan");
   revalidatePath("/");
   return { error: null, ok: true };
 }
@@ -198,12 +199,16 @@ export async function updateJournalEntry(
 
   const { quantite, moment, aliment_id, recette_id } = lecture.saisie;
   const supabase = createAdminClient();
-  const { error } = await supabase
+  const { data: ligne, error } = await supabase
     .from("journal_repas")
     .update({ quantite, moment, aliment_id, recette_id })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
 
   if (error) return { error: "Le repas n'a pas pu être modifié. Réessaie." };
+  // Supprimé entre-temps (autre appareil, Claude) : ne pas annoncer « modifié ».
+  if (!ligne) return { error: "Ce repas n'existe plus dans le Carnet. Actualise la page." };
 
   revalidatePath("/nutrition/journal");
   revalidatePath("/nutrition/bilan");
@@ -237,6 +242,7 @@ export async function removeJournalEntry(id: string) {
 
   revalidatePath("/nutrition/menus");
   revalidatePath("/nutrition/journal");
+  revalidatePath("/nutrition/bilan");
   // Le dashboard affiche le total nutrition : comme addJournalEntry.
   revalidatePath("/");
 }
