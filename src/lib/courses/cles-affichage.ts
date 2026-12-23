@@ -25,6 +25,14 @@ export function creerAttributeurDeCles(): (article: Article) => string {
     if (connue) return connue;
 
     if (estIdTemporaire(article.id)) {
+      // Même ajout, relu depuis la file d'écriture sous un autre id temporaire
+      // (voir attente.ts) : la ligne garde sa clé.
+      const dejaAffichee = idTempEnAttente.get(article.libelle);
+      if (dejaAffichee) {
+        const cle = cleParId.get(dejaAffichee) ?? dejaAffichee;
+        cleParId.set(article.id, cle);
+        return cle;
+      }
       cleParId.set(article.id, article.id);
       idTempEnAttente.set(article.libelle, article.id);
       return article.id;

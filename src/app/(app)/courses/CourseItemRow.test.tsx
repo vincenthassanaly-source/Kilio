@@ -98,6 +98,17 @@ describe("CourseItemRow : gestes", () => {
     expect(toggleCourseItem).not.toHaveBeenCalled();
   });
 
+  it("renommer au clavier (F2) rend le focus à la coche à la fin", () => {
+    renderRow(base);
+    const coche = screen.getByRole("button", { name: "Lait" });
+    coche.focus();
+    fireEvent.keyDown(coche, { key: "F2" });
+    const champ = screen.getByRole("textbox", { name: "Renommer « Lait »" });
+    expect(champ).toHaveFocus();
+    fireEvent.keyDown(champ, { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Lait" })).toHaveFocus();
+  });
+
   it("cocher plusieurs articles d'affilée ne garde qu'un toast « Annuler », celui du dernier", async () => {
     vi.mocked(toggleCourseItem).mockResolvedValue(undefined);
     render(

@@ -201,6 +201,11 @@ describe("suggererArticles", () => {
     expect(suggererArticles("pai", historique)).toEqual([]);
   });
 
+  it("ne propose pas de remettre un article déjà à prendre", () => {
+    const actif = { libelle: "lait demi-ecreme", coche: false, termine_le: null };
+    expect(suggererArticles("la", [...historique, actif])).toEqual(["Lardons"]);
+  });
+
   it("filtre sur le début du libellé ou d'un de ses mots, insensible casse/accents", () => {
     expect(suggererArticles("la", historique)).toEqual(["Lait demi-écrémé", "Lardons"]);
   });

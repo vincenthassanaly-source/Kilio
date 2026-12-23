@@ -11,7 +11,8 @@ import type { Tables } from "@/lib/supabase/types";
 import { listCard, nameTextComplet } from "@/lib/ui";
 import { CheckToggle } from "@/components/CheckToggle";
 import { vibrate } from "@/lib/haptics";
-import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { estPannePassagere } from "@/lib/network";
+import { enqueueAction } from "@/lib/offline/queue";
 import { oublierActionsPerimees } from "@/lib/offline/perimees";
 import { estIdTemporaire, LONGUEUR_MAX_LIBELLE_COURSE } from "@/lib/courses/compute";
 import { annulerCocheCourse, restaurerArticlesCourses } from "./undo";
@@ -71,6 +72,7 @@ function CourseItemRowBase({
   // (enqueueAction), rejouée au retour du réseau par useOnlineSync (même
   // motif que TaskCard, src/app/(app)/taches/TasksList.tsx).
   const toggleMutation = useMutation({
+    mutationKey: ["courses", "toggle"],
     networkMode: "always",
     // `enfile` : la coche est partie en file hors ligne au lieu du serveur. Dans
     // ce cas on n'invalide pas la liste : un refetch réussi relirait l'ancien
@@ -83,7 +85,7 @@ function CourseItemRowBase({
         void oublierActionsPerimees("courses", "toggleCourseItem", [item.id, !item.coche]);
         return { enfile: false };
       } catch (err) {
-        if (!isNetworkError(err)) throw err;
+        if (!estPannePassagere(err)) throw err;
         // Défense en profondeur : le bouton est déjà désactivé tant que
         // `enAttenteDeCreation` est vrai (ci-dessous), donc ce chemin ne
         // devrait jamais s'exécuter en usage normal. On ne met jamais en
@@ -136,12 +138,13 @@ function CourseItemRowBase({
   // même si CourseItemRow est démonté (l'article a disparu de la liste)
   // pendant les ~6 s d'affichage du toast — voir src/app/(app)/courses/undo.ts.
   const deleteMutation = useMutation({
+    mutationKey: ["courses", "delete"],
     networkMode: "always",
     mutationFn: async () => {
       try {
         await deleteCourseItem(item.id);
       } catch (err) {
-        if (!isNetworkError(err)) throw err;
+        if (!estPannePassagere(err)) throw err;
         // Voir le commentaire équivalent dans toggleMutation ci-dessus.
         if (enAttenteDeCreation) throw err;
         await enqueueAction("courses", "deleteCourseItem", [item.id]);
@@ -200,13 +203,14 @@ function CourseItemRowBase({
   }, [renaming]);
 
   const updateMutation = useMutation({
+    mutationKey: ["courses", "update"],
     networkMode: "always",
     mutationFn: async (libelle: string) => {
       try {
         await updateCourseItem(item.id, libelle);
         void oublierActionsPerimees("courses", "updateCourseItem", [item.id, libelle]);
       } catch (err) {
-        if (!isNetworkError(err)) throw err;
+        if (!estPannePassagere(err)) throw err;
         // Défense en profondeur : le tap pour renommer est déjà bloqué tant
         // que `enAttenteDeCreation` est vrai (voir handleStartRenaming), un
         // id temporaire ne doit donc jamais atteindre ce point.
@@ -229,6 +233,16 @@ function CourseItemRowBase({
     },
     onSettled: invalidate,
   });
+
+  // Renommage ouvert au clavier (F2) : le focus revient sur la coche à la fin,
+  // au lieu de se perdre avec le champ qui disparaît.
+  const caseRef = useRef<HTMLDivElement>(null);
+  const ouvertAuClavierRef = useRef(false);
+  useEffect(() => {
+    if (renaming || !ouvertAuClavierRef.current) return;
+    ouvertAuClavierRef.current = false;
+    if (document.activeElement === document.body) caseRef.current?.querySelector("button")?.focus();
+  }, [renaming]);
 
   function handleStartRenaming() {
     if (enAttenteDeCreation) return;
@@ -284,15 +298,20 @@ function CourseItemRowBase({
       }
       aria-busy={enAttenteDeCreation || undefined}
     >
-      <div className="flex items-center gap-3">
+      {/* `flex-wrap` et largeur minimale du libellé : à 320 px avec un texte à
+          200 %, « Supprimer » passe dessous au lieu de réduire le nom à deux
+          lettres par ligne. Sans effet aux tailles courantes. */}
+      <div className="flex flex-wrap items-center gap-x-3">
         {/* Nom stable (le libellé) : `aria-pressed` annonce l'état coché. */}
         <div
+          ref={caseRef}
           // `flex` : sans lui, la boîte de ligne du bouton remontait la case de
           // 3 px au-dessus du texte.
           className={`flex ${enAttenteDeCreation ? "opacity-60" : ""}`}
           onKeyDown={(e) => {
             if (e.key === "F2") {
               e.preventDefault();
+              ouvertAuClavierRef.current = true;
               handleStartRenaming();
             }
           }}
@@ -306,7 +325,7 @@ function CourseItemRowBase({
             label={item.libelle}
           />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-[4.5rem] flex-1 flex-col gap-0.5">
           {renaming ? (
             <input
               ref={inputRef}
@@ -365,7 +384,7 @@ function CourseItemRowBase({
           // « Supprimer » reste visible (pas d'icône muette). Cible de tap
           // de 44 px de haut.
           aria-label={`Supprimer « ${item.libelle} »`}
-          className="flex min-h-11 shrink-0 items-center justify-center rounded-xl px-2.5 text-label font-medium text-ink-2 transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-alt hover:text-alert active:scale-[0.97] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+          className="ml-auto flex min-h-11 shrink-0 items-center justify-center rounded-xl px-2.5 text-label font-medium text-ink-2 transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-alt hover:text-alert active:scale-[0.97] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
         >
           Supprimer
         </button>

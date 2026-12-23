@@ -16,9 +16,12 @@ async function CoursesPrechargees() {
   const queryClient = makeServerQueryClient();
   await queryClient.prefetchQuery({ queryKey: queryKeys.courses, queryFn: getCoursesItemsEnCache });
 
+  // Change à chaque rendu serveur : CoursesView y remet alors les gestes en file.
+  const luLe = queryClient.getQueryState(queryKeys.courses)?.dataUpdatedAt ?? 0;
+
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <CoursesView />
+      <CoursesView luLe={luLe} />
     </HydrationBoundary>
   );
 }

@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ajouterArticlesCourses, getCoursesItems } from "@/app/actions/courses";
+import { ajouterArticlesCourses } from "@/app/actions/courses";
+import { lireCourses } from "@/lib/courses/attente";
 import { queryKeys } from "@/lib/query/keys";
 import { showToast } from "@/components/toast/toast-store";
 import type { Tables } from "@/lib/supabase/types";
 import { errorText, input, primaryButton } from "@/lib/ui";
-import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { estPannePassagere } from "@/lib/network";
+import { enqueueAction } from "@/lib/offline/queue";
 import {
   decouperLibellesMultiples,
   planifierAjoutCourses,
@@ -23,7 +25,15 @@ const inputClassName = `w-full ${input}`;
 
 const MUTATION_KEY = ["courses", "ajouterArticlesCourses"];
 
-type PlanEnvoi = PlanAjoutCourses & { libelles: string[] };
+type PlanEnvoi = PlanAjoutCourses & { libelles: string[]; texteSaisi: string };
+
+// Le toast nomme ce qui n'est pas parti : le formulaire a pu être refermé.
+function messageEchec({ aCreer, aReactiver }: PlanAjoutCourses): string {
+  const noms = [...aCreer, ...aReactiver.map((a) => a.libelle)];
+  const liste = noms.slice(0, 3).map((n) => `« ${n} »`).join(", ");
+  const reste = noms.length - 3;
+  return `Impossible d'ajouter ${liste}${reste > 0 ? ` et ${reste} autre${reste > 1 ? "s" : ""}` : ""}.`;
+}
 
 // Message inline de succès (#6 de l'audit) : une seule ligne qui se remplace
 // à chaque ajout, jamais un toast empilé. Combine les trois issues possibles
@@ -61,21 +71,16 @@ export function AddCourseForm({
   const [messageStatut, setMessageStatut] = useState<string | null>(null);
   const [suggestionActiveIndex, setSuggestionActiveIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
-  const texteRef = useRef(texte);
-  const dernierTexteEnvoyeRef = useRef("");
   const listboxId = useId();
+  const erreurId = useId();
   const queryClient = useQueryClient();
-
-  useEffect(() => {
-    texteRef.current = texte;
-  }, [texte]);
 
   // Même clé et même fonction de chargement que CoursesList : réutilise le
   // cache déjà présent sur /courses, ou déclenche son propre chargement
   // quand ce formulaire est monté seul (modale du FAB sur le dashboard).
   const { data: items = [] } = useQuery({
     queryKey: queryKeys.courses,
-    queryFn: getCoursesItems,
+    queryFn: lireCourses,
   });
 
   const mutation = useMutation({
@@ -88,7 +93,7 @@ export function AddCourseForm({
       try {
         return await ajouterArticlesCourses(plan.libelles);
       } catch (err) {
-        if (!isNetworkError(err)) throw err;
+        if (!estPannePassagere(err)) throw err;
         await enqueueAction("courses", "ajouterArticlesCourses", [plan.libelles]);
         showToast("Enregistré, sera synchronisé à la reconnexion");
         return null;
@@ -127,7 +132,7 @@ export function AddCourseForm({
     // temp- créés par CETTE mutation et ne restaure que les articles
     // réactivés par CETTE mutation à leur état d'origine — un autre ajout
     // encore en vol au même moment garde ses propres articles optimistes.
-    onError: (_err, _plan, context) => {
+    onError: (_err, plan, context) => {
       if (!context) return;
       queryClient.setQueryData<Tables<"courses_items">[]>(queryKeys.courses, (old) => {
         if (!old) return old;
@@ -136,8 +141,10 @@ export function AddCourseForm({
         return old.filter((item) => !idsCreesSet.has(item.id)).map((item) => parIdOrigine.get(item.id) ?? item);
       });
       setMessageStatut(null);
-      showToast("Impossible d'ajouter les articles.");
-      if (texteRef.current === "") setTexte(dernierTexteEnvoyeRef.current);
+      showToast(messageEchec(plan), 5000, "error");
+      // Rend CETTE saisie (pas la dernière envoyée : un autre ajout a pu partir
+      // depuis), devant ce qui est en cours de frappe, sans rien écraser.
+      setTexte((actuel) => (actuel.trim() ? `${plan.texteSaisi}, ${actuel}` : plan.texteSaisi));
     },
     // N'invalide que lorsqu'il n'y a plus d'autre ajout de ce type en vol :
     // sinon le refetch effacerait les articles optimistes des ajouts encore
@@ -170,11 +177,11 @@ export function AddCourseForm({
     requestAnimationFrame(() => inputRef.current?.focus());
   }
 
-  function soumettre(libellesEnvoi: string[]) {
+  function soumettre(libellesEnvoi: string[], texteSaisi: string) {
     const plan = planifierAjoutCourses(libellesEnvoi, items);
     setMessageStatut(messageResultat(plan));
     if (plan.aCreer.length === 0 && plan.aReactiver.length === 0) return;
-    mutation.mutate({ libelles: libellesEnvoi, ...plan });
+    mutation.mutate({ libelles: libellesEnvoi, texteSaisi, ...plan });
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -192,20 +199,18 @@ export function AddCourseForm({
     // Vide le champ AU MOMENT DE LA SOUMISSION, pas dans onSuccess : sinon
     // l'article suivant déjà en cours de frappe se ferait effacer quand la
     // réponse du précédent arrive.
-    dernierTexteEnvoyeRef.current = texte;
     setTexte("");
     setSuggestionActiveIndex(-1);
-    soumettre(decoupage.libelles);
+    soumettre(decoupage.libelles, texte);
     if (onDone) onDone();
     else refocus();
   }
 
   function handleSuggestionSelect(suggestion: string) {
     if (!plusieursSegments) {
-      dernierTexteEnvoyeRef.current = suggestion;
       setTexte("");
       setSuggestionActiveIndex(-1);
-      soumettre([suggestion]);
+      soumettre([suggestion], suggestion);
       refocus();
       return;
     }
@@ -277,6 +282,8 @@ export function AddCourseForm({
           aria-expanded={suggestions.length > 0}
           aria-controls={listboxId}
           aria-autocomplete="list"
+          aria-invalid={erreurAffichee ? true : undefined}
+          aria-describedby={erreurAffichee ? erreurId : undefined}
           aria-activedescendant={
             suggestionActiveIndex >= 0 ? `${listboxId}-option-${suggestionActiveIndex}` : undefined
           }
@@ -325,16 +332,16 @@ export function AddCourseForm({
       )}
 
       {erreurAffichee && (
-        <p className={errorText} role="alert">
+        <p id={erreurId} className={errorText} role="alert">
           {erreurAffichee}
         </p>
       )}
 
-      {!erreurAffichee && messageStatut && (
-        <p role="status" aria-live="polite" className="px-1 text-caption text-ink-2">
-          {messageStatut}
-        </p>
-      )}
+      {/* Toujours monté : un lecteur d'écran n'annonce que ce qui change dans
+          une zone déjà présente. Vide, la marge annule l'espacement du parent. */}
+      <p role="status" className="px-1 text-caption text-ink-2 empty:-mt-2">
+        {erreurAffichee ? null : messageStatut}
+      </p>
 
       <button
         type="submit"

@@ -228,7 +228,7 @@ type ItemPourSuggestion = Pick<Tables<"courses_items">, "libelle" | "coche" | "t
  * cours de saisie, issues UNIQUEMENT des articles archivés (l'historique
  * conservé — voir la limite de fenêtre glissante de 30 jours du nettoyage
  * automatique, documentée dans le rapport de ce lot). Dédoublonnées par
- * `cleDoublon`, filtrées sur le début du libellé ou d'un de ses mots
+ * `cleDoublon`, privées de ceux qui sont déjà à prendre, filtrées sur le début du libellé ou d'un de ses mots
  * (insensible à la casse/aux accents), classées par nombre d'occurrences
  * dans l'historique puis par récence (`termine_le`). Segment vide (après
  * trim) -> aucune suggestion. */
@@ -242,10 +242,12 @@ export function suggererArticles(
 
   type Agrege = { libelle: string; occurrences: number; dernierTermineLe: string };
   const parCle = new Map<string, Agrege>();
+  const dejaAPrendre = new Set(itemsExistants.filter((i) => !i.coche).map((i) => cleDoublon(i.libelle)));
 
   for (const item of itemsExistants) {
     if (!item.coche) continue;
     const cle = cleDoublon(item.libelle);
+    if (dejaAPrendre.has(cle)) continue;
     const termineLe = item.termine_le ?? "";
     const existant = parCle.get(cle);
     if (existant) {

@@ -7,7 +7,8 @@ import { deleteCourseItems, type CourseItemARestaurer } from "@/app/actions/cour
 import { queryKeys } from "@/lib/query/keys";
 import { dismissToast, showActionToast, showToast } from "@/components/toast/toast-store";
 import { trierCommeServeur } from "@/lib/courses/compute";
-import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { estPannePassagere } from "@/lib/network";
+import { enqueueAction } from "@/lib/offline/queue";
 import { restaurerArticlesCourses } from "./undo";
 import { CourseItemRow } from "./CourseItemRow";
 import { card, ghostButton } from "@/lib/ui";
@@ -34,13 +35,14 @@ export function ArchivedCoursesSection({ items }: { items: Tables<"courses_items
   // s'exécute réellement hors ligne et rejoigne la file plutôt que de rester
   // en pause.
   const viderMutation = useMutation({
+    mutationKey: ["courses", "vider"],
     networkMode: "always",
     mutationFn: async (snapshot: CourseItemARestaurer[]) => {
       const ids = snapshot.map((item) => item.id);
       try {
         await deleteCourseItems(ids);
       } catch (err) {
-        if (!isNetworkError(err)) throw err;
+        if (!estPannePassagere(err)) throw err;
         await enqueueAction("courses", "deleteCourseItems", [ids]);
       }
     },

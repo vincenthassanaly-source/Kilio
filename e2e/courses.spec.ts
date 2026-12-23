@@ -106,3 +106,27 @@ test("une quantité reste avec son article, rangé dans le bon rayon", async ({ 
   await expect(page.getByRole("list", { name: "Boucherie/Poisson/Traiteur" }).getByText(libelle)).toBeVisible();
   await expect.poll(async () => (await ecritures("courses_items", "POST")).map((a) => a.libelle)).toEqual([libelle]);
 });
+
+// Réseau faible : l'envoi échoue mais la relecture qui suit aboutit. L'article en
+// file disparaissait alors de l'écran jusqu'au rejeu (5 s et plus).
+test("un ajout mis en file reste affiché, puis part au rejeu", async ({ page }) => {
+  const libelle = nom("Sucre");
+  await ouvrirAjout(page);
+  let coupe = true;
+  await page.route("**/courses*", (route) => {
+    if (!coupe || route.request().method() !== "POST") return route.continue();
+    coupe = false;
+    return route.abort("failed");
+  });
+  const relecture = page.waitForResponse((r) => r.request().method() === "POST" && r.ok());
+  await page.getByRole("combobox", { name: "Articles à ajouter" }).fill(libelle);
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await relecture;
+  await page.waitForTimeout(500);
+  await expect(ligne(page, libelle)).toHaveCount(1);
+  expect(await ecritures("courses_items", "POST")).toHaveLength(0);
+  await expect
+    .poll(async () => (await ecritures("courses_items", "POST")).map((a) => a.libelle), { timeout: 15_000 })
+    .toEqual([libelle]);
+  await expect(ligne(page, libelle)).toHaveCount(1);
+});
