@@ -67,7 +67,7 @@ export async function getSyntheseSemaine(today: string): Promise<SyntheseSemaine
     supabase
       .from("journal_repas")
       .select(
-        "date, quantite, aliment:aliments(*), recette:recettes(id, nom, portions, kcal_portion, proteines_portion, glucides_portion, lipides_portion, recette_ingredients(quantite, aliment:aliments(kcal_100g, proteines_100g, glucides_100g, lipides_100g)))"
+        "date, quantite, aliment:aliments(*), recette:recettes(id, nom, portions, kcal_portion, proteines_portion, glucides_portion, lipides_portion, recette_ingredients(quantite, unite, aliment:aliments(poids_unite_g, kcal_100g, proteines_100g, glucides_100g, lipides_100g)))"
       )
       .gte("date", debut)
       .lte("date", today),

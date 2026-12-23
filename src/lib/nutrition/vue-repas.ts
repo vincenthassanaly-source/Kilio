@@ -3,6 +3,7 @@ import {
   nutritionAliment,
   nutritionFromOverride,
   nutritionRecette,
+  type IngredientMacros,
   type Nutrition,
   type RecetteNutritionOverride,
 } from "@/lib/nutrition/compute";
@@ -23,7 +24,7 @@ type AlimentRepas = MacrosPour100 & {
 type RecetteRepas = RecetteNutritionOverride & {
   nom: string;
   portions: number;
-  recette_ingredients: { quantite: number; aliment: MacrosPour100 }[];
+  recette_ingredients: IngredientMacros[];
 };
 
 /** Une ligne de `journal_repas` ou de `menus_repas`, jointe à son aliment ou sa recette. */
@@ -34,6 +35,11 @@ export type EntreeRepas = {
 };
 
 export type VueRepas = { label: string; detail: string; nutrition: Nutrition };
+
+/** Quantité affichée : virgule française, deux décimales au plus. */
+function formaterQuantite(n: number): string {
+  return n.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+}
 
 /**
  * Libellé, détail de quantité et macros d'une ligne de repas : le même calcul
@@ -50,10 +56,10 @@ export function vueRepas(entree: EntreeRepas): VueRepas | null {
       aliment.unite === "piece" && aliment.poids_unite_g ? quantite / aliment.poids_unite_g : null;
     const detail =
       piecesEquivalent !== null
-        ? `${quantite} g (≈ ${
-            Number.isInteger(piecesEquivalent) ? piecesEquivalent : piecesEquivalent.toFixed(1).replace(".", ",")
-          } pièce${piecesEquivalent > 1 ? "s" : ""})`
-        : `${quantite} ${aliment.unite === "ml" ? "ml" : "g"}`;
+        ? `${formaterQuantite(quantite)} g (≈ ${piecesEquivalent.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} pièce${
+            piecesEquivalent >= 2 ? "s" : ""
+          })`
+        : `${formaterQuantite(quantite)} ${aliment.unite === "ml" ? "ml" : "g"}`;
     return { label: aliment.nom, detail, nutrition: nutritionAliment(aliment, quantite) };
   }
 
@@ -61,7 +67,7 @@ export function vueRepas(entree: EntreeRepas): VueRepas | null {
   if (!recette) return null;
   return {
     label: recette.nom,
-    detail: `${entree.quantite} portion${entree.quantite > 1 ? "s" : ""}`,
+    detail: `${formaterQuantite(entree.quantite)} portion${entree.quantite >= 2 ? "s" : ""}`,
     nutrition: hasNutritionOverride(recette)
       ? nutritionFromOverride(recette, entree.quantite)
       : nutritionRecette(recette.recette_ingredients, recette.portions, entree.quantite),

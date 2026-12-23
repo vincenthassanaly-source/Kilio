@@ -87,7 +87,7 @@ export function RecetteMacros({
         if (resultat.ok) {
           queryClient.invalidateQueries({ queryKey: queryKeys.catalogueJournal });
           queryClient.invalidateQueries({ queryKey: ["resume-nutrition"] });
-          showActionToast(`${fmt(count)} portion${count > 1 ? "s" : ""} de « ${nom} » ajoutée${count > 1 ? "s" : ""} ${AJOUT_LABELS[moment]}`, {
+          showActionToast(`${fmt(count)} portion${count >= 2 ? "s" : ""} de « ${nom} » ajoutée${count >= 2 ? "s" : ""} ${AJOUT_LABELS[moment]}`, {
             label: "Voir",
             ariaLabel: "Voir le Carnet du jour",
             onAction: () => router.push("/nutrition/journal"),
@@ -121,7 +121,7 @@ export function RecetteMacros({
           </button>
           <span className="min-w-8 text-center font-display text-base font-semibold text-ink tabular-nums" aria-live="polite">
             {fmt(count)}
-            <span className="sr-only"> portion{count > 1 ? "s" : ""}</span>
+            <span className="sr-only"> portion{count >= 2 ? "s" : ""}</span>
           </span>
           <button
             type="button"
@@ -140,7 +140,7 @@ export function RecetteMacros({
           <div key={chip.key} className="rounded-xl bg-surface-alt px-1.5 py-2.5 text-center">
             <div className="font-display text-base font-semibold tabular-nums" style={{ color: chip.color }}>
               {fmt(perPortion[chip.key] * count)}
-              {chip.unit}
+              {chip.unit && `\u00a0${chip.unit}`}
             </div>
             <div className="mt-0.5 text-micro text-ink-3">{chip.label}</div>
           </div>

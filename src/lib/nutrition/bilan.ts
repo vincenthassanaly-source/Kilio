@@ -7,6 +7,7 @@ import {
   nutritionFromOverride,
   nutritionRecette,
   zeroNutrition,
+  type IngredientMacros,
   type Nutrition,
   type RecetteNutritionOverride,
 } from "./compute";
@@ -46,7 +47,7 @@ export type EntreeJournal = {
   recette:
     | (RecetteNutritionOverride & {
         portions: number;
-        recette_ingredients: { quantite: number; aliment: MacrosAliment }[];
+        recette_ingredients: IngredientMacros[];
       })
     | null;
 };
