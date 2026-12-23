@@ -22,7 +22,7 @@ it("fait remonter les boutons flottants tant que le bandeau est affiché", async
   vi.mocked(lireBrouillon).mockResolvedValue(SEANCE as never);
   const { unmount } = render(<SeanceFlottante />);
   await screen.findByText(/Retourner à la séance en cours/);
-  expect(decalage()).toBe("70px");
+  expect(decalage()).toBe("76px");
   unmount();
   expect(decalage()).toBe("");
 });

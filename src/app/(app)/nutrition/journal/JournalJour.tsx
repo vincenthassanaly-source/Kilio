@@ -102,7 +102,7 @@ export async function JournalJour({ searchParams }: { searchParams: JournalSearc
         />
         {/* Réserve la place du bouton flottant pour ne jamais masquer la
             dernière entrée. */}
-        <div aria-hidden="true" className="h-16" />
+        <div aria-hidden="true" style={{ height: "calc(4rem + var(--decalage-seance, 0px))" }} />
       </div>
     </JournalJourAnime>
     {/* Hors de JournalJourAnime : son glissement (transform) décalerait un

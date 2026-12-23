@@ -15,7 +15,7 @@ import { seanceFlottanteMasquee } from "@/lib/navigation/immersif";
 const URL_SEANCE = "/musculation/seance";
 
 /** Hauteur du bandeau (≈ 62 px) et écart avec ce qui flotte au-dessus. */
-const HAUTEUR_BANDEAU = 70;
+const HAUTEUR_BANDEAU = 76;
 
 const boutonAction =
   "flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-kcal px-3.5 text-label font-semibold text-on-kcal transition-[opacity,transform] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";

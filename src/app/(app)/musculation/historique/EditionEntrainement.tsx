@@ -51,7 +51,7 @@ function Formulaire({ detail }: { detail: EntrainementDetail | null }) {
   );
   const [date, setDate] = useState(detail?.date ?? aujourdhui);
   const [heure, setHeure] = useState(detail ? heureParisDe(detail.debutA) : heureParis());
-  const [dureeMin, setDureeMin] = useState(detail ? String(Math.round(detail.dureeS / 60)) : "60");
+  const [dureeMin, setDureeMin] = useState(detail ? String(Math.max(1, Math.round(detail.dureeS / 60))) : "60");
   const [selecteur, setSelecteur] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
