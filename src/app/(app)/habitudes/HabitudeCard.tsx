@@ -288,6 +288,7 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
                   if (e.key === "Enter") e.currentTarget.blur();
                 }}
                 enterKeyHint="done"
+                placeholder="0"
                 disabled={toggleMutation.isPending}
                 className={`${input} w-24`}
               />
