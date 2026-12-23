@@ -43,6 +43,22 @@ describe("parseTacheInput", () => {
     expect(r).toMatchObject({ ok: true, value: { echeance: "2026-10-09", programme_jour: true } });
   });
 
+  it("une heure sans date vaut pour aujourd'hui (sinon ni heure affichée, ni rappel)", () => {
+    const base = { titre: "a", liste_id: LISTE, heure: "10:00" };
+    expect(parseTacheInput(form(base))).toMatchObject({ value: { echeance: "2026-10-09" } });
+    expect(parseTacheInput(form({ ...base, echeance: "2026-10-12" }))).toMatchObject({ value: { echeance: "2026-10-12" } });
+    expect(parseTacheInput(form({ ...base, toute_la_journee: "on" }))).toMatchObject({ value: { echeance: null } });
+  });
+
+  it("refuse une fin de récurrence avant l'échéance", () => {
+    const base = { titre: "a", liste_id: LISTE, echeance: "2026-10-12", recurrence_frequence: "mensuel" };
+    expect(parseTacheInput(form({ ...base, recurrence_fin: "2026-10-01" }))).toEqual({
+      ok: false,
+      error: "La fin de la récurrence doit être après l'échéance.",
+    });
+    expect(parseTacheInput(form({ ...base, recurrence_fin: "2026-10-12" }))).toMatchObject({ ok: true });
+  });
+
   it("toute la journée efface heures et ne garde que le rappel 1440", () => {
     const r = parseTacheInput(
       form({ titre: "a", liste_id: LISTE, toute_la_journee: "on", heure: "10:00", rappel_minutes: "1440" })
@@ -83,7 +99,7 @@ describe("parseTagFields", () => {
     const fd = new FormData();
     fd.append("tag_ids", "a");
     fd.append("tag_ids", "");
-    fd.set("nouveaux_tags", " x, y ,x,, ");
+    fd.set("nouveaux_tags", " x, #y ,x,, #");
     expect(parseTagFields(fd)).toEqual({ tagIds: ["a"], nouveauxNoms: ["x", "y"] });
   });
 });

@@ -6,7 +6,7 @@ import { FREQUENCE_LABELS } from "@/lib/date/recurrence";
 import type { Enums } from "@/lib/supabase/types";
 import { Switch } from "@/components/Switch";
 import { runAction } from "@/lib/actions/runAction";
-import { DUREE_EVENEMENT_PAR_DEFAUT, DUREES_EVENEMENT, dureeEvenement } from "@/lib/evenements/compute";
+import { DUREES_EVENEMENT, dureeEvenement, dureeParDefaut } from "@/lib/evenements/compute";
 import { libelleDuree } from "@/lib/taches/compute";
 import { heureParis } from "@/lib/date/paris";
 import { dangerButton, errorText, input, label as labelClass, primaryButton } from "@/lib/ui";
@@ -56,13 +56,17 @@ export function EvenementForm({
   const [rappel, setRappel] = useState(evenement?.rappel_minutes != null ? String(evenement.rappel_minutes) : "");
   const [frequence, setFrequence] = useState<string>(evenement?.recurrence_frequence ?? "");
   const [finRecurrence, setFinRecurrence] = useState(evenement?.recurrence_fin ?? "");
-  // Rappel et répétition : repliés pour un ajout rapide, ouverts s'ils sont déjà réglés.
+  const [notes, setNotes] = useState(evenement?.notes ?? "");
+  // Rappel, répétition et notes : repliés pour un ajout rapide, ouverts s'ils sont déjà réglés.
   const [optionsOuvertes, setOptionsOuvertes] = useState(
-    evenement?.rappel_minutes != null || Boolean(evenement?.recurrence_frequence)
+    evenement?.rappel_minutes != null || Boolean(evenement?.recurrence_frequence) || Boolean(evenement?.notes)
   );
-  const [heure, setHeure] = useState(() => (evenement ? evenement.heure.slice(0, 5) : (heureInitiale ?? heureParDefaut())));
-  const [duree, setDuree] = useState(
-    String(evenement ? (dureeEvenement(evenement.heure, evenement.heure_fin) ?? DUREE_EVENEMENT_PAR_DEFAUT) : DUREE_EVENEMENT_PAR_DEFAUT)
+  // Une journée entière est enregistrée 00:00 – 23:59 : si on la repasse en
+  // horaire, on part de l'heure et de la durée par défaut, pas de ces bornes.
+  const horaire = evenement && !evenement.toute_la_journee ? evenement : null;
+  const [heure, setHeure] = useState(() => (horaire ? horaire.heure.slice(0, 5) : (heureInitiale ?? heureParDefaut())));
+  const [duree, setDuree] = useState(() =>
+    String((horaire && dureeEvenement(horaire.heure, horaire.heure_fin)) || dureeParDefaut(heure))
   );
   const [erreur, setErreur] = useState<string | null>(null);
   // Titre manquant : erreur de champ, affichée sous le champ Titre ; `erreur`
@@ -95,6 +99,7 @@ export function EvenementForm({
       rappelMinutes: rappel ? Number(rappel) : null,
       recurrenceFrequence: (frequence || null) as Enums<"frequence_recurrence"> | null,
       recurrenceFin: frequence ? finRecurrence || null : null,
+      notes,
     };
     // `silencieux` : l'erreur s'affiche ici, sous les champs, la saisie reste.
     const resultat = await runAction(
@@ -108,6 +113,11 @@ export function EvenementForm({
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3.5" noValidate>
+      {evenement?.recurrence_frequence && (
+        <p className="rounded-xl bg-surface-alt px-3.5 py-2.5 text-small text-ink-2">
+          Événement répété : modifier ou supprimer s&apos;applique à toute la série.
+        </p>
+      )}
       <div className="flex flex-col gap-1">
         <label htmlFor={`${uid}-titre`} className={labelClass}>
           Titre
@@ -125,7 +135,7 @@ export function EvenementForm({
           className={input}
         />
         {/* Message d'erreur collé au champ qu'il concerne (et non au bas du
-            formulaire, hors de vue sur mobile quand « Rappel et répétition »
+            formulaire, hors de vue sur mobile quand « Rappel, répétition, notes »
             est ouvert). */}
         {titreManquant && (
           <p id={`${uid}-erreur`} role="alert" className={errorText}>
@@ -151,7 +161,7 @@ export function EvenementForm({
       <div className={journeeEntiere ? "flex flex-col gap-1" : "grid grid-cols-2 gap-3"}>
         <div className="flex flex-col gap-1">
           <label htmlFor={`${uid}-date`} className={labelClass}>
-            Date
+            {evenement?.recurrence_frequence ? "Première date" : "Date"}
           </label>
           <input id={`${uid}-date`} type="date" value={date} onChange={(e) => setDate(e.target.value)} className={input} />
         </div>
@@ -189,10 +199,10 @@ export function EvenementForm({
           className="relative flex min-h-11 items-center justify-between gap-2 text-left text-label font-semibold text-kcal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
         >
           <span>
-            Rappel et répétition
-            {!optionsOuvertes && (rappel || frequence) && (
+            Rappel, répétition, notes
+            {!optionsOuvertes && (rappel || frequence || notes.trim()) && (
               <span className="ml-2 text-small font-medium text-ink-2">
-                {[rappel ? "rappel" : null, frequence ? FREQUENCE_LABELS[frequence as Enums<"frequence_recurrence">].toLowerCase() : null]
+                {[rappel ? "rappel" : null, frequence ? FREQUENCE_LABELS[frequence as Enums<"frequence_recurrence">].toLowerCase() : null, notes.trim() ? "notes" : null]
                   .filter(Boolean)
                   .join(" · ")}
               </span>
@@ -239,6 +249,20 @@ export function EvenementForm({
                   <input id={`${uid}-finrec`} type="date" value={finRecurrence} min={date} onChange={(e) => setFinRecurrence(e.target.value)} className={input} />
                 </div>
               )}
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label htmlFor={`${uid}-notes`} className={labelClass}>
+                Notes (facultatif)
+              </label>
+              <textarea
+                id={`${uid}-notes`}
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Adresse, chose à apporter…"
+                className={input}
+              />
             </div>
           </div>
         )}

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const actions = vi.hoisted(() => ({ saveSubscription: vi.fn(), deleteSubscription: vi.fn() }));
 vi.mock("@/app/actions/notifications", () => actions);
 
-import { getExistingSubscription, isPushSupported, subscribeToPush, unsubscribeFromPush } from "./subscribe";
+import { getExistingSubscription, isPushSupported, resynchroniserAbonnement, subscribeToPush, unsubscribeFromPush } from "./subscribe";
 
 const unsubscribe = vi.fn();
 const subscribe = vi.fn();
@@ -15,7 +15,8 @@ function installerPush() {
     value: { ready: Promise.resolve({ pushManager: { subscribe, getSubscription } }) },
   });
   vi.stubGlobal("PushManager", class {});
-  vi.stubGlobal("Notification", { requestPermission: vi.fn().mockResolvedValue("granted") });
+  localStorage.clear();
+  vi.stubGlobal("Notification", { permission: "granted", requestPermission: vi.fn().mockResolvedValue("granted") });
 }
 
 const abonnement = (json: unknown) => ({ toJSON: () => json, unsubscribe, endpoint: "https://push.example.com/abc" });
@@ -134,5 +135,41 @@ describe("unsubscribeFromPush", () => {
     actions.deleteSubscription.mockRejectedValue(new Error("serveur"));
     await expect(unsubscribeFromPush()).rejects.toThrow("serveur");
     expect(unsubscribe).not.toHaveBeenCalled();
+  });
+});
+
+describe("resynchroniserAbonnement", () => {
+  it("redonne au serveur l'abonnement du navigateur, une seule fois par jour", async () => {
+    getSubscription.mockResolvedValue(abonnement(JSON_OK));
+    await resynchroniserAbonnement();
+    await resynchroniserAbonnement();
+    expect(actions.saveSubscription).toHaveBeenCalledTimes(1);
+    expect(actions.saveSubscription).toHaveBeenCalledWith({ endpoint: JSON_OK.endpoint, keys: { p256dh: "pk", auth: "au" } });
+  });
+
+  it("abonnement perdu par le navigateur : réabonne l'appareil", async () => {
+    localStorage.setItem("kilio-push-confirme", "2026-01-01");
+    getSubscription.mockResolvedValue(null);
+    subscribe.mockResolvedValue(abonnement(JSON_OK));
+    await resynchroniserAbonnement();
+    expect(actions.saveSubscription).toHaveBeenCalledTimes(1);
+  });
+
+  it("jamais activé ou désactivé ici : ne réabonne pas", async () => {
+    getSubscription.mockResolvedValue(abonnement(JSON_OK));
+    await resynchroniserAbonnement();
+    await unsubscribeFromPush();
+    getSubscription.mockResolvedValue(null);
+    await resynchroniserAbonnement();
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+
+  it("échec du serveur : silencieux, et retenté à la prochaine ouverture", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    getSubscription.mockResolvedValue(abonnement(JSON_OK));
+    actions.saveSubscription.mockRejectedValueOnce(new Error("serveur"));
+    await expect(resynchroniserAbonnement()).resolves.toBeUndefined();
+    await resynchroniserAbonnement();
+    expect(actions.saveSubscription).toHaveBeenCalledTimes(2);
   });
 });

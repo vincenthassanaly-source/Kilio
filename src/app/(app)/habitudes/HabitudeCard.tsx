@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState, useTransition } from "react";
+import { memo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
@@ -12,17 +12,17 @@ import { HabitudeForm } from "./HabitudeForm";
 import { ProgressRing } from "@/components/ProgressRing";
 import { card, input, listCard, metaText, nameTextComplet, pillTag, textButton } from "@/lib/ui";
 import { MenuHabitude } from "./MenuHabitude";
+import { useBackClose } from "@/hooks/useBackClose";
 import { vibrate } from "@/lib/haptics";
 import { aujourdhuiParis } from "@/lib/date/paris";
-import { erreurValeurEntree, VALEUR_MAX_ENTREE_HABITUDE } from "@/lib/habitudes/compute";
+import { erreurValeurEntree, formaterValeur, TYPE_MASQUE_HABITUDE, VALEUR_MAX_ENTREE_HABITUDE } from "@/lib/habitudes/compute";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { oublierActionsPerimees } from "@/lib/offline/perimees";
 import { CheckIcon, FlameIcon } from "@/components/icons";
 
 function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: string }) {
   const [editing, setEditing] = useState(false);
-  const [masquee, setMasquee] = useState(false);
   const reduceMotion = useReducedMotion() ?? false;
-  const [isPending, startTransition] = useTransition();
   const valeurServeur = habitude.entreeDuJour ? String(habitude.entreeDuJour.valeur) : "";
   const [valeurInput, setValeurInput] = useState(valeurServeur);
   // Resynchronise la saisie quand le serveur change la valeur (autre appareil,
@@ -30,18 +30,24 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
   // réécrirait l'ancienne valeur par-dessus.
   const cleServeur = `${date}|${valeurServeur}`;
   const [cleVue, setCleVue] = useState(cleServeur);
+  // Saisie que le serveur vient de refuser : le retour en arrière du cache ne
+  // doit pas l'effacer du champ, la personne n'a qu'à la valider de nouveau.
+  const [saisieRefusee, setSaisieRefusee] = useState<string | null>(null);
   if (cleVue !== cleServeur) {
     setCleVue(cleServeur);
-    setValeurInput(valeurServeur);
+    setValeurInput(saisieRefusee ?? valeurServeur);
+    if (saisieRefusee !== null) setSaisieRefusee(null);
   }
+  // Retour Android : ferme la modification au lieu de quitter l'écran.
+  useBackClose(editing, () => setEditing(false));
   const queryClient = useQueryClient();
 
   function invalidate() {
     queryClient.invalidateQueries({ queryKey: queryKeys.habitudes(date) });
   }
 
-  // Cocher/décocher une habitude booléenne ou série est l'action la plus
-  // fréquente du module : optimiste (le ring bascule à l'instant du tap),
+  // Cocher/décocher une habitude (ou saisir sa valeur du jour) est l'action la
+  // plus fréquente du module : optimiste (le ring bascule à l'instant du tap),
   // rollback silencieux + toast discret si le serveur échoue. Le streak
   // affiché reste celui d'avant le tap le temps du round-trip (recalculé
   // côté serveur, pas approximé ici) — `onSettled` réconcilie.
@@ -56,6 +62,7 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
       vibrate();
       try {
         await enregistrerEntreeHabitude(habitude.id, date, nouvelleValeur);
+        void oublierActionsPerimees("habitudes", "enregistrerEntreeHabitude", [habitude.id, date, nouvelleValeur]);
         return { enfile: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
@@ -81,9 +88,14 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
       );
       return { previous };
     },
-    onError: (_err, _vars, context) => {
+    onError: (_err, valeur, context) => {
+      if (habitude.type === "quantifiee") {
+        setSaisieRefusee(String(valeur));
+        showErrorToast(`La valeur de « ${habitude.nom} » n'a pas pu être enregistrée. Réessaie.`);
+      } else {
+        showToast("Impossible de mettre à jour l'habitude.");
+      }
       restaurerElement(queryClient, queryKeys.habitudes(date), context?.previous, habitude.id);
-      showToast("Impossible de mettre à jour l'habitude.");
     },
     onSettled: (resultat) => {
       if (!resultat?.enfile) invalidate();
@@ -95,7 +107,14 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
       <li className={card}>
         <HabitudeForm
           habitude={habitude}
-          onDone={() => {
+          onDone={(modifiee) => {
+            // Les champs enregistrés s'affichent tout de suite : sans cela
+            // l'ancien nom revenait le temps de la relecture.
+            if (modifiee) {
+              queryClient.setQueryData<HabitudeDuJour[]>(queryKeys.habitudes(date), (old) =>
+                old?.map((h) => (h.id === habitude.id ? { ...h, ...modifiee } : h))
+              );
+            }
             setEditing(false);
             invalidate();
           }}
@@ -118,8 +137,13 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
   const cochable = habitude.type !== "quantifiee";
 
   function enregistrerValeur() {
-    // Champ vide : rien à enregistrer (Number("") vaudrait 0 et écraserait la valeur du jour).
-    if (valeurInput.trim() === "") return;
+    // Champ vide : rien à enregistrer (Number("") vaudrait 0 et écraserait la
+    // valeur du jour). La valeur enregistrée revient, au lieu d'un champ vide
+    // qui laisserait croire à une remise à zéro.
+    if (valeurInput.trim() === "") {
+      setValeurInput(valeurServeur);
+      return;
+    }
     const valeur = Number(valeurInput);
     const erreur = erreurValeurEntree(valeur);
     if (erreur) {
@@ -128,23 +152,7 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
     }
     // Valeur inchangée : pas d'aller-retour serveur à chaque blur.
     if (habitude.entreeDuJour && habitude.entreeDuJour.valeur === valeur) return;
-    // Même patron que le toggle ci-dessus : hors ligne, mise en file ;
-    // autre échec, toast `role="alert"` et saisie conservée — plus jamais
-    // d'exception vers error.tsx (constat T1).
-    startTransition(async () => {
-      try {
-        await enregistrerEntreeHabitude(habitude.id, date, valeur);
-      } catch (err) {
-        if (isNetworkError(err)) {
-          await enqueueAction("habitudes", "enregistrerEntreeHabitude", [habitude.id, date, valeur]);
-          showToast("Enregistré, sera synchronisé à la reconnexion");
-        } else {
-          showErrorToast(`La valeur de « ${habitude.nom} » n'a pas pu être enregistrée. Réessaie.`);
-          return;
-        }
-      }
-      invalidate();
-    });
+    toggleMutation.mutate(valeur);
   }
 
   // Suppression différée : l'habitude disparaît tout de suite, « Annuler » la
@@ -153,8 +161,7 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
     supprimerAvecAnnulation({
       texte: `Habitude « ${habitude.nom} » archivée`,
       ariaLabel: `Annuler l'archivage de l'habitude « ${habitude.nom} »`,
-      masquer: () => setMasquee(true),
-      restaurer: () => setMasquee(false),
+      masque: { type: TYPE_MASQUE_HABITUDE, id: habitude.id },
       supprimer: async () => {
         try {
           await supprimerHabitude(habitude.id);
@@ -165,11 +172,12 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
         }
       },
       erreur: `Impossible d'archiver « ${habitude.nom} ». Réessaie.`,
-      onSupprime: invalidate,
+      onSupprime: () => {
+        invalidate();
+        void queryClient.invalidateQueries({ queryKey: queryKeys.habitudesArchivees });
+      },
     });
   }
-
-  if (masquee) return null;
 
   return (
     <motion.li
@@ -252,7 +260,6 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
               )}
               <MenuHabitude
                 nom={habitude.nom}
-                disabled={isPending}
                 onModifier={() => setEditing(true)}
                 onArchiver={supprimer}
               />
@@ -281,12 +288,13 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
                   if (e.key === "Enter") e.currentTarget.blur();
                 }}
                 enterKeyHint="done"
-                disabled={isPending}
+                placeholder="0"
+                disabled={toggleMutation.isPending}
                 className={`${input} w-24`}
               />
               <span className={metaText}>
                 {habitude.unite}
-                {habitude.valeur_cible != null && ` / ${habitude.valeur_cible}`}
+                {habitude.valeur_cible != null && ` / ${formaterValeur(habitude.valeur_cible)}`}
               </span>
               {atteint && (
                 <span className={`${metaText} inline-flex items-center gap-1`}>

@@ -144,7 +144,6 @@ describe("enregistrerRoutine", () => {
     const fake = fauxSupabase((a: Appel): Reponse | undefined => {
       if (a.table === "routine_dossiers") return { data: { id: DOSSIER } };
       if (a.table === "routines" && a.action === "update") return { data: [{ id: ROUTINE }] };
-      if (a.table === "routine_exercices" && a.action === "select") return { data: [{ id: "ancienne" }] };
       return undefined;
     });
 
@@ -153,23 +152,7 @@ describe("enregistrerRoutine", () => {
     expect(resultat).toEqual({ error: null, id: ROUTINE });
     expect(ecritures(fake.appels, "routines", "insert")).toHaveLength(0);
     expect(ecritures(fake.appels, "routines", "update")[0].filtres).toContainEqual(["eq", "id", ROUTINE]);
-    // Les anciennes lignes ne partent qu'une fois les nouvelles écrites.
-    expect(ecritures(fake.appels, "routine_exercices").map((a) => a.action)).toEqual(["insert", "delete"]);
-    expect(ecritures(fake.appels, "routine_exercices", "delete")[0].filtres).toEqual([["in", "id", ["ancienne"]]]);
-  });
-
-  it("garde les exercices de la routine quand l'enregistrement échoue", async () => {
-    const fake = fauxSupabase((a: Appel): Reponse | undefined => {
-      if (a.table === "routines" && a.action === "update") return { data: [{ id: ROUTINE }] };
-      if (a.table === "routine_exercices" && a.action === "select") return { data: [{ id: "ancienne" }] };
-      if (a.table === "routine_series" && a.action === "insert") return { error: { message: "coupure" } };
-      return undefined;
-    });
-
-    expect((await enregistrerRoutine(fake.client as never, entree({ id: ROUTINE }))).error).not.toBeNull();
-
-    const nouvelles = (ecritures(fake.appels, "routine_exercices", "insert")[0].payload as { id: string }[]).map((l) => l.id);
-    expect(ecritures(fake.appels, "routine_exercices", "delete").map((a) => a.filtres)).toEqual([[["in", "id", nouvelles]]]);
+    expect(ecritures(fake.appels, "routine_exercices", "delete")[0].filtres).toContainEqual(["eq", "routine_id", ROUTINE]);
   });
 
   it("signale une routine supprimée entre-temps, sans toucher à ses exercices", async () => {
@@ -204,6 +187,31 @@ describe("enregistrerRoutine", () => {
 
     expect(resultat.error).toMatch(/catalogue/);
     expect(ecritures(fake.appels, "routine_series")).toHaveLength(0);
+  });
+
+  it.each(["routine_exercices", "routine_series"])(
+    "échec sur %s : la routine existante garde ses exercices",
+    async (table) => {
+      const fake = fauxSupabase((a) => {
+        if (a.table === "routines" && a.action === "update") return { data: [{ id: ROUTINE }] };
+        return a.table === table && a.action === "insert" ? { error: { message: "panne" } } : undefined;
+      });
+
+      expect((await enregistrerRoutine(fake.client as never, entree({ id: ROUTINE, dossierId: null }))).error).not.toBeNull();
+
+      const nouvelles = (ecritures(fake.appels, "routine_exercices", "insert")[0].payload as { id: string }[]).map((l) => l.id);
+      expect(ecritures(fake.appels, "routine_exercices", "delete").map((a) => a.filtres)).toEqual([[["in", "id", nouvelles]]]);
+      expect(ecritures(fake.appels, "routines", "delete")).toHaveLength(0);
+    },
+  );
+
+  it("création incomplète : la routine vide est retirée (un nouvel essai ne crée pas de doublon)", async () => {
+    const fake = fauxSupabase((a) => {
+      if (a.table === "routines" && a.action === "insert") return { data: { id: ROUTINE } };
+      return a.table === "routine_series" ? { error: { message: "panne" } } : undefined;
+    });
+    await enregistrerRoutine(fake.client as never, entree({ dossierId: null }));
+    expect(ecritures(fake.appels, "routines", "delete")[0].filtres).toEqual([["eq", "id", ROUTINE]]);
   });
 
   it("échoue proprement quand la création échoue", async () => {

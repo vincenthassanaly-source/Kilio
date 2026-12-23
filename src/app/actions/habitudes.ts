@@ -6,17 +6,24 @@ import {
   calculerStreakHebdo,
   erreurValeurEntree,
   estFait,
+  iconeValide,
   LONGUEUR_MAX_NOM_HABITUDE,
+  LONGUEUR_MAX_UNITE_HABITUDE,
   lundiDe,
+  VALEUR_MAX_ENTREE_HABITUDE,
 } from "@/lib/habitudes/compute";
 import { aujourdhuiParis } from "@/lib/date/paris";
+import { shiftDate } from "@/lib/date/iso";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAllRows } from "@/lib/supabase/pagination";
 import { HABITUDES_TAG } from "@/lib/habitudes/tags";
 import type { Enums, Tables } from "@/lib/supabase/types";
 import { estUuid } from "@/lib/uuid";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 
-export type HabitudeFormState = { error: string | null };
+// `habitude` : champs enregistrés par une modification, pour que la carte les
+// affiche sans attendre la relecture.
+export type HabitudeFormState = { error: string | null; habitude?: HabitudeInput };
 
 const TYPES: readonly Enums<"habitude_type">[] = ["boolean", "streak", "quantifiee"];
 
@@ -48,6 +55,10 @@ function parseHabitudeInput(formData: FormData): ParseResult {
   if (!TYPES.includes(type as Enums<"habitude_type">)) {
     return { ok: false, error: "Type d'habitude invalide." };
   }
+  if (unite.length > LONGUEUR_MAX_UNITE_HABITUDE) {
+    return { ok: false, error: `L'unité ne doit pas dépasser ${LONGUEUR_MAX_UNITE_HABITUDE} caractères.` };
+  }
+  if (!iconeValide(icone)) return { ok: false, error: "L'icône doit être un seul emoji." };
 
   const estQuantifiee = type === "quantifiee";
 
@@ -56,6 +67,14 @@ function parseHabitudeInput(formData: FormData): ParseResult {
     valeur_cible = Number(valeurCibleRaw);
     if (!Number.isFinite(valeur_cible) || valeur_cible <= 0) {
       return { ok: false, error: "L'objectif doit être un nombre positif." };
+    }
+    // La base garde deux décimales : 0,001 y deviendrait 0, toujours atteint.
+    if (valeur_cible < 0.01) return { ok: false, error: "L'objectif doit être d'au moins 0,01." };
+    if (valeur_cible > VALEUR_MAX_ENTREE_HABITUDE) {
+      return {
+        ok: false,
+        error: `L'objectif ne peut pas dépasser ${VALEUR_MAX_ENTREE_HABITUDE.toLocaleString("fr-FR")}.`,
+      };
     }
   }
 
@@ -126,7 +145,7 @@ export async function modifierHabitude(
 
   revalidatePath("/habitudes");
   updateTag(HABITUDES_TAG);
-  return { error: null };
+  return { error: null, habitude: parsed.value };
 }
 
 // Archivage plutôt que suppression : `actif = false` retire l'habitude de la
@@ -197,6 +216,9 @@ export type HabitudeDuJour = Tables<"habitudes"> & {
   faitsCetteSemaine: number;
 };
 
+// Période d'historique lue d'un coup pour calculer les séries.
+const JOURS_PAR_LECTURE = 365;
+
 export async function getHabitudesDuJour(date: string): Promise<HabitudeDuJour[]> {
   const supabase = createAdminClient();
 
@@ -209,34 +231,55 @@ export async function getHabitudesDuJour(date: string): Promise<HabitudeDuJour[]
   if (habitudesError) throw new Error(habitudesError.message);
   if (!habitudes || habitudes.length === 0) return [];
 
-  const streakIds = habitudes
-    .filter((h) => h.type === "streak" || h.frequence_hebdo != null)
-    .map((h) => h.id);
-
-  // Historique large (1 an) pour les habitudes de type streak, sinon
-  // uniquement l'entrée du jour demandé.
-  const idsAJour = habitudes.map((h) => h.id);
-  const uneAnneeAvant = new Date(`${date}T00:00:00Z`);
-  uneAnneeAvant.setUTCDate(uneAnneeAvant.getUTCDate() - 365);
-  const dateMin = streakIds.length > 0 ? uneAnneeAvant.toISOString().slice(0, 10) : date;
-
-  const { data: entries, error: entriesError } = await supabase
-    .from("habitude_entries")
-    .select("*")
-    .in("habitude_id", idsAJour)
-    .gte("date", dateMin)
-    .lte("date", date);
-
-  if (entriesError) throw new Error(entriesError.message);
-
   const entriesParHabitude = new Map<string, Map<string, number>>();
   const entreeDuJourParHabitude = new Map<string, Tables<"habitude_entries">>();
-  for (const entry of entries ?? []) {
-    if (!entriesParHabitude.has(entry.habitude_id)) {
-      entriesParHabitude.set(entry.habitude_id, new Map());
+  // Lecture paginée : une année de quelques habitudes dépasse les 1000 lignes
+  // que PostgREST renvoie au plus, et la troncature est silencieuse (la coche
+  // du jour disparaissait, les séries retombaient à zéro).
+  async function lireEntrees(ids: string[], debut: string, fin: string) {
+    if (ids.length === 0) return;
+    const entries = await fetchAllRows((from, to) =>
+      supabase
+        .from("habitude_entries")
+        .select("*")
+        .in("habitude_id", ids)
+        .gte("date", debut)
+        .lte("date", fin)
+        .order("date", { ascending: false })
+        .order("habitude_id", { ascending: true })
+        .range(from, to)
+    );
+    for (const entry of entries) {
+      if (!entriesParHabitude.has(entry.habitude_id)) entriesParHabitude.set(entry.habitude_id, new Map());
+      entriesParHabitude.get(entry.habitude_id)!.set(entry.date, entry.valeur);
+      if (entry.date === date) entreeDuJourParHabitude.set(entry.habitude_id, entry);
     }
-    entriesParHabitude.get(entry.habitude_id)!.set(entry.date, entry.valeur);
-    if (entry.date === date) entreeDuJourParHabitude.set(entry.habitude_id, entry);
+  }
+
+  const calculerSerie = (habitude: (typeof habitudes)[number]) => {
+    const entries = entriesParHabitude.get(habitude.id) ?? new Map<string, number>();
+    if (habitude.frequence_hebdo != null) return calculerStreakHebdo(habitude, entries, date);
+    return habitude.type === "streak" ? calculerStreak(entries, date) : 0;
+  };
+
+  // Un an d'historique pour les habitudes à série, le seul jour demandé pour
+  // les autres.
+  const avecSerie = habitudes.filter((h) => h.type === "streak" || h.frequence_hebdo != null);
+  const idsSansSerie = habitudes.filter((h) => !avecSerie.includes(h)).map((h) => h.id);
+  let debut = shiftDate(date, -JOURS_PAR_LECTURE);
+  await Promise.all([
+    lireEntrees(avecSerie.map((h) => h.id), debut, date),
+    lireEntrees(idsSansSerie, date, date),
+  ]);
+
+  // Une série qui remonte jusqu'au bord de la période lue continue peut-être
+  // avant : on lit l'année précédente, sinon elle resterait bloquée à un an.
+  for (let joursLus = JOURS_PAR_LECTURE; ; joursLus += JOURS_PAR_LECTURE) {
+    const aProlonger = avecSerie.filter((h) => calculerSerie(h) * (h.frequence_hebdo != null ? 7 : 1) >= joursLus - 7);
+    if (aProlonger.length === 0) break;
+    const fin = shiftDate(debut, -1);
+    debut = shiftDate(debut, -JOURS_PAR_LECTURE);
+    await lireEntrees(aProlonger.map((h) => h.id), debut, fin);
   }
 
   const lundi = lundiDe(date);
@@ -255,11 +298,7 @@ export async function getHabitudesDuJour(date: string): Promise<HabitudeDuJour[]
     return {
       ...habitude,
       entreeDuJour: entreeDuJourParHabitude.get(habitude.id) ?? null,
-      streak: hebdo
-        ? calculerStreakHebdo(habitude, entriesDeLHabitude, date)
-        : habitude.type === "streak"
-          ? calculerStreak(entriesDeLHabitude, date)
-          : 0,
+      streak: calculerSerie(habitude),
       faitsCetteSemaine,
     };
   });

@@ -8,10 +8,11 @@ const etat = vi.hoisted(() => ({ lignes: [] as Ligne[], prochainId: 1 }));
 vi.mock("./db", () => {
   const table = {
     toArray: async () => [...etat.lignes],
-    orderBy: () => ({
+    orderBy: (champ: "id" | "created_at") => ({
       toArray: async () =>
-        [...etat.lignes].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id! - b.id!)),
+        [...etat.lignes].sort((a, b) => (a[champ]! < b[champ]! ? -1 : a[champ]! > b[champ]! ? 1 : a.id! - b.id!)),
     }),
+    get: async (id: number) => etat.lignes.find((l) => l.id === id),
     add: async (l: Ligne) => {
       etat.lignes.push({ ...l, id: etat.prochainId++ });
     },
@@ -49,9 +50,10 @@ import { setTacheFait, deleteTache } from "@/app/actions/taches";
 import { toggleNoteItem, toggleEpingle } from "@/app/actions/notes";
 import { toggleCourseItem } from "@/app/actions/courses";
 import { enqueueAction, EVENEMENT_FILE_AJOUT, flushQueue } from "./queue";
+import { oublierActionsPerimees } from "./perimees";
 
 let horloge = 0;
-// Premier échec ancien : l'abandon exige aussi 10 min écoulées (flush-policy.ts).
+// Premier échec ancien : l'abandon exige aussi 24 h écoulées (flush-policy.ts).
 const PREMIER_ECHEC_ANCIEN = "2020-01-01T00:00:00.000Z";
 
 function ajouter(module: string, action_name: string, payload: unknown[], tentatives?: number) {
@@ -188,7 +190,7 @@ describe("flushQueue", () => {
     expect(etat.lignes.map((l) => l.action_name)).toEqual(["nimporte", "actionDisparue"]);
   });
 
-  it("n'abandonne pas au 3e échec non réseau tant que 10 min ne se sont pas écoulées", async () => {
+  it("n'abandonne pas au 3e échec non réseau tant que le délai minimal n'est pas écoulé", async () => {
     ajouter("taches", "setTacheFait", ["t1", true], 2);
     etat.lignes[0].premier_echec_le = new Date().toISOString();
     vi.mocked(setTacheFait).mockRejectedValue(new Error("Erreur serveur"));
@@ -218,6 +220,92 @@ describe("flushQueue", () => {
 
     liberer();
     expect(await premier).toMatchObject({ synced: 1 });
+  });
+});
+
+describe("flushQueue : fiabilité (lot D)", () => {
+  beforeEach(() => {
+    vi.mocked(setTacheFait).mockReset().mockResolvedValue(undefined);
+    vi.mocked(deleteTache).mockReset().mockResolvedValue(undefined);
+    vi.mocked(toggleNoteItem).mockReset().mockResolvedValue(undefined);
+    vi.mocked(toggleCourseItem).mockReset().mockResolvedValue(undefined);
+  });
+
+  it("n'exécute pas une coche annulée pendant le rejeu (décoche mise en file entre-temps)", async () => {
+    ajouter("taches", "deleteTache", ["t0"]);
+    ajouter("taches", "setTacheFait", ["t1", true, "2026-12-22"]);
+    // Pendant l'envoi de la première action, l'utilisateur décoche t1 : la coche
+    // en attente est retirée de la base, mais figurait déjà dans l'instantané.
+    vi.mocked(deleteTache).mockImplementation(async () => {
+      await enqueueAction("taches", "setTacheFait", ["t1", false, "2026-12-22"]);
+    });
+
+    await flushQueue();
+    expect(setTacheFait).not.toHaveBeenCalledWith("t1", true, "2026-12-22");
+    await flushQueue();
+    expect(vi.mocked(setTacheFait).mock.calls).toEqual([["t1", false, "2026-12-22"]]);
+  });
+
+  it("rejoue dans l'ordre des gestes même si l'horloge du téléphone a reculé", async () => {
+    ajouter("courses", "toggleCourseItem", ["c1", true]);
+    ajouter("courses", "toggleCourseItem", ["c1", false]);
+    etat.lignes[1].created_at = "2020-01-01T00:00:00.000Z";
+
+    await flushQueue();
+    expect(vi.mocked(toggleCourseItem).mock.calls).toEqual([["c1", true], ["c1", false]]);
+  });
+
+  it.each([
+    ["action inconnue du serveur (déploiement)", Object.assign(new Error('Server Action "x" was not found on the server.'), { name: "UnrecognizedActionError" })],
+    ["réponse illisible (portail captif, 502)", new Error("An unexpected response was received from the server.")],
+    ["réponse coupée", new Error("Connection closed.")],
+  ])("n'abandonne jamais sur une panne passagère : %s", async (_nom, erreur) => {
+    ajouter("taches", "setTacheFait", ["t1", true], 5);
+    vi.mocked(setTacheFait).mockRejectedValue(erreur);
+
+    expect(await flushQueue()).toEqual({ synced: 0, abandoned: 0, restantes: 1 });
+    expect(etat.lignes[0].tentatives).toBe(5);
+  });
+
+  it("un échec serveur ne bloque que son module : les autres modules passent", async () => {
+    ajouter("taches", "setTacheFait", ["t1", true]);
+    ajouter("taches", "deleteTache", ["t2"]);
+    ajouter("notes", "toggleNoteItem", ["n1", true]);
+    vi.mocked(setTacheFait).mockRejectedValue(new Error("Erreur serveur"));
+
+    expect(await flushQueue()).toEqual({ synced: 1, abandoned: 0, restantes: 2 });
+    expect(deleteTache).not.toHaveBeenCalled();
+    expect(toggleNoteItem).toHaveBeenCalledWith("n1", true);
+  });
+});
+
+describe("oublierActionsPerimees : écriture directe réussie alors qu'une ancienne attend", () => {
+  it("retire les états plus anciens de la même cible, garde le reste", async () => {
+    ajouter("courses", "toggleCourseItem", ["c1", true]);
+    ajouter("courses", "toggleCourseItem", ["c2", true]);
+    ajouter("courses", "updateCourseItem", ["c1", "Lait"]);
+    ajouter("habitudes", "enregistrerEntreeHabitude", ["h1", "2026-12-21", 1]);
+    ajouter("habitudes", "enregistrerEntreeHabitude", ["h1", "2026-12-22", 1]);
+
+    await oublierActionsPerimees("courses", "toggleCourseItem", ["c1", false]);
+    await oublierActionsPerimees("habitudes", "enregistrerEntreeHabitude", ["h1", "2026-12-22", null]);
+
+    expect(etat.lignes.map((l) => l.payload)).toEqual([["c2", true], ["c1", "Lait"], ["h1", "2026-12-21", 1]]);
+  });
+
+  it("« Annuler » direct d'une suppression encore en file : la suppression ne part plus", async () => {
+    ajouter("courses", "deleteCourseItem", ["c1"]);
+    ajouter("courses", "deleteCourseItems", [["c2", "c3"]]);
+    ajouter("courses", "deleteCourseItems", [["c2", "c9"]]);
+
+    await oublierActionsPerimees("courses", "restoreCourseItems", [[{ id: "c1" }, { id: "c2" }, { id: "c3" }]]);
+    expect(etat.lignes.map((l) => l.payload)).toEqual([[["c2", "c9"]]]);
+  });
+
+  it("ne touche à rien pour une action qui n'a pas d'état plus ancien possible", async () => {
+    ajouter("courses", "ajouterArticlesCourses", [["Lait"]]);
+    await oublierActionsPerimees("courses", "ajouterArticlesCourses", [["Lait"]]);
+    expect(etat.lignes).toHaveLength(1);
   });
 });
 

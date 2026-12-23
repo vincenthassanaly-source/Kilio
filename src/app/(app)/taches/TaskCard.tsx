@@ -33,6 +33,7 @@ import { ImageLightbox } from "@/components/ImageLightbox";
 import { useBackClose } from "@/hooks/useBackClose";
 import { vibrate } from "@/lib/haptics";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { oublierActionsPerimees } from "@/lib/offline/perimees";
 
 const AddTaskForm = dynamic(() => import("./AddTaskForm").then((m) => m.AddTaskForm), { ssr: false });
 
@@ -314,12 +315,14 @@ function useAppuiLong(onAppuiLong: (() => void) | undefined) {
   }, []);
   useEffect(() => annuler, [annuler]);
 
-  if (!onAppuiLong) return undefined;
+  // Les gestes restent branchés même sans `onAppuiLong` : l'appui long vient de
+  // faire passer la carte en mode sélection, et le clic du relâchement, encore à
+  // venir, décocherait aussitôt la tâche choisie.
   return {
     onPointerDown: (e: React.PointerEvent) => {
-      if (e.pointerType === "mouse" || !e.isPrimary) return;
-      if ((e.target as HTMLElement).closest("[data-drag-handle]")) return;
       declenche.current = false;
+      if (!onAppuiLong || e.pointerType === "mouse" || !e.isPrimary) return;
+      if ((e.target as HTMLElement).closest("[data-drag-handle]")) return;
       depart.current = { x: e.clientX, y: e.clientY };
       minuteur.current = window.setTimeout(() => {
         minuteur.current = null;
@@ -332,7 +335,13 @@ function useAppuiLong(onAppuiLong: (() => void) | undefined) {
       const d = depart.current;
       if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > TOLERANCE_APPUI_LONG_PX) annuler();
     },
-    onPointerUp: annuler,
+    onPointerUp: () => {
+      annuler();
+      // Pas toujours de clic après un appui long : n'avale pas le tap suivant.
+      window.setTimeout(() => {
+        declenche.current = false;
+      }, 300);
+    },
     onPointerCancel: annuler,
     onPointerLeave: annuler,
     // Évite le menu contextuel natif du navigateur après un appui long tactile.
@@ -501,6 +510,7 @@ export const TaskCardView = memo(function TaskCardView({
       const nextFait = !tache.fait;
       try {
         await setTacheFait(tache.id, nextFait, tache.echeance);
+        void oublierActionsPerimees("taches", "setTacheFait", [tache.id, nextFait]);
         return { enfile: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
@@ -517,7 +527,7 @@ export const TaskCardView = memo(function TaskCardView({
       );
       // État d'avant la coche, pour « Annuler » (le rendu suivant voit déjà
       // l'état optimiste).
-      return { previous, avaitFait: tache.fait, echeance: tache.echeance };
+      return { previous, avaitFait: tache.fait, echeance: tache.echeance, sousTachesFaites: tache.sous_taches.filter((s) => s.fait).map((s) => s.id) };
     },
     onError: (_err, _vars, context) => {
       restaurerElement(queryClient, queryKeys.taches, context?.previous, tache.id);
@@ -543,7 +553,11 @@ export const TaskCardView = memo(function TaskCardView({
           );
           void runAction(
             // Une récurrente avait avancé son échéance : on la restaure.
-            () => annulerCochage(tache.id, false, tache.recurrence_frequence ? context.echeance : undefined),
+            // Ses sous-tâches cochées avaient été décochées : on les recoche.
+            () =>
+              tache.recurrence_frequence && context.sousTachesFaites.length > 0
+                ? annulerCochage(tache.id, false, context.echeance, context.sousTachesFaites)
+                : annulerCochage(tache.id, false, tache.recurrence_frequence ? context.echeance : undefined),
             { erreur: "Impossible d'annuler. Réessaie.", onError: invalidateTaches }
           ).then((r) => {
             if (r.ok) invalidateTaches();
@@ -674,7 +688,7 @@ export const TaskCardView = memo(function TaskCardView({
             {selectionMode ? (
               <p
                 id={`tache-titre-${tache.id}`}
-                className={`min-w-0 flex-1 whitespace-normal break-words text-body font-semibold text-ink ${tache.fait ? "text-ink-2 line-through" : ""}`}
+                className={`min-w-0 flex-1 whitespace-normal break-words line-clamp-3 text-body font-semibold text-ink ${tache.fait ? "text-ink-2 line-through" : ""}`}
               >
                 {tache.titre}
               </p>
@@ -712,7 +726,7 @@ export const TaskCardView = memo(function TaskCardView({
 
           <div className="flex flex-wrap items-center gap-1.5">
             {tache.liste && (
-              <span className={pillTag} style={couleurStyle(tache.liste.couleur)}>
+              <span className={`${pillTag} max-w-full truncate`} style={couleurStyle(tache.liste.couleur)}>
                 {tache.liste.nom}
               </span>
             )}
@@ -727,7 +741,7 @@ export const TaskCardView = memo(function TaskCardView({
               <span className={pillTag}>Éphémère</span>
             )}
             {tache.tags.map((tag) => (
-              <span key={tag.id} className={pillTag} style={couleurStyle(tag.couleur)}>
+              <span key={tag.id} className={`${pillTag} max-w-full truncate`} style={couleurStyle(tag.couleur)}>
                 #{tag.nom}
               </span>
             ))}

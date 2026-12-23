@@ -50,6 +50,18 @@ describe("POST /api/rappel-repos", () => {
   });
 });
 
+describe("programmerRappelRepos : base en panne", () => {
+  it("répond 500 pour que le téléphone retente (un 400 abandonnait le rappel)", async () => {
+    vi.doMock("@/lib/supabase/admin", () => ({
+      createAdminClient: () => ({ from: () => ({ upsert: async () => ({ error: { message: "panne" } }) }) }),
+    }));
+    const vraies = await vi.importActual<typeof import("@/app/actions/rappel-repos")>("@/app/actions/rappel-repos");
+    actions.programmerRappelRepos.mockImplementation(vraies.programmerRappelRepos);
+    const res = await POST(requete({ finA: new Date(Date.now() + 60_000).toISOString(), titre: "t", corps: "c" }));
+    expect(res.status).toBe(500);
+  });
+});
+
 describe("DELETE /api/rappel-repos", () => {
   it("annule le rappel", async () => {
     actions.annulerRappelRepos.mockResolvedValue({ ok: true });

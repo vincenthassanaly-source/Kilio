@@ -73,6 +73,11 @@ describe("cleDoublon", () => {
     expect(cleDoublon("  Pâtes  ")).toBe("pates");
   });
 
+  it("rapproche les ligatures et l'apostrophe typographique", () => {
+    expect(cleDoublon("Œufs")).toBe(cleDoublon("oeufs"));
+    expect(cleDoublon("Jus d’orange")).toBe(cleDoublon("jus d'orange"));
+  });
+
   it("distingue deux libellés réellement différents", () => {
     expect(cleDoublon("Lait")).not.toBe(cleDoublon("Laine"));
   });
@@ -117,6 +122,32 @@ describe("decouperLibellesMultiples", () => {
   it("refuse un libellé trop long", () => {
     const resultat = decouperLibellesMultiples("a".repeat(LONGUEUR_MAX_LIBELLE_COURSE + 1));
     expect(resultat.ok).toBe(false);
+  });
+});
+
+describe("decouperLibellesMultiples : quantités", () => {
+  const libelles = (saisie: string) => {
+    const r = decouperLibellesMultiples(saisie);
+    return r.ok ? r.libelles : r.erreur;
+  };
+
+  it("ne prend pas un nombre décimal à point pour une puce", () => {
+    expect(libelles("1.5 L de lait")).toEqual(["1.5 L de lait"]);
+    expect(libelles("1. Pain\n2) Lait")).toEqual(["Pain", "Lait"]);
+  });
+
+  it("garde la quantité avec son article", () => {
+    expect(libelles("Poulet, 700 g")).toEqual(["Poulet, 700 g"]);
+    expect(libelles("sel, Riz basmati, 1,2 kg, pain")).toEqual(["sel", "Riz basmati, 1,2 kg", "pain"]);
+    expect(libelles("Œuf, 2 pièces; eau, x6")).toEqual(["Œuf, 2 pièces", "eau, x6"]);
+  });
+
+  it("sépare toujours un article qui commence par un nombre", () => {
+    expect(libelles("lait, 6 œufs, pain")).toEqual(["lait", "6 œufs", "pain"]);
+  });
+
+  it("retire les cases à cocher collées depuis une note", () => {
+    expect(libelles("☐ Pain\n– Lait")).toEqual(["Pain", "Lait"]);
   });
 });
 
@@ -215,6 +246,30 @@ describe("classerParRayon", () => {
   it("matche un mot-clé à plusieurs mots comme sous-chaîne", () => {
     expect(classerParRayon("Papier toilette")).toBe("Hygiène/Beauté");
     expect(classerParRayon("2 kg de pommes de terre")).toBe("Fruits & légumes");
+  });
+
+  it("reconnaît les libellés avec quantité envoyés par les Menus", () => {
+    expect(classerParRayon("Poulet, 700 g")).toBe("Boucherie/Poisson/Traiteur");
+    expect(classerParRayon("Œuf, 2 pièces")).toBe("Crémerie/Fromage");
+    expect(classerParRayon("Œufs")).toBe("Crémerie/Fromage");
+  });
+
+  it.each([
+    ["Jus de pomme", "Boissons"],
+    ["Jus d'orange", "Boissons"],
+    ["Sauce tomate", "Épicerie salée"],
+    ["Chocolat au lait", "Épicerie sucrée"],
+    ["Compote de pommes", "Épicerie sucrée"],
+    ["Croquettes poulet", "Animaux"],
+    ["Yaourts aux fraises", "Crémerie/Fromage"],
+    ["Lait infantile", "Bébé"],
+    ["Lait de coco, 200 ml", "Épicerie salée"],
+    ["Eau de javel", "Entretien/Maison"],
+    ["Essuie-tout", "Entretien/Maison"],
+    ["Épinards surgelés", "Surgelés"],
+    ["2 choux-fleurs", "Fruits & légumes"],
+  ])("suit le nom de l'aliment, pas ce qui le qualifie : %s", (libelle, rayon) => {
+    expect(classerParRayon(libelle)).toBe(rayon);
   });
 
   it("renvoie 'Autres' pour un libellé sans mot-clé connu", () => {

@@ -298,6 +298,8 @@ export function TachesView() {
       ).length,
     [taches, aujourdhui, listeId]
   );
+  // Retour : quitte d'abord la sélection, puis la page.
+  useBackClose(selection, quitterSelection);
   useBackClose(filtresOuverts, () => setFiltresOuverts(false));
   const listeActive = listeId !== "toutes" ? listes.find((l) => l.id === listeId) : undefined;
   const nbReglages = nbFiltresActifs + (trie ? 1 : 0);

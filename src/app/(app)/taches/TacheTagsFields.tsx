@@ -28,7 +28,7 @@ export function TacheTagsFields({
                 type="button"
                 aria-pressed={tagIds.includes(tag.id)}
                 onClick={() => onToggle(tag.id)}
-                className={`relative inline-flex min-h-9 items-center rounded-full px-3 text-caption font-semibold transition-colors after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
+                className={`relative inline-flex min-h-9 max-w-full items-center break-all text-left rounded-full px-3 text-caption font-semibold transition-colors after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
                   tagIds.includes(tag.id) ? "bg-kcal text-on-kcal" : "bg-surface-alt text-ink-2"
                 }`}
               >

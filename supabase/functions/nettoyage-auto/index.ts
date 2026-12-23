@@ -14,12 +14,31 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-// Table, et colonne statut associée (juste pour le log/retour ; la
-// suppression se fait uniquement sur termine_le). Pas d'ordre particulier
-// requis pour les FK : on ne supprime que les items eux-mêmes (sous_taches,
-// note_items), jamais leurs parents (taches, notes), donc aucune cascade
-// n'est déclenchée par ces suppressions.
+// La suppression se fait uniquement sur termine_le. Pas d'ordre particulier requis
+// pour les clés étrangères : supprimer une tâche emporte ses sous-tâches et les
+// lignes de ses images par cascade ; ses photos, elles, vivent dans le Storage et
+// sont retirées AVANT (la cascade ne les atteint pas, elles y restaient à vie).
 const TABLES = ["taches", "sous_taches", "courses_items", "note_items"] as const;
+const BUCKET_IMAGES = "tache-images";
+const TAILLE_LOT = 100;
+
+const json = (corps: unknown, status = 200) =>
+  new Response(JSON.stringify(corps), { status, headers: { "Content-Type": "application/json" } });
+
+/** Retire du Storage les photos des tâches sur le point d'être supprimées. Rend un message en cas d'échec. */
+async function supprimerPhotosDesTaches(seuilISO: string): Promise<string | null> {
+  const { data: taches, error } = await supabase.from("taches").select("id, tache_images(url)").lt("termine_le", seuilISO);
+  if (error) return error.message;
+  const chemins = (taches ?? [])
+    .flatMap((t) => t.tache_images as { url: string }[])
+    .map((image) => image.url.split(`/${BUCKET_IMAGES}/`)[1])
+    .filter((chemin) => Boolean(chemin));
+  for (let i = 0; i < chemins.length; i += TAILLE_LOT) {
+    const { error: erreurStorage } = await supabase.storage.from(BUCKET_IMAGES).remove(chemins.slice(i, i + TAILLE_LOT));
+    if (erreurStorage) return erreurStorage.message;
+  }
+  return null;
+}
 
 Deno.serve(async () => {
   const { data: reglages, error: reglagesError } = await supabase
@@ -27,57 +46,43 @@ Deno.serve(async () => {
     .select("actif, delai_jours")
     .eq("id", 1)
     .single();
-
   if (reglagesError) {
-    return new Response(JSON.stringify({ error: reglagesError.message }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+    console.error(`[nettoyage-auto] ${reglagesError.message}`);
+    return json({ error: reglagesError.message }, 500);
   }
-
-  if (!reglages.actif) {
-    return new Response(JSON.stringify({ message: "Nettoyage désactivé." }), {
-      headers: { "Content-Type": "application/json" },
-    });
-  }
+  if (!reglages.actif) return json({ message: "Nettoyage désactivé." });
 
   const seuil = new Date();
   seuil.setDate(seuil.getDate() - reglages.delai_jours);
   const seuilISO = seuil.toISOString();
 
   const supprimes: Record<string, number> = {};
+  const erreurs: Record<string, string> = {};
 
   for (const table of TABLES) {
-    const { data, error } = await supabase
-      .from(table)
-      .delete()
-      .lt("termine_le", seuilISO)
-      .not("termine_le", "is", null)
-      .select("id");
-
-    if (error) {
-      return new Response(JSON.stringify({ error: error.message, table }), {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      });
+    if (table === "taches") {
+      // Photos non supprimées : les tâches attendent le passage de demain.
+      const erreurPhotos = await supprimerPhotosDesTaches(seuilISO);
+      if (erreurPhotos) {
+        erreurs.taches = erreurPhotos;
+        continue;
+      }
     }
-
-    supprimes[table] = data?.length ?? 0;
+    const { data, error } = await supabase.from(table).delete().lt("termine_le", seuilISO).select("id");
+    if (error) erreurs[table] = error.message;
+    else supprimes[table] = data?.length ?? 0;
   }
 
-  const { error: updateError } = await supabase
-    .from("reglages_nettoyage")
-    .update({ derniere_execution: new Date().toISOString() })
-    .eq("id", 1);
-
-  if (updateError) {
-    return new Response(JSON.stringify({ error: updateError.message }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+  if (Object.keys(erreurs).length === 0) {
+    const { error } = await supabase
+      .from("reglages_nettoyage")
+      .update({ derniere_execution: new Date().toISOString() })
+      .eq("id", 1);
+    if (error) erreurs.reglages_nettoyage = error.message;
   }
 
-  return new Response(JSON.stringify({ delaiJours: reglages.delai_jours, supprimes }), {
-    headers: { "Content-Type": "application/json" },
-  });
+  const corps = { delaiJours: reglages.delai_jours, supprimes };
+  if (Object.keys(erreurs).length === 0) return json(corps);
+  console.error(`[nettoyage-auto] ${JSON.stringify(erreurs)}`);
+  return json({ ...corps, erreurs }, 500);
 });

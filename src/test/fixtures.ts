@@ -29,6 +29,7 @@ export function makeTache(overrides: Partial<TacheAvecRelations> = {}): TacheAve
     programme_jour: false,
     recurrence_frequence: null,
     recurrence_fin: null,
+    recurrence_jour: null,
     rappel_envoye_le: null,
     rappel_minutes: null,
     rappel_reporte_jusqua: null,

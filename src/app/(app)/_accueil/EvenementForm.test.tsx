@@ -50,20 +50,21 @@ describe("EvenementForm", () => {
         rappelMinutes: null,
         recurrenceFrequence: null,
         recurrenceFin: null,
+        notes: "",
       })
     );
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
   it("garde la saisie et affiche l'erreur du serveur", async () => {
-    vi.mocked(createEvenement).mockResolvedValue({ ok: false, error: "La durée doit tenir dans la journée." });
+    vi.mocked(createEvenement).mockResolvedValue({ ok: false, error: "L'événement doit finir avant minuit : réduis la durée ou commence plus tôt." });
     const onSaved = vi.fn();
     render(<EvenementForm dateParDefaut="2026-10-04" onSaved={onSaved} />);
 
     await userEvent.type(screen.getByLabelText("Titre"), "Nuit");
     await userEvent.click(screen.getByRole("button", { name: "Ajouter" }));
 
-    expect((await screen.findByRole("alert")).textContent).toBe("La durée doit tenir dans la journée.");
+    expect((await screen.findByRole("alert")).textContent).toBe("L'événement doit finir avant minuit : réduis la durée ou commence plus tôt.");
     expect((screen.getByLabelText("Titre") as HTMLInputElement).value).toBe("Nuit");
     expect(onSaved).not.toHaveBeenCalled();
   });
@@ -107,6 +108,7 @@ describe("EvenementForm", () => {
         rappelMinutes: null,
         recurrenceFrequence: null,
         recurrenceFin: null,
+        notes: "",
       })
     );
 
@@ -123,7 +125,7 @@ describe("EvenementForm", () => {
     expect(screen.queryByLabelText("Heure")).toBeNull();
     // Rappel et répétition sont repliés par défaut.
     expect(screen.queryByLabelText("Rappel")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /Rappel et répétition/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Rappel, répétition, notes/ }));
     await userEvent.selectOptions(screen.getByLabelText("Rappel"), "1440");
     await userEvent.selectOptions(screen.getByLabelText("Répétition"), "annuel");
     await userEvent.click(screen.getByRole("button", { name: "Ajouter" }));
@@ -162,8 +164,61 @@ describe("EvenementForm", () => {
         onSaved={vi.fn()}
       />
     );
-    expect(screen.getByRole("button", { name: /Rappel et répétition/ }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: /Rappel, répétition, notes/ }).getAttribute("aria-expanded")).toBe("true");
     expect((screen.getByLabelText("Rappel") as HTMLSelectElement).value).toBe("30");
     expect((screen.getByLabelText("Répétition") as HTMLSelectElement).value).toBe("hebdomadaire");
+  });
+
+  const existant = {
+    id: "e4",
+    titre: "Dîner",
+    date: "2026-10-12",
+    dateOrigine: "2026-10-05",
+    heure: "20:00:00",
+    heure_fin: "22:00:00",
+    notes: "Apporter le vin" as string | null,
+    toute_la_journee: false,
+    rappel_minutes: null,
+    rappel_occurrence_envoyee: null,
+    recurrence_frequence: null as "hebdomadaire" | null,
+    recurrence_fin: null,
+    created_at: "2026-10-01T00:00:00Z",
+    updated_at: "2026-10-01T00:00:00Z",
+  };
+
+  it("montre les notes existantes et les renvoie telles quelles", async () => {
+    vi.mocked(updateEvenement).mockResolvedValue({ ok: true, data: undefined });
+    render(<EvenementForm evenement={existant} dateParDefaut="2026-10-04" onSaved={vi.fn()} />);
+    expect((screen.getByLabelText(/^Notes/) as HTMLTextAreaElement).value).toBe("Apporter le vin");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() =>
+      expect(updateEvenement).toHaveBeenLastCalledWith("e4", expect.objectContaining({ notes: "Apporter le vin" }))
+    );
+  });
+
+  it("prévient qu'un événement répété se modifie pour toute la série", () => {
+    render(
+      <EvenementForm evenement={{ ...existant, recurrence_frequence: "hebdomadaire" }} dateParDefaut="2026-10-04" onSaved={vi.fn()} />
+    );
+    expect(screen.getByText(/s'applique à toute la série/)).toBeTruthy();
+    expect((screen.getByLabelText("Première date") as HTMLInputElement).value).toBe("2026-10-05");
+  });
+
+  it("journée entière repassée en horaire : heure et durée utilisables, pas 00:00 et 24 h", async () => {
+    render(
+      <EvenementForm
+        evenement={{ ...existant, toute_la_journee: true, heure: "00:00:00", heure_fin: "23:59:00" }}
+        dateParDefaut="2026-10-04"
+        onSaved={vi.fn()}
+      />
+    );
+    await userEvent.click(screen.getByRole("switch", { name: "Journée entière" }));
+    expect((screen.getByLabelText("Heure") as HTMLInputElement).value).not.toBe("00:00");
+    expect(Number((screen.getByLabelText("Durée") as HTMLSelectElement).value)).toBeLessThanOrEqual(60);
+  });
+
+  it("créneau de 23:30 choisi sur la grille : la durée proposée tient avant minuit", () => {
+    render(<EvenementForm dateParDefaut="2026-10-04" heureInitiale="23:30" onSaved={vi.fn()} />);
+    expect((screen.getByLabelText("Durée") as HTMLSelectElement).value).toBe("30");
   });
 });

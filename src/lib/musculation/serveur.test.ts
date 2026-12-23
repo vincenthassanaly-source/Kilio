@@ -42,7 +42,7 @@ function payload(extra: Partial<EntrainementPayload> = {}): EntrainementPayload 
 
 describe("enregistrerEntrainement", () => {
   it("remplace l'entraînement, ses exercices et ses séries, et marque le jour d'entraînement", async () => {
-    const fake = fauxSupabase(avecCatalogue());
+    const fake = fauxSupabase(avecCatalogue((a) => (a.table === "entrainements" && a.action === "select" ? { data: { date: "2026-10-12" } } : undefined)));
 
     const resultat = await enregistrerEntrainement(fake.client as never, payload());
 
@@ -56,6 +56,11 @@ describe("enregistrerEntrainement", () => {
       type_seance: null,
       routine_id: null,
     });
+    expect(ecritures(fake.appels, "entrainement_exercices", "delete")[0].filtres).toContainEqual([
+      "eq",
+      "entrainement_id",
+      ID_ENTRAINEMENT,
+    ]);
     expect(ecritures(fake.appels, "entrainement_exercices", "upsert")[0].payload).toEqual([
       { id: CLE, entrainement_id: ID_ENTRAINEMENT, exercice_id: ID_EXERCICE, ordre: 0, repos_s: 90 },
     ]);
@@ -156,6 +161,33 @@ describe("enregistrerEntrainement", () => {
     expect(ecritures(fake.appels, "jours_entrainement")).toHaveLength(0);
   });
 
+  it.each(["entrainement_exercices", "entrainement_series"])(
+    "correction d'une séance de l'historique : un échec sur %s ne supprime rien",
+    async (table) => {
+      const fake = fauxSupabase(avecCatalogue((a) => {
+        if (a.table === "entrainements" && a.action === "select") return { data: { date: "2026-10-12" } };
+        return a.table === table && a.action !== "delete" ? { error: { message: "panne" } } : undefined;
+      }));
+
+      expect((await enregistrerEntrainement(fake.client as never, payload())).error).not.toBeNull();
+      expect(fake.appels.filter((a) => a.action === "delete")).toHaveLength(0);
+    },
+  );
+
+  it("séance déplacée à une autre date : l'ancien jour n'est plus un jour d'entraînement", async () => {
+    const fake = fauxSupabase(avecCatalogue((a) => {
+      if (a.table !== "entrainements" || a.action !== "select") return undefined;
+      return a.filtres.some((f) => f[1] === "date") ? { count: 0 } : { data: { date: "2026-10-10" } };
+    }));
+
+    await enregistrerEntrainement(fake.client as never, payload());
+
+    expect(ecritures(fake.appels, "jours_entrainement", "upsert").map((a) => a.payload)).toEqual([
+      expect.objectContaining({ date: "2026-10-12", entraine: true }),
+      expect.objectContaining({ date: "2026-10-10", entraine: false }),
+    ]);
+  });
+
   it("échoue sans rien marquer quand l'écriture de l'entraînement échoue", async () => {
     const fake = fauxSupabase(avecCatalogue((a: Appel): Reponse | undefined =>
       a.table === "entrainements" && a.action === "upsert" ? { error: { message: "boom" } } : undefined,
@@ -165,60 +197,6 @@ describe("enregistrerEntrainement", () => {
 
     expect(resultat.error).not.toBeNull();
     expect(ecritures(fake.appels, "jours_entrainement")).toHaveLength(0);
-  });
-
-  describe("correction d'une séance déjà enregistrée", () => {
-    const VIEILLE_LIGNE = "00000000-0000-4000-8000-000000000008";
-    const VIEILLE_SERIE = "00000000-0000-4000-8000-000000000009";
-    const dejaEnregistree = (date = "2026-10-12", repondre: (a: Appel) => Reponse | undefined = () => undefined) =>
-      avecCatalogue((a) => {
-        const r = repondre(a);
-        if (r) return r;
-        if (a.action !== "select") return undefined;
-        if (a.table === "entrainements") return a.terminal === "maybeSingle" ? { data: { date } } : { count: 0 };
-        if (a.table === "entrainement_exercices") return { data: [{ id: CLE }, { id: VIEILLE_LIGNE }] };
-        if (a.table === "entrainement_series") return { data: [{ id: SERIE_1 }, { id: VIEILLE_SERIE }] };
-        return undefined;
-      });
-
-    it("retire les anciennes lignes seulement après avoir écrit les nouvelles", async () => {
-      const fake = fauxSupabase(dejaEnregistree());
-
-      expect((await enregistrerEntrainement(fake.client as never, payload())).error).toBeNull();
-
-      const ordre = fake.appels.filter((a) => /^entrainement_/.test(a.table) && a.action !== "select").map((a) => `${a.table} ${a.action}`);
-      expect(ordre).toEqual([
-        "entrainement_exercices upsert",
-        "entrainement_series upsert",
-        "entrainement_series delete",
-        "entrainement_exercices delete",
-      ]);
-      expect(ecritures(fake.appels, "entrainement_series", "delete")[0].filtres).toEqual([["in", "id", [VIEILLE_SERIE]]]);
-      expect(ecritures(fake.appels, "entrainement_exercices", "delete")[0].filtres).toEqual([["in", "id", [VIEILLE_LIGNE]]]);
-    });
-
-    it("ne perd jamais la séance quand l'écriture échoue en cours de route", async () => {
-      const fake = fauxSupabase(
-        dejaEnregistree("2026-10-12", (a) =>
-          a.table === "entrainement_series" && a.action === "upsert" ? { error: { message: "coupure" } } : undefined,
-        ),
-      );
-
-      expect((await enregistrerEntrainement(fake.client as never, payload())).error).not.toBeNull();
-
-      expect(fake.appels.filter((a) => a.action === "delete")).toHaveLength(0);
-    });
-
-    it("décoche l'ancien jour quand la séance change de date et qu'il n'y reste rien", async () => {
-      const fake = fauxSupabase(dejaEnregistree("2026-10-10"));
-
-      await enregistrerEntrainement(fake.client as never, payload());
-
-      expect(ecritures(fake.appels, "jours_entrainement", "upsert").map((a) => a.payload)).toEqual([
-        expect.objectContaining({ date: "2026-10-10", entraine: false }),
-        expect.objectContaining({ date: "2026-10-12", entraine: true }),
-      ]);
-    });
   });
 });
 

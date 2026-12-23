@@ -98,3 +98,11 @@ test("coche un article : l'état est enregistré", async ({ page }) => {
     .poll(async () => (await ecritures("courses_items", "PATCH")).some((a) => a.coche === true))
     .toBe(true);
 });
+
+test("une quantité reste avec son article, rangé dans le bon rayon", async ({ page }) => {
+  const libelle = `${nom("Poulet")}, 700 g`;
+  await ouvrirAjout(page);
+  await ajouterArticle(page, libelle);
+  await expect(page.getByRole("list", { name: "Boucherie/Poisson/Traiteur" }).getByText(libelle)).toBeVisible();
+  await expect.poll(async () => (await ecritures("courses_items", "POST")).map((a) => a.libelle)).toEqual([libelle]);
+});

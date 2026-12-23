@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
@@ -59,6 +59,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
   useOnlineSync(() => {
     queryClient.invalidateQueries();
   });
+
+  // Après le premier affichage, et chargé à la demande : rien d'urgent.
+  useEffect(() => {
+    const minuteur = window.setTimeout(() => {
+      void import("@/lib/push/subscribe").then((m) => m.resynchroniserAbonnement()).catch(() => {});
+    }, 5_000);
+    return () => window.clearTimeout(minuteur);
+  }, []);
 
   // `reducedMotion="user"` (T10) : sous « Réduire les animations » du
   // système, framer-motion coupe les translations, échelles et `layout` de

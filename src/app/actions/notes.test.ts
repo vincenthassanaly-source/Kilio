@@ -138,14 +138,16 @@ describe("createNote", () => {
     // La note est déjà écrite : le cache doit être expiré même en cas d'erreur.
     expect(etat.updateTag).toHaveBeenCalled();
 
-    brancher((a) => {
+    const fake = brancher((a) => {
       if (a.table === "notes") return { data: { id: ID } };
       if (a.table === "note_items") return { error: { message: "items ko" } };
       return undefined;
     });
     expect(await createNote({ error: null }, form({ titre: "C", type: "checklist", item_libelle: "x" }))).toEqual({
-      error: "La note est créée, mais ses éléments n'ont pas pu être enregistrés.",
+      error: "La note n'a pas pu être enregistrée. Réessaie.",
     });
+    // Retirée : un nouvel essai depuis le formulaire resté ouvert ne crée pas de doublon.
+    expect(ecritures(fake.appels, "notes", "delete")[0].filtres).toEqual([["eq", "id", ID]]);
   });
 
   it("remonte l'erreur de création d'un nouveau tag", async () => {

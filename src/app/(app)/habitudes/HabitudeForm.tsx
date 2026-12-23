@@ -5,7 +5,9 @@ import { creerHabitude, modifierHabitude, type HabitudeFormState } from "@/app/a
 import type { Enums, Tables } from "@/lib/supabase/types";
 import { errorText, input, label as labelClass, primaryButton } from "@/lib/ui";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { LONGUEUR_MAX_NOM_HABITUDE } from "@/lib/habitudes/compute";
+import { LONGUEUR_MAX_NOM_HABITUDE, LONGUEUR_MAX_UNITE_HABITUDE, VALEUR_MAX_ENTREE_HABITUDE } from "@/lib/habitudes/compute";
+import { MESSAGE_HORS_LIGNE } from "@/lib/actions/runAction";
+import { isNetworkError } from "@/lib/network";
 
 // `valeurs` : la saisie renvoyée avec l'état. React 19 remet les champs non
 // contrôlés à leur valeur par défaut à la fin de l'action, même en cas d'erreur ;
@@ -32,7 +34,8 @@ export function HabitudeForm({
   onDone,
 }: {
   habitude?: Tables<"habitudes">;
-  onDone?: () => void;
+  /** Après un enregistrement réussi ; `modifiee` : les champs enregistrés d'une modification. */
+  onDone?: (modifiee?: HabitudeFormState["habitude"]) => void;
 }) {
   // Ids uniques par instance (T11) : formulaire rendu en ajout et en édition.
   const uid = useId();
@@ -42,7 +45,13 @@ export function HabitudeForm({
     for (const [cle, valeur] of formData.entries()) {
       if (typeof valeur === "string") valeurs[cle] = valeur;
     }
-    return { ...(await actionServeur(precedent, formData)), valeurs };
+    // Une exception (réseau coupé, serveur en panne) remonterait jusqu'à
+    // l'écran d'erreur et ferait perdre la saisie : elle s'affiche ici.
+    try {
+      return { ...(await actionServeur(precedent, formData)), valeurs };
+    } catch (err) {
+      return { error: isNetworkError(err) ? MESSAGE_HORS_LIGNE : "L'enregistrement a échoué. Réessaie.", valeurs };
+    }
   };
   const [state, formAction, pending] = useActionState(action, initialState);
   const saisie = state.valeurs;
@@ -54,10 +63,10 @@ export function HabitudeForm({
 
   useEffect(() => {
     if (prevPending.current && !pending && !state.error) {
-      onDone?.();
+      onDone?.(state.habitude);
     }
     prevPending.current = pending;
-  }, [pending, state.error, onDone]);
+  }, [pending, state.error, state.habitude, onDone]);
 
   return (
     <form action={formAction} className="flex flex-col gap-3">
@@ -139,6 +148,8 @@ export function HabitudeForm({
               id={`${uid}-unite`}
               name="unite"
               placeholder="verres, min…"
+              maxLength={LONGUEUR_MAX_UNITE_HABITUDE}
+              autoComplete="off"
               defaultValue={saisie?.unite ?? habitude?.unite ?? ""}
               className={input}
             />
@@ -153,6 +164,7 @@ export function HabitudeForm({
               type="number"
               inputMode="decimal"
               min="0"
+              max={VALEUR_MAX_ENTREE_HABITUDE}
               step="any"
               defaultValue={saisie?.valeur_cible ?? habitude?.valeur_cible ?? ""}
               className={input}
@@ -169,6 +181,7 @@ export function HabitudeForm({
           id={`${uid}-icone`}
           name="icone"
           placeholder="🏃"
+          autoComplete="off"
           defaultValue={saisie?.icone ?? habitude?.icone ?? ""}
           className={input}
         />

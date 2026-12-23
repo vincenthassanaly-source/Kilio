@@ -2595,6 +2595,7 @@ export type Database = {
           recurrence_frequence:
             | Database["public"]["Enums"]["frequence_recurrence"]
             | null
+          recurrence_jour: number | null
           termine_le: string | null
           titre: string
           toute_la_journee: boolean
@@ -2621,6 +2622,7 @@ export type Database = {
           recurrence_frequence?:
             | Database["public"]["Enums"]["frequence_recurrence"]
             | null
+          recurrence_jour?: number | null
           termine_le?: string | null
           titre: string
           toute_la_journee?: boolean
@@ -2647,6 +2649,7 @@ export type Database = {
           recurrence_frequence?:
             | Database["public"]["Enums"]["frequence_recurrence"]
             | null
+          recurrence_jour?: number | null
           termine_le?: string | null
           titre?: string
           toute_la_journee?: boolean

@@ -10,6 +10,7 @@ import { showToast } from "@/components/toast/toast-store";
 import { ProgressRing } from "@/components/ProgressRing";
 import { vibrate } from "@/lib/haptics";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { oublierActionsPerimees } from "@/lib/offline/perimees";
 import { CheckIcon, FlameIcon } from "@/components/icons";
 
 export const DashboardHabitItem = memo(function DashboardHabitItem({
@@ -36,14 +37,19 @@ export const DashboardHabitItem = memo(function DashboardHabitItem({
     // Sans `always`, TanStack met la mutation en pause hors ligne et le
     // repli `enqueueAction` ci-dessous n'est jamais atteint.
     networkMode: "always",
-    mutationFn: async (nouvelleValeur: number) => {
+    // `enfile` : pas de relecture du serveur tant que l'action attend en file, il
+    // rendrait l'ancien état (même garde que HabitudeCard).
+    mutationFn: async (nouvelleValeur: number): Promise<{ enfile: boolean }> => {
       vibrate();
       try {
         await enregistrerEntreeHabitude(habitude.id, date, nouvelleValeur);
+        void oublierActionsPerimees("habitudes", "enregistrerEntreeHabitude", [habitude.id, date, nouvelleValeur]);
+        return { enfile: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
         await enqueueAction("habitudes", "enregistrerEntreeHabitude", [habitude.id, date, nouvelleValeur]);
         showToast("Enregistré, sera synchronisé à la reconnexion");
+        return { enfile: true };
       }
     },
     onMutate: async (nouvelleValeur) => {
@@ -67,8 +73,8 @@ export const DashboardHabitItem = memo(function DashboardHabitItem({
       restaurerElement(queryClient, queryKeys.habitudes(date), context?.previous, habitude.id);
       showToast("Impossible de mettre à jour l'habitude.");
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.habitudes(date) });
+    onSettled: (resultat) => {
+      if (!resultat?.enfile) queryClient.invalidateQueries({ queryKey: queryKeys.habitudes(date) });
     },
   });
 

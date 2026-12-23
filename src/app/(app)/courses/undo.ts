@@ -3,6 +3,7 @@ import { restoreCourseItems, toggleCourseItem, type CourseItemARestaurer } from 
 import { queryKeys } from "@/lib/query/keys";
 import { showToast } from "@/components/toast/toast-store";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { oublierActionsPerimees } from "@/lib/offline/perimees";
 import type { Tables } from "@/lib/supabase/types";
 import { trierCommeServeur } from "@/lib/courses/compute";
 
@@ -36,6 +37,10 @@ export async function restaurerArticlesCourses(
 
   try {
     await restoreCourseItems(items);
+    // La suppression attend peut-être encore en file (connexion faible) : elle
+    // partirait après cette restauration et effacerait les articles.
+    void oublierActionsPerimees("courses", "restoreCourseItems", [items]);
+
   } catch (err) {
     if (!isNetworkError(err)) {
       showToast("Impossible d'annuler la suppression.");
@@ -61,6 +66,7 @@ export async function annulerCocheCourse(queryClient: QueryClient, id: string) {
 
   try {
     await toggleCourseItem(id, false);
+    void oublierActionsPerimees("courses", "toggleCourseItem", [id, false]);
   } catch (err) {
     if (!isNetworkError(err)) {
       showToast("Impossible d'annuler la coche.");

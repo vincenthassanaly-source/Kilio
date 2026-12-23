@@ -32,9 +32,34 @@ export function heureParis(maintenant: Date = new Date()): string {
   return formatHeure.format(maintenant).slice(0, 5);
 }
 
-/** Millisecondes restant avant le prochain minuit, heure de Paris. */
+/**
+ * Millisecondes restant avant le prochain minuit, heure de Paris. Le jour d'un
+ * changement d'heure dure 23 ou 25 heures : on lit l'heure qu'il sera vraiment à
+ * l'instant estimé et on corrige l'écart.
+ */
 export function msAvantMinuitParis(maintenant: Date = new Date()): number {
-  const [h, m, s] = formatHeure.format(maintenant).split(":").map(Number);
-  const ecoule = ((h * 60 + m) * 60 + s) * 1000 + maintenant.getMilliseconds();
-  return 24 * 60 * 60 * 1000 - ecoule;
+  const depuisMinuit = (instant: Date) => {
+    const [h, m, s] = formatHeure.format(instant).split(":").map(Number);
+    return ((h * 60 + m) * 60 + s) * 1000 + instant.getMilliseconds();
+  };
+  const JOUR_MS = 24 * 60 * 60 * 1000;
+  const estimation = JOUR_MS - depuisMinuit(maintenant);
+  const ecart = depuisMinuit(new Date(maintenant.getTime() + estimation));
+  return estimation - (ecart > JOUR_MS / 2 ? ecart - JOUR_MS : ecart);
+}
+
+/**
+ * Instant d'une heure murale de Paris (`AAAA-MM-JJ`, `HH:MM[:SS]`). Deux passes :
+ * le décalage lu à l'instant estimé peut être celui de l'autre côté du
+ * changement d'heure.
+ */
+export function instantParis(dateISO: string, heure: string): Date {
+  const [a, m, j] = dateISO.split("-").map(Number);
+  const [h, min] = heure.split(":").map(Number);
+  const mural = Date.UTC(a, m - 1, j, h, min);
+  const decalage = (ms: number) => {
+    const instant = new Date(ms);
+    return Date.parse(`${formatDate.format(instant)}T${formatHeure.format(instant)}Z`) - Math.floor(ms / 1000) * 1000;
+  };
+  return new Date(mural - decalage(mural - decalage(mural)));
 }

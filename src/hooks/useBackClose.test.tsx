@@ -79,4 +79,47 @@ describe("useBackClose", () => {
     retour();
     expect(back).not.toHaveBeenCalled();
   });
+
+  it("page quittée avec un formulaire ouvert : ne rappelle pas l'ancienne page", () => {
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    const { getByText, unmount } = render(<Fenetres />);
+    act(() => getByText("ouvrir-evenement").click());
+
+    // Onglet de la barre du bas : le routeur pousse sa propre entrée, puis la
+    // page quittée nettoie ses effets.
+    window.history.pushState({ __NA: true }, "", "/notes");
+    unmount();
+
+    expect(back).not.toHaveBeenCalled();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("refermer la première de deux fenêtres garde la seconde ouverte", () => {
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    function Deux() {
+      const [a, setA] = useState(true);
+      const [b, setB] = useState(false);
+      useBackClose(a, () => setA(false));
+      useBackClose(b, () => setB(false));
+      return (
+        <div>
+          <button onClick={() => setB(true)}>ouvrir-b</button>
+          <button onClick={() => setA(false)}>fermer-a</button>
+          <button onClick={() => setB(false)}>fermer-b</button>
+          {b && <p>fenetre-b</p>}
+        </div>
+      );
+    }
+    const { getByText, queryByText } = render(<Deux />);
+    act(() => getByText("ouvrir-b").click());
+
+    // L'entrée courante est celle de B : reculer maintenant fermerait B.
+    act(() => getByText("fermer-a").click());
+    expect(back).not.toHaveBeenCalled();
+    expect(queryByText("fenetre-b")).not.toBeNull();
+
+    // B refermée à son tour : les deux entrées partent.
+    act(() => getByText("fermer-b").click());
+    expect(back).toHaveBeenCalledTimes(2);
+  });
 });

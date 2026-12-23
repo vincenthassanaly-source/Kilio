@@ -92,6 +92,10 @@ export function parseTacheInput(formData: FormData): ParseResult {
     return { ok: false, error: "Fréquence de récurrence invalide." };
   }
 
+  if (recurrence_frequence && recurrence_fin && echeance && recurrence_fin < echeance) {
+    return { ok: false, error: "La fin de la récurrence doit être après l'échéance." };
+  }
+
   const frequence = recurrence_frequence
     ? (recurrence_frequence as Enums<"frequence_recurrence">)
     : null;
@@ -133,7 +137,9 @@ export function parseTacheInput(formData: FormData): ParseResult {
       // Une tâche "du jour" sans échéance n'aurait jamais de date à laquelle
       // le cron de suppression pourrait s'appliquer : le serveur force donc
       // l'échéance à aujourd'hui plutôt que de faire confiance au client.
-      echeance: echeance || (programme_jour ? aujourdhuiISO() : null),
+      // De même, une heure sans date ne s'afficherait nulle part et son rappel
+      // ne partirait jamais.
+      echeance: echeance || (programme_jour || (heure && !toute_la_journee) ? aujourdhuiISO() : null),
       heure: toute_la_journee ? null : heure || null,
       heure_fin: toute_la_journee ? null : heure_fin || null,
       liste_id,
@@ -150,13 +156,23 @@ export function parseTacheInput(formData: FormData): ParseResult {
   };
 }
 
+/** Nom de tag saisi : sans espaces autour ni « # » (ajouté à l'affichage). */
+export function nettoyerNomTag(brut: string): string {
+  return brut.trim().replace(/^#+\s*/, "");
+}
+
+/** Clé de comparaison de deux noms de tags : « Urgent » et « urgent » sont le même. */
+export function cleNomTag(nom: string): string {
+  return nettoyerNomTag(nom).normalize("NFC").toLocaleLowerCase("fr-FR");
+}
+
 export function parseTagFields(formData: FormData): { tagIds: string[]; nouveauxNoms: string[] } {
   const tagIds = formData.getAll("tag_ids").map(String).filter(Boolean);
   const nouveauxNoms = [
     ...new Set(
       String(formData.get("nouveaux_tags") ?? "")
         .split(",")
-        .map((n) => n.trim())
+        .map(nettoyerNomTag)
         .filter(Boolean)
     ),
   ];

@@ -140,8 +140,31 @@ export function AgendaView() {
   // ?date=AAAA-MM-JJ : deep-link depuis la recherche globale (événements).
   const [selectedDate, setSelectedDate] = useState<Date>(() => {
     const dateParam = searchParams.get("date");
-    return dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? parseISODate(dateParam) : startOfToday();
+    const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? parseISODate(dateParam) : null;
+    // Date impossible dans un lien (« 2026-13-45 ») : aujourd'hui, pas une page en erreur.
+    return date && !Number.isNaN(date.getTime()) ? date : startOfToday();
   });
+  // App laissée ouverte : à minuit (ou au retour au premier plan le lendemain),
+  // l'agenda resté sur « aujourd'hui » suit le nouveau jour. Un autre jour choisi
+  // ne bouge pas.
+  const [aujourdhui, setAujourdhui] = useState(() => startOfToday().getTime());
+  useEffect(() => {
+    const majJour = () => {
+      const nouveau = startOfToday();
+      if (nouveau.getTime() === aujourdhui) return;
+      setAujourdhui(nouveau.getTime());
+      setSelectedDate((d) => (d.getTime() === aujourdhui ? nouveau : d));
+    };
+    const auRetour = () => {
+      if (!document.hidden) majJour();
+    };
+    const minuteur = window.setInterval(majJour, 60_000);
+    document.addEventListener("visibilitychange", auRetour);
+    return () => {
+      window.clearInterval(minuteur);
+      document.removeEventListener("visibilitychange", auRetour);
+    };
+  }, [aujourdhui]);
   const [fabOpen, setFabOpen] = useState(false);
   // Menu du FAB unique (Tâche / Événement), fermé au tap extérieur et à Échap.
   const [menuAjoutOpen, setMenuAjoutOpen] = useState(false);
@@ -209,6 +232,8 @@ export function AgendaView() {
       // enchaînement de re-rendus.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedDate(parseISODate(cible.echeance!));
+      // La carte en surbrillance n'existe que dans la vue Jour.
+      setVueChoisie("jour");
       setTacheEnSurbrillanceId(cible.id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -304,7 +329,9 @@ export function AgendaView() {
         return suivant;
       });
     supprimerAvecAnnulation({
-      texte: `« ${evenement.titre} » supprimé`,
+      texte: evenement.recurrence_frequence
+        ? `« ${evenement.titre} » supprimé, avec toutes ses dates`
+        : `« ${evenement.titre} » supprimé`,
       ariaLabel: `Annuler la suppression de « ${evenement.titre} »`,
       masquer: () => setEvenementsMasques((m) => new Set(m).add(evenement.id)),
       restaurer: retirer,

@@ -19,6 +19,7 @@ import { CASCADES_SPORT, fixturesSport } from "./sport-fixtures.mjs";
 
 const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54321);
 const LATENCY_MS = Number(process.env.MOCK_SUPABASE_LATENCY_MS ?? 400);
+const MAX_LIGNES = 1000;
 
 const fixtures = {
   // Même contenu que la ligne réelle (vérifié via Supabase MCP le 2026-09-24) :
@@ -237,6 +238,19 @@ Object.assign(fixtures, fixturesSport);
 // des clés étrangères, uniquement si la requête les demande dans `select`.
 const pick = (table, id) => (id ? fixtures[table]?.find((r) => r.id === id) ?? null : null);
 const RELATIONS = {
+  menus_repas: {
+    aliment: (r) => pick("aliments", r.aliment_id),
+    recette: (r) => {
+      const recette = pick("recettes", r.recette_id);
+      return (
+        recette && {
+          ...recette,
+          recette_ingredients: ingredientsDe(recette.id),
+          recette_ingredients_libres: (fixtures.recette_ingredients_libres ?? []).filter((i) => i.recette_id === recette.id),
+        }
+      );
+    },
+  },
   journal_repas: {
     aliment: (r) => pick("aliments", r.aliment_id),
     recette: (r) => {
@@ -398,7 +412,13 @@ function matchOr(row, raw) {
     return matchOne(row, part.slice(0, dot), part.slice(dot + 1));
   });
 }
-const MAX_ROWS = 1000;
+// Valeurs par défaut des colonnes (DEFAULT en base) que l'app n'envoie pas à la
+// création : sans elles, une ligne créée pendant un test disparaît des lectures filtrées.
+const DEFAUTS = {
+  habitudes: { actif: true, archivee_le: null },
+  courses_items: { coche: false, termine_le: null },
+  menus_repas: { mange: false, journal_repas_id: null },
+};
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 function applyFilters(rows, params) {
   let out = rows;
@@ -516,12 +536,6 @@ function officineRpc(nom, a) {
   return null;
 }
 
-// Valeurs par défaut des colonnes, comme Postgres à l'insertion : sans elles, un menu
-// ajouté n'était ni « mangé » ni « à manger » et les filtres `.eq("mange", false)` l'écartaient.
-const VALEURS_PAR_DEFAUT = {
-  menus_repas: { mange: false, journal_repas_id: null },
-};
-
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
 
@@ -566,7 +580,7 @@ const server = http.createServer(async (req, res) => {
     // `offset` est indispensable : fetchAllRows pagine par .range(), sans lui la
     // lecture relit sans fin la première page (audit officine, constat Compta).
     // Comme PostgREST, 1000 lignes au plus par réponse, sans erreur au-delà.
-    result = rows.slice(offset, offset + Math.min(Number.isFinite(limit) ? limit : MAX_ROWS, MAX_ROWS));
+    result = rows.slice(offset, offset + Math.min(Number.isFinite(limit) ? limit : MAX_LIGNES, MAX_LIGNES));
     // Les lignes jointes portent aussi des jetons de date : withToday s'applique après la jointure.
     result = withToday(withRelations(table, result, params.get("select")));
   } else {
@@ -586,7 +600,7 @@ const server = http.createServer(async (req, res) => {
         id: randomUUID(),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-        ...VALEURS_PAR_DEFAUT[table],
+        ...DEFAUTS[table],
         ...row,
       }));
       // Un upsert sans `on_conflict` (supabase-js : clé primaire implicite)

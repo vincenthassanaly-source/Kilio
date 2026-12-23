@@ -264,7 +264,7 @@ export function WeekView({
               {/* Coin haut-gauche collé en haut comme les en-têtes de jour : les heures
                   défilent dessous au lieu d'apparaître à côté des en-têtes. */}
               <div className="sticky top-0 z-10 h-11 border-b border-line bg-surface" />
-              <div className="border-b border-line/60" style={{ height: UNSCHEDULED_BAND_HEIGHT }} />
+              <div className="sticky top-11 z-10 border-b border-line/60 bg-surface" style={{ height: UNSCHEDULED_BAND_HEIGHT }} />
               <TimeGutter zoom={zoom} />
             </div>
 
@@ -317,7 +317,9 @@ export function WeekView({
                     tabIndex={-1}
                     aria-hidden
                     onClick={() => onSelectDay(day)}
-                    className="flex flex-wrap items-center gap-0.5 overflow-hidden border-b border-line/60 px-0.5 py-0.5"
+                    // Collante sous l'en-tête : la grille s'ouvre à l'heure courante, la
+                    // bande (journée entière, sans heure) serait sinon toujours hors de vue.
+                    className="sticky top-11 z-10 flex flex-wrap items-center gap-0.5 overflow-hidden border-b border-line/60 bg-surface px-0.5 py-0.5"
                     style={{ height: UNSCHEDULED_BAND_HEIGHT }}
                   >
                     {dayColumnWidth < COLONNE_TITRES_MIN_PX ? (

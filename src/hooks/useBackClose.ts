@@ -2,6 +2,53 @@
 
 import { useEffect, useId, useRef } from "react";
 
+type EtatHistorique = { backCloseToken?: string } | null;
+
+function tokenCourant(): string | undefined {
+  return (window.history.state as EtatHistorique)?.backCloseToken;
+}
+
+// Entrées poussées par toutes les instances du hook, de la plus ancienne à la
+// plus récente. `fermee` : couche refermée par l'interface alors qu'une autre,
+// ouverte après elle, est encore là. Son entrée est au milieu de l'historique :
+// elle ne peut être retirée qu'une fois celles du dessus parties.
+const pile: { token: string; fermee: boolean }[] = [];
+// Un `history.back()` déclenché ici dont le popstate n'est pas encore arrivé.
+let retourEnAttente = false;
+
+function reculer() {
+  retourEnAttente = true;
+  history.back();
+}
+
+function depilerFermees() {
+  while (pile.at(-1)?.fermee) {
+    pile.pop();
+    reculer();
+  }
+}
+
+function retirer(token: string) {
+  const i = pile.findIndex((e) => e.token === token);
+  if (i !== -1) pile.splice(i, 1);
+}
+
+/** Couche refermée par l'interface, ou page quittée. */
+function fermerCouche(token: string) {
+  const couche = pile.find((e) => e.token === token);
+  if (!couche) return;
+  // L'app a navigué entre-temps (onglet de la barre du bas touché avec un
+  // formulaire ouvert) : l'entrée courante est celle de la nouvelle page.
+  // Reculer annulerait cette navigation.
+  if (!tokenCourant()) {
+    retirer(token);
+    for (const e of pile.filter((e) => e.fermee)) retirer(e.token);
+    return;
+  }
+  couche.fermee = true;
+  depilerFermees();
+}
+
 /**
  * Keeps a UI layer (a sheet, a speed dial, ...) in sync with the browser
  * history so the hardware/OS back button closes it instead of leaving the
@@ -28,13 +75,19 @@ export function useBackClose(active: boolean, onBack: () => void) {
   useEffect(() => {
     if (!active) return;
 
-    history.pushState({ backCloseToken: token }, "");
+    // Page retrouvée par le bouton Retour, couche restée ouverte : l'entrée
+    // est déjà là, en pousser une seconde demanderait un Retour de trop.
+    if (retourEnAttente || tokenCourant() !== token) {
+      history.pushState({ backCloseToken: token }, "");
+    }
+    retirer(token);
+    pile.push({ token, fermee: false });
     pushedRef.current = true;
 
     return () => {
       if (pushedRef.current) {
         pushedRef.current = false;
-        history.back();
+        fermerCouche(token);
       }
     };
   }, [active, token]);
@@ -47,16 +100,36 @@ export function useBackClose(active: boolean, onBack: () => void) {
   useEffect(() => {
     function handlePopState() {
       if (!pushedRef.current) return;
-      const current = window.history.state as { backCloseToken?: string } | null;
-      if (current?.backCloseToken !== token) {
-        pushedRef.current = false;
-        onBackRef.current();
-      }
+      const courant = tokenCourant();
+      if (courant === token) return;
+      // Une couche ouverte par-dessus est toujours là : la nôtre reste ouverte.
+      const rang = pile.findIndex((e) => e.token === token);
+      if (rang !== -1 && pile.findIndex((e) => e.token === courant) > rang) return;
+      pushedRef.current = false;
+      retirer(token);
+      onBackRef.current();
     }
 
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, [token]);
+}
+
+// Un seul écouteur pour tout le module : saute les entrées des couches déjà refermées quand Retour ramène dessus.
+// En capture : passe avant les écouteurs des instances.
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "popstate",
+    () => {
+      retourEnAttente = false;
+      const rang = pile.findIndex((e) => e.token === tokenCourant());
+      if (rang !== -1 && pile[rang].fermee) {
+        pile.splice(rang, 1);
+        reculer();
+      }
+    },
+    true
+  );
 }
 
 /**

@@ -51,7 +51,8 @@ describe("creerTacheRapide", () => {
     const res = await creerTacheRapide(client, { titre: "  Appeler  ", notes: "  détail  ", note_id: "N1" });
 
     expect(res).toEqual({ ok: true, id: "T9" });
-    expect(eq).toHaveBeenCalledWith("liste_id", "L1");
+    // Ordre commun à toutes les listes (vue « Tout ») : pas de filtre par liste.
+    expect(eq).not.toHaveBeenCalled();
     expect(insert).toHaveBeenCalledWith({
       titre: "Appeler",
       notes: "détail",
