@@ -55,8 +55,8 @@ export function HuilesAccueil() {
                 </span>
                 <span className={addCardTitre}>Ajouter une huile essentielle</span>
               </button>
-              {/* Pas d'AnimatePresence : HuileEditeur appelle history.back() à son démontage, qui doit
-                  précéder le router.push vers la nouvelle fiche. */}
+              {/* Pas d'AnimatePresence : le démontage (et son history.back()) doit suivre tout de suite
+                  la création, l'ouverture de la nouvelle fiche l'attend. */}
               {ajout && <HuileEditeur huiles={snapshot.huiles} onClose={() => setAjout(false)} />}
 
               {snapshot.huiles.length === 0 ? (

@@ -120,3 +120,27 @@ test("réorganiser la grille Plus est visible au rechargement", async ({ page, b
   await deplacerTuile(page, "/taches", "/agenda");
   expect(await grillePlus(browser)).toEqual(avant);
 });
+
+test("un module déjà dans la barre échange sa place, sans doublon", async ({ page, browser }) => {
+  await epingler(page, "/taches", "/agenda");
+  expect(await barreDuBas(browser, "/notes")).toEqual(["/", "/taches", "/agenda", "/notes", "/plus"]);
+  // Remise en état dans un contexte neuf (cache HTTP du navigateur, voir en tête).
+  const contexte = await browser.newContext();
+  await epingler(await contexte.newPage(), "/agenda", "/taches");
+  await contexte.close();
+  expect(await barreDuBas(browser, "/notes")).toEqual(["/", "/agenda", "/taches", "/notes", "/plus"]);
+});
+
+test("la poignée « Réorganiser » déplace une tuile au clavier", async ({ page }) => {
+  await page.goto("/plus?edition=1");
+  const hrefs = () => page.locator("a[data-nav-edit-tile]").evaluateAll((l) => l.map((a) => a.getAttribute("href")));
+  const poignee = page.getByRole("button", { name: "Réorganiser « Agenda »" });
+  await expect(poignee).toBeVisible();
+  const avant = await hrefs();
+  await poignee.focus();
+  for (const touche of ["Space", "ArrowDown", "Space"]) {
+    await page.keyboard.press(touche);
+    await page.waitForTimeout(300);
+  }
+  await expect.poll(hrefs).not.toEqual(avant);
+});

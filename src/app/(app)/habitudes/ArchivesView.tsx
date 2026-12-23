@@ -7,6 +7,8 @@ import { fr } from "date-fns/locale";
 import { desarchiverHabitude, getHabitudesArchivees } from "@/app/actions/habitudes";
 import { queryKeys } from "@/lib/query/keys";
 import { parseISODate } from "@/lib/date/iso";
+import { reafficherElement } from "@/lib/actions/elementsMasques";
+import { TYPE_MASQUE_HABITUDE } from "@/lib/habitudes/compute";
 import { runAction } from "@/lib/actions/runAction";
 import type { Tables } from "@/lib/supabase/types";
 import { ErrorInline } from "@/components/ErrorInline";
@@ -23,7 +25,7 @@ import { ArchivesSkeleton } from "./HabitudesSkeleton";
 export function ArchivesView() {
   const queryClient = useQueryClient();
   const [enCours, setEnCours] = useState<string | null>(null);
-  const { data: archivees = [], isLoading, isError, refetch } = useQuery({
+  const { data: archivees = [], isLoading, isError: echecLecture, refetch } = useQuery({
     queryKey: queryKeys.habitudesArchivees,
     queryFn: getHabitudesArchivees,
     staleTime: 0,
@@ -38,10 +40,15 @@ export function ArchivesView() {
     setEnCours(null);
     if (!resultat.ok) return;
     showToast(`Habitude « ${habitude.nom} » désarchivée`);
+    // Masquée depuis son archivage dans cette session : à réafficher.
+    reafficherElement(TYPE_MASQUE_HABITUDE, habitude.id);
     // Elle quitte les archives et revient dans Aujourd'hui (toutes dates confondues).
     void queryClient.invalidateQueries({ queryKey: queryKeys.habitudesArchivees });
     void queryClient.invalidateQueries({ queryKey: ["habitudes"] });
   }
+
+  // Relecture en échec : la liste déjà affichée reste à l'écran.
+  const isError = echecLecture && archivees.length === 0;
 
   if (isLoading) return <ArchivesSkeleton />;
   if (isError) {

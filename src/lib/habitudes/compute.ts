@@ -2,9 +2,24 @@ import { shiftDate } from "@/lib/date/iso";
 
 // Bornes de saisie (formulaire + Server Actions).
 export const LONGUEUR_MAX_NOM_HABITUDE = 80;
+export const LONGUEUR_MAX_UNITE_HABITUDE = 20;
 // Borne haute d'une valeur du jour (quantifiée) : large (pas, minutes, ml…)
 // mais rejette une faute de frappe à 9 chiffres.
 export const VALEUR_MAX_ENTREE_HABITUDE = 100_000;
+
+/** Type des habitudes masquées (archivage annulable) dans le store `elementsMasques`. */
+export const TYPE_MASQUE_HABITUDE = "habitude";
+
+// L'icône vit dans un anneau de 34 px : un seul caractère visible (un emoji
+// composé, drapeau ou famille, compte pour un), ou rien.
+export function iconeValide(icone: string): boolean {
+  return [...new Intl.Segmenter("fr", { granularity: "grapheme" }).segment(icone)].length <= 1;
+}
+
+// Nombre tel qu'on l'écrit en français : 2.5 devient « 2,5 ».
+export function formaterValeur(valeur: number): string {
+  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+}
 
 // Message d'erreur d'une valeur du jour, ou `null` si elle est acceptable.
 export function erreurValeurEntree(valeur: number): string | null {

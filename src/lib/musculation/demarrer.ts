@@ -6,9 +6,28 @@ import { ecrireBrouillon } from "./brouillon";
 import { brouillonPourRefaire, type EntrainementDetail } from "./historique";
 import { exerciceDepuisRoutine, type RoutineDetail } from "./routines";
 import type { RecordsExercice } from "./stats";
-import { creerBrouillon, REPOS_PAR_DEFAUT_S, type Brouillon, type NouvelExercice, type SeriePrecedente } from "./seance";
+import { creerBrouillon, nomSeanceParDefaut, REPOS_PAR_DEFAUT_S, type Brouillon, type NouvelExercice, type SeriePrecedente } from "./seance";
 
 const NB_SERIES_PAR_DEFAUT = 3;
+/** Au-delà, on s'entraîne sans ces repères : sur un réseau qui ne répond pas, la requête pourrait durer une minute. */
+const DELAI_REPERES_MS = 4_000;
+
+/** Résultat de `charger`, ou `{}` s'il échoue ou tarde trop : jamais d'exception ni d'attente sans fin. */
+async function ouRienVite<T>(charger: () => Promise<Record<string, T>>): Promise<Record<string, T>> {
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      charger(),
+      new Promise<Record<string, T>>((resolve) => {
+        minuteur = setTimeout(() => resolve({}), DELAI_REPERES_MS);
+      }),
+    ]);
+  } catch {
+    return {};
+  } finally {
+    clearTimeout(minuteur);
+  }
+}
 
 /**
  * Dernières séries de chaque exercice (repère « Précédent » et préremplissage).
@@ -17,11 +36,7 @@ const NB_SERIES_PAR_DEFAUT = 3;
  */
 async function chargerPrecedents(ids: string[]): Promise<Record<string, SeriePrecedente[]>> {
   if (ids.length === 0) return {};
-  try {
-    return await getDernieresSeries(ids);
-  } catch {
-    return {};
-  }
+  return ouRienVite(() => getDernieresSeries(ids));
 }
 
 /**
@@ -30,16 +45,7 @@ async function chargerPrecedents(ids: string[]): Promise<Record<string, SeriePre
  */
 async function chargerRecords(ids: string[]): Promise<Record<string, RecordsExercice>> {
   if (ids.length === 0) return {};
-  try {
-    return await getRecordsExercices(ids);
-  } catch {
-    return {};
-  }
-}
-
-function nomParDefaut(maintenant: Date): string {
-  const jour = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris" });
-  return `Séance du ${jour.format(maintenant)}`;
+  return ouRienVite(() => getRecordsExercices(ids));
 }
 
 /** Exercice du catalogue, prêt à ajouter à une séance en cours. */
@@ -62,7 +68,7 @@ export async function exerciceDepuisCatalogue(exercice: ExerciceCatalogue): Prom
 export async function demarrerSeanceVide(): Promise<Brouillon> {
   const maintenant = new Date();
   const brouillon = creerBrouillon({
-    nom: nomParDefaut(maintenant),
+    nom: nomSeanceParDefaut(maintenant),
     routineId: null,
     maintenant: maintenant.toISOString(),
     exercices: [],

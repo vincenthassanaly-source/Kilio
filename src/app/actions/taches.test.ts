@@ -13,10 +13,13 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => etat.client })
 
 import {
   annulerCochage,
+  createTag,
   deleteTache,
   deplacerTaches,
   enregistrerOrdreTaches,
   planifierTache,
+  reordonnerListes,
+  reordonnerSousTaches,
   reporterTaches,
   restaurerPlanification,
   restaurerTaches,
@@ -78,6 +81,42 @@ describe("setTacheFait", () => {
     expect(sous.filtres).toContainEqual(["eq", "tache_id", ID1]);
   });
 
+  it("mensuelle du 31 : retient le jour voulu, puis l'oublie une fois revenue au 31", async () => {
+    vi.setSystemTime(new Date("2026-02-01T10:00:00Z"));
+    const fake = brancher((a) =>
+      a.action === "select"
+        ? { data: { echeance: "2026-01-31", recurrence_frequence: "mensuel", recurrence_fin: null, recurrence_jour: null } }
+        : undefined
+    );
+    await setTacheFait(ID1, true);
+    expect(ecritures(fake.appels, "taches", "update")[0].payload).toMatchObject({ echeance: "2026-02-28", recurrence_jour: 31 });
+
+    const suite = brancher((a) =>
+      a.action === "select"
+        ? { data: { echeance: "2026-02-28", recurrence_frequence: "mensuel", recurrence_fin: null, recurrence_jour: 31 } }
+        : undefined
+    );
+    await setTacheFait(ID1, true);
+    expect(ecritures(suite.appels, "taches", "update")[0].payload).toMatchObject({ echeance: "2026-03-31", recurrence_jour: null });
+  });
+
+  it("mensuelle du 31 : la coche passe même si la colonne `recurrence_jour` n'existe pas encore", async () => {
+    vi.setSystemTime(new Date("2026-02-01T10:00:00Z"));
+    const fake = brancher((a) => {
+      if (a.action === "select") return { data: { echeance: "2026-01-31", recurrence_frequence: "mensuel", recurrence_fin: null } };
+      return a.payload && "recurrence_jour" in (a.payload as object)
+        ? { error: { message: "colonne inconnue", code: "PGRST204" } }
+        : undefined;
+    });
+    await setTacheFait(ID1, true);
+    expect(ecritures(fake.appels, "taches", "update").at(-1)!.payload).toEqual({
+      fait: false,
+      echeance: "2026-02-28",
+      rappel_envoye_le: null,
+      rappel_reporte_jusqua: null,
+    });
+  });
+
   it("ignore une coche rejouée dont l'échéance observée n'est plus celle du serveur", async () => {
     const fake = brancher((a) =>
       a.action === "select"
@@ -89,6 +128,14 @@ describe("setTacheFait", () => {
 
     expect(ecritures(fake.appels, "taches")).toHaveLength(0);
     expect(etat.revalidatePath).toHaveBeenCalledWith("/taches");
+  });
+
+  it("tâche supprimée entre-temps : ne fait rien et n'échoue pas (la file hors ligne avance)", async () => {
+    const fake = brancher((a) =>
+      a.action === "select" ? (a.terminal === "single" ? { error: { message: "0 rows" } } : { data: null }) : undefined
+    );
+    await expect(setTacheFait(ID1, true)).resolves.toBeUndefined();
+    expect(ecritures(fake.appels, "taches")).toHaveLength(0);
   });
 
   it("lève l'erreur de lecture, de mise à jour et de réinitialisation des sous-tâches", async () => {
@@ -152,6 +199,14 @@ describe("annulerCochage", () => {
       echeance: null,
       rappel_envoye_le: null, rappel_reporte_jusqua: null,
     });
+  });
+
+  it("recoche les sous-tâches que la récurrence avait décochées", async () => {
+    const fake = brancher();
+    expect(await annulerCochage(ID1, false, "2026-10-09", [ID2])).toMatchObject({ ok: true });
+    const [sous] = ecritures(fake.appels, "sous_taches", "update");
+    expect(sous.payload).toEqual({ fait: true });
+    expect(sous.filtres).toEqual([["eq", "tache_id", ID1], ["in", "id", [ID2]]]);
   });
 
   it("renvoie l'erreur Supabase au lieu de lever", async () => {
@@ -327,4 +382,35 @@ describe("enregistrerOrdreTaches", () => {
     brancher(() => ({ error: { message: "ko" } }));
     await expect(enregistrerOrdreTaches([{ id: ID1, ordre: 0 }])).rejects.toThrow("ko");
   });
+});
+
+describe("réordonnancement d'un cran", () => {
+  const ORDRES_EGAUX = [
+    { id: ID1, ordre: 0 },
+    { id: ID2, ordre: 0 },
+  ];
+  const ordresEcrits = (appels: Parameters<typeof ecritures>[0], table: string) =>
+    ecritures(appels, table, "update").map((a) => [a.filtres[0][2], (a.payload as { ordre: number }).ordre]);
+
+  it("déplace même quand les ordres enregistrés sont égaux (échange sans effet avant)", async () => {
+    const fake = brancher((a) => (a.action === "select" ? { data: ORDRES_EGAUX } : undefined));
+    expect(await reordonnerSousTaches(LISTE, ID1, "bas")).toEqual({ ok: true, data: undefined });
+    expect(ordresEcrits(fake.appels, "sous_taches")).toEqual([[ID1, 1]]);
+    await reordonnerListes(ID1, "bas");
+    expect(ordresEcrits(fake.appels, "listes_taches")).toEqual([[ID1, 1]]);
+  });
+
+  it("ordres distincts : échange les deux voisins, sans toucher au reste", async () => {
+    const fake = brancher((a) =>
+      a.action === "select" ? { data: [{ id: ID1, ordre: 0 }, { id: ID2, ordre: 1 }, { id: LISTE, ordre: 2 }] } : undefined
+    );
+    await reordonnerListes(ID2, "haut");
+    expect(ordresEcrits(fake.appels, "listes_taches")).toEqual([[ID2, 0], [ID1, 1]]);
+  });
+});
+
+it("un tag créé rafraîchit la page « Gérer les listes »", async () => {
+  brancher((a) => (a.action === "insert" ? { data: { id: ID1 } } : undefined));
+  await createTag({ error: null }, (() => { const f = new FormData(); f.set("nom", "Balcon"); f.set("couleur", "#0369a1"); return f; })());
+  expect(etat.revalidatePath).toHaveBeenCalledWith("/taches/listes");
 });

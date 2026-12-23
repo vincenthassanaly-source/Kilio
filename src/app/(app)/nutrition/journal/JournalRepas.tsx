@@ -8,6 +8,7 @@ import { removeJournalEntry, updateJournalEntry } from "@/app/actions/journal";
 import { Modal } from "@/components/Modal";
 import { showToast } from "@/components/toast/toast-store";
 import { useBackClose } from "@/hooks/useBackClose";
+import { useMasques } from "@/lib/actions/elementsMasques";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { addNutrition, zeroNutrition, type Nutrition } from "@/lib/nutrition/compute";
 import type { JourType } from "@/lib/nutrition/planning";
@@ -35,6 +36,7 @@ export function JournalRepas({
   date,
   estAujourdhui = true,
   jourType,
+  jourLibre = false,
   objectifs,
 }: {
   entries: JournalEntryView[];
@@ -42,11 +44,15 @@ export function JournalRepas({
   date: string;
   estAujourdhui?: boolean;
   jourType?: JourType;
+  /** Jour libre : la limite kcal est suspendue, rien n'est signalé en dépassement. */
+  jourLibre?: boolean;
   /** Réglage des objectifs (ObjectifForm), placé sous le résumé. */
   objectifs?: ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const [masques, setMasques] = useState<ReadonlySet<string>>(() => new Set());
+  // Store partagé, pas un état local : en changeant de jour puis en revenant avant la fin
+  // du délai d'annulation, un repas supprimé réapparaissait.
+  const masques = useMasques("journal-repas");
   const [edition, setEdition] = useState<JournalEntryView | null>(null);
   useBackClose(edition !== null, () => setEdition(null));
   const visibles = entries.filter((e) => !masques.has(e.id));
@@ -66,13 +72,7 @@ export function JournalRepas({
     supprimerAvecAnnulation({
       texte: `${nom} supprimé du Carnet alimentaire`,
       ariaLabel: `Annuler la suppression de ${nom}`,
-      masquer: () => setMasques((m) => new Set(m).add(id)),
-      restaurer: () =>
-        setMasques((m) => {
-          const suivant = new Set(m);
-          suivant.delete(id);
-          return suivant;
-        }),
+      masque: { type: "journal-repas", id },
       supprimer: () => removeJournalEntry(id),
       erreur: `Impossible de supprimer ${nom}. Réessaie.`,
       onSupprime: rafraichir,
@@ -85,7 +85,7 @@ export function JournalRepas({
         <h2 className={sectionTitle}>
           Résumé du jour{jourType ? ` · ${TYPE_JOUR[jourType]}` : ""}
         </h2>
-        <ResumeJour consomme={consomme} cible={cible} estAujourdhui={estAujourdhui} jourType={jourType} />
+        <ResumeJour consomme={consomme} cible={cible} estAujourdhui={estAujourdhui} jourType={jourType} jourLibre={jourLibre} />
         {objectifs}
       </div>
 

@@ -12,8 +12,8 @@ describe("LegendeStatuts", () => {
       .map((li) => li.textContent);
     expect(items).toEqual([
       "Cibles atteintes",
-      "Dépassement léger",
-      "Dépassement net",
+      "Écart léger",
+      "Écart net",
       "Journée en cours",
       "Jour libre",
       "Sans saisie",

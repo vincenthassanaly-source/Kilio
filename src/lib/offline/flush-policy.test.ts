@@ -5,20 +5,20 @@ describe("decisionApresEchec", () => {
   const action = { module: "taches", action_name: "setTacheFait", payload: ["t1", true] };
   const T0 = Date.parse("2026-10-26T10:00:00.000Z");
 
-  it("garde l'action tant que le premier échec date de moins de 10 min, même au 3e échec", () => {
+  it("garde l'action tant que le premier échec date de moins de 24 h, même au 3e échec", () => {
     const decision = decisionApresEchec(
       { ...action, tentatives: 2, premier_echec_le: new Date(T0).toISOString() },
       false,
-      T0 + 2 * 60_000
+      T0 + 2 * 3_600_000
     );
     expect(decision).toMatchObject({ type: "reessayer_plus_tard", tentatives: 3 });
   });
 
-  it("abandonne au 3e échec une fois 10 min écoulées depuis le premier", () => {
+  it("abandonne au 3e échec une fois 24 h écoulées depuis le premier", () => {
     const decision = decisionApresEchec(
       { ...action, tentatives: 2, premier_echec_le: new Date(T0).toISOString() },
       false,
-      T0 + 10 * 60_000
+      T0 + 24 * 3_600_000
     );
     expect(decision).toEqual({ type: "abandonner_et_continuer" });
   });

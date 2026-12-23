@@ -26,14 +26,17 @@ function MacroBar({
   consomme,
   cible,
   color,
+  suspendu,
 }: {
   label: string;
   consomme: number;
   cible: number;
   color: string;
+  /** Jour libre : pas d'alerte. */
+  suspendu: boolean;
 }) {
   const pct = cible > 0 ? Math.min(100, Math.round((consomme / cible) * 100)) : 0;
-  const sev = severiteDepassement(consomme, cible);
+  const sev = suspendu ? "ok" : severiteDepassement(consomme, cible);
   const barColor = couleurSeverite(sev, color);
   const texteClass =
     sev === "marque" ? "font-bold text-alert" : sev === "leger" ? "font-semibold text-warning" : "text-ink-3";
@@ -64,6 +67,7 @@ export function ResumeJour({
   cible,
   estAujourdhui = true,
   jourType,
+  jourLibre = false,
 }: {
   consomme: Nutrition;
   cible: Nutrition | null;
@@ -71,6 +75,8 @@ export function ResumeJour({
   estAujourdhui?: boolean;
   /** Type du jour affiché, pour nommer l'objectif manquant. */
   jourType?: JourType;
+  /** Limite kcal suspendue : ni alerte ni « restantes », comme dans Menus et le Bilan. */
+  jourLibre?: boolean;
 }) {
   if (!cible) {
     const manquant =
@@ -83,13 +89,14 @@ export function ResumeJour({
   }
 
   const reste = cible.kcal - consomme.kcal;
-  const kcalSeverite = severiteDepassement(consomme.kcal, cible.kcal);
+  const kcalSeverite = jourLibre ? "ok" : severiteDepassement(consomme.kcal, cible.kcal);
   const kcalPct = cible.kcal > 0 ? Math.min(100, Math.round((consomme.kcal / cible.kcal) * 100)) : 0;
   const kcalOffset = CIRCUMFERENCE * (1 - kcalPct / 100);
-  const resteLabel =
-    reste >= 0
-      ? `${Math.round(reste)} kcal restantes ${estAujourdhui ? "aujourd'hui" : "sur la journée"}`
-      : `${Math.round(-reste)} kcal au-dessus de l'objectif`;
+  const resteLabel = jourLibre
+    ? "Jour libre : limite kcal suspendue"
+    : reste >= 0
+      ? `${Math.round(reste).toLocaleString("fr-FR")} kcal restantes ${estAujourdhui ? "aujourd'hui" : "sur la journée"}`
+      : `${Math.round(-reste).toLocaleString("fr-FR")} kcal au-dessus de l'objectif`;
   const resteTexteClass =
     kcalSeverite === "marque" ? "text-alert" : kcalSeverite === "leger" ? "text-warning" : "text-ink-2";
 
@@ -115,16 +122,16 @@ export function ResumeJour({
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5">
             <div className="font-display text-display font-semibold tabular-nums text-ink">
-              {Math.round(consomme.kcal)}
+              {Math.round(consomme.kcal).toLocaleString("fr-FR")}
             </div>
-            <div className="text-micro tabular-nums text-ink-3">/ {Math.round(cible.kcal)} kcal</div>
+            <div className="text-micro tabular-nums text-ink-3">/ {Math.round(cible.kcal).toLocaleString("fr-FR")} kcal</div>
           </div>
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <p className={`mb-0.5 text-small font-semibold tabular-nums ${resteTexteClass}`}>{resteLabel}</p>
-          <MacroBar label="Protéines" consomme={consomme.proteines} cible={cible.proteines} color="var(--accent-protein)" />
-          <MacroBar label="Glucides" consomme={consomme.glucides} cible={cible.glucides} color="var(--accent-carbs)" />
-          <MacroBar label="Lipides" consomme={consomme.lipides} cible={cible.lipides} color="var(--accent-fat)" />
+          <MacroBar label="Protéines" consomme={consomme.proteines} cible={cible.proteines} color="var(--accent-protein)" suspendu={jourLibre} />
+          <MacroBar label="Glucides" consomme={consomme.glucides} cible={cible.glucides} color="var(--accent-carbs)" suspendu={jourLibre} />
+          <MacroBar label="Lipides" consomme={consomme.lipides} cible={cible.lipides} color="var(--accent-fat)" suspendu={jourLibre} />
         </div>
       </div>
     </div>

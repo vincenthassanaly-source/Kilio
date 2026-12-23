@@ -39,10 +39,26 @@ describe("listerEntrainements", () => {
     expect(requete.modificateurs).toContainEqual(["limit", 30]);
   });
 
+  it("plus de 1000 séries : aucune n'est perdue (plafond de PostgREST)", async () => {
+    const lignes = Array.from({ length: 120 }, (_, i) => ({ id: `l${i}`, entrainement_id: "e" }));
+    const series = lignes.flatMap((l) =>
+      Array.from({ length: 12 }, (_, ordre) => ({ entrainement_exercice_id: l.id, ordre, type_serie: "normale", poids_kg: 10, reps: 1 })),
+    );
+    const fake = fauxSupabase((a) => {
+      if (a.table === "entrainements") return { data: [{ id: "e", titre: "S", date: "2026-10-12", duree_s: 60, type_seance: null }] };
+      if (a.table === "entrainement_exercices") return { data: lignes };
+      const ids = a.filtres.find((f) => f[0] === "in")![2] as string[];
+      const [, de, a_] = (a.modificateurs.find((m) => m[0] === "range") ?? ["range", 0, 999]) as [string, number, number];
+      return { data: series.filter((s) => ids.includes(s.entrainement_exercice_id)).slice(de, a_ + 1) };
+    });
+    const [seance] = await listerEntrainements(fake.client as never, 200);
+    expect(seance.volume).toBe(1440 * 10);
+  });
+
   it("borne la limite et renvoie [] sans séance", async () => {
     const fake = fauxSupabase();
     expect(await listerEntrainements(fake.client as never, 100000)).toEqual([]);
-    expect(fake.appels[0].modificateurs).toContainEqual(["limit", 200]);
+    expect(fake.appels[0].modificateurs).toContainEqual(["limit", 1000]);
     expect(fake.appels).toHaveLength(1);
   });
 

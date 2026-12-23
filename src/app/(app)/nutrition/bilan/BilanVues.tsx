@@ -176,8 +176,8 @@ export function CalendrierMois({ jours }: { jours: JourBilan[] }) {
 export function LegendeStatuts() {
   const exemples: { jour: Pick<JourBilan, "statut" | "gravite">; libelle: string }[] = [
     { jour: { statut: "reussi", gravite: null }, libelle: "Cibles atteintes" },
-    { jour: { statut: "rate", gravite: "leger" }, libelle: "Dépassement léger" },
-    { jour: { statut: "rate", gravite: "marque" }, libelle: "Dépassement net" },
+    { jour: { statut: "rate", gravite: "leger" }, libelle: "Écart léger" },
+    { jour: { statut: "rate", gravite: "marque" }, libelle: "Écart net" },
     { jour: { statut: "en_cours", gravite: null }, libelle: "Journée en cours" },
     { jour: { statut: "libre", gravite: null }, libelle: "Jour libre" },
     { jour: { statut: "vide", gravite: null }, libelle: "Sans saisie" },

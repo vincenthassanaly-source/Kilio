@@ -50,6 +50,11 @@ export function cleDoublon(libelle: string): string {
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
+    // Ligatures et apostrophe typographique, que NFD ne décompose pas : « Œufs »
+    // et « oeufs », « l’eau » et « l'eau » sont le même article.
+    .replace(/œ/g, "oe")
+    .replace(/æ/g, "ae")
+    .replace(/’/g, "'")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -67,10 +72,18 @@ export const PLAFOND_ARTICLES_COURSES = 30;
  * observé en production (32 caractères). */
 export const LONGUEUR_MAX_LIBELLE_COURSE = 100;
 
-// Motif des puces/cases collées depuis une note ("- ", "• ", "* ", "[ ] ",
-// "[x] ", "1. ", "2) ") en tête d'un segment, à retirer avant de le garder
-// comme libellé.
-const PUCE_RE = /^\s*(?:[-•*]|\[\s*[xX]?\s*\]|\d+[.)])\s*/;
+// Motif des puces/cases collées depuis une note ("- ", "• ", "* ", "☐ ",
+// "[ ] ", "[x] ", "1. ", "2) ") en tête d'un segment, à retirer avant de le
+// garder comme libellé. Un numéro suivi d'un chiffre n'est pas une puce :
+// « 1.5 L de lait » devenait « 5 L de lait ».
+const PUCE_RE = /^\s*(?:[-–—•*☐☑☒✓✔□]|\[\s*[xX]?\s*\]|\d+[.)](?!\d))\s*/;
+
+// Segment qui n'est qu'une quantité (« 700 g », « 1,2 kg », « 2 pièces »,
+// « x6 ») : il complète l'article qui précède. C'est la forme des libellés
+// envoyés par les Menus (« Poulet, 700 g »), qu'une suggestion ou un
+// copier-coller remet dans le champ.
+const QUANTITE_SEULE_RE =
+  /^(?:[x×]\s*\d+|\d+(?:[.,/]\d+)?\s*(?:g|gr|kg|mg|ml|cl|dl|l|litres?|pi[eè]ces?|sachets?|bo[iî]tes?|paquets?|bouteilles?|tranches?|gousses?|pinc[ée]es?|bottes?|pots?|briques?|lots?))$/i;
 
 // Sépare un segment sur les virgules, SAUF une virgule directement entourée
 // de deux chiffres ("1,5 L de lait" reste un seul article) : protège
@@ -92,7 +105,8 @@ export type ResultatDecoupageLibelles =
 
 /** Découpe une saisie libre en plusieurs libellés d'articles : sur les
  * retours à la ligne et les `;` toujours, sur la virgule sauf entre deux
- * chiffres (`decouperVirgules`), en retirant les puces/cases collées depuis
+ * chiffres (`decouperVirgules`) ou devant une simple quantité (« lait, 2 L »
+ * reste un article, voir `QUANTITE_SEULE_RE`), en retirant les puces/cases collées depuis
  * une note (`nettoyerSegment`) et les entrées vides. Dédoublonne à
  * l'intérieur du lot par `cleDoublon` (garde la première occurrence,
  * casse d'origine). Un lot vide (saisie ne contenant que des séparateurs)
@@ -104,11 +118,19 @@ export function decouperLibellesMultiples(saisie: string): ResultatDecoupageLibe
   const segmentsBruts: string[] = [];
   for (const ligne of saisie.split(/\n+/)) {
     for (const partie of ligne.split(/;+/)) {
-      segmentsBruts.push(...decouperVirgules(partie));
+      let precedent = -1;
+      for (const segment of decouperVirgules(partie).map(nettoyerSegment)) {
+        if (precedent >= 0 && QUANTITE_SEULE_RE.test(segment)) {
+          segmentsBruts[precedent] += `, ${segment}`;
+          precedent = -1;
+        } else if (segment) {
+          precedent = segmentsBruts.push(segment) - 1;
+        }
+      }
     }
   }
 
-  const nettoyes = segmentsBruts.map(nettoyerSegment).filter((s) => s.length > 0);
+  const nettoyes = segmentsBruts.filter((s) => s.length > 0);
 
   const clesVues = new Set<string>();
   const libelles: string[] = [];
@@ -255,126 +277,126 @@ export function suggererArticles(
 export const RAYON_AUTRES = "Autres";
 
 /** Dictionnaire de classification par rayon, dans l'ordre de parcours d'un
- * supermarché type. Brouillon de départ validé avec Vincent (voir le
- * `shape` de cette fonctionnalité dans la conversation) : à affiner au fil
- * de l'usage réel plutôt qu'à considérer comme figé. Chaque mot-clé est
- * comparé à `cleDoublon(libelle)` (accents/casse/espaces déjà normalisés) :
- * un mot-clé sans espace doit correspondre à un mot ENTIER du libellé
- * (jamais une sous-chaîne, pour éviter par exemple qu'« huile » matche un
- * libellé contenant seulement « huileux ») ; un mot-clé à plusieurs mots
- * (ex. « papier toilette ») est cherché comme sous-chaîne du libellé
- * normalisé en entier. Le premier rayon dont un mot-clé correspond
- * l'emporte — l'ordre du tableau ci-dessous ne fixe donc pas seulement
- * l'ordre d'affichage, mais aussi la priorité en cas d'ambiguïté. */
+ * supermarché type (c'est l'ordre d'affichage). À affiner au fil de l'usage
+ * réel plutôt qu'à considérer comme figé. Mots-clés sans accent ni ponctuation
+ * (voir `motsDe`), au singulier ou au pluriel : le « s » ou « x » final est
+ * toléré. Un mot-clé ne correspond qu'à des mots ENTIERS du libellé (« riz » ne
+ * reconnaît pas « chorizo »). Une expression passe devant le mot seul qu'elle
+ * contient (« eau de javel » n'est pas une boisson) : voir `classerParRayon`. */
 const RAYONS: { nom: string; motsCles: string[] }[] = [
   {
     nom: "Fruits & légumes",
     motsCles: [
-      "pomme", "pommes", "poire", "poires", "banane", "bananes", "orange", "oranges",
-      "clementine", "clementines", "mandarine", "mandarines", "citron", "citrons",
-      "raisin", "raisins", "fraise", "fraises", "framboise", "framboises",
-      "abricot", "abricots", "peche", "peches", "prune", "prunes", "kiwi", "kiwis",
-      "ananas", "mangue", "mangues", "avocat", "avocats", "tomate", "tomates",
-      "salade", "salades", "laitue", "carotte", "carottes", "pomme de terre",
-      "pommes de terre", "patate", "patates", "oignon", "oignons", "ail", "echalote", "echalotes",
-      "poireau", "poireaux", "courgette", "courgettes", "aubergine", "aubergines",
-      "poivron", "poivrons", "concombre", "concombres", "champignon", "champignons",
-      "brocoli", "brocolis", "chou", "choux", "epinard", "epinards", "haricot",
-      "haricots", "radis", "betterave", "betteraves", "persil", "basilic",
-      "coriandre", "menthe",
+      "pomme", "poire", "banane", "orange", "clementine", "mandarine", "citron", "pamplemousse",
+      "raisin", "fraise", "framboise", "myrtille", "cerise", "abricot", "peche", "nectarine", "prune", "figue",
+      "kiwi", "ananas", "mangue", "melon", "pasteque", "avocat", "tomate", "salade", "laitue", "roquette", "mache",
+      "endive", "carotte", "pomme de terre", "pommes de terre", "patate", "oignon", "ail", "echalote", "poireau",
+      "courgette", "courge", "potiron", "butternut", "aubergine", "poivron", "piment", "concombre", "champignon",
+      "brocoli", "chou", "epinard", "haricot", "radis", "navet", "fenouil", "celeri", "betterave", "asperge",
+      "artichaut", "persil", "basilic", "coriandre", "ciboulette", "menthe", "gingembre", "fruit", "legume",
     ],
   },
   {
     nom: "Boulangerie",
-    motsCles: ["pain", "baguette", "baguettes", "croissant", "croissants", "brioche", "biscotte", "biscottes", "viennoiserie", "viennoiseries", "pain de mie"],
+    motsCles: ["pain", "baguette", "croissant", "brioche", "biscotte", "viennoiserie", "tarte"],
   },
   {
     nom: "Boucherie/Poisson/Traiteur",
     motsCles: [
-      "poulet", "boeuf", "bœuf", "porc", "veau", "agneau", "steak", "steaks",
-      "saucisse", "saucisses", "saucisson", "jambon", "lardons", "chorizo",
-      "merguez", "poisson", "saumon", "thon", "crevette", "crevettes",
-      "cabillaud", "truite", "sole", "rillettes", "terrine",
+      "poulet", "dinde", "canard", "lapin", "boeuf", "porc", "veau", "agneau", "viande", "steak",
+      "saucisse", "saucisson", "jambon", "bacon", "lardon", "chorizo", "merguez", "poisson", "saumon", "thon",
+      "crevette", "cabillaud", "colin", "truite", "sole", "rillette", "terrine",
     ],
   },
   {
     nom: "Crémerie/Fromage",
     motsCles: [
-      "lait", "yaourt", "yaourts", "fromage", "fromages", "beurre", "creme",
-      "oeuf", "oeufs", "mozzarella", "gruyere", "comte", "camembert", "chevre",
-      "faisselle", "skyr", "margarine",
+      "lait", "yaourt", "fromage", "beurre", "creme", "oeuf", "mozzarella", "parmesan", "feta", "gruyere", "emmental",
+      "comte", "camembert", "chevre", "faisselle", "skyr", "margarine", "pate feuilletee", "pate brisee", "pate a pizza",
     ],
   },
   {
     nom: "Épicerie salée",
     motsCles: [
-      "pates", "riz", "quinoa", "semoule", "lentilles", "farine", "huile",
-      "vinaigre", "sel", "poivre", "epices", "sauce", "sauces", "bouillon",
-      "conserve", "conserves", "cafe", "the", "tisane", "chips", "olives",
-      "cornichons", "moutarde", "mayonnaise", "ketchup",
+      "pates", "spaghetti", "coquillette", "riz", "quinoa", "semoule", "couscous", "boulgour", "lentille", "farine",
+      "pois chiche", "petit pois", "petits pois", "haricots rouges", "mais", "huile", "vinaigre", "sel", "poivre", "epice", "curry",
+      "pate de curry", "paprika", "cumin", "sauce", "coulis", "pulpe de tomate", "concentre de tomate", "bouillon",
+      "conserve", "lait de coco", "cafe", "the", "tisane", "chips", "olive", "cornichon", "moutarde", "mayonnaise",
+      "ketchup", "noix", "amande", "cacahuete",
     ],
   },
   {
     nom: "Épicerie sucrée",
     motsCles: [
-      "sucre", "chocolat", "confiture", "miel", "biscuits", "gateau", "gateaux",
-      "cereales", "compote", "compotes", "bonbons",
+      "sucre", "chocolat", "confiture", "miel", "biscuit", "gateau", "cereale", "compote", "bonbon", "levure",
+      "pate a tartiner", "beurre de cacahuete",
     ],
   },
   {
     nom: "Surgelés",
-    motsCles: ["surgele", "surgeles", "glace", "glaces", "sorbet", "sorbets", "nuggets"],
+    motsCles: ["glace", "sorbet", "nuggets"],
   },
   {
     nom: "Boissons",
-    motsCles: ["eau", "jus", "soda", "coca", "limonade", "vin", "biere", "bieres", "champagne"],
+    motsCles: ["eau", "jus", "soda", "coca", "limonade", "sirop", "vin", "biere", "champagne", "lait d amande", "lait d avoine", "lait de soja"],
   },
   {
     nom: "Hygiène/Beauté",
     motsCles: [
-      "savon", "gel douche", "shampoing", "dentifrice", "brosse a dents",
-      "deodorant", "papier toilette", "mouchoirs", "coton", "rasoir",
-      "tampons", "serviettes hygieniques",
+      "savon", "gel douche", "shampoing", "dentifrice", "brosse a dents", "deodorant", "creme solaire", "creme hydratante",
+      "papier toilette", "mouchoir", "coton", "rasoir", "tampon", "serviettes hygieniques",
     ],
   },
   {
     nom: "Entretien/Maison",
     motsCles: [
-      "lessive", "adoucissant", "eponge", "eponges", "sac poubelle",
-      "sacs poubelle", "liquide vaisselle", "javel", "nettoyant", "sopalin",
-      "essuie tout", "allumettes", "piles", "ampoule", "ampoules",
+      "lessive", "adoucissant", "eponge", "sac poubelle", "sacs poubelle", "liquide vaisselle", "lave vaisselle",
+      "javel", "eau de javel", "nettoyant", "sopalin", "essuie tout", "papier cuisson", "papier aluminium",
+      "allumette", "pile", "ampoule",
     ],
   },
   {
     nom: "Bébé",
-    motsCles: ["couches", "couche", "lait infantile", "petit pot", "petits pots", "lingettes bebe"],
+    motsCles: ["couche", "lait infantile", "petit pot", "petits pots", "lingettes bebe"],
   },
   {
     nom: "Animaux",
-    motsCles: ["croquettes", "patee", "litiere"],
+    motsCles: ["croquette", "patee", "litiere"],
   },
 ];
 
-/** Classe un libellé d'article dans un rayon selon `RAYONS` (premier
- * mot-clé qui correspond, dans l'ordre du tableau), ou `RAYON_AUTRES` si
- * aucun ne correspond. Fonction pure, aucune saisie de rayon requise côté
- * utilisateur — respecte la décision produit « libellé texte libre
- * uniquement ». */
-export function classerParRayon(libelle: string): string {
-  const normalise = cleDoublon(libelle);
-  const mots = normalise.split(" ").filter(Boolean);
+/** Libellé réduit à ses mots, entourés d'espaces : « Poulet, 700 g » (envoi
+ * depuis les Menus) contient bien le mot « poulet ». */
+function motsDe(libelle: string): string {
+  return ` ${cleDoublon(libelle).replace(/[^a-z0-9]+/g, " ").trim()} `;
+}
 
+/** Classe un libellé d'article dans un rayon, ou `RAYON_AUTRES` si aucun
+ * mot-clé ne correspond. En français l'aliment vient avant ce qui le qualifie
+ * (« jus de pomme », « sauce tomate », « chocolat au lait ») : le mot-clé le
+ * plus à gauche l'emporte, et à position égale le plus long (« lait infantile »
+ * devant « lait »). Un article « surgelé » va aux Surgelés quel qu'il soit.
+ * Fonction pure, aucune saisie de rayon requise côté utilisateur. */
+export function classerParRayon(libelle: string): string {
+  const mots = motsDe(libelle);
+  if (mots.includes(" surgele")) return "Surgelés";
+
+  let meilleur = { nom: RAYON_AUTRES, position: Infinity, longueur: 0 };
   for (const { nom, motsCles } of RAYONS) {
     for (const motCle of motsCles) {
-      const motCleNormalise = cleDoublon(motCle);
-      const correspond = motCleNormalise.includes(" ")
-        ? normalise.includes(motCleNormalise)
-        : mots.includes(motCleNormalise);
-      if (correspond) return nom;
+      const positions = ["", "s", "x"].map((fin) => mots.indexOf(` ${motCle}${fin} `)).filter((p) => p >= 0);
+      if (positions.length === 0) continue;
+      const position = Math.min(...positions);
+      if (
+        position < meilleur.position ||
+        (position === meilleur.position && motCle.length > meilleur.longueur)
+      ) {
+        meilleur = { nom, position, longueur: motCle.length };
+      }
     }
   }
 
-  return RAYON_AUTRES;
+  return meilleur.nom;
 }
 
 export type SectionRayon = { rayon: string; items: Tables<"courses_items">[] };

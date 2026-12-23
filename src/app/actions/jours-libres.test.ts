@@ -52,6 +52,7 @@ describe("poserJourLibre", () => {
     expect(await poserJourLibre("2026-10-15")).toEqual({ ok: true, data: undefined });
     expect(ecritures(fake.appels, "jours_libres", "insert")[0].payload).toEqual({ date: "2026-10-15" });
     expect(etat.revalidatePath).toHaveBeenCalledWith("/nutrition/bilan");
+    expect(etat.revalidatePath).toHaveBeenCalledWith("/nutrition/menus");
   });
 
   it.each([

@@ -10,7 +10,7 @@ import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { failServeur } from "@/lib/actions/erreur-serveur";
 import { aujourdhuiISO } from "@/lib/date/recurrence";
 import { estUuid } from "@/lib/uuid";
-import type { Tables } from "@/lib/supabase/types";
+import type { Tables, TablesUpdate } from "@/lib/supabase/types";
 import {
   appliquerCochage,
   cochageDejaApplique,
@@ -20,6 +20,8 @@ import { calculerHeureFin } from "@/lib/evenements/compute";
 import {
   DATE_REGEX,
   champDuree,
+  cleNomTag,
+  nettoyerNomTag,
   parseTacheInput,
   parseTagFields,
   type TacheFormState,
@@ -71,13 +73,26 @@ async function resolveTagIds(
   const ids = new Set(tagIds);
 
   if (nouveauxNoms.length > 0) {
+    // Déjà là à la casse près : on le réutilise plutôt que d'en créer un jumeau.
+    const { data: existants, error: lectureError } = await supabase.from("tags").select("id, nom");
+    if (lectureError) throw new Error(lectureError.message);
+    const parCle = new Map((existants ?? []).map((t) => [cleNomTag(t.nom), t.id]));
+    const aCreer = new Map<string, string>();
+    for (const nom of nouveauxNoms) {
+      const cle = cleNomTag(nom);
+      const id = parCle.get(cle);
+      if (id) ids.add(id);
+      else if (!aCreer.has(cle)) aCreer.set(cle, nom);
+    }
+    if (aCreer.size === 0) return [...ids];
+
     // upsert sur le nom (unique) : si le tag existe déjà, on récupère son id
     // au lieu d'en recréer un, pour permettre la "création à la volée" sans
     // dupliquer un tag déjà présent.
     const { data, error } = await supabase
       .from("tags")
       .upsert(
-        nouveauxNoms.map((nom) => ({ nom })),
+        [...aCreer.values()].map((nom) => ({ nom })),
         { onConflict: "nom" }
       )
       .select("id");
@@ -110,10 +125,10 @@ export async function createTache(
 
   const supabase = createAdminClient();
 
+  // `ordre` est commun à toutes les listes : la vue « Tout » les mélange.
   const { data: derniere } = await supabase
     .from("taches")
     .select("ordre")
-    .eq("liste_id", parsed.value.liste_id)
     .order("ordre", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -135,7 +150,9 @@ export async function createTache(
     ),
   ]);
 
-  if (error) return { error: error.message };
+  if (error) {
+    return { error: failServeur("createTache", error, "Impossible d'ajouter la tâche. Réessaie.").error };
+  }
 
   // À partir d'ici la tâche existe. Un échec des étapes secondaires (tags,
   // images) ne doit plus être renvoyé comme une erreur de formulaire : le
@@ -185,17 +202,20 @@ export async function updateTache(
 
   const { data: existante, error: fetchError } = await supabase
     .from("taches")
-    .select("echeance, heure, rappel_minutes")
+    .select("*")
     .eq("id", id)
     .single();
-  if (fetchError) return { error: fetchError.message };
+  if (fetchError) {
+    return { error: failServeur("updateTache", fetchError, "Impossible de relire la tâche. Réessaie.").error };
+  }
 
   // Un rappel déjà envoyé ne doit pas rester "acquis" si la tâche est
   // déplacée à une nouvelle heure : sans ça, une tâche repoussée ne
   // renverrait plus jamais de rappel.
   const rappelObsolete =
     existante.echeance !== parsed.value.echeance ||
-    existante.heure !== parsed.value.heure ||
+    // La base rend « 09:00:00 », le formulaire « 09:00 ».
+    (existante.heure?.slice(0, 5) ?? null) !== (parsed.value.heure?.slice(0, 5) ?? null) ||
     existante.rappel_minutes !== parsed.value.rappel_minutes;
 
   // resolveTagIds ne dépend que de formData, pas du résultat de la mise à
@@ -209,6 +229,8 @@ export async function updateTache(
         ...parsed.value,
         ...champDuree(parsed.duree),
         ...(rappelObsolete ? { rappel_envoye_le: null, rappel_reporte_jusqua: null } : {}),
+        // Nouvelle échéance choisie à la main : elle fait foi pour la suite.
+        ...(existante.recurrence_jour && existante.echeance !== parsed.value.echeance ? { recurrence_jour: null } : {}),
       })
       .eq("id", id),
     resolveTagIds(supabase, tagIds, nouveauxNoms).then(
@@ -217,7 +239,9 @@ export async function updateTache(
     ),
   ]);
 
-  if (error) return { error: error.message };
+  if (error) {
+    return { error: failServeur("updateTache", error, "Impossible d'enregistrer la tâche. Réessaie.").error };
+  }
 
   // La mise à jour principale est appliquée : quelle que soit la suite, les
   // données ont changé et les chemins du module doivent être revalidés. Une
@@ -229,7 +253,8 @@ export async function updateTache(
     await syncTachesTags(supabase, id, tagsResult.resolvedTagIds);
   } catch (tagError) {
     revalidateTachesPaths();
-    return { error: tagError instanceof Error ? tagError.message : "Erreur lors des tags." };
+    console.error("updateTache : échec de l'enregistrement des tags", tagError);
+    return { error: "Tâche enregistrée, sauf les tags. Réessaie." };
   }
 
   // Suppression différée des images retirées dans le formulaire : elle n'a
@@ -242,21 +267,16 @@ export async function updateTache(
     await supprimerImagesDeTache(supabase, id, imageIds);
   } catch (suppressionError) {
     revalidateTachesPaths();
-    return {
-      error:
-        suppressionError instanceof Error
-          ? suppressionError.message
-          : "Erreur lors de la suppression des images.",
-    };
+    console.error("updateTache : échec de la suppression des images", suppressionError);
+    return { error: "Tâche enregistrée, mais une image n'a pas pu être supprimée. Réessaie." };
   }
 
   try {
     await uploadTacheImages(id, formData);
   } catch (imageError) {
     revalidateTachesPaths();
-    return {
-      error: imageError instanceof Error ? imageError.message : "Erreur lors de l'envoi des images.",
-    };
+    console.error("updateTache : échec de l'envoi des images", imageError);
+    return { error: "Tâche enregistrée, mais l'envoi des images a échoué. Réessaie." };
   }
 
   revalidateTachesPaths();
@@ -356,11 +376,19 @@ export async function setTacheFait(id: string, fait: boolean, echeanceObservee?:
 
   const { data, error: fetchError } = await supabase
     .from("taches")
-    .select("echeance, recurrence_frequence, recurrence_fin")
+    // `*` : `recurrence_jour` peut manquer tant que sa migration n'est pas
+    // appliquée ; la nommer ferait échouer toute coche.
+    .select("*")
     .eq("id", id)
-    .single();
+    .maybeSingle();
 
   if (fetchError) throw new Error(fetchError.message);
+  // Supprimée entre-temps (coche rejouée au retour du réseau, vieille
+  // notification) : plus rien à cocher, ce n'est pas une panne à retenter.
+  if (!data) {
+    revalidateTachesPaths();
+    return;
+  }
 
   if (cochageDejaApplique(data, fait, echeanceObservee)) {
     revalidateTachesPaths();
@@ -369,14 +397,20 @@ export async function setTacheFait(id: string, fait: boolean, echeanceObservee?:
 
   const resultat = appliquerCochage(data, fait, aujourdhuiISO());
 
-  const { error } = await supabase
-    .from("taches")
-    .update({
-      fait: resultat.fait,
-      echeance: resultat.echeance,
-      ...(resultat.occurrenceAvancee ? { rappel_envoye_le: null, rappel_reporte_jusqua: null } : {}),
-    })
-    .eq("id", id);
+  // Écrit seulement s'il change : hors fins de mois, la colonne n'est jamais touchée.
+  const jourVoulu = resultat.recurrenceJour ?? null;
+  const jourChange = resultat.occurrenceAvancee && jourVoulu !== (data.recurrence_jour ?? null);
+  const etat = {
+    fait: resultat.fait,
+    echeance: resultat.echeance,
+    ...(resultat.occurrenceAvancee ? { rappel_envoye_le: null, rappel_reporte_jusqua: null } : {}),
+  };
+  const ecrire = (champs: TablesUpdate<"taches">) => supabase.from("taches").update(champs).eq("id", id);
+
+  let { error } = await ecrire(jourChange ? { ...etat, recurrence_jour: jourVoulu } : etat);
+  // Colonne inconnue de la base (migration pas encore appliquée) : la coche
+  // passe quand même, sans retenir le jour voulu.
+  if (error?.code === "PGRST204") ({ error } = await ecrire(etat));
   if (error) throw new Error(error.message);
 
   if (resultat.occurrenceAvancee) {
@@ -406,21 +440,32 @@ export async function deleteTache(id: string) {
 
 // Annule une coche : remet `fait` et l'échéance telles que l'écran les
 // montrait avant. Pour une récurrente, cocher avait avancé l'échéance : la
-// restaurer évite de perdre l'occurrence. (Les sous-tâches remises à zéro par
-// l'avance d'occurrence ne sont pas restaurées.) Sans échéance fournie, seule
-// la case change.
+// restaurer évite de perdre l'occurrence. `sousTachesFaites` : les sous-tâches
+// que l'avance d'occurrence avait décochées, à recocher. Sans échéance fournie,
+// seule la case change.
 export async function annulerCochage(
   id: string,
   fait: boolean,
-  echeance?: string | null
+  echeance?: string | null,
+  sousTachesFaites: string[] = []
 ): Promise<ActionResult> {
-  if (!estUuid(id)) return fail("Tâche introuvable.");
+  if (!estUuid(id) || !sousTachesFaites.every(estUuid)) return fail("Tâche introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase
     .from("taches")
     .update({ fait, ...(echeance !== undefined ? { echeance, rappel_envoye_le: null, rappel_reporte_jusqua: null } : {}) })
     .eq("id", id);
   if (error) return failServeur("annulerCochage", error, "Impossible de mettre à jour la tâche. Réessaie.");
+  if (sousTachesFaites.length > 0) {
+    const { error: sousTachesError } = await supabase
+      .from("sous_taches")
+      .update({ fait: true })
+      .eq("tache_id", id)
+      .in("id", sousTachesFaites);
+    if (sousTachesError) {
+      return failServeur("annulerCochage", sousTachesError, "Impossible de recocher les sous-tâches. Réessaie.");
+    }
+  }
   revalidateTachesPaths();
   return ok();
 }
@@ -451,8 +496,8 @@ export async function reporterTaches(ids: string[], echeance: string): Promise<A
   return ok();
 }
 
-// Déplace plusieurs tâches vers une liste, à la suite de ses tâches actuelles
-// (en conservant leur ordre relatif).
+// Déplace plusieurs tâches vers une liste, à la suite de toutes les tâches
+// (`ordre` est commun aux listes), en conservant leur ordre relatif.
 export async function deplacerTaches(ids: string[], listeId: string): Promise<ActionResult> {
   const valides = idsValides(ids);
   if (!valides) return fail("Sélection invalide.");
@@ -463,7 +508,6 @@ export async function deplacerTaches(ids: string[], listeId: string): Promise<Ac
     supabase
       .from("taches")
       .select("ordre")
-      .eq("liste_id", listeId)
       .order("ordre", { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -593,9 +637,9 @@ export async function supprimerTaches(ids: string[]): Promise<ActionResult> {
 // dans TasksList (remplace l'ancien système de flèches ↑/↓ par échange de
 // voisin, cf. historique git : ambigu dès que le voisin visuel n'était pas
 // le voisin logique, ex. tâche archivée masquée). Le client recalcule déjà
-// l'ordre séquentiel par liste_id à partir de la position visuelle post-drop
-// (voir TasksList.tsx) et ne transmet que les tâches dont l'ordre a
-// effectivement changé.
+// l'ordre de toutes les tâches actives à partir de la position visuelle
+// post-drop (`renumeroterApresGlisser`) et ne transmet que celles dont l'ordre
+// a effectivement changé.
 export async function enregistrerOrdreTaches(updates: { id: string; ordre: number }[]) {
   if (updates.length === 0) return;
 
@@ -818,6 +862,22 @@ export async function getComptesTachesParListe(): Promise<ComptesParListe> {
   return lireComptesTachesParListe(createAdminClient());
 }
 
+// Déplace un élément d'un cran et renvoie les seuls `ordre` à réécrire. Échanger
+// deux valeurs ne faisait rien quand elles étaient égales : on renumérote.
+function ordresApresDeplacement(
+  elements: { id: string; ordre: number }[],
+  index: number,
+  voisinIndex: number
+): { id: string; ordre: number }[] {
+  const suite = [...elements];
+  [suite[index], suite[voisinIndex]] = [suite[voisinIndex], suite[index]];
+  const base = Math.min(...elements.map((e) => e.ordre));
+  const aEcrire = suite.flatMap((e, i) => (e.ordre === base + i ? [] : [{ id: e.id, ordre: base + i }]));
+  // L'élément déplacé d'abord, puis ceux qu'il décale.
+  const deplace = elements[index].id;
+  return [...aEcrire.filter((e) => e.id === deplace), ...aEcrire.filter((e) => e.id !== deplace)];
+}
+
 export async function reordonnerListes(id: string, direction: "haut" | "bas") {
   const supabase = createAdminClient();
 
@@ -835,16 +895,14 @@ export async function reordonnerListes(id: string, direction: "haut" | "bas") {
   const voisinIndex = direction === "haut" ? index - 1 : index + 1;
   if (voisinIndex < 0 || voisinIndex >= listes.length) return;
 
-  const actuelle = listes[index];
-  const voisine = listes[voisinIndex];
+  const resultats = await Promise.all(
+    ordresApresDeplacement(listes, index, voisinIndex).map((e) =>
+      supabase.from("listes_taches").update({ ordre: e.ordre }).eq("id", e.id)
+    )
+  );
+  const echec = resultats.find((r) => r.error)?.error;
 
-  const [{ error: err1 }, { error: err2 }] = await Promise.all([
-    supabase.from("listes_taches").update({ ordre: voisine.ordre }).eq("id", actuelle.id),
-    supabase.from("listes_taches").update({ ordre: actuelle.ordre }).eq("id", voisine.id),
-  ]);
-
-  if (err1) throw new Error(err1.message);
-  if (err2) throw new Error(err2.message);
+  if (echec) throw new Error(echec.message);
 
   // `/taches` ne montre pas les listes avec leurs contrôles de réordonnancement
   // — la page réellement affichée quand ce bouton est cliqué est
@@ -871,20 +929,35 @@ export async function getListes(): Promise<Tables<"listes_taches">[]> {
 
 export type TagFormState = { error: string | null };
 
+// Message d'échec d'écriture d'un tag. 23505 : le nom est unique en base.
+function erreurTag(contexte: string, error: { message: string; code?: string }, nom: string): TagFormState {
+  if (error.code === "23505") return { error: messageTagDejaPris(nom) };
+  return { error: failServeur(contexte, error, "Impossible d'enregistrer le tag. Réessaie.").error };
+}
+
+const messageTagDejaPris = (nom: string) => `Un tag « ${nom} » existe déjà. Choisis un autre nom.`;
+
+async function tagDejaPris(supabase: SupabaseClient, nom: string, idExclu?: string): Promise<boolean> {
+  const { data } = await supabase.from("tags").select("id, nom");
+  return (data ?? []).some((t) => t.id !== idExclu && cleNomTag(t.nom) === cleNomTag(nom));
+}
+
 export async function createTag(
   _prevState: TagFormState,
   formData: FormData
 ): Promise<TagFormState> {
-  const nom = String(formData.get("nom") ?? "").trim();
+  const nom = nettoyerNomTag(String(formData.get("nom") ?? ""));
   const couleur = String(formData.get("couleur") ?? "").trim();
   if (!nom) return { error: "Le nom est requis." };
 
   const supabase = createAdminClient();
+  if (await tagDejaPris(supabase, nom)) return { error: messageTagDejaPris(nom) };
   const { error } = await supabase.from("tags").insert({ nom, couleur: couleur || null });
 
-  if (error) return { error: error.message };
+  if (error) return erreurTag("createTag", error, nom);
 
   revalidateTachesPaths();
+  revalidatePath("/taches/listes");
   return { error: null };
 }
 
@@ -895,16 +968,18 @@ export async function updateTag(
   const id = String(formData.get("id") ?? "");
   if (!estUuid(id)) return { error: "Tag introuvable." };
 
-  const nom = String(formData.get("nom") ?? "").trim();
+  const nom = nettoyerNomTag(String(formData.get("nom") ?? ""));
   const couleur = String(formData.get("couleur") ?? "").trim();
   if (!nom) return { error: "Le nom est requis." };
 
   const supabase = createAdminClient();
+  if (await tagDejaPris(supabase, nom, id)) return { error: messageTagDejaPris(nom) };
   const { error } = await supabase.from("tags").update({ nom, couleur: couleur || null }).eq("id", id);
 
-  if (error) return { error: error.message };
+  if (error) return erreurTag("updateTag", error, nom);
 
   revalidateTachesPaths();
+  revalidatePath("/taches/listes");
   // La table `tags` est partagée avec les notes : un renommage touche aussi
   // leurs pastilles en cache (même raison que deleteTag).
   revalidateTag(NOTES_TAG, { expire: 0 });
@@ -919,6 +994,7 @@ export async function deleteTag(id: string) {
   if (error) throw new Error(error.message);
 
   revalidateTachesPaths();
+  revalidatePath("/taches/listes");
   // La table `tags` est partagée : supprimer un tag retire aussi ses liens
   // avec les notes, donc des pastilles de la liste des notes en cache.
   revalidateTag(NOTES_TAG, { expire: 0 });
@@ -1010,15 +1086,14 @@ export async function reordonnerSousTaches(
   const voisinIndex = direction === "haut" ? index - 1 : index + 1;
   if (voisinIndex < 0 || voisinIndex >= sousTaches.length) return ok();
 
-  const actuelle = sousTaches[index];
-  const voisine = sousTaches[voisinIndex];
+  const resultats = await Promise.all(
+    ordresApresDeplacement(sousTaches, index, voisinIndex).map((e) =>
+      supabase.from("sous_taches").update({ ordre: e.ordre }).eq("id", e.id)
+    )
+  );
+  const echec = resultats.find((r) => r.error)?.error;
 
-  const [{ error: err1 }, { error: err2 }] = await Promise.all([
-    supabase.from("sous_taches").update({ ordre: voisine.ordre }).eq("id", actuelle.id),
-    supabase.from("sous_taches").update({ ordre: actuelle.ordre }).eq("id", voisine.id),
-  ]);
-
-  if (err1 || err2) return fail("L'ordre des sous-tâches n'a pas pu être modifié. Réessaie.");
+  if (echec) return fail("L'ordre des sous-tâches n'a pas pu être modifié. Réessaie.");
 
   revalidateTachesPaths();
   return ok();

@@ -50,3 +50,11 @@ describe("formulaire de proposition : focus", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Ajouter un mot" })).toHaveFocus());
   });
 });
+
+it("le bouton Retour du téléphone ferme le formulaire", () => {
+  const onClose = vi.fn();
+  render(<PartiFormModal onClose={onClose} onSaved={vi.fn()} />);
+  window.history.replaceState(null, "");
+  fireEvent.popState(window);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});

@@ -4,6 +4,7 @@ import { useId, useRef, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Portal } from "@/components/Portal";
 import { useDialogFocus } from "@/hooks/useDialogFocus";
+import { useUneFois } from "@/hooks/useUneFois";
 
 // Feuille du bas : glissée depuis le bas + fondu du fond, sur le modèle de
 // ToastHost.tsx (déjà animé via framer-motion). Ces props `initial`/`exit`
@@ -27,7 +28,8 @@ export function Modal({
   const reduceMotion = useReducedMotion() ?? false;
   const titreId = useId();
   const feuilleRef = useRef<HTMLDivElement>(null);
-  useDialogFocus(feuilleRef, onClose);
+  const fermer = useUneFois(onClose);
+  useDialogFocus(feuilleRef, fermer);
 
   return (
     <Portal>
@@ -37,7 +39,7 @@ export function Modal({
         exit={{ opacity: 0 }}
         transition={{ duration: reduceMotion ? 0 : 0.18 }}
         className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm"
-        onClick={onClose}
+        onClick={fermer}
       >
         <motion.div
           ref={feuilleRef}
@@ -65,7 +67,7 @@ export function Modal({
             </h2>
             <button
               type="button"
-              onClick={onClose}
+              onClick={fermer}
               aria-label="Fermer"
               className="flex h-11 w-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
             >

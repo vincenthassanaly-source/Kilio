@@ -1,7 +1,7 @@
 // Agenda : non-régression des correctifs de l'audit du module (reports/audit/agenda).
 // Données fournies par e2e/mock-supabase.mjs : un événement « Rendez-vous e2e »
 // (09:00-10:00) et une tâche « Tâche e2e du jour », tous deux aujourd'hui.
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 test.describe.configure({ mode: "serial" });
 
@@ -29,6 +29,14 @@ async function ouvrirAgenda(page: Page, heure = "10:50") {
 
 const grille = (page: Page) => page.getByRole("region", { name: /Grille horaire du jour/ });
 
+/** Ouvre une feuille : le clic peut précéder l'hydratation, on réessaie tant que `attendu` manque. */
+async function ouvrirPar(bouton: Locator, attendu: Locator) {
+  await expect(async () => {
+    if (!(await attendu.isVisible())) await bouton.click({ timeout: 1000 });
+    await expect(attendu).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}
+
 async function choisirVue(page: Page, vue: "Semaine" | "Mois") {
   // Le clic peut précéder l'hydratation : on réessaie tant que la vue n'est pas active.
   const bouton = page.getByRole("button", { name: vue, exact: true });
@@ -53,7 +61,10 @@ test("grille Jour : l'événement déjà commencé n'est pas coupé en haut à l
 
 test("suppression d'un événement : plus de toast « modifié » périmé sous « supprimé »", async ({ page }) => {
   await ouvrirAgenda(page);
-  await grille(page).getByRole("button", { name: /Rendez-vous e2e/ }).click();
+  await ouvrirPar(
+    grille(page).getByRole("button", { name: /Rendez-vous e2e/ }),
+    page.getByRole("textbox", { name: "Titre" })
+  );
   await page.getByRole("textbox", { name: "Titre" }).fill("Rendez-vous modifié");
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByText("Événement modifié")).toBeVisible();
@@ -68,8 +79,9 @@ test("suppression d'un événement : plus de toast « modifié » périmé sous 
 
 test("formulaire événement : « Le titre est requis. » apparaît juste sous le champ Titre", async ({ page }) => {
   await ouvrirAgenda(page);
-  await page.getByRole("button", { name: /Ajouter une tâche ou un événement/ }).click();
-  await page.getByRole("button", { name: "Événement", exact: true }).click();
+  const choixEvenement = page.getByRole("button", { name: "Événement", exact: true });
+  await ouvrirPar(page.getByRole("button", { name: /Ajouter une tâche ou un événement/ }), choixEvenement);
+  await choixEvenement.click();
   const titre = page.getByRole("textbox", { name: "Titre" });
   await expect(titre).toBeVisible();
   await page.getByRole("button", { name: "Ajouter", exact: true }).click();

@@ -29,6 +29,15 @@ describe("TagsInput", () => {
     expect(screen.getByLabelText("Indications")).toHaveFocus();
   });
 
+  it("ajoute les tags dès la virgule, même sans évènement clavier (Android) ou par collage", () => {
+    render(<Banc />);
+    const champ = screen.getByLabelText("Indications");
+    fireEvent.change(champ, { target: { value: "nausées, migraine," } });
+    expect(screen.getByRole("button", { name: "Retirer nausées" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retirer migraine" })).toBeInTheDocument();
+    expect(champ).toHaveValue("");
+  });
+
   it("ne donne pas le focus au champ après un tap (bouton non focalisé)", () => {
     render(<Banc initial={["sommeil"]} />);
     fireEvent.click(screen.getByRole("button", { name: "Retirer sommeil" }));

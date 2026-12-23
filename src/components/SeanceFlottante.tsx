@@ -14,6 +14,9 @@ import { seanceFlottanteMasquee } from "@/lib/navigation/immersif";
 
 const URL_SEANCE = "/musculation/seance";
 
+/** Hauteur du bandeau (≈ 62 px) et écart avec ce qui flotte au-dessus. */
+const HAUTEUR_BANDEAU = 76;
+
 const boutonAction =
   "flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-kcal px-3.5 text-label font-semibold text-on-kcal transition-[opacity,transform] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
 
@@ -86,7 +89,20 @@ export function SeanceFlottante() {
   const restant = useMinuteurRepos(repos, signalerFinRepos);
 
   // Pendant une saisie, le clavier mobile s'ouvre et le bandeau, fixé en bas, masquerait le champ.
-  if (surSeance || !brouillon || saisieEnCours) return null;
+  const visible = !surSeance && brouillon !== null && !saisieEnCours;
+
+  // Le bandeau occupe la place des boutons flottants : ceux qui lisent
+  // `--decalage-seance` dans leur `bottom` remontent au-dessus de lui.
+  useEffect(() => {
+    if (!visible) return;
+    const { style } = document.documentElement;
+    style.setProperty("--decalage-seance", `${HAUTEUR_BANDEAU}px`);
+    return () => {
+      style.removeProperty("--decalage-seance");
+    };
+  }, [visible]);
+
+  if (!visible) return null;
 
   const suivante = prochaineSerie(brouillon);
   const enRepos = brouillon.repos !== null;

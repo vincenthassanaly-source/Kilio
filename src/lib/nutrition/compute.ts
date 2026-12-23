@@ -57,18 +57,33 @@ export function nutritionAliment(aliment: AlimentMacros, quantite: number): Nutr
   };
 }
 
+/** Ingrédient d'une recette : sa quantité est dans `unite` (« 3 » avec « piece » = 3 pièces). */
+export type IngredientMacros = {
+  aliment: AlimentMacros & { poids_unite_g?: number | null };
+  quantite: number;
+  unite?: string | null;
+};
+
+/**
+ * Quantité d'un ingrédient en grammes/ml : les macros sont toujours « pour 100 g », même pour un
+ * aliment compté en pièces. Sans cette conversion, 3 œufs comptaient pour 3 g.
+ */
+function grammesIngredient({ aliment, quantite, unite }: IngredientMacros): number {
+  return unite === "piece" && aliment.poids_unite_g ? quantite * aliment.poids_unite_g : quantite;
+}
+
 /** `portionsConsommees` est le nombre de portions de la recette effectivement mangées
  * (peut être fractionnaire, ex. 0.5). */
 export function nutritionRecette(
-  ingredients: { aliment: AlimentMacros; quantite: number }[],
+  ingredients: IngredientMacros[],
   portionsTotal: number,
   portionsConsommees: number
 ): Nutrition {
   const total = ingredients.reduce(
-    (acc, ing) => addNutrition(acc, nutritionAliment(ing.aliment, ing.quantite)),
+    (acc, ing) => addNutrition(acc, nutritionAliment(ing.aliment, grammesIngredient(ing))),
     zeroNutrition()
   );
-  const parPortion = scaleNutrition(total, 1 / portionsTotal);
+  const parPortion = scaleNutrition(total, 1 / (portionsTotal || 1));
   return scaleNutrition(parPortion, portionsConsommees);
 }
 
@@ -221,10 +236,13 @@ export function saisieParDefaut(
   if (item.type === "recette") return { mode: "grammes", valeur: recente?.quantite ?? 1 };
   const parPiece = item.unite === "piece" && item.poidsUniteG ? item.poidsUniteG : null;
   if (parPiece) {
-    const pieces = recente ? Math.round((recente.quantite / parPiece) * 2) / 2 : 1;
-    return { mode: "piece", valeur: Math.max(0.5, pieces) };
+    if (!recente) return { mode: "piece", valeur: 1 };
+    const pieces = Math.round((recente.quantite / parPiece) * 100) / 100;
+    if (pieces >= 0.5 && Number.isInteger(pieces * 2)) return { mode: "piece", valeur: pieces };
+    // Pesé, pas compté (40 g d'un aliment de 25 g) : arrondir à la demi-pièce changerait la
+    // quantité en silence à l'ouverture d'un repas à corriger.
   }
-  return { mode: "grammes", valeur: recente ? Math.round(recente.quantite) : 100 };
+  return { mode: "grammes", valeur: recente ? Math.round(recente.quantite * 100) / 100 : 100 };
 }
 
 /** Quantité stockée en base (grammes/ml, ou portions pour une recette). */

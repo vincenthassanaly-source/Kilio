@@ -38,7 +38,7 @@ export function getBlocInterval(bloc: PlageHoraire): IntervalleMinutes | null {
 // blocs cliquables (toujours une plage complète, y compris quand
 // `heure_fin` est absente : cf. getBlocInterval).
 export function formatHeureHHMM(minutes: number): string {
-  const h = Math.floor(minutes / 60);
+  const h = Math.floor(minutes / 60) % 24; // 24:15 se lit 00:15
   const m = minutes % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }

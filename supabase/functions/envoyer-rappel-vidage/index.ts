@@ -1,41 +1,29 @@
 // Appelée toutes les minutes par pg_cron (cf. scripts/migration-cron-rappel-vidage-2026-10-19.sql).
 // Une fois par jour, à l'heure réglée dans `reglages_briefing` (21:00 par défaut,
 // heure de Paris), rappelle d'écrire dans « Journal » — sauf si la feuille
-// du jour existe déjà. Un tap ouvre /journal.
-import webpush from "npm:web-push@3.6.7";
+// du jour porte déjà un trait (une feuille ouverte puis effacée reste vide).
+// Un tap ouvre /journal. Le jour réservé est rendu si rien n'a pu partir.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { parisMaintenant } from "../_shared/paris.ts";
+import {
+  aRefaire,
+  envoyerATous,
+  ERREUR_VAPID,
+  erreurServeur,
+  json,
+  libererJour,
+  lireAbonnements,
+  reserverJour,
+  vapidConfigure,
+} from "../_shared/push.ts";
 import { composerRappelVidage, rappelVidageDu } from "./compose.ts";
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const VAPID_PUBLIC_KEY = Deno.env.get("VAPID_PUBLIC_KEY");
-const VAPID_PRIVATE_KEY = Deno.env.get("VAPID_PRIVATE_KEY");
-const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT");
+const ETIQUETTE = "envoyer-rappel-vidage";
+const COLONNE = "vidage_dernier_envoi";
+// Reçu le lendemain matin, « ce soir » serait faux.
+const OPTIONS_ENVOI = { TTL: 4 * 3600 };
 
-const vapidConfigured = Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY && VAPID_SUBJECT);
-if (vapidConfigured) {
-  webpush.setVapidDetails(VAPID_SUBJECT!, VAPID_PUBLIC_KEY!, VAPID_PRIVATE_KEY!);
-}
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-const PARIS_TZ = "Europe/Paris";
-
-const json = (corps: unknown, status = 200) =>
-  new Response(JSON.stringify(corps), { status, headers: { "Content-Type": "application/json" } });
-
-function parisMaintenant(ms: number): { today: string; minutes: number } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: PARIS_TZ,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).formatToParts(new Date(ms));
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
-  return { today: `${get("year")}-${get("month")}-${get("day")}`, minutes: Number(get("hour")) * 60 + Number(get("minute")) };
-}
+const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
 Deno.serve(async () => {
   const { data: reglages, error: reglagesError } = await supabase
@@ -43,7 +31,7 @@ Deno.serve(async () => {
     .select("vidage_actif, vidage_heure, vidage_dernier_envoi")
     .eq("id", 1)
     .single();
-  if (reglagesError) return json({ error: reglagesError.message }, 500);
+  if (reglagesError) return erreurServeur(ETIQUETTE, reglagesError.message);
   if (!reglages.vidage_actif) return json({ sent: 0, raison: "desactive" });
 
   const { today, minutes } = parisMaintenant(Date.now());
@@ -51,8 +39,9 @@ Deno.serve(async () => {
     .from("feuilles_vidage")
     .select("jour")
     .eq("jour", today)
+    .neq("traits", "[]")
     .maybeSingle();
-  if (feuilleError) return json({ error: feuilleError.message }, 500);
+  if (feuilleError) return erreurServeur(ETIQUETTE, feuilleError.message);
 
   if (
     !rappelVidageDu({
@@ -65,41 +54,20 @@ Deno.serve(async () => {
   ) {
     return json({ sent: 0, raison: "pas-l-heure" });
   }
-  if (!vapidConfigured) {
-    return json({ error: "Secrets VAPID non configurés (VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY/VAPID_SUBJECT)." });
-  }
+  if (!vapidConfigure) return erreurServeur(ETIQUETTE, ERREUR_VAPID);
 
-  // Réserve le jour AVANT d'envoyer (deux invocations qui se chevauchent : une seule passe).
-  const { data: reserve, error: reserveError } = await supabase
-    .from("reglages_briefing")
-    .update({ vidage_dernier_envoi: today })
-    .eq("id", 1)
-    .or(`vidage_dernier_envoi.is.null,vidage_dernier_envoi.neq.${today}`)
-    .select("id");
-  if (reserveError) return json({ error: reserveError.message }, 500);
-  if (!reserve || reserve.length === 0) return json({ sent: 0, raison: "deja-envoye" });
+  // Lus avant de réserver : en cas d'échec, la minute suivante retente.
+  const { abonnements, erreur } = await lireAbonnements(supabase);
+  if (erreur !== null) return erreurServeur(ETIQUETTE, erreur);
 
-  const { data: subscriptions, error: subsError } = await supabase
-    .from("push_subscriptions")
-    .select("id, endpoint, p256dh, auth");
-  if (subsError) return json({ error: subsError.message }, 500);
+  const reservation = await reserverJour(supabase, COLONNE, today);
+  if (reservation.erreur) return erreurServeur(ETIQUETTE, reservation.erreur);
+  if (!reservation.reserve) return json({ sent: 0, raison: "deja-envoye" });
 
   const message = composerRappelVidage();
-  const payload = JSON.stringify({ title: message.title, body: message.body, url: "/journal" });
-  let sent = 0;
-  let expired = 0;
-  for (const sub of subscriptions ?? []) {
-    try {
-      await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload);
-      sent++;
-    } catch (err) {
-      const statusCode = (err as { statusCode?: number }).statusCode;
-      if (statusCode === 404 || statusCode === 410) {
-        await supabase.from("push_subscriptions").delete().eq("id", sub.id);
-        expired++;
-      }
-    }
-  }
+  const payload = JSON.stringify({ title: message.title, body: message.body, url: "/journal", tag: "journal" });
+  const bilan = await envoyerATous(supabase, abonnements, payload, ETIQUETTE, OPTIONS_ENVOI);
+  if (aRefaire(bilan)) await libererJour(supabase, COLONNE, today, reglages.vidage_dernier_envoi, ETIQUETTE);
 
-  return json({ sent, expired });
+  return json(bilan);
 });

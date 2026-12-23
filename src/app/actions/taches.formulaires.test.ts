@@ -29,6 +29,7 @@ import {
   toggleSousTache,
   updateListe,
   updateTache,
+  updateTag,
 } from "./taches";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -168,15 +169,24 @@ describe("createTache : suites de la création", () => {
   });
 
   it("crée à la volée les nouveaux tags, dédoublonnés", async () => {
-    const fake = brancher((a) => (a.table === "tags" ? { data: [{ id: "t1" }] } : creation(a)));
-    await createTache({ error: null }, form({ ...minimal, nouveaux_tags: "maison, maison , " }));
+    const fake = brancher((a) => (a.table === "tags" && a.action === "upsert" ? { data: [{ id: "t1" }] } : creation(a)));
+    await createTache({ error: null }, form({ ...minimal, nouveaux_tags: "maison, maison , #Maison" }));
     expect(ecritures(fake.appels, "tags", "upsert")[0].payload).toEqual([{ nom: "maison" }]);
     expect(ecritures(fake.appels, "taches_tags", "insert")[0].payload).toEqual([{ tache_id: ID, tag_id: "t1" }]);
   });
 
+  it("réutilise un tag existant à la casse près au lieu d'en créer un jumeau", async () => {
+    const fake = brancher((a) =>
+      a.table === "tags" && a.action === "select" ? { data: [{ id: "t9", nom: "Urgent" }] } : creation(a)
+    );
+    await createTache({ error: null }, form({ ...minimal, nouveaux_tags: "#urgent" }));
+    expect(ecritures(fake.appels, "tags", "upsert")).toHaveLength(0);
+    expect(ecritures(fake.appels, "taches_tags", "insert")[0].payload).toEqual([{ tache_id: ID, tag_id: "t9" }]);
+  });
+
   it("renvoie l'erreur d'insertion sans revalider", async () => {
     brancher((a) => (a.table === "taches" && a.action === "insert" ? { error: { message: "insert ko" } } : undefined));
-    expect(await createTache({ error: null }, form(minimal))).toEqual({ error: "insert ko" });
+    expect(await createTache({ error: null }, form(minimal))).toEqual({ error: "Impossible d'ajouter la tâche. Réessaie." });
     expect(etat.revalidatePath).not.toHaveBeenCalled();
   });
 
@@ -224,7 +234,8 @@ describe("createTache : suites de la création", () => {
 });
 
 describe("updateTache", () => {
-  const existante = { echeance: "2026-10-12", heure: "09:00", rappel_minutes: 15 };
+  // Format réel de la base pour une colonne `time` : HH:MM:SS.
+  const existante = { echeance: "2026-10-12", heure: "09:00:00", rappel_minutes: 15 };
   const champs = { id: ID, ...minimal, echeance: "2026-10-12", heure: "09:00", rappel_minutes: "15" };
   const lecture = (donnees: unknown = existante): Repondre => (a) =>
     a.table === "taches" && a.action === "select" ? { data: donnees } : undefined;
@@ -238,7 +249,7 @@ describe("updateTache", () => {
 
   it("renvoie l'erreur de lecture", async () => {
     brancher((a) => (a.action === "select" ? { error: { message: "lecture ko" } } : undefined));
-    expect(await updateTache({ error: null }, form(champs))).toEqual({ error: "lecture ko" });
+    expect(await updateTache({ error: null }, form(champs))).toEqual({ error: "Impossible de relire la tâche. Réessaie." });
   });
 
   it("conserve le rappel déjà envoyé quand date, heure et rappel sont inchangés", async () => {
@@ -268,17 +279,21 @@ describe("updateTache", () => {
 
   it("renvoie l'erreur de mise à jour, de tags, de suppression d'images et d'envoi, en revalidant", async () => {
     brancher((a) => (a.table === "taches" && a.action === "update" ? { error: { message: "maj ko" } } : lecture()(a)));
-    expect(await updateTache({ error: null }, form(champs))).toEqual({ error: "maj ko" });
+    expect(await updateTache({ error: null }, form(champs))).toEqual({ error: "Impossible d'enregistrer la tâche. Réessaie." });
 
     brancher((a) => (a.table === "taches_tags" && a.action === "delete" ? { error: { message: "tags ko" } } : lecture()(a)));
-    expect(await updateTache({ error: null }, form(champs))).toEqual({ error: "tags ko" });
+    expect(await updateTache({ error: null }, form(champs))).toEqual({ error: "Tâche enregistrée, sauf les tags. Réessaie." });
     expect(etat.revalidatePath).toHaveBeenCalledWith("/taches");
 
     brancher((a) => (a.table === "tache_images" ? { error: { message: "images ko" } } : lecture()(a)));
-    expect(await updateTache({ error: null }, form({ ...champs, delete_image_ids: IMG1 }))).toEqual({ error: "images ko" });
+    expect(await updateTache({ error: null }, form({ ...champs, delete_image_ids: IMG1 }))).toEqual({
+      error: "Tâche enregistrée, mais une image n'a pas pu être supprimée. Réessaie.",
+    });
 
     brancher(lecture(), () => ({ error: { message: "envoi ko" } }));
-    expect(await updateTache({ error: null }, form({ ...champs, images: await photo() }))).toEqual({ error: "envoi ko" });
+    expect(await updateTache({ error: null }, form({ ...champs, images: await photo() }))).toEqual({
+      error: "Tâche enregistrée, mais l'envoi des images a échoué. Réessaie.",
+    });
   });
 
   it("supprime du stockage puis de la base les seules images rattachées à la tâche", async () => {
@@ -310,7 +325,7 @@ describe("updateTache", () => {
         a.table === "tache_images" && a.action === "select" ? { data: [{ id: IMG1, url: `${URL_PUBLIQUE}/${ID}/a.jpg` }] } : lecture()(a),
       () => ({ error: { message: "stockage ko" } })
     );
-    expect(await updateTache({ error: null }, form({ ...champs, delete_image_ids: IMG1 }))).toEqual({ error: "stockage ko" });
+    expect(await updateTache({ error: null }, form({ ...champs, delete_image_ids: IMG1 }))).toEqual({ error: "Tâche enregistrée, mais une image n'a pas pu être supprimée. Réessaie." });
     expect(ecritures(fake.appels, "tache_images", "delete")).toHaveLength(0);
   });
 });
@@ -509,7 +524,20 @@ describe("tags", () => {
     expect(await createTag({ error: null }, form({ nom: " urgent ", couleur: "#f00" }))).toEqual({ error: null });
     expect(ecritures(fake.appels, "tags", "insert")[0].payload).toEqual({ nom: "urgent", couleur: "#f00" });
     brancher(() => ({ error: { message: "ko" } }));
-    expect(await createTag({ error: null }, form({ nom: "x" }))).toEqual({ error: "ko" });
+    expect(await createTag({ error: null }, form({ nom: "x" }))).toEqual({ error: "Impossible d'enregistrer le tag. Réessaie." });
+  });
+
+  it("createTag et updateTag refusent un nom déjà pris, en français et à la casse près", async () => {
+    const message = "Un tag « urgent » existe déjà. Choisis un autre nom.";
+    const fake = brancher((a) => (a.action === "select" ? { data: [{ id: ID, nom: "Urgent" }] } : undefined));
+    expect(await createTag({ error: null }, form({ nom: "#urgent" }))).toEqual({ error: message });
+    expect(await updateTag({ error: null }, form({ id: LISTE, nom: "urgent" }))).toEqual({ error: message });
+    expect(ecritures(fake.appels, "tags")).toHaveLength(0);
+    // Le tag lui-même peut changer de casse.
+    expect(await updateTag({ error: null }, form({ id: ID, nom: "urgent" }))).toEqual({ error: null });
+    // Créé ailleurs entre la vérification et l'écriture.
+    brancher((a) => (a.action === "insert" ? { error: { message: "duplicate key value", code: "23505" } } : undefined));
+    expect(await createTag({ error: null }, form({ nom: "urgent" }))).toEqual({ error: message });
   });
 
   it("deleteTag expire aussi le cache des notes", async () => {

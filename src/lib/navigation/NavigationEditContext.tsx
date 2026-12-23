@@ -4,15 +4,20 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { usePathname, useRouter } from "next/navigation";
 import {
   DndContext,
+  closestCenter,
   DragOverlay,
+  KeyboardSensor,
   PointerSensor,
   pointerWithin,
   useSensor,
   useSensors,
+  type Announcements,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { arrayMove } from "@dnd-kit/sortable";
+import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { epinglerModule } from "@/lib/navigation/epingler";
 import { findNavItem, NAV_ITEMS } from "@/lib/navigation/registry";
 import { updateModulesBarreBasse, updateOrdreGrillePlus } from "@/app/actions/preferences-navigation";
 import { showToast } from "@/components/toast/toast-store";
@@ -22,6 +27,38 @@ import { card } from "@/lib/ui";
 // BottomNav (voir BottomNav.tsx) : sert à distinguer un drop "épingler en
 // barre du bas" d'un drop "réordonner dans la grille" dans handleDragEnd.
 export const BOTTOM_BAR_SLOT_PREFIX = "bottombar-slot-";
+
+// Au doigt : la cible est sous le pointeur. Au clavier (poignée « Réorganiser »)
+// il n'y a pas de pointeur : tuile la plus proche, la barre du bas exclue (elle
+// est fixe, donc « proche » de n'importe quelle rangée selon le défilement).
+const detecterCible: CollisionDetection = (args) =>
+  args.pointerCoordinates
+    ? pointerWithin(args)
+    : closestCenter({
+        ...args,
+        droppableContainers: args.droppableContainers.filter(
+          ({ id }) => !String(id).startsWith(BOTTOM_BAR_SLOT_PREFIX)
+        ),
+      });
+
+// Annonces de dnd-kit pour lecteur d'écran (en anglais par défaut).
+const nomModule = (id: string | number) => findNavItem(String(id))?.label ?? "Module";
+const nomCible = (id: string | number) => {
+  const cible = String(id);
+  return cible.startsWith(BOTTOM_BAR_SLOT_PREFIX)
+    ? `l'emplacement ${Number(cible.slice(BOTTOM_BAR_SLOT_PREFIX.length)) + 1} de la barre du bas`
+    : `la place de ${nomModule(id)}`;
+};
+const ANNONCES: Announcements = {
+  onDragStart: ({ active }) => `${nomModule(active.id)} : déplacement commencé.`,
+  onDragOver: ({ active, over }) => (over ? `${nomModule(active.id)} est sur ${nomCible(over.id)}.` : undefined),
+  onDragEnd: ({ active, over }) =>
+    over ? `${nomModule(active.id)} déposé sur ${nomCible(over.id)}.` : `${nomModule(active.id)} reposé à sa place.`,
+  onDragCancel: ({ active }) => `Déplacement de ${nomModule(active.id)} annulé.`,
+};
+const INSTRUCTIONS = {
+  draggable: "Espace pour saisir le module, flèches pour le déplacer, Espace pour le déposer, Échap pour annuler.",
+};
 
 type NavigationEditContextValue = {
   ordreGrillePlus: string[];
@@ -102,7 +139,7 @@ export function NavigationEditProvider({
     return () => clearTimeout(id);
   }, [pathname]);
 
-  // Sortie du mode édition en tapant en dehors d'une tuile éditable ou du
+  // Sortie du mode édition par Échap, ou en tapant en dehors d'une tuile éditable ou du
   // bouton "Terminé" (voir data-nav-edit-tile / data-nav-edit-exit).
   useEffect(() => {
     if (!isEditing) return;
@@ -111,9 +148,17 @@ export function NavigationEditProvider({
       if (target?.closest("[data-nav-edit-tile], [data-nav-edit-exit]")) return;
       setIsEditingRaw(false);
     }
+    function handleKeyDown(e: KeyboardEvent) {
+      // Pendant un déplacement, Échap annule d'abord ce déplacement (dnd-kit).
+      if (e.key === "Escape" && activeHref === null) setIsEditingRaw(false);
+    }
     document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [isEditing]);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isEditing, activeHref]);
 
   // Bouton/geste "retour" (Android) pendant le mode édition : au lieu de
   // quitter /plus, referme juste le mode édition, comme un tap dans le
@@ -144,7 +189,8 @@ export function NavigationEditProvider({
   // scroll) déclenche à la fois le mode édition et le drag : pas besoin
   // d'un second système de détection de long-press séparé.
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { delay: 400, tolerance: 8 } })
+    useSensor(PointerSensor, { activationConstraint: { delay: 400, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
   function handleDragStart(event: DragStartEvent) {
@@ -169,7 +215,7 @@ export function NavigationEditProvider({
       if (Number.isNaN(index) || modulesBarreBasse[index] === draggedHref) return;
 
       const previous = modulesBarreBasse;
-      const next = modulesBarreBasse.map((href, i) => (i === index ? draggedHref : href));
+      const next = epinglerModule(modulesBarreBasse, index, draggedHref);
       setModulesBarreBasse(next);
       modulesBarreBasseChainRef.current = modulesBarreBasseChainRef.current.then(() =>
         updateModulesBarreBasse(next).catch(() => {
@@ -218,7 +264,8 @@ export function NavigationEditProvider({
     <NavigationEditContext.Provider value={value}>
       <DndContext
         sensors={sensors}
-        collisionDetection={pointerWithin}
+        collisionDetection={detecterCible}
+        accessibility={{ announcements: ANNONCES, screenReaderInstructions: INSTRUCTIONS }}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         onDragCancel={handleDragCancel}

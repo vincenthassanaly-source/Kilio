@@ -100,7 +100,7 @@ export function TabSwipeWrapper({ children }: { children: ReactNode }) {
         className="flex-1 overflow-x-hidden overflow-y-auto px-4"
         style={{
           paddingTop: `calc(env(safe-area-inset-top) + ${margeHaut}px)`,
-          paddingBottom: "calc(env(safe-area-inset-bottom) + 112px)",
+          paddingBottom: "calc(env(safe-area-inset-bottom) + 112px + var(--decalage-seance, 0px))",
           overscrollBehaviorY: "contain",
         }}
         {...(actif ? swipeHandlers : {})}

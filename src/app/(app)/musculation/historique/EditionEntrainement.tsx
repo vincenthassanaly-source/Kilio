@@ -21,6 +21,7 @@ import {
   versPayload,
   type Brouillon,
 } from "@/lib/musculation/seance";
+import { invaliderSeances } from "@/lib/musculation/invalidation";
 import { queryKeys } from "@/lib/query/keys";
 import { card, emptyState, errorText, input, label, primaryButton, screenTitle, secondaryButton } from "@/lib/ui";
 import { ExerciceBloc } from "../seance/ExerciceBloc";
@@ -50,7 +51,7 @@ function Formulaire({ detail }: { detail: EntrainementDetail | null }) {
   );
   const [date, setDate] = useState(detail?.date ?? aujourdhui);
   const [heure, setHeure] = useState(detail ? heureParisDe(detail.debutA) : heureParis());
-  const [dureeMin, setDureeMin] = useState(detail ? String(Math.round(detail.dureeS / 60)) : "60");
+  const [dureeMin, setDureeMin] = useState(detail ? String(Math.max(1, Math.round(detail.dureeS / 60))) : "60");
   const [selecteur, setSelecteur] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -75,10 +76,8 @@ function Formulaire({ detail }: { detail: EntrainementDetail | null }) {
     const resultat = await runAction(() => enregistrerEntrainement(payload), { silencieux: true, onError: setErreur });
     setEnCours(false);
     if (!resultat.ok) return;
-    void queryClient.invalidateQueries({ queryKey: ["musculation-historique"] });
+    invaliderSeances(queryClient);
     void queryClient.invalidateQueries({ queryKey: queryKeys.musculationEntrainement(payload.id) });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.seances });
-    void queryClient.invalidateQueries({ queryKey: ["resume-nutrition"] });
     showToast("Séance enregistrée");
     router.replace(`/musculation/historique/${payload.id}`);
   }
@@ -174,9 +173,12 @@ function Formulaire({ detail }: { detail: EntrainementDetail | null }) {
 /** Modification d'une séance enregistrée (`id`) ou saisie d'une séance passée (`id` null). */
 export function EditionEntrainement({ id }: { id: string | null }) {
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: queryKeys.musculationEntrainement(id ?? "nouvelle"),
+    // Copie à part, jamais resservie : le formulaire ne lit ses données qu'à l'ouverture,
+    // une version en cache l'aurait rempli avec d'anciennes valeurs (réenregistrées ensuite).
+    queryKey: [...queryKeys.musculationEntrainement(id ?? "nouvelle"), "edition"],
     queryFn: () => getEntrainement(id!),
     enabled: id !== null,
+    gcTime: 0,
   });
 
   if (id === null) return <Formulaire detail={null} />;

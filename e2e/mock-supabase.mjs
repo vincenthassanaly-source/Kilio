@@ -15,9 +15,11 @@
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { CASCADES_SPORT, fixturesSport } from "./sport-fixtures.mjs";
 
 const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54321);
 const LATENCY_MS = Number(process.env.MOCK_SUPABASE_LATENCY_MS ?? 400);
+const MAX_LIGNES = 1000;
 
 const fixtures = {
   // Même contenu que la ligne réelle (vérifié via Supabase MCP le 2026-09-24) :
@@ -229,10 +231,61 @@ fixtures.collections = [
 ];
 fixtures.collection_items = [];
 
+// Module Musculation : catalogue, routines et neuf semaines de séances (voir sport-fixtures.mjs).
+Object.assign(fixtures, fixturesSport);
+
+// Module Opinions : deux partis (dont un avec programme et propositions) et trois
+// idées, pour rendre les onglets Idées, Partis et Profil. Une huile essentielle
+// pour la fiche et le filtre.
+const sansScores = { score_economique: null, score_societal: null, score_autorite: null, score_ecologie: null, score_identite: null };
+fixtures.opinions_partis = [
+  { id: uuid(1101), nom: "Parti e2e", sigle: "PE", couleur: "bleu", created_at: ts, updated_at: ts },
+  { id: uuid(1102), nom: "Mouvement sans programme", sigle: "", couleur: "rose", created_at: ts, updated_at: ts },
+];
+fixtures.opinions_programmes = [
+  { id: uuid(1111), parti_id: uuid(1101), echeance: "Présidentielle 2027", date_programme: "2026-11-02", created_at: ts },
+];
+const proposition = (n, theme, position, scores) => ({
+  id: uuid(1120 + n), programme_id: uuid(1111), position, theme, termes: [], explication_concret: null, explication_pour: null,
+  explication_contre: null, lu: false, favori: false, ...sansScores, ...scores, created_at: ts, updated_at: ts,
+});
+fixtures.opinions_propositions = [
+  proposition(1, "economie", "Baisser l'impôt sur les sociétés.", { score_economique: 2 }),
+  proposition(2, "economie", "Plafonner les loyers dans les grandes villes.", { score_economique: -1 }),
+];
+const idee = (n, statut, theme, position, scores) => ({
+  id: uuid(1140 + n), statut, theme, position, conviction: "plutot", arguments_pour: "", arguments_contre: "", source: "",
+  proposition_id: null, ...sansScores, ...scores, created_at: ts, updated_at: ts,
+});
+fixtures.opinions_idees = [
+  idee(1, "validee", "economie", "Taxer moins le travail.", { score_economique: 1 }),
+  idee(2, "brouillon", null, "Une idée à compléter.", {}),
+];
+fixtures.pharma_he_huiles = [
+  {
+    id: uuid(1161), nom_fr: "Lavande vraie", nom_latin: "Lavandula angustifolia", famille: "Lamiacées", partie_distillee: null, chemotype: null,
+    indications: ["stress"], proprietes: ["relaxante"], voies: ["cutanee"], dermocaustique: false, photosensibilisante: false, precautions: [],
+    precautions_details: null, dosage: null, mode_emploi: null, notes: null, sources: null, created_at: ts, updated_at: ts,
+  },
+];
+
 // Embeds PostgREST (`alias:table(...)`) : reconstitués à la lecture à partir
 // des clés étrangères, uniquement si la requête les demande dans `select`.
 const pick = (table, id) => (id ? fixtures[table]?.find((r) => r.id === id) ?? null : null);
 const RELATIONS = {
+  menus_repas: {
+    aliment: (r) => pick("aliments", r.aliment_id),
+    recette: (r) => {
+      const recette = pick("recettes", r.recette_id);
+      return (
+        recette && {
+          ...recette,
+          recette_ingredients: ingredientsDe(recette.id),
+          recette_ingredients_libres: (fixtures.recette_ingredients_libres ?? []).filter((i) => i.recette_id === recette.id),
+        }
+      );
+    },
+  },
   journal_repas: {
     aliment: (r) => pick("aliments", r.aliment_id),
     recette: (r) => {
@@ -245,6 +298,25 @@ const RELATIONS = {
     recette_ingredients_libres: (r) => (fixtures.recette_ingredients_libres ?? []).filter((i) => i.recette_id === r.id),
   },
   recette_ingredients: { aliment: (r) => pick("aliments", r.aliment_id) },
+  menus_repas: {
+    aliment: (r) => pick("aliments", r.aliment_id),
+    recette: (r) => {
+      const recette = pick("recettes", r.recette_id);
+      return recette && {
+        ...recette,
+        recette_ingredients: ingredientsDe(recette.id),
+        recette_ingredients_libres: (fixtures.recette_ingredients_libres ?? []).filter((i) => i.recette_id === recette.id),
+      };
+    },
+  },
+  // Statistiques de musculation : jointures internes (`!inner`) filtrées sur la table jointe.
+  entrainement_exercices: { entrainements: (r) => pick("entrainements", r.entrainement_id) },
+  entrainement_series: {
+    entrainement_exercices: (r) => {
+      const ligne = pick("entrainement_exercices", r.entrainement_exercice_id);
+      return ligne && { ...ligne, entrainements: pick("entrainements", ligne.entrainement_id) };
+    },
+  },
   // Tâches et notes créées pendant un test n'ont pas les embeds des fixtures
   // (écrites en dur) : on les reconstitue depuis les tables liées, sinon la page
   // plante à la relecture (`taches_tags.map` sur undefined).
@@ -262,6 +334,12 @@ const RELATIONS = {
     note_items: (r) => (fixtures.note_items ?? []).filter((i) => i.note_id === r.id).sort((a, b) => a.position - b.position),
     notes_tags: (r) =>
       (fixtures.notes_tags ?? []).filter((nt) => nt.note_id === r.id).map((nt) => ({ tag: pick("tags", nt.tag_id) })),
+  },
+  opinions_partis: {
+    opinions_programmes: (r) =>
+      (fixtures.opinions_programmes ?? [])
+        .filter((p) => p.parti_id === r.id)
+        .map((p) => ({ ...p, opinions_propositions: (fixtures.opinions_propositions ?? []).filter((x) => x.programme_id === p.id) })),
   },
   collections: {
     collection_items: (r) => (fixtures.collection_items ?? []).filter((i) => i.collection_id === r.id),
@@ -334,13 +412,28 @@ function compare(a, b) {
   if (typeof a === "number" || (!Number.isNaN(na) && !Number.isNaN(nb) && String(a).trim() !== "" && !/^\d{4}-\d{2}/.test(String(a)))) return na - nb;
   return String(a) < String(b) ? -1 : 1;
 }
+// Colonne simple, ou chemin dans une table jointe (« entrainement_exercices.exercice_id »).
+const lireColonne = (row, column) => column.split(".").reduce((v, cle) => v?.[cle], row);
+
+// Motif LIKE → RegExp : `%` ou `*` (tout), `_` (un caractère), `\` échappe.
+function motifLike(motif, insensible) {
+  let source = "";
+  for (let i = 0; i < motif.length; i++) {
+    let c = motif[i];
+    if (c === "%" || c === "*") { source += "[\\s\\S]*"; continue; }
+    if (c === "_") { source += "[\\s\\S]"; continue; }
+    if (c === "\\" && i + 1 < motif.length) c = motif[++i];
+    source += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${source}$`, insensible ? "iu" : "u");
+}
 function matchOne(row, column, expr) {
   const negate = expr.startsWith("not.");
   if (negate) expr = expr.slice(4);
   const dot = expr.indexOf(".");
   const op = expr.slice(0, dot);
   const raw = expr.slice(dot + 1);
-  const v = row[column];
+  const v = lireColonne(row, column);
   let ok;
   switch (op) {
     case "eq": ok = v !== null && v !== undefined && String(v) === raw; break;
@@ -358,8 +451,7 @@ function matchOne(row, column, expr) {
     case "like":
     case "ilike": {
       if (v === null || v === undefined) { ok = false; break; }
-      const re = new RegExp(`^${raw.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/[%*]/g, ".*")}$`, op === "ilike" ? "i" : "");
-      ok = re.test(String(v));
+      ok = motifLike(raw, op === "ilike").test(String(v));
       break;
     }
     default: ok = true;
@@ -367,12 +459,46 @@ function matchOne(row, column, expr) {
   return negate ? !ok : ok;
 }
 function matchOr(row, raw) {
-  const inner = raw.replace(/^\(|\)$/g, "");
-  return inner.split(",").some((part) => {
-    const dot = part.indexOf(".");
-    return matchOne(row, part.slice(0, dot), part.slice(dot + 1));
-  });
+  return decouperConditions(raw.replace(/^\(|\)$/g, "")).some((part) => matchCondition(row, part));
 }
+function matchCondition(row, part) {
+  const groupe = /^(and|or)\(([\s\S]*)\)$/.exec(part);
+  if (groupe) {
+    const parts = decouperConditions(groupe[2]);
+    return groupe[1] === "and" ? parts.every((p) => matchCondition(row, p)) : parts.some((p) => matchCondition(row, p));
+  }
+  const dot = part.indexOf(".");
+  // Valeur entre guillemets : `\` y échappe le caractère suivant.
+  const expr = part.slice(dot + 1).replace(/"((?:\\.|[^"\\])*)"$/, (_, v) => v.replace(/\\(.)/g, "$1"));
+  return matchOne(row, part.slice(0, dot), expr);
+}
+// Coupe sur les virgules, hors guillemets et hors parenthèses.
+function decouperConditions(texte) {
+  const parts = [];
+  let courant = "";
+  let profondeur = 0;
+  let entreGuillemets = false;
+  for (let i = 0; i < texte.length; i++) {
+    const c = texte[i];
+    if (entreGuillemets && c === "\\") { courant += c + (texte[++i] ?? ""); continue; }
+    if (c === '"') entreGuillemets = !entreGuillemets;
+    else if (!entreGuillemets && c === "(") profondeur++;
+    else if (!entreGuillemets && c === ")") profondeur--;
+    if (c === "," && !entreGuillemets && profondeur === 0) { parts.push(courant); courant = ""; }
+    else courant += c;
+  }
+  if (courant) parts.push(courant);
+  return parts;
+}
+// Valeurs par défaut des colonnes (DEFAULT en base) que l'app n'envoie pas à la
+// création : sans elles, une ligne créée pendant un test disparaît des lectures filtrées.
+const DEFAUTS = {
+  opinions_idees: { statut: "brouillon", conviction: "plutot", arguments_pour: "", arguments_contre: "", source: "", theme: null, proposition_id: null },
+  opinions_propositions: { termes: [], lu: false, favori: false },
+  habitudes: { actif: true, archivee_le: null },
+  courses_items: { coche: false, termine_le: null },
+  menus_repas: { mange: false, journal_repas_id: null },
+};
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 function applyFilters(rows, params) {
   let out = rows;
@@ -418,6 +544,15 @@ function readBody(req) {
       }
     });
   });
+}
+
+/** Retire les lignes et, pour les tables de sport, leurs lignes filles (`on delete cascade`). */
+function supprimerEnCascade(table, cibles) {
+  fixtures[table] = (fixtures[table] ?? []).filter((row) => !cibles.has(row));
+  for (const [fille, cle] of CASCADES_SPORT[table] ?? []) {
+    const ids = new Set([...cibles].map((r) => r.id));
+    supprimerEnCascade(fille, new Set((fixtures[fille] ?? []).filter((r) => ids.has(r[cle]))));
+  }
 }
 
 // Journal des écritures reçues (tests de mutation) : GET /__writes.
@@ -516,12 +651,18 @@ const server = http.createServer(async (req, res) => {
 
   let result;
   if (req.method === "GET" || req.method === "HEAD") {
-    const rows = applyOrder(applyFilters(withToday(fixtures[table] ?? []), params), params);
+    // Filtre sur une table jointe : la jointure est faite avant de filtrer.
+    const filtreJointure = [...params.keys()].some((k) => !RESERVED.has(k) && k.includes("."));
+    const lues = filtreJointure ? withRelations(table, fixtures[table] ?? [], params.get("select")) : (fixtures[table] ?? []);
+    const rows = applyOrder(applyFilters(withToday(lues), params), params);
     const limit = Number(params.get("limit") ?? NaN);
     const offset = Number(params.get("offset") ?? 0) || 0;
     // `offset` est indispensable : fetchAllRows pagine par .range(), sans lui la
     // lecture relit sans fin la première page (audit officine, constat Compta).
-    result = withRelations(table, Number.isFinite(limit) ? rows.slice(offset, offset + limit) : rows.slice(offset), params.get("select"));
+    // Comme PostgREST, 1000 lignes au plus par réponse, sans erreur au-delà.
+    result = rows.slice(offset, offset + Math.min(Number.isFinite(limit) ? limit : MAX_LIGNES, MAX_LIGNES));
+    // Les lignes jointes portent aussi des jetons de date : withToday s'applique après la jointure.
+    result = withToday(withRelations(table, result, params.get("select")));
   } else {
     writes.push({ method: req.method, table, query: url.search, body });
     const rows = materialize(table);
@@ -531,7 +672,7 @@ const server = http.createServer(async (req, res) => {
       result = fixtures[table].filter((row, i) => targets.has(rows[i]));
     } else if (req.method === "DELETE") {
       const targets = new Set(applyFilters(rows, params));
-      fixtures[table] = rows.filter((row) => !targets.has(row));
+      supprimerEnCascade(table, targets);
       result = [...targets];
     } else {
       // POST : insert ou upsert (on_conflict).
@@ -539,6 +680,7 @@ const server = http.createServer(async (req, res) => {
         id: randomUUID(),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
+        ...DEFAUTS[table],
         ...row,
       }));
       // Un upsert sans `on_conflict` (supabase-js : clé primaire implicite)

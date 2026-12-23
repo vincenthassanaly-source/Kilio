@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { addEtape, removeEtape, updateEtape, type EtapeFormState } from "@/app/actions/recette-etapes";
+import { useFormulaireAction } from "@/hooks/useFormulaireAction";
 import type { Tables } from "@/lib/supabase/types";
 import {
   actionsLigne,
@@ -101,6 +102,7 @@ function EtapeLine({ etape, index, recetteId }: { etape: EtapeRow; index: number
               <button
                 type="button"
                 onClick={() => {
+                  setError(null);
                   setTitre(etape.titre ?? "");
                   setConsigne(etape.consigne);
                   setAstuce(etape.astuce ?? "");
@@ -146,7 +148,7 @@ function EtapeLine({ etape, index, recetteId }: { etape: EtapeRow; index: number
 const initialState: EtapeFormState = { error: null };
 
 function AddEtapeForm({ recetteId }: { recetteId: string }) {
-  const [state, formAction, pending] = useActionState(addEtape, initialState);
+  const { state, onSubmit, pending } = useFormulaireAction(addEtape, initialState);
   const formRef = useRef<HTMLFormElement>(null);
   const prevPending = useRef(pending);
 
@@ -158,7 +160,7 @@ function AddEtapeForm({ recetteId }: { recetteId: string }) {
   }, [pending, state.error]);
 
   return (
-    <form ref={formRef} action={formAction} className="flex flex-col gap-2">
+    <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-2">
       <input type="hidden" name="recette_id" value={recetteId} />
 
       <input

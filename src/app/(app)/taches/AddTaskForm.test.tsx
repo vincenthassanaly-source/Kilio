@@ -186,6 +186,27 @@ describe("AddTaskForm : création", () => {
     expect(input.files?.length).toBe(0);
   });
 
+  it("une seconde sélection de photos s'ajoute à la première", async () => {
+    render(<AddTaskForm listes={listes} tags={tags} />);
+    const champ = screen.getByLabelText("Ajouter des images") as HTMLInputElement;
+    const choisir = (nom: string) => {
+      Object.defineProperty(champ, "files", { configurable: true, writable: true, value: [new File(["x"], nom, { type: "image/png" })] });
+      fireEvent.change(champ);
+    };
+    choisir("un.png");
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /Retirer cette image/ })).toHaveLength(1));
+    choisir("deux.png");
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /Retirer cette image/ })).toHaveLength(2));
+    expect(Array.from(champ.files!).map((f) => f.name)).toEqual(["un.png", "deux.png"]);
+  });
+
+  it("un titre de liste très long ne force pas la largeur du formulaire", () => {
+    render(<AddTaskForm listes={[{ ...listes[0], nom: "x".repeat(80) }]} tags={tags} />);
+    const bouton = screen.getByRole("button", { name: "x".repeat(80) });
+    expect(bouton.className).toContain("max-w-full");
+    expect(bouton.className).not.toContain("whitespace-nowrap");
+  });
+
   it("refuse une sélection d'images trop volumineuse", async () => {
     render(<AddTaskForm listes={listes} tags={tags} />);
     const gros = new File([new Uint8Array(4 * 1024 * 1024)], "gros.png", { type: "image/png" });

@@ -55,6 +55,7 @@ export function TacheImagesField({ uid, images }: { uid: string; images: ReturnT
     fileInputRef,
     selectedFiles,
     imagesError,
+    enPreparation,
     previews,
     existingImages,
     handleFilesChange,
@@ -76,6 +77,7 @@ export function TacheImagesField({ uid, images }: { uid: string; images: ReturnT
           name="images"
           accept="image/*"
           multiple
+          disabled={enPreparation}
           aria-label="Ajouter des images"
           className="peer sr-only"
           onChange={handleFilesChange}
@@ -108,6 +110,9 @@ export function TacheImagesField({ uid, images }: { uid: string; images: ReturnT
             )
         )}
       </div>
+      <p className="text-caption text-ink-2 empty:hidden" role="status">
+        {enPreparation ? "Préparation des photos…" : ""}
+      </p>
       {imagesError && (
         <p className={errorText} role="alert">
           {imagesError}

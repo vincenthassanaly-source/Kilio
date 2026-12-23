@@ -56,7 +56,7 @@ export const addCardSousTitre = "text-caption font-medium text-ink-3";
 const zoneTap44 = "relative after:absolute after:inset-x-0 after:-inset-y-1.5";
 
 export const ghostButton =
-  `${zoneTap44} rounded-xl border border-control-border px-2.5 py-1.5 text-label font-medium text-ink transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] hover:bg-surface-alt ${focusRing}`;
+  `${zoneTap44} rounded-xl border border-control-border px-2.5 py-1.5 text-label font-medium text-ink transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] hover:bg-surface-alt disabled:opacity-60 ${focusRing}`;
 // `ghostButton` à icône seule : le bouton est plus étroit que 44 px, donc on
 // garantit aussi la largeur de tap (`zoneTap44` n'étend que la hauteur). Variante
 // à part pour ne pas élargir les `ghostButton` à texte.
@@ -67,7 +67,7 @@ export const ghostButtonIcone = `${ghostButton} inline-flex min-w-11 items-cente
 // ailleurs dans l'app) qu'on ne modifie pas pour ne pas grossir tous ses
 // autres usages.
 export const navArrowButton =
-  `flex h-11 w-11 items-center justify-center rounded-xl border border-line text-ink transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] hover:bg-surface-alt ${focusRing}`;
+  `flex h-11 w-11 items-center justify-center rounded-xl border border-line text-ink transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] hover:bg-surface-alt disabled:opacity-40 ${focusRing}`;
 export const dangerButton =
   `${zoneTap44} rounded-xl border border-alert/30 px-2.5 py-1.5 text-label font-medium text-alert transition-[color,background-color,border-color,opacity,transform] active:scale-[0.97] disabled:opacity-60 ${focusRing}`;
 // Confirmation d'une action sans retour (« Supprimer », retour arrière qui efface des semaines) : bouton rouge plein

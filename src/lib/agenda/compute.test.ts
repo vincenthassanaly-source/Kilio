@@ -78,3 +78,8 @@ describe("layoutChevauchements", () => {
     expect(res.get("b")).toEqual({ colonne: 1, nbColonnes: 2 });
   });
 });
+
+it("formatHeureHHMM : une fin après minuit se lit 00:15, pas 24:15", () => {
+  expect(formatHeureHHMM(24 * 60 + 15)).toBe("00:15");
+  expect(formatHeureHHMM(23 * 60 + 45)).toBe("23:45");
+});

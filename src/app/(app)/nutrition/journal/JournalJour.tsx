@@ -9,6 +9,7 @@ import { JourNavigation } from "./JournalNavigationJour";
 import { AjoutRepasBouton } from "./AjoutRepasBouton";
 import { lireJourJournal, type JournalSearchParams } from "./jour";
 import { getDatesEntrainement } from "@/app/actions/journal";
+import { getJoursLibres } from "@/app/actions/jours-libres";
 import { jourTypePourDate } from "@/lib/nutrition/planning";
 
 // Parties du Journal qui dépendent du jour affiché (URL ou date du jour),
@@ -36,15 +37,19 @@ export async function JournalJour({ searchParams }: { searchParams: JournalSearc
   const estAujourdhui = date === aujourdhui;
   const supabase = createAdminClient();
 
-  const [{ data: objectifs, error: erreurObjectifs }, datesEntrainement, { data: entries, error: erreurEntrees }] = await Promise.all([
+  const [{ data: objectifs, error: erreurObjectifs }, datesEntrainement, joursLibres, { data: entries, error: erreurEntrees }] = await Promise.all([
     supabase.from("objectifs_nutritionnels").select("*"),
     getDatesEntrainement(date, date),
+    getJoursLibres(date, date),
     supabase
       .from("journal_repas")
       .select(
-        "*, aliment:aliments(*), recette:recettes(id, nom, portions, kcal_portion, proteines_portion, glucides_portion, lipides_portion, recette_ingredients(quantite, aliment:aliments(kcal_100g, proteines_100g, glucides_100g, lipides_100g)))"
+        "*, aliment:aliments(*), recette:recettes(id, nom, portions, kcal_portion, proteines_portion, glucides_portion, lipides_portion, recette_ingredients(quantite, unite, aliment:aliments(poids_unite_g, kcal_100g, proteines_100g, glucides_100g, lipides_100g)))"
       )
-      .eq("date", date),
+      .eq("date", date)
+      // Sans ordre, Postgres renvoie un repas corrigé en dernier : la liste changeait d'ordre.
+      .order("created_at")
+      .order("id"),
   ]);
 
   // Une panne ne doit pas se lire comme un journal vide : on laisse l'error
@@ -92,11 +97,12 @@ export async function JournalJour({ searchParams }: { searchParams: JournalSearc
           date={date}
           estAujourdhui={estAujourdhui}
           jourType={jourType}
+          jourLibre={joursLibres.includes(date)}
           objectifs={<ObjectifForm repos={objectifRepos} entrainement={objectifEntrainement} />}
         />
         {/* Réserve la place du bouton flottant pour ne jamais masquer la
             dernière entrée. */}
-        <div aria-hidden="true" className="h-16" />
+        <div aria-hidden="true" style={{ height: "calc(4rem + var(--decalage-seance, 0px))" }} />
       </div>
     </JournalJourAnime>
     {/* Hors de JournalJourAnime : son glissement (transform) décalerait un

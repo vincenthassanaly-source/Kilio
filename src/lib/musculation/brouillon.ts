@@ -2,7 +2,7 @@
 
 import { enregistrerEntrainement } from "@/app/actions/musculation";
 import { isNetworkError } from "@/lib/network";
-import { finPourDuree, type Brouillon, type EntrainementPayload } from "./seance";
+import { finPourDuree, nomSeanceParDefaut, type Brouillon, type EntrainementPayload } from "./seance";
 
 // Stockage local de la séance (Dexie, voir lib/offline/db.ts) : la séance vit
 // sur le téléphone pendant l'entraînement, puis est envoyée au serveur. Le
@@ -179,7 +179,10 @@ async function envoyerEnAttente(): Promise<ResultatEnvoi> {
   const enAttente = await db.musculation_a_envoyer.orderBy("cree_le").toArray();
   for (const seance of enAttente) {
     try {
-      const resultat = await enregistrerEntrainement(seance.payload as EntrainementPayload);
+      const payload = seance.payload as EntrainementPayload;
+      // Séances mises en attente avec un nom vide (avant le repli de versPayload) : le serveur les refuserait à vie.
+      const nom = payload.nom.trim() || nomSeanceParDefaut(new Date(payload.debutA));
+      const resultat = await enregistrerEntrainement({ ...payload, nom });
       if (resultat.ok) {
         await db.musculation_a_envoyer.delete(seance.id);
         envoyees += 1;
@@ -188,13 +191,12 @@ async function envoyerEnAttente(): Promise<ResultatEnvoi> {
         refus.push(resultat.error);
       }
     } catch (erreur) {
-      if (!isNetworkError(erreur)) {
-        // Remontée comme un refus : l'écran dit la vérité au lieu d'annoncer un
-        // envoi « dès que le réseau revient » qui n'aura pas lieu.
-        await db.musculation_a_envoyer.update(seance.id, { erreur: MESSAGE_ERREUR_SERVEUR });
-        refus.push(MESSAGE_ERREUR_SERVEUR);
-      }
-      break;
+      if (isNetworkError(erreur)) break;
+      // Remontée comme un refus : l'écran dit la vérité au lieu d'annoncer un
+      // envoi « dès que le réseau revient » qui n'aura pas lieu. Les suivantes
+      // partent quand même : une séance bloquée n'en retient pas d'autres.
+      await db.musculation_a_envoyer.update(seance.id, { erreur: MESSAGE_ERREUR_SERVEUR });
+      refus.push(MESSAGE_ERREUR_SERVEUR);
     }
   }
   return { envoyees, restantes: await compterSeancesEnAttente(), refus };

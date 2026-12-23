@@ -207,10 +207,9 @@ async function envoyerEnAttente(): Promise<ResultatEnvoi> {
         refus.push(resultat.error);
       }
     } catch (erreur) {
-      if (!isNetworkError(erreur)) {
-        await db.vidage_feuilles.update(feuille.jour, { erreur: "Le serveur n'a pas pu enregistrer la feuille." });
-      }
-      break;
+      if (isNetworkError(erreur)) break;
+      // Une feuille que le serveur n'arrive pas à enregistrer ne retient pas les jours suivants.
+      await db.vidage_feuilles.update(feuille.jour, { erreur: "Le serveur n'a pas pu enregistrer la feuille." });
     }
   }
 

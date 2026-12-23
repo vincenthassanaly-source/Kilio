@@ -97,4 +97,30 @@ describe("CourseItemRow : gestes", () => {
     expect(screen.getByRole("textbox", { name: "Renommer « Lait »" })).toBeTruthy();
     expect(toggleCourseItem).not.toHaveBeenCalled();
   });
+
+  it("cocher plusieurs articles d'affilée ne garde qu'un toast « Annuler », celui du dernier", async () => {
+    vi.mocked(toggleCourseItem).mockResolvedValue(undefined);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ul>
+          <CourseItemRow item={base} />
+          <CourseItemRow item={{ ...(base as object), id: "22222222-2222-4222-8222-222222222222", libelle: "Pain" } as never} />
+        </ul>
+      </QueryClientProvider>
+    );
+    fireEvent.click(screen.getByText("Lait"));
+    await waitFor(() => expect(getToasts().filter((t) => t.action)).toHaveLength(1));
+    fireEvent.click(screen.getByText("Pain"));
+    await waitFor(() => expect(getToasts().filter((t) => t.action).map((t) => t.text)).toEqual(["« Pain » pris"]));
+  });
+
+  it("n'annonce l'attente de synchro que si elle dure", () => {
+    vi.useFakeTimers();
+    renderRow({ ...(base as object), id: "temp-1" });
+    expect(screen.queryByText("En attente de synchro")).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(2100);
+    });
+    expect(screen.getByText("En attente de synchro")).toBeInTheDocument();
+  });
 });

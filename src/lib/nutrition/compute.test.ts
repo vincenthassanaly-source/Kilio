@@ -57,6 +57,13 @@ describe("nutritionAliment", () => {
 });
 
 describe("nutritionRecette", () => {
+  it("convertit en grammes un ingrédient compté en pièces", () => {
+    const oeuf = { kcal_100g: 140, proteines_100g: 12, glucides_100g: 1, lipides_100g: 10, poids_unite_g: 50 };
+    // 3 œufs = 150 g ; sans conversion, 3 g et 4 kcal.
+    expect(nutritionRecette([{ aliment: oeuf, quantite: 3, unite: "piece" }], 1, 1).kcal).toBeCloseTo(210);
+    expect(nutritionRecette([{ aliment: oeuf, quantite: 150, unite: "g" }], 1, 1).kcal).toBeCloseTo(210);
+  });
+
   it("calcule les macros d'une portion consommée depuis les ingrédients", () => {
     const ingredients = [
       { aliment: { kcal_100g: 200, proteines_100g: 10, glucides_100g: 30, lipides_100g: 5 }, quantite: 200 },
@@ -251,8 +258,11 @@ describe("saisieParDefaut", () => {
     });
   });
 
-  it("plafonne à un minimum de 0.5 pièce", () => {
-    expect(saisieParDefaut(oeuf, { type: "aliment", id: "oeuf", quantite: 1, moment: "dejeuner" }).valeur).toBe(0.5);
+  it("garde la quantité exacte, en grammes, quand elle ne tombe pas sur une demi-pièce", () => {
+    const recente = { type: "aliment" as const, id: "oeuf", moment: "dejeuner" as const };
+    expect(saisieParDefaut(oeuf, { ...recente, quantite: 40 })).toEqual({ mode: "grammes", valeur: 40 });
+    expect(saisieParDefaut(oeuf, { ...recente, quantite: 25 })).toEqual({ mode: "piece", valeur: 0.5 });
+    expect(saisieParDefaut(riz, { type: "aliment", id: "riz", quantite: 37.5, moment: "dejeuner" }).valeur).toBe(37.5);
   });
 
   it("propose 100g pour un aliment en grammes sans historique", () => {

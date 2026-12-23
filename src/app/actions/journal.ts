@@ -67,7 +67,7 @@ export async function getResumeNutritionJour(date: string): Promise<ResumeNutrit
     supabase
       .from("journal_repas")
       .select(
-        "*, aliment:aliments(*), recette:recettes(id, nom, portions, kcal_portion, proteines_portion, glucides_portion, lipides_portion, recette_ingredients(quantite, aliment:aliments(kcal_100g, proteines_100g, glucides_100g, lipides_100g)))"
+        "*, aliment:aliments(*), recette:recettes(id, nom, portions, kcal_portion, proteines_portion, glucides_portion, lipides_portion, recette_ingredients(quantite, unite, aliment:aliments(poids_unite_g, kcal_100g, proteines_100g, glucides_100g, lipides_100g)))"
       )
       .eq("date", date),
     supabase.from("jours_libres").select("date").eq("date", date).maybeSingle(),
@@ -124,7 +124,7 @@ export async function getCatalogueJournal(): Promise<CatalogueJournal> {
     supabase
       .from("recettes")
       .select(
-        "id, nom, portions, kcal_portion, proteines_portion, glucides_portion, lipides_portion, recette_ingredients(quantite, aliment:aliments(kcal_100g, proteines_100g, glucides_100g, lipides_100g))"
+        "id, nom, portions, kcal_portion, proteines_portion, glucides_portion, lipides_portion, recette_ingredients(quantite, unite, aliment:aliments(poids_unite_g, kcal_100g, proteines_100g, glucides_100g, lipides_100g))"
       )
       .order("nom"),
     supabase

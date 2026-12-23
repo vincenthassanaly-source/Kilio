@@ -89,6 +89,27 @@ describe("TaskCard : annuler une coche", () => {
     await waitFor(() => expect(annulerCochage).toHaveBeenCalledWith("t1", false, undefined));
   });
 
+  it("récurrente : renvoie aussi les sous-tâches cochées, décochées par la coche", async () => {
+    vi.mocked(setTacheFait).mockResolvedValue(undefined);
+    vi.mocked(annulerCochage).mockResolvedValue({ ok: true, data: undefined });
+    const sous = (id: string, fait: boolean) => ({ id, tache_id: "t1", titre: id, fait, termine_le: null, ordre: 0, created_at: "" });
+    monter(
+      makeTache({
+        id: "t1",
+        titre: "Balcon",
+        echeance: "2026-09-30",
+        recurrence_frequence: "quotidien",
+        sous_taches: [sous("s1", true), sous("s2", false)],
+      })
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Marquer « Balcon » comme fait" }));
+    await waitFor(() => expect(() => toastAvecAction("« Balcon » faite")).not.toThrow());
+    act(() => toastAvecAction("« Balcon » faite").onAction());
+
+    await waitFor(() => expect(annulerCochage).toHaveBeenCalledWith("t1", false, "2026-09-30", ["s1"]));
+  });
+
   it("restaure l'échéance d'une tâche récurrente que la coche avait avancée", async () => {
     vi.mocked(setTacheFait).mockResolvedValue(undefined);
     vi.mocked(annulerCochage).mockResolvedValue({ ok: true, data: undefined });

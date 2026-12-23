@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useActionState, useEffect, useRef, useState } from "react";
+import { useId, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { upsertObjectif, type ObjectifFormState } from "@/app/actions/objectifs-nutritionnels";
 import { showToast } from "@/components/toast/toast-store";
+import { useFormulaireAction } from "@/hooks/useFormulaireAction";
 import type { Tables } from "@/lib/supabase/types";
 import type { JourType } from "@/lib/nutrition/planning";
 import { card, errorText, input, label as labelClass, linkButton, primaryButton, secondaryButton } from "@/lib/ui";
@@ -101,7 +102,7 @@ export function ObjectifForm({
   // Ids uniques par instance (T11) : formulaire rendu en ajout et en édition.
   const uid = useId();
   const [open, setOpen] = useState(!repos && !entrainement);
-  const [state, formAction, pending] = useActionState(upsertObjectif, initialState);
+  const { state, onSubmit, pending } = useFormulaireAction(upsertObjectif, initialState);
   const queryClient = useQueryClient();
 
   // `upsertObjectif` (Server Action) appelle `revalidatePath`, qui n'a aucun
@@ -130,7 +131,7 @@ export function ObjectifForm({
 
   return (
     <form
-      action={formAction}
+      onSubmit={onSubmit}
       // Empêche un drag sur un champ/bouton du formulaire (ex. ajuster un
       // input number) d'être lu comme un swipe de changement de jour par
       // JournalSwipeWrapper — voir la même garde sur le bouton "Supprimer" de

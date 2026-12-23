@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { creerHuile, modifierHuile } from "@/app/actions/huiles";
 import { Modal } from "@/components/Modal";
-import { showToast } from "@/components/toast/toast-store";
+import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { useBackClose } from "@/hooks/useBackClose";
 import { runAction } from "@/lib/actions/runAction";
 import { queryKeys } from "@/lib/query/keys";
@@ -77,6 +77,17 @@ function Champ({ libelle, children }: { libelle: string; children: ReactNode }) 
   );
 }
 
+/** Exécute `suite` une fois le prochain retour d'historique traité (ou après 400 ms s'il n'y en a pas). */
+function apresRetour(suite: () => void) {
+  const lancer = () => {
+    window.removeEventListener("popstate", lancer);
+    window.clearTimeout(secours);
+    window.setTimeout(suite, 0);
+  };
+  const secours = window.setTimeout(lancer, 400);
+  window.addEventListener("popstate", lancer);
+}
+
 function basculer(liste: string[], cle: string, actif: boolean): string[] {
   return actif ? [...liste.filter((c) => c !== cle), cle] : liste.filter((c) => c !== cle);
 }
@@ -114,10 +125,16 @@ export function HuileEditeur({ huile, huiles, onClose }: { huile?: PharmaHuile; 
         queryClient.invalidateQueries({ queryKey: queryKeys.pharmacie }),
       ]);
       if (!resultat.ok) return;
-      showToast(huile ? "Fiche enregistrée" : "Huile ajoutée");
+      const creee = huile ? undefined : (resultat.data as { id: string; cartesEnEchec: boolean } | undefined);
+      if (creee?.cartesEnEchec) {
+        showErrorToast("Huile ajoutée, mais sans ses cartes de révision. Ouvre « Modifier la fiche » et enregistre pour les créer.");
+      } else {
+        showToast(huile ? "Fiche enregistrée" : "Huile ajoutée");
+      }
+      // La fermeture retire l'entrée d'historique de la feuille (`history.back()`,
+      // asynchrone) : naviguer avant ce retour l'annulait, on restait sur la liste.
+      if (creee) apresRetour(() => router.push(`/pharmacie/huiles-essentielles/${creee.id}`));
       onClose();
-      const nouvelId = (resultat.data as { id: string } | undefined)?.id;
-      if (!huile && nouvelId) router.push(`/pharmacie/huiles-essentielles/${nouvelId}`);
     });
   }
 

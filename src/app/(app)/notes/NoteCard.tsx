@@ -36,6 +36,7 @@ import {
 import { EtincelleIcon } from "@/components/EtincelleIcon";
 import { vibrate } from "@/lib/haptics";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { oublierActionsPerimees } from "@/lib/offline/perimees";
 
 const NoteForm = dynamic(() => import("./NoteForm").then((m) => m.NoteForm), { ssr: false });
 const AssistantNoteModal = dynamic(() => import("./AssistantNoteModal").then((m) => m.AssistantNoteModal), {
@@ -144,10 +145,13 @@ function NoteCardImpl({ note, tags }: { note: NoteAvecRelations; tags: Tables<"t
       const epingle = !note.epingle;
       try {
         await toggleEpingle(note.id, epingle);
+        void oublierActionsPerimees("notes", "toggleEpingle", [note.id, epingle]);
+        return { enfile: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
         await enqueueAction("notes", "toggleEpingle", [note.id, epingle]);
         showToast("Enregistré, sera synchronisé à la reconnexion");
+        return { enfile: true };
       }
     },
     onMutate: async () => {
@@ -170,7 +174,8 @@ function NoteCardImpl({ note, tags }: { note: NoteAvecRelations; tags: Tables<"t
       }
       showToast("Impossible de mettre à jour la note.");
     },
-    onSettled: invalidate,
+    // Action en file : relire le serveur rendrait l'ancien état jusqu'au rejeu.
+    onSettled: (resultat) => (resultat?.enfile ? undefined : invalidate()),
   });
 
   const itemMutation = useMutation({
@@ -181,10 +186,13 @@ function NoteCardImpl({ note, tags }: { note: NoteAvecRelations; tags: Tables<"t
       vibrate();
       try {
         await toggleNoteItem(itemId, coche);
+        void oublierActionsPerimees("notes", "toggleNoteItem", [itemId, coche]);
+        return { enfile: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
         await enqueueAction("notes", "toggleNoteItem", [itemId, coche]);
         showToast("Enregistré, sera synchronisé à la reconnexion");
+        return { enfile: true };
       }
     },
     onMutate: async ({ itemId, coche }) => {
@@ -216,7 +224,7 @@ function NoteCardImpl({ note, tags }: { note: NoteAvecRelations; tags: Tables<"t
       }
       showToast("Impossible de mettre à jour l'item.");
     },
-    onSettled: invalidate,
+    onSettled: (resultat) => (resultat?.enfile ? undefined : invalidate()),
   });
 
   const deleteMutation = useMutation({

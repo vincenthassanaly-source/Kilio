@@ -18,6 +18,7 @@ import {
   deplacerExercice,
   dureeMarcheFinale,
   dureeTropLongue,
+  finAvecAjout,
   finPourDuree,
   formaterMinutes,
   formaterPoids,
@@ -34,12 +35,24 @@ import {
 import { synchroniserRappelRepos } from "@/lib/musculation/rappelRepos";
 import { signalerFinRepos, useMinuteurRepos } from "@/lib/musculation/useMinuteurRepos";
 import { useWakeLock } from "@/lib/musculation/useWakeLock";
-import { queryKeys } from "@/lib/query/keys";
+import { invaliderSeances } from "@/lib/musculation/invalidation";
 import { LIBELLES_TYPE, ORDRE_TYPES } from "@/lib/seances/compute";
 import { emptyState, input, metaText, primaryButton, secondaryButton, zoneTapPill } from "@/lib/ui";
 import { BarreRepos } from "./BarreRepos";
 import { ExerciceBloc } from "./ExerciceBloc";
 import { SelecteurExercices } from "./SelecteurExercices";
+
+/** Au-delà, on n'attend plus la réponse du serveur : la séance est sur le téléphone et l'envoi continue en fond. */
+const DELAI_ENVOI_MS = 10_000;
+
+function avecDelai<T>(promesse: Promise<T>, delaiMs: number): Promise<T> {
+  return Promise.race([
+    promesse,
+    new Promise<never>((_, reject) => {
+      window.setTimeout(() => reject(new Error("délai dépassé")), delaiMs);
+    }),
+  ]);
+}
 
 /** Temps écoulé depuis le début de la séance, rafraîchi chaque seconde. */
 function Chrono({ debutA }: { debutA: string }) {
@@ -171,13 +184,15 @@ export function SeanceView() {
   const volume = Math.round(volumeTotal(b));
 
   async function finir(ajoutS = 0, finA?: string) {
+    // Second tap pendant la fermeture de la confirmation : la fin est déjà en route.
+    if (clos.current) return;
     // Le serveur refuse une séance de plus de 24 h : on demande la vraie durée
     // plutôt que de laisser la séance bloquée à vie sur le téléphone.
     if (finA === undefined && dureeTropLongue(b.debutA, Date.now())) {
       setConfirmation("duree");
       return;
     }
-    const payload = versPayload(b, finA ?? new Date(Date.now() + ajoutS * 1000).toISOString());
+    const payload = versPayload(b, finA ?? finAvecAjout(b.debutA, Date.now(), ajoutS));
     if (!payload) return;
     setEnvoi(true);
     clos.current = true;
@@ -192,7 +207,7 @@ export function SeanceView() {
     synchroniserRappelRepos(null);
     let resultat: Awaited<ReturnType<typeof synchroniserSeances>>;
     try {
-      resultat = await synchroniserSeances();
+      resultat = await avecDelai(synchroniserSeances(), DELAI_ENVOI_MS);
     } catch {
       // La séance est déjà en sécurité sur le téléphone (terminerSeance) : on
       // quitte l'écran proprement, MusculationSync réessaiera.
@@ -201,9 +216,7 @@ export function SeanceView() {
       return;
     }
     if (resultat.restantes === 0) {
-      queryClient.invalidateQueries({ queryKey: queryKeys.seances });
-      queryClient.invalidateQueries({ queryKey: ["resume-nutrition"] });
-      queryClient.invalidateQueries({ queryKey: ["musculation-historique"] });
+      invaliderSeances(queryClient);
       showToast("Séance enregistrée");
       // Récapitulatif de la séance : on y retrouve « Enregistrer comme routine » et « Mettre à jour la routine ».
       router.replace(`/musculation/historique/${payload.id}`);
@@ -217,8 +230,15 @@ export function SeanceView() {
   }
 
   async function abandonner() {
+    if (clos.current) return;
     clos.current = true;
-    await effacerBrouillon();
+    try {
+      await effacerBrouillon();
+    } catch {
+      clos.current = false;
+      showErrorToast("La séance n'a pas pu être supprimée du téléphone. Réessaie.");
+      return;
+    }
     synchroniserRappelRepos(null);
     setBrouillon(null);
   }

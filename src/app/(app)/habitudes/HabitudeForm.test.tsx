@@ -32,4 +32,19 @@ describe("HabitudeForm : saisie conservée après une erreur serveur", () => {
     expect(screen.getByLabelText("Unité")).toHaveValue("verres");
     expect(screen.getByLabelText("Objectif (optionnel)")).toHaveValue(0);
   });
+
+  // Sans interception, l'exception remontait jusqu'à error.tsx : écran d'erreur et saisie perdue.
+  it("affiche l'erreur dans le formulaire quand l'appel échoue (réseau coupé, serveur en panne)", async () => {
+    const user = userEvent.setup();
+    const onDone = vi.fn();
+    vi.mocked(creerHabitude).mockRejectedValue(new Error("Failed to fetch"));
+
+    render(<HabitudeForm onDone={onDone} />);
+    await user.type(screen.getByLabelText("Nom"), "Lire");
+    await user.click(screen.getByRole("button", { name: "Ajouter" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Pas de connexion");
+    expect(screen.getByLabelText("Nom")).toHaveValue("Lire");
+    expect(onDone).not.toHaveBeenCalled();
+  });
 });

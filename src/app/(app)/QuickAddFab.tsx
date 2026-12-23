@@ -9,6 +9,7 @@ import { AddCourseForm } from "./courses/AddCourseForm";
 import { EvenementForm } from "./_accueil/EvenementForm";
 import { Modal } from "@/components/Modal";
 import { goBackSteps, useBackClose } from "@/hooks/useBackClose";
+import { useUneFois } from "@/hooks/useUneFois";
 import { getListes, getTags } from "@/app/actions/taches";
 import { aujourdhuiISO } from "@/lib/date/recurrence";
 import { queryKeys } from "@/lib/query/keys";
@@ -181,6 +182,18 @@ export function QuickAddFab({ directTask }: { directTask?: DirectTaskOptions }) 
       })
   );
 
+  const fermer = useUneFois(() => history.back());
+
+  // Échap referme l'éventail (les feuilles ont leur propre Échap, voir Modal).
+  useEffect(() => {
+    if (mode !== "menu") return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") fermer();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [mode, fermer]);
+
   const dialOpen = mode !== null;
   const dialInteractive = mode === "menu";
 
@@ -215,7 +228,7 @@ export function QuickAddFab({ directTask }: { directTask?: DirectTaskOptions }) 
       <div
         className={`fixed inset-0 z-40 transition-colors duration-200 ease-[var(--ease-out)] ${dialInteractive ? "bg-background/70" : "bg-transparent"}`}
         style={{ pointerEvents: dialInteractive ? "auto" : "none" }}
-        onClick={() => history.back()}
+        onClick={fermer}
       />
 
       {/* `pointer-events-none` : la boîte du conteneur couvre aussi les entrées
@@ -226,11 +239,11 @@ export function QuickAddFab({ directTask }: { directTask?: DirectTaskOptions }) 
       <div
         data-masquer-saisie
         className="pointer-events-none fixed right-[max(1rem,calc(50%-20rem))] z-40 flex flex-col-reverse items-end gap-3"
-        style={{ bottom: "calc(env(safe-area-inset-bottom) + 90px)", viewTransitionName: "fab" }}
+        style={{ bottom: "calc(env(safe-area-inset-bottom) + 90px + var(--decalage-seance, 0px))", viewTransitionName: "fab" }}
       >
         <button
           type="button"
-          onClick={() => (mode === null ? setMode(direct ? "tache" : "menu") : history.back())}
+          onClick={() => (mode === null ? setMode(direct ? "tache" : "menu") : fermer())}
           onPointerDown={preloadAddTaskForm}
           onFocus={preloadAddTaskForm}
           aria-label={
@@ -351,6 +364,7 @@ export function QuickAddFab({ directTask }: { directTask?: DirectTaskOptions }) 
               tags={tags}
               onDone={() => {
                 queryClient.invalidateQueries({ queryKey: queryKeys.notes });
+                showToast("Note ajoutée");
                 goBackSteps(2);
               }}
             />

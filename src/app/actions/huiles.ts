@@ -67,7 +67,7 @@ function rafraichir() {
   revalidatePath("/pharmacie/revision");
 }
 
-export async function creerHuile(champs: HuileChamps): Promise<ActionResult<{ id: string }>> {
+export async function creerHuile(champs: HuileChamps): Promise<ActionResult<{ id: string; cartesEnEchec: boolean }>> {
   const validation = validerHuile(champs);
   if (!validation.ok) return fail(validation.erreur);
 
@@ -77,9 +77,10 @@ export async function creerHuile(champs: HuileChamps): Promise<ActionResult<{ id
 
   const erreurCartes = await synchroniserCartes(supabase, data.id, genererCartesHuile(validation.huile));
   rafraichir();
-  // La fiche est créée même si les cartes ont échoué : un nouvel enregistrement les recrée.
-  if (erreurCartes) return fail(`Fiche créée, mais les cartes de révision ont échoué. Réessaie.`);
-  return ok({ id: data.id });
+  // La fiche existe même si les cartes ont échoué : répondre par une erreur laisserait le
+  // formulaire de création ouvert, et « réessayer » créerait la fiche une seconde fois.
+  // L'enregistrer de nouveau (« Modifier la fiche ») recrée les cartes.
+  return ok({ id: data.id, cartesEnEchec: erreurCartes });
 }
 
 export async function modifierHuile(id: string, champs: HuileChamps): Promise<ActionResult> {

@@ -35,7 +35,7 @@ function Texte({ titre, texte }: { titre: string; texte: string | null }) {
   return (
     <div className="flex flex-col gap-1">
       <h3 className="text-small font-semibold uppercase tracking-wide text-ink-3">{titre}</h3>
-      <p className="whitespace-pre-line text-body leading-[1.5] text-ink">{texte}</p>
+      <p className="whitespace-pre-line text-body leading-[1.5] text-ink [overflow-wrap:anywhere]">{texte}</p>
     </div>
   );
 }
@@ -115,7 +115,7 @@ function Fiche({ huile, huiles }: { huile: PharmaHuile; huiles: PharmaHuile[] })
       <div className="flex flex-col gap-1.5">
         <Retour />
         <h1 className={`${screenTitle} [overflow-wrap:anywhere]`}>{huile.nom_fr}</h1>
-        {huile.nom_latin && <p className="text-body italic text-ink-2">{huile.nom_latin}</p>}
+        {huile.nom_latin && <p className="text-body italic text-ink-2 [overflow-wrap:anywhere]">{huile.nom_latin}</p>}
         <div className="mt-1">
           <BadgeComestible huile={huile} />
         </div>

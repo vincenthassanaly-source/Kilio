@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   addIngredientLibre,
   removeIngredientLibre,
   updateIngredientLibre,
   type IngredientLibreFormState,
 } from "@/app/actions/recette-ingredients-libres";
+import { useFormulaireAction } from "@/hooks/useFormulaireAction";
 import type { Tables } from "@/lib/supabase/types";
 import {
   actionsLigne,
@@ -95,6 +96,7 @@ function IngredientLibreLine({
             <button
               type="button"
               onClick={() => {
+                setError(null);
                 setNom(ingredient.nom);
                 setQuantite(ingredient.quantite ?? "");
                 setEditing(false);
@@ -137,7 +139,7 @@ function IngredientLibreLine({
 const initialState: IngredientLibreFormState = { error: null };
 
 function AddIngredientLibreForm({ recetteId }: { recetteId: string }) {
-  const [state, formAction, pending] = useActionState(addIngredientLibre, initialState);
+  const { state, onSubmit, pending } = useFormulaireAction(addIngredientLibre, initialState);
   const formRef = useRef<HTMLFormElement>(null);
   const prevPending = useRef(pending);
 
@@ -149,7 +151,7 @@ function AddIngredientLibreForm({ recetteId }: { recetteId: string }) {
   }, [pending, state.error]);
 
   return (
-    <form ref={formRef} action={formAction} className="flex flex-col gap-2">
+    <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-2">
       <input type="hidden" name="recette_id" value={recetteId} />
 
       <div className="flex gap-2">

@@ -10,6 +10,7 @@ import { runAction } from "@/lib/actions/runAction";
 import { CheckToggle } from "@/components/CheckToggle";
 import { vibrate } from "@/lib/haptics";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { oublierActionsPerimees } from "@/lib/offline/perimees";
 
 export const DashboardTaskItem = memo(function DashboardTaskItem({
   id,
@@ -27,8 +28,8 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
   // Échéance vue à l'écran, transmise à setTacheFait (garde d'idempotence
   // des tâches récurrentes, voir TasksList.tsx).
   echeance: string | null;
-  // Texte discret à droite à la place de l'heure (ex. « il y a 3 j » pour une
-  // tâche en retard).
+  // Texte discret sous le titre, à la place de l'heure (ex. « il y a 3 j » pour
+  // une tâche en retard) : à droite, il écrasait les titres longs.
   detail?: string;
   // Fourni : le titre devient un bouton qui ouvre la tâche.
   onOuvrir?: () => void;
@@ -49,6 +50,7 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
       const nextFait = !fait;
       try {
         await setTacheFait(id, nextFait, echeance);
+        void oublierActionsPerimees("taches", "setTacheFait", [id, nextFait]);
         return { enfile: false };
       } catch (err) {
         if (!isNetworkError(err)) throw err;
@@ -109,23 +111,26 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
         hitSlop={4}
       />
       <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
-        {onOuvrir ? (
-          // Toucher le titre ouvre la tâche ; cocher reste sur la case.
-          <button
-            type="button"
-            onClick={onOuvrir}
-            className={`${classeTitre} relative min-w-0 rounded-md text-left after:absolute after:inset-x-0 after:-inset-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`}
-          >
-            {titre}
-            <span className="sr-only"> (ouvrir)</span>
-          </button>
-        ) : (
-          <span className={classeTitre}>
-            {titre}
-          </span>
-        )}
-        {(detail ?? heure?.slice(0, 5)) && (
-          <span className="shrink-0 text-caption font-medium tabular-nums text-ink-3">{detail ?? heure?.slice(0, 5)}</span>
+        <div className="flex min-w-0 flex-col items-start">
+          {onOuvrir ? (
+            // Toucher le titre ouvre la tâche ; cocher reste sur la case.
+            <button
+              type="button"
+              onClick={onOuvrir}
+              className={`${classeTitre} relative min-w-0 rounded-md text-left after:absolute after:inset-x-0 after:-inset-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`}
+            >
+              {titre}
+              <span className="sr-only"> (ouvrir)</span>
+            </button>
+          ) : (
+            <span className={classeTitre}>
+              {titre}
+            </span>
+          )}
+          {detail && <span className="text-caption font-medium tabular-nums text-ink-3">{detail}</span>}
+        </div>
+        {!detail && heure && (
+          <span className="shrink-0 pt-0.5 text-caption font-medium tabular-nums text-ink-3">{heure.slice(0, 5)}</span>
         )}
       </div>
     </div>

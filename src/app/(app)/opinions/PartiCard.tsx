@@ -146,6 +146,8 @@ export function PartiCard({
   // Mise à jour optimiste du cache : la case réagit tout de suite, l'écriture suit.
   function basculerSuivi(proposition: PropositionParti, champ: "lu" | "favori") {
     const valeur = !proposition[champ];
+    // Une lecture déjà partie ramènerait l'état d'avant la coche : on relira après.
+    const lectureEnCours = queryClient.isFetching({ queryKey: queryKeys.opinionsPartis }) > 0;
     queryClient.setQueryData<PartiComplet[]>(queryKeys.opinionsPartis, (anciens) =>
       anciens?.map((p) =>
         p.id !== parti.id
@@ -159,10 +161,8 @@ export function PartiCard({
             }
       )
     );
-    void runAction(() => definirSuiviProposition(proposition.id, champ, valeur), {
-      onError: invalidatePartis,
-    }).then((resultat) => {
-      if (!resultat.ok) invalidatePartis();
+    void runAction(() => definirSuiviProposition(proposition.id, champ, valeur)).then((resultat) => {
+      if (!resultat.ok || lectureEnCours) invalidatePartis();
     });
   }
 

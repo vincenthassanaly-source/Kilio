@@ -6,7 +6,7 @@ export type ResultatCreation = { ok: true; id: string } | { ok: false; error: st
 
 /**
  * Crée une tâche minimale (titre, notes, lien vers une note) dans la première
- * liste, en fin de liste. Sert à transformer une note ou un élément de
+ * liste, à la suite de toutes les tâches. Sert à transformer une note ou un élément de
  * checklist en tâche sans passer par le formulaire complet.
  * Le client est passé en paramètre (même client que l'action appelante).
  * L'appelant revalide les caches (tag des tâches, chemins).
@@ -30,7 +30,6 @@ export async function creerTacheRapide(
   const { data: derniere } = await supabase
     .from("taches")
     .select("ordre")
-    .eq("liste_id", liste.id)
     .order("ordre", { ascending: false })
     .limit(1)
     .maybeSingle();

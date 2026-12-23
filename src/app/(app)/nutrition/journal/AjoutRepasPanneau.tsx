@@ -60,14 +60,14 @@ function referenceKcal(item: CatalogueItem): string {
 
 function detailRecent(item: CatalogueItem, recent: SaisieRecente): string {
   if (item.type === "recette") {
-    return `${formatNombre(recent.quantite)} portion${recent.quantite > 1 ? "s" : ""} · ${MOMENT_LABELS[recent.moment]}`;
+    return `${formatNombre(recent.quantite)} portion${recent.quantite >= 2 ? "s" : ""} · ${MOMENT_LABELS[recent.moment]}`;
   }
   return `${formatNombre(recent.quantite)} ${item.unite === "ml" ? "ml" : "g"} · ${MOMENT_LABELS[recent.moment]}`;
 }
 
 function uniteSaisie(item: CatalogueItem, mode: ModeSaisie, valeur: number): string {
-  if (item.type === "recette") return valeur > 1 ? "portions" : "portion";
-  if (mode === "piece") return valeur > 1 ? "pièces" : "pièce";
+  if (item.type === "recette") return valeur >= 2 ? "portions" : "portion";
+  if (mode === "piece") return valeur >= 2 ? "pièces" : "pièce";
   return item.unite === "ml" ? "ml" : "g";
 }
 
@@ -292,7 +292,7 @@ function EtapeQuantite({
 
   function ajuster(delta: number) {
     const base = valide ? valeur : 0;
-    const suivant = Math.max(pas, arrondir(base + delta));
+    const suivant = Math.min(maxSaisie, Math.max(pas, arrondir(base + delta)));
     setTexte(String(suivant).replace(".", ","));
   }
 

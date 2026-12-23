@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import {
   addIngredient,
   removeIngredient,
   updateIngredient,
   type IngredientFormState,
 } from "@/app/actions/recette-ingredients";
+import { useFormulaireAction } from "@/hooks/useFormulaireAction";
 import type { Tables } from "@/lib/supabase/types";
 import {
   actionsLigne,
@@ -24,6 +25,10 @@ import { anneauFocus as focusRing, ligneAvecControles } from "../../styles";
 import { boutonSupprimerLigne } from "../../suppressionLigne";
 
 const UNITE_LABEL: Record<string, string> = { g: "g", ml: "ml", piece: "pièce" };
+
+function uniteAccordee(unite: string, quantite: number): string {
+  return unite === "piece" && quantite >= 2 ? "pièces" : UNITE_LABEL[unite];
+}
 
 type IngredientRow = Tables<"recette_ingredients"> & {
   aliment: Tables<"aliments">;
@@ -61,7 +66,7 @@ function IngredientLine({
           </div>
         ) : (
           <p className="text-caption tabular-nums text-ink-2">
-            {Number(ingredient.quantite).toLocaleString("fr-FR")} {UNITE_LABEL[ingredient.unite]}
+            {Number(ingredient.quantite).toLocaleString("fr-FR")} {uniteAccordee(ingredient.unite, Number(ingredient.quantite))}
           </p>
         )}
         {error && (
@@ -94,6 +99,7 @@ function IngredientLine({
             <button
               type="button"
               onClick={() => {
+                setError(null);
                 setQuantite(String(ingredient.quantite));
                 setEditing(false);
               }}
@@ -162,7 +168,7 @@ function AddIngredientForm({
   aliments: Tables<"aliments">[];
 }) {
   const uid = useId();
-  const [state, formAction, pending] = useActionState(addIngredient, initialState);
+  const { state, onSubmit, pending } = useFormulaireAction(addIngredient, initialState);
   const [alimentId, setAlimentId] = useState("");
   const [requete, setRequete] = useState("");
   const requeteDifferee = useDeferredValue(requete);
@@ -194,7 +200,7 @@ function AddIngredientForm({
   const selected = aliments.find((a) => a.id === alimentId);
 
   return (
-    <form ref={formRef} action={formAction} className="flex flex-col gap-2">
+    <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-2">
       <input type="hidden" name="recette_id" value={recetteId} />
       <input type="hidden" name="aliment_id" value={alimentId} />
       <input type="hidden" name="unite" value={selected?.unite ?? ""} />

@@ -263,7 +263,7 @@ export function AddTaskForm({
     }
     // Jamais deux envois en même temps (double tap, Entrée + « Ajouter ») : le
     // verrou couvre l'intervalle avant que `pending` ne soit rendu à vrai.
-    if (pendingRef.current || submitLockRef.current) return;
+    if (pendingRef.current || submitLockRef.current || images.enPreparation) return;
     submitLockRef.current = true;
     const formData = new FormData(e.currentTarget);
     startTransition(() => {
@@ -517,7 +517,7 @@ export function AddTaskForm({
       </details>
 
       <div
-        className={`flex flex-col items-center gap-2 pt-3 ${enLigne ? "" : "sticky bottom-0 z-10"}`}
+        className={`flex flex-col items-center gap-2 pt-3 ${enLigne ? "" : "sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface px-4"}`}
         style={enLigne ? undefined : { paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
       >
         {state.error && (
@@ -526,7 +526,7 @@ export function AddTaskForm({
           </p>
         )}
 
-        <button type="submit" disabled={pending} className={`${primaryButton} min-h-11 w-full shadow-card`}>
+        <button type="submit" disabled={pending || images.enPreparation} className={`${primaryButton} min-h-11 w-full shadow-card`}>
           {pending ? "Enregistrement…" : tache ? "Enregistrer" : "Ajouter"}
         </button>
       </div>

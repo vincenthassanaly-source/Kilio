@@ -5,25 +5,18 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { zeroNutrition } from "@/lib/nutrition/compute";
 import type { JournalEntryView } from "./JournalEntriesList";
 
-const mocks = vi.hoisted(() => ({ restaurer: vi.fn() }));
-
 vi.mock("@/app/actions/journal", () => ({ removeJournalEntry: vi.fn(), updateJournalEntry: vi.fn() }));
 vi.mock("./AjoutRepasPanneau", () => ({
   AjoutRepasPanneau: ({ edition }: { edition: { id: string; cle: string; quantite: number; moment: string } }) => (
     <p data-testid="edition">{`${edition.id} ${edition.cle} ${edition.quantite} ${edition.moment}`}</p>
   ),
 }));
-vi.mock("@/lib/actions/suppressionDifferee", () => ({
-  // Masque tout de suite, comme le vrai ; l'expiration du délai n'est pas jouée.
-  supprimerAvecAnnulation: ({ masquer, restaurer }: { masquer: () => void; restaurer: () => void }) => {
-    masquer();
-    mocks.restaurer.mockImplementation(restaurer);
-  },
-}));
 vi.mock("./ResumeJour", () => ({
   ResumeJour: ({ consomme }: { consomme: { kcal: number } }) => <p data-testid="kcal">{consomme.kcal}</p>,
 }));
 
+import { reafficherElement } from "@/lib/actions/elementsMasques";
+import { dismissToast, getToasts } from "@/components/toast/toast-store";
 import { JournalRepas } from "./JournalRepas";
 
 function entree(id: string, kcal: number): JournalEntryView {
@@ -47,7 +40,20 @@ function rendre(entries: JournalEntryView[]) {
 }
 
 describe("JournalRepas", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    for (const t of [...getToasts()]) dismissToast(t.id);
+    reafficherElement("journal-repas", "a");
+  });
+
+  it("un repas supprimé ne réapparaît pas en revenant sur le jour avant la fin du délai", async () => {
+    const { unmount } = rendre([entree("a", 300), entree("b", 200)]);
+    await userEvent.click(screen.getAllByRole("button", { name: /^Supprimer « Repas / })[0]);
+    unmount();
+
+    rendre([entree("a", 300), entree("b", 200)]);
+    expect(screen.getByTestId("kcal").textContent).toBe("200");
+  });
 
   it("retire un repas supprimé du résumé tout de suite", async () => {
     rendre([entree("a", 300), entree("b", 200)]);

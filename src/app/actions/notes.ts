@@ -93,15 +93,21 @@ export async function createNote(
     return { error: "La note n'a pas pu être enregistrée. Réessaie." };
   }
 
+  // Le formulaire reste ouvert avec la saisie : la note déjà écrite est retirée,
+  // sinon « Réessaie » en créerait une deuxième.
+  const defaire = async () => {
+    const { error: erreurRetrait } = await supabase.from("notes").delete().eq("id", note.id);
+    if (erreurRetrait) console.error("createNote, retrait:", erreurRetrait.message);
+    revalidatePath("/notes");
+    updateTag(NOTES_TAG);
+  };
+
   try {
     const { tagIds, nouveauxNoms } = parseTagFields(formData);
     const resolvedTagIds = await resolveTagIds(supabase, tagIds, nouveauxNoms);
     await syncNotesTags(supabase, note.id, resolvedTagIds);
   } catch (tagError) {
-    // La note est déjà écrite : sans invalidation, la liste en cache ne la
-    // montre pas et un nouvel essai en créerait un doublon invisible.
-    revalidatePath("/notes");
-    updateTag(NOTES_TAG);
+    await defaire();
     return { error: tagError instanceof Error ? tagError.message : "Les tags n'ont pas pu être enregistrés. Réessaie." };
   }
 
@@ -115,10 +121,9 @@ export async function createNote(
         .from("note_items")
         .insert(libelles.map((libelle, position) => ({ note_id: note.id, libelle, position })));
       if (itemsError) {
-        revalidatePath("/notes");
-        updateTag(NOTES_TAG);
         console.error("createNote items:", itemsError.message);
-        return { error: "La note est créée, mais ses éléments n'ont pas pu être enregistrés." };
+        await defaire();
+        return { error: "La note n'a pas pu être enregistrée. Réessaie." };
       }
     }
   }

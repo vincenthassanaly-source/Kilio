@@ -8,6 +8,8 @@ export type ObjectifFormState = { error: string | null };
 
 const JOUR_TYPES: readonly JourType[] = ["repos", "entrainement"];
 
+const NOMS_TYPES: Record<JourType, string> = { repos: "jour de repos", entrainement: "jour d'entraînement" };
+
 type CibleSaisie = {
   kcal_cible: number;
   proteines_cible_g: number;
@@ -19,7 +21,13 @@ type CibleSaisie = {
 // type laissé vide (kcal non renseignée) ; sinon la cible, ou une erreur.
 function lireCible(formData: FormData, jourType: JourType): CibleSaisie | null | { error: string } {
   const brut = String(formData.get(`${jourType}_kcal_cible`) ?? "").trim();
-  if (brut === "") return null;
+  if (brut === "") {
+    const macroSaisie = ["proteines", "glucides", "lipides"].some(
+      (macro) => String(formData.get(`${jourType}_${macro}_cible_g`) ?? "").trim() !== ""
+    );
+    // Sinon les macros saisies disparaissaient sans un mot.
+    return macroSaisie ? { error: `Renseigne aussi les kcal (${NOMS_TYPES[jourType]}), ou vide les macros.` } : null;
+  }
 
   const cible: CibleSaisie = {
     kcal_cible: Number(brut),
@@ -30,6 +38,9 @@ function lireCible(formData: FormData, jourType: JourType): CibleSaisie | null |
   const valeurs = Object.values(cible);
   if (valeurs.some((n) => !Number.isFinite(n) || n < 0)) {
     return { error: "Les objectifs doivent être des nombres positifs." };
+  }
+  if (cible.kcal_cible === 0) {
+    return { error: "L'objectif calorique doit être supérieur à 0." };
   }
   // Bornes hautes permissives mais réelles : sans elles, un objectif kcal
   // aberrant (ex. faute de frappe à un zéro près) fait toujours lire
@@ -47,7 +58,7 @@ function lireCible(formData: FormData, jourType: JourType): CibleSaisie | null |
 /**
  * Enregistre en une fois les cibles de repos et d'entraînement. La cible de
  * repos est requise (c'est le type par défaut d'une journée) ; celle
- * d'entraînement peut rester vide tant qu'aucun jour n'est marqué.
+ * d'entraînement peut rester vide ; la vider supprime l'objectif existant.
  */
 export async function upsertObjectif(
   _prevState: ObjectifFormState,
@@ -82,7 +93,16 @@ export async function upsertObjectif(
     }
   }
 
+  if (!cibles.entrainement) {
+    const { error } = await supabase.from("objectifs_nutritionnels").delete().eq("jour_type", "entrainement");
+    if (error) {
+      console.error("upsertObjectif: échec de la suppression Supabase", error);
+      return { error: "L'objectif d'entraînement n'a pas pu être retiré. Réessaie dans un instant." };
+    }
+  }
+
   revalidatePath("/nutrition/journal");
+  revalidatePath("/nutrition/menus");
   revalidatePath("/nutrition/bilan");
   revalidatePath("/");
   return { error: null };

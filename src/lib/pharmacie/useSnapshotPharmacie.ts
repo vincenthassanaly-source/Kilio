@@ -3,12 +3,17 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { getPharmacieSnapshot } from "@/app/actions/pharmacie";
 import { queryKeys } from "@/lib/query/keys";
-import { enregistrerSnapshotLocal, lireSnapshotLocal } from "./cache";
+import { enregistrerSnapshotLocal, lireNotesEnFile, lireSnapshotLocal } from "./cache";
+import { appliquerNotes, notesRetenues } from "./notesLocales";
 import type { PharmaSnapshot } from "./types";
 
-async function chargerSnapshot(): Promise<PharmaSnapshot> {
+export async function chargerSnapshot(): Promise<PharmaSnapshot> {
   try {
-    const snapshot = await getPharmacieSnapshot();
+    // La file est lue AVANT le serveur : une note rejouée entre les deux est soit
+    // dans l'une, soit dans l'autre, jamais perdue.
+    const enFile = await lireNotesEnFile();
+    const lu = await getPharmacieSnapshot();
+    const snapshot = appliquerNotes(lu, [...enFile, ...notesRetenues()]);
     void enregistrerSnapshotLocal(snapshot);
     return snapshot;
   } catch (err) {

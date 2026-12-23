@@ -40,6 +40,14 @@ describe("cartes et stats", () => {
   it("cartesARevoir ne garde que les échéances passées", () => {
     expect(cartesARevoir(SNAP.cartes, new Date("2026-10-01T12:00:00Z")).map((c) => c.id)).toEqual(["k1"]);
   });
+  it("cartesARevoir compte en jours de Paris, pas à l'heure près", () => {
+    const carte = (echeance: string) => [{ ...SNAP.cartes[0], echeance }];
+    // Revue la veille à 21 h (Paris) pour « 1 j » : due dès 8 h le lendemain.
+    expect(cartesARevoir(carte("2026-10-02T19:00:00Z"), new Date("2026-10-02T06:00:00Z"))).toHaveLength(1);
+    // 23 h 30 à Paris la veille : pas encore due ; 0 h 30 : due (22 h 30 UTC, encore la veille en UTC).
+    expect(cartesARevoir(carte("2026-10-02T19:00:00Z"), new Date("2026-10-01T21:30:00Z"))).toHaveLength(0);
+    expect(cartesARevoir(carte("2026-10-02T19:00:00Z"), new Date("2026-10-01T22:30:00Z"))).toHaveLength(1);
+  });
   it("statsMatiere compte notions, cartes et cartes acquises", () => {
     expect(statsMatiere(SNAP, "m1")).toEqual({ chapitres: 1, notions: 2, cartes: 2, acquises: 1 });
   });

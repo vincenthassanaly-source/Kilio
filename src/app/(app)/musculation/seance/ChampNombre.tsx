@@ -39,7 +39,8 @@ export function ChampNombre({
     if (valeur !== lireNombre(texte, signe)) setTexte(valeur === null ? "" : String(valeur).replace(".", ","));
   }
 
-  const motif = signe ? /^-?\d*[.,]?\d*$/ : /^\d*[.,]?\d*$/;
+  // Un entier (répétitions, secondes) n'accepte pas de virgule : « 12,5 » restait affiché alors que 12 était enregistré.
+  const motif = entier ? (signe ? /^-?\d*$/ : /^\d*$/) : signe ? /^-?\d*[.,]?\d*$/ : /^\d*[.,]?\d*$/;
   return (
     <input
       type="text"

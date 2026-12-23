@@ -20,6 +20,7 @@ import {
   type ModeSaisie,
   type TypeSeance,
 } from "@/lib/musculation/constantes";
+import { routineAvecCache } from "@/lib/musculation/cacheLocal";
 import {
   NB_EXERCICES_ROUTINE_MAX,
   NB_SERIES_EXERCICE_MAX,
@@ -122,7 +123,14 @@ function Formulaire({ initial }: { initial: RoutineDetail | null }) {
   const surSerie = (index: number, rang: number, champs: Partial<RoutineSerie>) =>
     surExercice(index, (e) => ({ ...e, series: e.series.map((s, i) => (i === rang ? { ...s, ...champs } : s)) }));
 
+  // Le choix de type ouvert est repéré par la position : on le ferme quand les positions changent.
+  function retirer(index: number) {
+    setTypeOuvert(null);
+    setExercices((courant) => courant.filter((_, i) => i !== index));
+  }
+
   function deplacer(index: number, sens: -1 | 1) {
+    setTypeOuvert(null);
     setExercices((courant) => {
       const cible = index + sens;
       if (cible < 0 || cible >= courant.length) return courant;
@@ -134,7 +142,6 @@ function Formulaire({ initial }: { initial: RoutineDetail | null }) {
 
   function invalider() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.musculationRoutines });
-    if (initial) void queryClient.invalidateQueries({ queryKey: queryKeys.musculationRoutine(initial.id) });
   }
 
   async function enregistrer() {
@@ -163,6 +170,8 @@ function Formulaire({ initial }: { initial: RoutineDetail | null }) {
     setEnCours(false);
     if (!resultat.ok) return;
     invalider();
+    // Copie du téléphone (démarrage hors ligne) : à jour tout de suite, pas au prochain préchargement.
+    void routineAvecCache(resultat.data.id).catch(() => {});
     showToast("Routine enregistrée");
     router.replace("/musculation");
   }
@@ -257,7 +266,7 @@ function Formulaire({ initial }: { initial: RoutineDetail | null }) {
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  className={`${ghostButtonIcone} disabled:opacity-40`}
+                  className={ghostButtonIcone}
                   onClick={() => deplacer(index, -1)}
                   disabled={index === 0}
                   aria-label={`Monter ${exercice.nom}`}
@@ -266,14 +275,14 @@ function Formulaire({ initial }: { initial: RoutineDetail | null }) {
                 </button>
                 <button
                   type="button"
-                  className={`${ghostButtonIcone} disabled:opacity-40`}
+                  className={ghostButtonIcone}
                   onClick={() => deplacer(index, 1)}
                   disabled={index === exercices.length - 1}
                   aria-label={`Descendre ${exercice.nom}`}
                 >
                   <FlecheIcone d="M12 5v14m0 0 6-6m-6 6-6-6" />
                 </button>
-                <button type="button" className={boutonRetirer} onClick={() => setExercices((c) => c.filter((_, i) => i !== index))} aria-label={`Retirer ${exercice.nom}`}>
+                <button type="button" className={boutonRetirer} onClick={() => retirer(index)} aria-label={`Retirer ${exercice.nom}`}>
                   Retirer
                 </button>
               </div>
@@ -431,6 +440,9 @@ export function RoutineEditeur({ routineId }: { routineId: string | null }) {
     queryKey: queryKeys.musculationRoutine(routineId ?? "nouvelle"),
     queryFn: () => getRoutine(routineId!),
     enabled: routineId !== null,
+    // Jamais resservie du cache : le formulaire ne lit ses données qu'à l'ouverture, une version
+    // périmée (routine mise à jour depuis une séance) serait réenregistrée par-dessus la bonne.
+    gcTime: 0,
   });
 
   if (routineId === null) return <Formulaire initial={null} />;

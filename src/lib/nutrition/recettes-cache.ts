@@ -18,7 +18,7 @@ export async function getRecettesListeEnCache() {
   const { data, error } = await supabase
     .from("recettes")
     .select(
-      "*, recette_ingredients(quantite, aliment:aliments(nom, kcal_100g, proteines_100g, glucides_100g, lipides_100g)), recette_ingredients_libres(nom)"
+      "*, recette_ingredients(quantite, unite, aliment:aliments(nom, poids_unite_g, kcal_100g, proteines_100g, glucides_100g, lipides_100g)), recette_ingredients_libres(nom)"
     )
     .order("nom", { ascending: true });
 

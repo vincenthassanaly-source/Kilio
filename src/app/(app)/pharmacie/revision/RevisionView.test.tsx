@@ -13,7 +13,12 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), back: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/pharmacie/revision",
 }));
-vi.mock("@/lib/offline/queue", () => ({ enqueueAction: vi.fn(), isNetworkError: () => false }));
+const enqueueAction = vi.fn().mockResolvedValue(undefined);
+const deposerAvantDepart = vi.fn();
+vi.mock("@/lib/offline/queue", () => ({
+  enqueueAction: (...args: unknown[]) => enqueueAction(...args),
+  deposerAvantDepart: (...args: unknown[]) => deposerAvantDepart(...args),
+}));
 
 const toasts: { text: string; onAction: () => void }[] = [];
 vi.mock("@/components/toast/toast-store", () => ({
@@ -32,6 +37,8 @@ vi.mock("@/lib/pharmacie/useSnapshotPharmacie", () => ({
   modifierSnapshot: vi.fn(),
 }));
 
+import { masquerElement, reafficherElement } from "@/lib/actions/elementsMasques";
+import { notesRetenues } from "@/lib/pharmacie/notesLocales";
 import { RevisionView } from "./RevisionView";
 
 function carte(id: string, question: string) {
@@ -63,6 +70,7 @@ describe("RevisionView", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     toasts.length = 0;
     noterCarte.mockClear();
+    enqueueAction.mockClear();
     snapshot = {
       matieres: [],
       chapitres: [],
@@ -123,5 +131,67 @@ describe("RevisionView", () => {
     expect(screen.getByRole("button", { name: "Modifier la notion Glycémie" })).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Progression de la séance" })).toHaveAttribute("aria-valuenow", "0");
     expect(screen.queryByText(/restante/)).not.toBeInTheDocument();
+  });
+
+  const noter = (nom: RegExp) => {
+    fireEvent.click(screen.getByRole("button", { name: "Voir la réponse" }));
+    fireEvent.click(screen.getByRole("button", { name: nom }));
+  };
+
+  it("passe à la carte suivante, réponse cachée, quand la notion de la carte est supprimée", () => {
+    snapshot.cartes[1] = { ...snapshot.cartes[1], notion_id: "n2" };
+    rendre();
+    fireEvent.click(screen.getByRole("button", { name: "Voir la réponse" }));
+    act(() => masquerElement("pharma-notion", "n1"));
+    expect(screen.queryByText(/Séance terminée/)).not.toBeInTheDocument();
+    expect(screen.getByText("Question B")).toBeInTheDocument();
+    expect(screen.queryByText("Réponse b")).not.toBeInTheDocument();
+    act(() => reafficherElement("pharma-notion", "n1"));
+  });
+
+  it("ignore le second tap d'un double tap sur « Voir la réponse »", () => {
+    rendre();
+    fireEvent.click(screen.getByRole("button", { name: "Voir la réponse" }), { detail: 1 });
+    fireEvent.click(screen.getByRole("button", { name: /^Bien/ }), { detail: 2 });
+    expect(screen.getByText("Question A")).toBeInTheDocument();
+    expect(screen.getByText("Réponse a")).toBeInTheDocument();
+  });
+
+  it("dépose la note en local si la page est rechargée pendant le délai d'annulation", () => {
+    rendre();
+    noter(/^Bien/);
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(deposerAvantDepart).toHaveBeenCalledWith("pharmacie", "noterCarte", ["a", "bien", expect.any(String)]);
+    expect(noterCarte).not.toHaveBeenCalled();
+  });
+
+  it("met la note en file quand un déploiement a changé l'action", async () => {
+    noterCarte.mockRejectedValueOnce(Object.assign(new Error("x"), { name: "UnrecognizedActionError" }));
+    rendre();
+    noter(/^Bien/);
+    await act(async () => vi.advanceTimersByTime(6000));
+    expect(enqueueAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("oublie une note refusée par le serveur : la carte reste à réviser", async () => {
+    noterCarte.mockRejectedValueOnce(new Error("refus"));
+    rendre();
+    noter(/^Bien/);
+    const avant = notesRetenues().length;
+    await act(async () => vi.advanceTimersByTime(6000));
+    expect(enqueueAction).not.toHaveBeenCalled();
+    expect(notesRetenues()).toHaveLength(avant - 1);
+  });
+
+  it("propose de continuer quand il reste des cartes au-delà de la séance", () => {
+    snapshot.cartes = Array.from({ length: 22 }, (_, i) => carte(`k${i}`, `Question ${i}`));
+    rendre();
+    for (let i = 0; i < 20; i++) {
+      snapshot.cartes = snapshot.cartes.map((c) => (c.id === `k${i}` ? { ...c, echeance: "2099-01-01T00:00:00.000Z" } : c));
+      noter(/^Bien/);
+    }
+    expect(screen.getByText(/20 cartes revues\. Encore 2 cartes/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+    expect(screen.getByText("Question 20")).toBeInTheDocument();
   });
 });

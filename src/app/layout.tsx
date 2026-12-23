@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Sora, Inter } from "next/font/google";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { Suspense } from "react";
 import { AppResumeRefresh } from "@/components/AppResumeRefresh";
 import { THEME_COLOR_CLAIR, THEME_COLOR_SOMBRE, themeInitScript } from "@/lib/theme";
 import "./globals.css";
@@ -64,7 +65,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="h-full flex flex-col overflow-hidden bg-background text-ink font-sans">
         {children}
         <ServiceWorkerRegister />
-        <AppResumeRefresh />
+        {/* usePathname() : inconnu au build sur les routes à paramètre. */}
+        <Suspense fallback={null}>
+          <AppResumeRefresh />
+        </Suspense>
         <SpeedInsights />
       </body>
     </html>

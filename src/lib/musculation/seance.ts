@@ -416,6 +416,13 @@ export function libelleSerie(series: readonly SerieBrouillon[], index: number): 
   return String(rang);
 }
 
+const jourMois = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris" });
+
+/** « Séance du 22 décembre » : nom d'une séance libre, et repli quand le nom a été vidé. */
+export function nomSeanceParDefaut(debut: Date): string {
+  return `Séance du ${jourMois.format(debut)}`;
+}
+
 /**
  * Ce qu'on envoie au serveur : uniquement les séries faites, dans l'ordre,
  * regroupées par exercice. `null` si rien n'a été validé (une séance vide n'est
@@ -440,7 +447,8 @@ export function versPayload(b: Brouillon, finA: string): EntrainementPayload | n
   if (exercices.length === 0) return null;
   return {
     id: b.id,
-    nom: b.nom,
+    // Un nom vidé pendant la séance serait refusé par le serveur : la séance resterait bloquée sur le téléphone.
+    nom: b.nom.trim() || nomSeanceParDefaut(new Date(b.debutA)),
     routineId: b.routineId,
     typeSeance: b.routineId ? null : (b.typeSeance ?? null),
     debutA: b.debutA,
@@ -473,9 +481,17 @@ export function formaterDureeSeance(debutA: string, finA: string): string {
   return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
 }
 
-/** Poids affiché sans zéro inutile : 80 → « 80 », 82.5 → « 82,5 ». */
+/** Poids affiché sans zéro inutile : 80 → « 80 », 82.5 → « 82,5 », 12500 → « 12 500 ». */
 export function formaterPoids(kg: number): string {
-  return String(Math.round(kg * 100) / 100).replace(".", ",");
+  return kg.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+}
+
+/** Durée d'une série : 45 → « 45 s », 90 → « 1 min 30 », 1500 → « 25 min ». */
+export function formaterDureeSerie(secondes: number): string {
+  const total = Math.max(0, Math.round(secondes));
+  if (total < 60) return `${total} s`;
+  const reste = total % 60;
+  return `${Math.floor(total / 60)} min${reste > 0 ? ` ${String(reste).padStart(2, "0")}` : ""}`;
 }
 
 /** Repère « Précédent » d'une série, selon les champs du mode de saisie. */
@@ -507,6 +523,11 @@ const DUREE_SEANCE_MAX_MS = 24 * 3600 * 1000;
 /** `true` si la séance a démarré il y a plus de 24 h : le serveur refuserait sa durée. */
 export function dureeTropLongue(debutA: string, maintenantMs: number): boolean {
   return maintenantMs - ms(debutA) > DUREE_SEANCE_MAX_MS;
+}
+
+/** Fin de séance (ISO) `ajoutS` secondes après maintenant (marche finale), sans dépasser les 24 h admises. */
+export function finAvecAjout(debutA: string, maintenantMs: number, ajoutS: number): string {
+  return new Date(Math.min(maintenantMs + ajoutS * 1000, Math.max(maintenantMs, ms(debutA) + DUREE_SEANCE_MAX_MS))).toISOString();
 }
 
 /** Fin de séance (ISO) pour une durée en minutes entières de 1 à 1440, sinon `null`. */

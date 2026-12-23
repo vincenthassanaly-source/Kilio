@@ -29,16 +29,16 @@ export function TacheListeField({
               type="button"
               aria-pressed={actif}
               onClick={() => onChoisir(liste.id)}
-              className={`relative flex min-h-11 items-center gap-[7px] whitespace-nowrap rounded-2xl border px-3.5 text-label font-semibold text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
+              className={`relative flex min-h-11 max-w-full items-center gap-[7px] rounded-2xl text-left border px-3.5 text-label font-semibold text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${
                 actif ? "border-kcal bg-kcal-soft" : "border-control-border bg-surface"
               }`}
             >
               <span
-                className="h-[9px] w-[9px] rounded-full"
+                className="h-[9px] w-[9px] shrink-0 rounded-full"
                 style={{ background: liste.couleur ?? "var(--ink-3)" }}
                 aria-hidden="true"
               />
-              {liste.nom}
+              <span className="min-w-0 break-words py-1.5">{liste.nom}</span>
             </button>
           );
         })}

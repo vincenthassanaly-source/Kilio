@@ -22,6 +22,7 @@ export const queryKeys = {
   // Historique mensuel d'une habitude (vue calendrier) : clé par habitude +
   // mois (premier jour du mois, format ISO) pour que changer d'habitude ou
   // naviguer d'un mois à l'autre déclenche un nouveau fetch distinct.
+  historiqueHabitudes: ["historique-habitude"] as const,
   historiqueHabitude: (habitudeId: string, mois: string) => ["historique-habitude", habitudeId, mois] as const,
   // Résumé nutritionnel d'une date (consommé + cible du type de jour,
   // marqué dans le Journal) : invalidé après un ajout de repas ou une

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { forwardRef } from "react";
 import type { ComponentProps, MouseEvent } from "react";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransitionNavigate";
+import { clicModifie } from "@/lib/navigation/clic";
 
 type TransitionLinkProps = ComponentProps<typeof Link>;
 
@@ -22,7 +23,7 @@ export const TransitionLink = forwardRef<HTMLAnchorElement, TransitionLinkProps>
 
     function handleClick(e: MouseEvent<HTMLAnchorElement>) {
       onClick?.(e);
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || clicModifie(e)) return;
 
       const hrefString = typeof href === "string" ? href : null;
       if (hrefString && typeof document !== "undefined" && "startViewTransition" in document) {

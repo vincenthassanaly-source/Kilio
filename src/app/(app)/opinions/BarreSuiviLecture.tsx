@@ -71,7 +71,7 @@ export function BarreSuiviLecture({
             />
           </div>
         </div>
-        <button type="button" className={`${ghostButton} shrink-0 ${desactiveSansFond}`} disabled={toutLu} onClick={onProchaine}>
+        <button type="button" className={`${ghostButton} min-h-11 shrink-0 ${desactiveSansFond}`} disabled={toutLu} onClick={onProchaine}>
           {toutLu ? "Tout est lu" : "Prochaine non lue"}
         </button>
       </div>

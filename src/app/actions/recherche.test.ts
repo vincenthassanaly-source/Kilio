@@ -30,7 +30,7 @@ describe("rechercheGlobale", () => {
     expect(fake.appels).toHaveLength(0);
   });
 
-  it("interroge les six sources avec un motif « contient » échappé, limité à 5 résultats", async () => {
+  it("interroge les six sources avec un motif « contient » échappé et une limite", async () => {
     const fake = brancher();
     await rechercheGlobale("  50%_  ");
 
@@ -43,7 +43,7 @@ describe("rechercheGlobale", () => {
     expect(notes.filtres[0][0]).toBe("or");
     // Entre guillemets PostgREST, l'antislash est doublé (décodé en `\` côté serveur).
     expect(String(notes.filtres[0][1])).toBe('titre.ilike."%50\\\\%\\\\_%",contenu.ilike."%50\\\\%\\\\_%"');
-    for (const appel of fake.appels) expect(appel.modificateurs).toContainEqual(["limit", 5]);
+    for (const appel of fake.appels) expect(appel.modificateurs).toContainEqual(["limit", 1000]);
   });
 
   it("construit un résultat par module avec le bon lien", async () => {
@@ -66,7 +66,7 @@ describe("rechercheGlobale", () => {
     expect(par("n1")).toEqual({ id: "n1", module: "notes", titre: "Idées", sousTitre: "voyage", href: "/notes" });
     expect(par("t1")).toEqual({ id: "t1", module: "taches", titre: "Voyage dentiste", sousTitre: "Santé", href: "/agenda?tache=t1" });
     expect(par("t2")).toMatchObject({ href: "/taches", sousTitre: undefined });
-    expect(par("e1")).toEqual({ id: "e1", module: "evenements", titre: "Voyage Rome", sousTitre: "2026-10-20 09:30", href: "/agenda?date=2026-10-20" });
+    expect(par("e1")).toEqual({ id: "e1", module: "evenements", titre: "Voyage Rome", sousTitre: "mar. 20 oct. 2026 · 09:30", href: "/agenda?date=2026-10-20" });
     expect(par("r1")).toMatchObject({ module: "recettes", href: "/nutrition/recettes/r1" });
     expect(par("c1")).toMatchObject({ module: "courses", href: "/courses" });
   });
@@ -126,5 +126,29 @@ describe("rechercheGlobale", () => {
     expect(await rechercheGlobale("pain")).toEqual([
       { id: "r1", module: "recettes", titre: "Pain perdu", href: "/nutrition/recettes/r1" },
     ]);
+  });
+
+  it("ignore les accents et écarte ce que le motif large a ramené en trop", async () => {
+    const fake = brancher(
+      parTable({
+        courses_items: [
+          { id: "c1", libelle: "Crème fraîche" },
+          { id: "c2", libelle: "Dromadaire" },
+        ],
+      })
+    );
+    expect((await rechercheGlobale("creme")).map((r) => r.id)).toEqual(["c1"]);
+    expect(fake.appels.find((a) => a.table === "courses_items")!.filtres).toContainEqual(["ilike", "libelle", "%_r_m_%"]);
+  });
+
+  it("garde 5 résultats par module, les titres qui commencent par la recherche d'abord", async () => {
+    const autres = Array.from({ length: 8 }, (_, i) => ({ id: `t${i}`, titre: `Acheter pain ${i}`, echeance: null, liste: null }));
+    brancher(parTable({ taches: [...autres, { id: "t9", titre: "Pain", echeance: null, liste: null }] }));
+    expect((await rechercheGlobale("pain")).map((r) => r.id)).toEqual(["t9", "t0", "t1", "t2", "t3"]);
+  });
+
+  it("toutes les sources en échec : une erreur, pas « aucun résultat »", async () => {
+    brancher(() => ({ error: { message: "ko" } }));
+    await expect(rechercheGlobale("pain")).rejects.toThrow();
   });
 });

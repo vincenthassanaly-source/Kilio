@@ -298,7 +298,15 @@ self.addEventListener("fetch", (event) => {
 
   if (!isStaticAsset) {
     event.respondWith(
-      fetch(request).catch(async () => {
+      fetch(request).then((reponse) => {
+        // Copie de l'accueil tenue à jour à chaque visite : sans cela, hors ligne,
+        // il restait figé au jour de l'installation du service worker.
+        if (request.mode === "navigate" && url.pathname === "/" && !url.search && reponse.ok && !reponse.redirected) {
+          const copie = reponse.clone();
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put("/", copie)).catch(() => {}));
+        }
+        return reponse;
+      }).catch(async () => {
         const enCache = await caches.match(request);
         if (enCache) return enCache;
         if (request.mode === "navigate") {
@@ -375,16 +383,45 @@ self.addEventListener("push", (event) => {
     event.waitUntil(notifierFinRepos(data));
     return;
   }
+  // Même `tag` = même sujet : un second envoi (nouvel essai du serveur après une
+  // réponse perdue, rappel reporté) remplace le premier au lieu de s'empiler.
+  const tag = data.tag || (data.tacheId ? `tache-${data.tacheId}` : undefined);
   event.waitUntil(
     self.registration.showNotification(data.title || "Kilio", {
       body: data.body || "",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-badge-v2.png",
+      ...(tag ? { tag, renotify: true } : {}),
       data: { url: data.url || "/agenda", tacheId: data.tacheId || null, echeance: data.echeance || null },
       actions: data.tacheId ? ACTIONS_REPORT_RAPPEL : [],
     })
   );
 });
+
+// Envoie l'action choisie dans la notification. Hors ligne, en erreur ou refusée,
+// la notification fermée au tap revient avec ses boutons : sinon rien ne dirait
+// que la tâche n'a pas été cochée ou que le rappel n'a pas été reporté.
+async function envoyerActionTache(notification, chemin, corps, echec) {
+  const { tacheId } = notification.data;
+  try {
+    const reponse = await fetch(`/api/taches/${tacheId}/${chemin}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(corps),
+    });
+    if (reponse.ok) return;
+  } catch {
+    // Pas de réseau : même suite qu'un refus du serveur.
+  }
+  await self.registration.showNotification(notification.title || "Kilio", {
+    body: `${echec} Réessaie quand tu as du réseau.`,
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-badge-v2.png",
+    tag: `tache-${tacheId}`,
+    data: notification.data,
+    actions: ACTIONS_REPORT_RAPPEL,
+  });
+}
 
 self.addEventListener("notificationclick", (event) => {
   const { action, notification } = event;
@@ -393,36 +430,17 @@ self.addEventListener("notificationclick", (event) => {
 
   if (action === "marquer-fait" && tacheId) {
     notification.close();
-    event.waitUntil(
-      // L'échéance vue dans la notification protège une récurrente d'une
-      // double coche (tap répété, nouvel essai après réponse perdue).
-      fetch(`/api/taches/${tacheId}/marquer-fait`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ echeance: notification.data?.echeance || null }),
-      }).catch(() => {
-        // Hors-ligne ou requête échouée : la tâche reste non cochée, elle
-        // sera à cocher depuis l'app comme d'habitude.
-      })
-    );
+    // L'échéance vue dans la notification protège une récurrente d'une
+    // double coche (tap répété, nouvel essai après réponse perdue).
+    const corps = { echeance: notification.data?.echeance || null };
+    event.waitUntil(envoyerActionTache(notification, "marquer-fait", corps, "La tâche n'a pas été cochée."));
     return;
   }
 
   if (action.startsWith("reporter-") && tacheId) {
     notification.close();
-    const delai = action.slice("reporter-".length);
-    event.waitUntil(
-      fetch(`/api/taches/${tacheId}/reporter-rappel`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ delai }),
-      }).catch(() => {
-        // Hors-ligne ou requête échouée : rien de plus à faire ici, la
-        // tâche garde son rappel normal (rappel_envoye_le déjà posé, donc
-        // pas de nouvelle notification tant que rappel_reporte_jusqua
-        // n'est pas posé côté serveur).
-      })
-    );
+    const corps = { delai: action.slice("reporter-".length) };
+    event.waitUntil(envoyerActionTache(notification, "reporter-rappel", corps, "Le rappel n'a pas été reporté."));
     return;
   }
 
