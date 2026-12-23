@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { shiftDate } from "@/lib/date/iso";
-import { calculerStreak, formaterValeur, iconeValide } from "./compute";
+import { appliquerValeurDuJour, calculerStreak, formaterValeur, iconeValide } from "./compute";
 
 // Régression : l'ancien code construisait `new Date(`${date}T00:00:00`)`
 // (sans `Z`), interprété en heure locale du process. Avec TZ=Europe/Paris
@@ -168,5 +168,27 @@ describe("formaterValeur", () => {
   it("écrit les décimales à la française", () => {
     expect(formaterValeur(2.5)).toBe("2,5");
     expect(formaterValeur(8)).toBe("8");
+  });
+});
+
+describe("appliquerValeurDuJour", () => {
+  const hebdo = { type: "boolean" as const, valeur_cible: null, frequence_hebdo: 3, faitsCetteSemaine: 1, entreeDuJour: null };
+
+  it("ajoute puis retire le jour du compteur de la semaine", () => {
+    const cochee = { ...appliquerValeurDuJour(hebdo, 1), entreeDuJour: { valeur: 1 } };
+    expect(cochee.faitsCetteSemaine).toBe(2);
+    expect(appliquerValeurDuJour(cochee, 1).faitsCetteSemaine).toBe(2);
+    expect(appliquerValeurDuJour(cochee, 0).faitsCetteSemaine).toBe(1);
+  });
+
+  it("une quantité ne compte qu'une fois l'objectif atteint", () => {
+    const eau = { ...hebdo, type: "quantifiee" as const, valeur_cible: 8 };
+    expect(appliquerValeurDuJour(eau, 5).faitsCetteSemaine).toBe(1);
+    expect(appliquerValeurDuJour(eau, 8).faitsCetteSemaine).toBe(2);
+  });
+
+  it("ne touche pas une habitude quotidienne", () => {
+    const quotidienne = { ...hebdo, frequence_hebdo: null, faitsCetteSemaine: 0 };
+    expect(appliquerValeurDuJour(quotidienne, 1)).toBe(quotidienne);
   });
 });

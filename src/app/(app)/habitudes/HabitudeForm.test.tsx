@@ -22,7 +22,7 @@ describe("HabitudeForm : saisie conservée après une erreur serveur", () => {
     render(<HabitudeForm />);
 
     await user.type(screen.getByLabelText("Nom"), "Boire de l'eau");
-    await user.click(screen.getByRole("button", { name: "Quantifiée" }));
+    await user.click(screen.getByRole("button", { name: /^Quantité/ }));
     await user.type(screen.getByLabelText("Unité"), "verres");
     await user.type(screen.getByLabelText("Objectif (optionnel)"), "0");
     await user.click(screen.getByRole("button", { name: "Ajouter" }));

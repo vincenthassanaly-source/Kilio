@@ -16,7 +16,9 @@ type EtatForm = HabitudeFormState & { valeurs?: Record<string, string> };
 
 const initialState: EtatForm = { error: null };
 
-// Libellés courts pour les segments (3 sur la largeur d'un téléphone).
+// Libellés courts pour les segments (3 sur la largeur d'un téléphone). Le nom
+// accessible commence par le mot affiché (WCAG 2.5.3) : une commande vocale
+// « Quantité » ne trouvait pas un bouton nommé « Quantifiée ».
 const TYPE_COURT: Record<Enums<"habitude_type">, string> = {
   boolean: "Oui / non",
   streak: "Série",
@@ -24,9 +26,9 @@ const TYPE_COURT: Record<Enums<"habitude_type">, string> = {
 };
 
 const TYPE_LABELS: Record<Enums<"habitude_type">, string> = {
-  boolean: "Fait / pas fait",
+  boolean: "Oui / non : fait ou pas fait",
   streak: "Série (jours consécutifs)",
-  quantifiee: "Quantifiée",
+  quantifiee: "Quantité : une valeur par jour",
 };
 
 export function HabitudeForm({
@@ -180,7 +182,8 @@ export function HabitudeForm({
         <input
           id={`${uid}-icone`}
           name="icone"
-          placeholder="🏃"
+          // Pas un emoji en exemple : affiché en pleine couleur, il passait pour une valeur déjà saisie.
+          placeholder="Un emoji"
           autoComplete="off"
           defaultValue={saisie?.icone ?? habitude?.icone ?? ""}
           className={input}

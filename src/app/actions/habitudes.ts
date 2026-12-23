@@ -109,19 +109,28 @@ export async function creerHabitude(
 
   const supabase = createAdminClient();
 
-  const { data: dernier } = await supabase
+  const { data: dernier, error: erreurOrdre } = await supabase
     .from("habitudes")
     .select("ordre")
     .order("ordre", { ascending: false })
     .limit(1)
     .maybeSingle();
+  // Sans l'ordre, l'habitude partirait en tête de liste : mieux vaut réessayer.
+  if (erreurOrdre) {
+    console.error("creerHabitude:", erreurOrdre.message);
+    return { error: "Impossible d'ajouter l'habitude. Réessaie." };
+  }
 
   const { error } = await supabase.from("habitudes").insert({
     ...parsed.value,
     ordre: (dernier?.ordre ?? -1) + 1,
   });
 
-  if (error) return { error: error.message };
+  // Le message de la base (en anglais, technique) va au journal, pas à l'écran.
+  if (error) {
+    console.error("creerHabitude:", error.message);
+    return { error: "Impossible d'ajouter l'habitude. Réessaie." };
+  }
 
   revalidatePath("/habitudes");
   updateTag(HABITUDES_TAG);
@@ -141,7 +150,10 @@ export async function modifierHabitude(
   const supabase = createAdminClient();
   const { error } = await supabase.from("habitudes").update(parsed.value).eq("id", id);
 
-  if (error) return { error: error.message };
+  if (error) {
+    console.error("modifierHabitude:", error.message);
+    return { error: "Impossible d'enregistrer l'habitude. Réessaie." };
+  }
 
   revalidatePath("/habitudes");
   updateTag(HABITUDES_TAG);

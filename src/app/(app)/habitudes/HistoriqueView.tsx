@@ -16,7 +16,8 @@ import { ErrorInline } from "@/components/ErrorInline";
 import { getHistoriqueHabitude } from "@/app/actions/habitudes";
 import { queryKeys } from "@/lib/query/keys";
 import type { Tables } from "@/lib/supabase/types";
-import { input, navArrowButton } from "@/lib/ui";
+import { input, metaText, navArrowButton } from "@/lib/ui";
+import { AttenteReseau } from "./AttenteReseau";
 import { HabitudesVides } from "./HabitudesVides";
 import { HistoriqueSkeleton } from "./HabitudesSkeleton";
 import { useSwipeHorizontal, type SensSwipe } from "@/hooks/useSwipeHorizontal";
@@ -66,8 +67,9 @@ export function HistoriqueView({
 
   const moisISO = toISODate(startOfMonth(mois));
   const {
-    data: entries = [],
+    data: entries,
     isFetching,
+    isPaused,
     isError: historiqueEnErreur,
     refetch,
   } = useQuery({
@@ -93,7 +95,7 @@ export function HistoriqueView({
     return <HabitudesVides depuisHistorique />;
   }
 
-  const valeurParDate = new Map(entries.map((e) => [e.date, e.valeur]));
+  const valeurParDate = new Map((entries ?? []).map((e) => [e.date, e.valeur]));
   const monthStart = startOfMonth(mois);
   const days = eachDayOfInterval({ start: monthStart, end: endOfMonth(mois) });
   const decalage = (monthStart.getDay() + 6) % 7; // lundi = 0
@@ -172,8 +174,12 @@ export function HistoriqueView({
               {historiqueEnErreur && (
                 <ErrorInline message="Impossible de charger l'historique." retry={() => refetch()} />
               )}
-  
-              <div className={`grid grid-cols-7 gap-1 transition-opacity duration-150 ease-[var(--ease-out)] ${isFetching && !historiqueEnErreur ? "opacity-60" : ""}`}>
+              {isPaused && !entries && <AttenteReseau />}
+
+              <div
+                aria-busy={isFetching && !entries}
+                className={`grid grid-cols-7 gap-1 transition-opacity duration-150 ease-[var(--ease-out)] ${isFetching && !historiqueEnErreur ? "opacity-60" : ""}`}
+              >
                 {Array.from({ length: decalage }).map((_, i) => (
                   <span key={`vide-${i}`} />
                 ))}
@@ -183,16 +189,21 @@ export function HistoriqueView({
                   const inMonth = isSameMonth(day, mois);
                   const aVenir = iso > aujourdhui;
                   const lue = formaterValeur(valeurParDate.get(iso) ?? 0);
+                  // Mois pas (encore) lu : ne rien affirmer, surtout pas « non fait ».
                   const etat = aVenir
                     ? "à venir"
-                    : ratio === 0
-                      ? "non fait"
-                      : habitude.type === "quantifiee" && habitude.valeur_cible
-                        ? ratio >= 1
-                          ? `fait, ${lue} sur ${formaterValeur(habitude.valeur_cible)}`
-                          : `${lue} sur ${formaterValeur(habitude.valeur_cible)}`
-                        : "fait";
-  
+                    : !entries
+                      ? "pas encore chargé"
+                      : ratio === 0
+                        ? "non fait"
+                        : habitude.type === "quantifiee" && habitude.valeur_cible
+                          ? ratio >= 1
+                            ? `fait, ${lue} sur ${formaterValeur(habitude.valeur_cible)}`
+                            : `${lue} sur ${formaterValeur(habitude.valeur_cible)}`
+                          : habitude.type === "quantifiee"
+                            ? `fait, ${lue}${habitude.unite ? ` ${habitude.unite}` : ""}`
+                            : "fait";
+
                   return (
                     <div
                       key={iso}
@@ -209,7 +220,8 @@ export function HistoriqueView({
                       style={
                         ratio > 0
                           ? ({
-                              "--mix": `${15 + ratio * 70}%`,
+                              // Plafonné à 75 % : à 85 %, le chiffre tombait à 4,3:1 sur les jours faits.
+                              "--mix": `${15 + ratio * 60}%`,
                               // Thème sombre : opacité plafonnée à 40 % pour garder
                               // le texte `ink` clair à plus de 4,5:1.
                               "--mix-sombre": `${15 + ratio * 25}%`,
@@ -217,7 +229,7 @@ export function HistoriqueView({
                           : undefined
                       }
                     >
-                      {format(day, "d")}
+                      <span aria-hidden="true">{format(day, "d")}</span>
                       <span className="sr-only">
                         {format(day, "EEEE d MMMM", { locale: fr })} : {etat}
                       </span>
@@ -225,6 +237,13 @@ export function HistoriqueView({
                   );
                 })}
               </div>
+              {habitude.type === "quantifiee" && habitude.valeur_cible != null && (
+                <p className={metaText}>
+                  Plus la case est colorée, plus le jour est proche de l&apos;objectif (
+                  {formaterValeur(habitude.valeur_cible)}
+                  {habitude.unite ? ` ${habitude.unite}` : ""}).
+                </p>
+              )}
             </div>
           </div>
         </div>

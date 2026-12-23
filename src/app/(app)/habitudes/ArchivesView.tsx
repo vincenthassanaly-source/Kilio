@@ -14,6 +14,7 @@ import type { Tables } from "@/lib/supabase/types";
 import { ErrorInline } from "@/components/ErrorInline";
 import { showToast } from "@/components/toast/toast-store";
 import { cardTight, ghostButton, metaText } from "@/lib/ui";
+import { AttenteReseau } from "./AttenteReseau";
 import { ArchivesSkeleton } from "./HabitudesSkeleton";
 
 /**
@@ -24,21 +25,29 @@ import { ArchivesSkeleton } from "./HabitudesSkeleton";
  */
 export function ArchivesView() {
   const queryClient = useQueryClient();
-  const [enCours, setEnCours] = useState<string | null>(null);
-  const { data: archivees = [], isLoading, isError: echecLecture, refetch } = useQuery({
+  // Un ensemble, pas un seul id : deux « Désarchiver » rapprochés réactivaient
+  // le premier bouton pendant que son appel courait encore.
+  const [enCours, setEnCours] = useState<ReadonlySet<string>>(() => new Set());
+  const { data, isLoading, isPaused, isError: echecLecture, refetch } = useQuery({
     queryKey: queryKeys.habitudesArchivees,
     queryFn: getHabitudesArchivees,
     staleTime: 0,
     refetchOnMount: "always",
   });
+  const archivees = data ?? [];
 
   async function desarchiver(habitude: Tables<"habitudes">) {
-    setEnCours(habitude.id);
+    setEnCours((ids) => new Set(ids).add(habitude.id));
     const resultat = await runAction(() => desarchiverHabitude(habitude.id), {
       erreur: "Impossible de désarchiver l'habitude. Réessaie.",
     });
-    setEnCours(null);
+    setEnCours((ids) => new Set([...ids].filter((id) => id !== habitude.id)));
     if (!resultat.ok) return;
+    // Retirée tout de suite : le temps de la relecture, la ligne restait là
+    // avec un bouton « Désarchiver » de nouveau actif.
+    queryClient.setQueryData<Tables<"habitudes">[]>(queryKeys.habitudesArchivees, (old) =>
+      old?.filter((h) => h.id !== habitude.id)
+    );
     showToast(`Habitude « ${habitude.nom} » désarchivée`);
     // Masquée depuis son archivage dans cette session : à réafficher.
     reafficherElement(TYPE_MASQUE_HABITUDE, habitude.id);
@@ -48,8 +57,9 @@ export function ArchivesView() {
   }
 
   // Relecture en échec : la liste déjà affichée reste à l'écran.
-  const isError = echecLecture && archivees.length === 0;
+  const isError = echecLecture && !data;
 
+  if (isPaused && !data) return <AttenteReseau />;
   if (isLoading) return <ArchivesSkeleton />;
   if (isError) {
     return <ErrorInline message="Impossible de charger les archives." retry={() => void refetch()} />;
@@ -76,12 +86,13 @@ export function ArchivesView() {
               </div>
               <button
                 type="button"
-                disabled={enCours === habitude.id}
-                aria-busy={enCours === habitude.id}
+                disabled={enCours.has(habitude.id)}
+                aria-busy={enCours.has(habitude.id)}
+                aria-label={enCours.has(habitude.id) ? undefined : `Désarchiver « ${habitude.nom} »`}
                 onClick={() => desarchiver(habitude)}
                 className={`${ghostButton} shrink-0 disabled:opacity-60 disabled:hover:bg-transparent disabled:active:scale-100`}
               >
-                {enCours === habitude.id ? "Désarchivage…" : "Désarchiver"}
+                {enCours.has(habitude.id) ? "Désarchivage…" : "Désarchiver"}
               </button>
             </li>
           ))}

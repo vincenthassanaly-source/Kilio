@@ -23,7 +23,7 @@ async function creer(page: Page, libelle: string, quantite?: { unite: string; ob
   const feuille = page.getByRole("dialog");
   await feuille.getByLabel("Nom").fill(libelle);
   if (quantite) {
-    await feuille.getByRole("button", { name: "Quantifiée" }).click();
+    await feuille.getByRole("button", { name: "Quantité" }).click();
     await feuille.getByLabel("Unité").fill(quantite.unite);
     await feuille.getByLabel("Objectif (optionnel)").fill(quantite.objectif);
   }
@@ -83,4 +83,26 @@ test("archiver reste stable d'un onglet à l'autre, puis se désarchive", async 
   await expect(ligne).toHaveCount(0);
   await onglet(page, "Aujourd'hui");
   await expect(coche(page, libelle)).toBeVisible();
+});
+
+// À l'appui, le « … » de la carte suivante passait devant le menu ouvert.
+test("le menu ouvert reste devant les cartes suivantes pendant l'appui", async ({ page }) => {
+  const premiere = nom("Menu A");
+  await creer(page, premiere);
+  await creer(page, nom("Menu B"));
+  await page.getByRole("button", { name: `Actions pour « ${premiere} »` }).click();
+  const choix = page.getByRole("menuitem", { name: "Archiver" });
+  const cadre = (await choix.boundingBox())!;
+  await page.mouse.move(cadre.x + 20, cadre.y + cadre.height / 2);
+  await page.mouse.down();
+  const recouverts = await page.evaluate(({ x, y, width, height }) => {
+    const hors: string[] = [];
+    for (let i = x + 4; i < x + width - 4; i += 6)
+      for (let j = y + 4; j < y + height - 4; j += 6)
+        if (!document.elementFromPoint(i, j)?.closest("[role=menu]")) hors.push(`${i},${j}`);
+    return hors;
+  }, cadre);
+  expect(recouverts).toEqual([]);
+  await page.mouse.move(2, 2);
+  await page.mouse.up();
 });
