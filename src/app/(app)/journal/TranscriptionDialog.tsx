@@ -14,6 +14,15 @@ type Props = {
    */
   mode: "proposition" | "texte";
   texte: string;
+  /** Corrections déjà commencées (écran reverrouillé entre-temps) : reprises à la place de `texte`. */
+  brouillon?: string | null;
+  /** Appelé à chaque frappe, pour garder le brouillon hors de la fenêtre. */
+  onModifier?: (texte: string) => void;
+  /** Mode « texte » : enregistrement en cours (à la fermeture) ; le champ est figé. */
+  enregistrement?: boolean;
+  /** Mode « texte » : le dernier enregistrement a échoué, donc on propose de sortir sans enregistrer. */
+  echec?: boolean;
+  onAbandonner?: () => void;
   /** Appelé à la fermeture avec le texte du champ : en mode « texte », l'appelant enregistre s'il a changé. */
   onFermer: (texte: string) => void;
   /** Mode « proposition » : ajoute le texte (corrigé) au texte du jour et vide la feuille. */
@@ -22,10 +31,21 @@ type Props = {
   onSupprimer: () => void;
 };
 
-function Corps({ mode, texte, onFermer, onValider, onSupprimer }: Omit<Props, "open">) {
+function Corps({
+  mode,
+  texte,
+  brouillon,
+  onModifier,
+  enregistrement = false,
+  echec = false,
+  onAbandonner,
+  onFermer,
+  onValider,
+  onSupprimer,
+}: Omit<Props, "open">) {
   // Le champ garde ce qui est tapé : le composant n'existe que fenêtre ouverte, donc chaque
   // ouverture repart du texte enregistré.
-  const [valeur, setValeur] = useState(texte);
+  const [valeur, setValeur] = useState(brouillon ?? texte);
   const [enCours, setEnCours] = useState(false);
   const proposition = mode === "proposition";
   const champ = useRef<HTMLTextAreaElement>(null);
@@ -61,7 +81,10 @@ function Corps({ mode, texte, onFermer, onValider, onSupprimer }: Omit<Props, "o
   }
 
   return (
-    <Modal title={proposition ? "Texte transcrit" : "Texte du jour"} onClose={() => onFermer(valeur)}>
+    <Modal title={proposition ? "Texte transcrit" : "Texte du jour"} onClose={() => {
+        // Ajout ou enregistrement en route : fermer maintenant perdrait le texte s'il échouait.
+        if (!enCours && !enregistrement) onFermer(valeur);
+      }}>
       <div className="flex flex-col gap-3">
         <label htmlFor="texte-transcrit" className="sr-only">
           {proposition ? "Texte transcrit" : "Texte du jour"}
@@ -72,13 +95,21 @@ function Corps({ mode, texte, onFermer, onValider, onSupprimer }: Omit<Props, "o
           lang="fr"
           spellCheck
           value={valeur}
-          onChange={(e) => setValeur(e.target.value)}
+          readOnly={enCours || enregistrement}
+          onChange={(e) => {
+            setValeur(e.target.value);
+            onModifier?.(e.target.value);
+          }}
           className={`${input} min-h-[40dvh] w-full resize-none text-body leading-relaxed`}
         />
-        <p className="text-small leading-snug text-ink-2">
+        <p className="text-small leading-snug text-ink-2" role={proposition ? undefined : "status"}>
           {proposition
             ? "Lu par Gemini : relis-le, des mots peuvent être faux. En l'ajoutant, il rejoint le texte du jour et la feuille est vidée, sans retour possible. En fermant sans l'ajouter, rien ne change."
-            : "Tes corrections sont enregistrées en fermant."}
+            : enregistrement
+              ? "Enregistrement…"
+              : echec
+                ? "Tes corrections ne sont pas enregistrées. Ferme pour réessayer, ou sors sans enregistrer."
+                : "Tes corrections sont enregistrées en fermant."}
         </p>
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
           {proposition ? (
@@ -103,9 +134,15 @@ function Corps({ mode, texte, onFermer, onValider, onSupprimer }: Omit<Props, "o
                 Copier
               </button>
               {/* Même hauteur que « Copier » : empilés sur mobile, les deux boutons font 44 px. */}
-              <button type="button" onClick={onSupprimer} className={`${dangerButton} min-h-11`}>
-                Supprimer le texte
-              </button>
+              {echec ? (
+                <button type="button" onClick={onAbandonner} disabled={enregistrement} className={`${secondaryButton} min-h-11`}>
+                  Fermer sans enregistrer
+                </button>
+              ) : (
+                <button type="button" onClick={onSupprimer} disabled={enregistrement} className={`${dangerButton} min-h-11`}>
+                  Supprimer le texte
+                </button>
+              )}
             </>
           )}
         </div>

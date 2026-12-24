@@ -28,3 +28,8 @@ export function premierEtDernierJour(mois: string): [string, string] {
   const dernier = new Date(Date.UTC(annee, m, 0)).getUTCDate();
   return [`${mois}-01`, `${mois}-${String(dernier).padStart(2, "0")}`];
 }
+
+/** « 12 novembre » : le numéro seul ne dit pas de quel mois. */
+export function libelleJourDuMois(jour: string): string {
+  return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${jour}T12:00:00Z`));
+}

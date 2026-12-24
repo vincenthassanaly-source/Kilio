@@ -59,3 +59,33 @@ test("proposition : lu, favori, modification et suppression annulée", async ({ 
   await page.getByRole("button", { name: "Annuler la suppression de la proposition" }).click();
   await expect(page.getByText("Ses positions (2 propositions)")).toBeVisible();
 });
+
+test("éditeur : une saisie laissée par la barre du bas est reprise au retour", async ({ page }) => {
+  await page.goto("/opinions");
+  await page.getByRole("link", { name: /Taxer moins le travail/ }).click();
+  await page.getByLabel("Pour").fill("Un argument pas encore enregistré");
+  // La barre du bas est masquée tant qu'un champ a le focus (clavier ouvert).
+  await page.getByLabel("Pour").blur();
+  await page.getByRole("link", { name: "Aujourd'hui" }).first().click();
+  await page.waitForURL((url) => url.pathname === "/");
+  await page.getByRole("link", { name: "Plus", exact: true }).first().click();
+  await page.getByRole("link", { name: /Opinions/ }).first().click();
+  await page.getByRole("link", { name: /Taxer moins le travail/ }).click();
+  await expect(page.getByLabel("Pour")).toHaveValue("Un argument pas encore enregistré");
+});
+
+test("éditeur : « Quitter sans enregistrer » abandonne vraiment la saisie", async ({ page }) => {
+  await page.goto("/opinions");
+  const lien = page.getByRole("link", { name: /Taxer moins le travail/ });
+  for (const parLien of [true, false]) {
+    await lien.click();
+    await expect(page.getByLabel("Pour")).toHaveValue("");
+    await page.getByLabel("Pour").fill("Un argument à oublier");
+    if (parLien) await page.getByRole("link", { name: "Retour vers Opinions" }).click();
+    else await page.goBack();
+    await page.getByRole("button", { name: "Quitter sans enregistrer" }).click();
+    await expect(page.getByLabel("Nouvelle idée")).toBeVisible();
+  }
+  await lien.click();
+  await expect(page.getByLabel("Pour")).toHaveValue("");
+});

@@ -24,3 +24,9 @@ describe("ExplicationProposition", () => {
     expect(screen.getAllByRole("heading", { level: 4, hidden: true })).toHaveLength(1);
   });
 });
+
+it("un seul argument rédigé : l'absence de l'autre est dite", () => {
+  render(<ExplicationProposition explication={{ concret: "", pour: "Argument A.", contre: "" }} />);
+  expect(screen.getAllByRole("heading", { level: 4, hidden: true })).toHaveLength(2);
+  expect(screen.getByText("Pas encore rédigé.")).toBeInTheDocument();
+});

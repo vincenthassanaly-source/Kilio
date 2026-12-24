@@ -158,3 +158,14 @@ describe("genererCartesHuile", () => {
     expect(carte.reponse).toContain("Comestible : non");
   });
 });
+
+describe("rechercherHuiles : faute de frappe", () => {
+  const liste = [huile({ nom_fr: "Eucalyptus radié" }), huile({ nom_fr: "Lavande vraie" })];
+  it("est admise quand rien ne correspond exactement", () => {
+    expect(rechercherHuiles(liste, "eucaliptus").map((h) => h.nom_fr)).toEqual(["Eucalyptus radié"]);
+  });
+  it("n'ajoute rien quand un résultat exact existe", () => {
+    const proches = [huile({ nom_fr: "Menthe" }), huile({ nom_fr: "Mentha" })];
+    expect(rechercherHuiles(proches, "menthe").map((h) => h.nom_fr)).toEqual(["Menthe"]);
+  });
+});

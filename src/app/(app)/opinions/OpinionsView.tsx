@@ -13,7 +13,7 @@ import { TransitionLink } from "@/components/TransitionLink";
 import { runAction } from "@/lib/actions/runAction";
 import {
   AXES,
-  LIBELLE_CONVICTION,
+  PHRASE_CONVICTION,
   LIBELLE_THEME,
   POSITION_MAX,
   THEMES,
@@ -30,6 +30,7 @@ import {
   type EtatOpinions,
   type OngletOpinions,
 } from "@/lib/opinions/url";
+import { resteApresAjout } from "@/lib/opinions/brouillon";
 import { queryKeys } from "@/lib/query/keys";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { emptyState, errorText, input, label, metaText, pillTag, primaryButton, textButton } from "@/lib/ui";
@@ -38,6 +39,7 @@ import { PrioritesEditor } from "./PrioritesEditor";
 import { ProfilView } from "./ProfilView";
 import { StatutPill } from "./StatutPill";
 import { ErrorInline } from "@/components/ErrorInline";
+import { ActualisationKo, AttenteReseau } from "./EtatsChargement";
 import { carteLien, desactiveFige } from "./styles";
 
 const ONGLETS: { value: OngletOpinions; label: string }[] = [
@@ -69,7 +71,7 @@ function LigneIdee({ idee, index }: { idee: Idee; index: number }) {
           <StatutPill statut={idee.statut} />
         </div>
         <p className={`${metaText} [overflow-wrap:anywhere]`}>
-          {idee.theme ? LIBELLE_THEME[idee.theme] : "Sans thème"} · {LIBELLE_CONVICTION[idee.conviction]}
+          {idee.theme ? LIBELLE_THEME[idee.theme] : "Sans thème"} · {PHRASE_CONVICTION[idee.conviction]}
         </p>
         {scores.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">
@@ -115,7 +117,7 @@ export function OpinionsView() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [ajoutEnCours, startAjout] = useTransition();
   const champRef = useRef<HTMLInputElement>(null);
-  const { data: toutesIdees, isLoading, isError, refetch } = useQuery({ queryKey: queryKeys.opinions, queryFn: getIdees });
+  const { data: toutesIdees, isLoading, isPaused, isError, refetch } = useQuery({ queryKey: queryKeys.opinions, queryFn: getIdees });
   // Idées en cours de suppression (toast « Annuler » encore affiché) : cachées.
   const masquees = useMasques("idee");
   const idees = useMemo(
@@ -129,7 +131,8 @@ export function OpinionsView() {
 
   function ajouter(e: FormEvent) {
     e.preventDefault();
-    const texte = saisie.trim();
+    const envoyee = saisie;
+    const texte = envoyee.trim();
     if (!texte) return;
     startAjout(async () => {
       const resultat = await runAction(() => creerIdee(texte), { silencieux: true });
@@ -138,7 +141,8 @@ export function OpinionsView() {
         return;
       }
       setErreur(null);
-      setSaisie("");
+      // Ce qui a été tapé pendant l'envoi (l'idée suivante) n'est pas effacé.
+      setSaisie((s) => resteApresAjout(s, envoyee));
       invalidate();
       showToast("Idée ajoutée aux brouillons", 1800);
       champRef.current?.focus();
@@ -160,12 +164,16 @@ export function OpinionsView() {
           glissant
         />
 
+        {isError && idees && <ActualisationKo onReessayer={invalidate} />}
+
         {isLoading ? (
           <ListItemSkeletonGroup withSubtitle />
-        ) : isError || !idees ? (
+        ) : isPaused && !idees ? (
+          <AttenteReseau quoi="Tes idées s'afficheront" />
+        ) : !idees ? (
           <ErrorInline message="Impossible de charger les idées." retry={() => refetch()} />
         ) : onglet === "partis" ? (
-          <PartisView idees={idees} partiOuvert={etat.parti} onPartiOuvert={(parti) => majEtat({ parti })} />
+          <PartisView idees={idees} ideesPerimees={isError} partiOuvert={etat.parti} onPartiOuvert={(parti) => majEtat({ parti })} />
         ) : onglet === "profil" ? (
           <div className="flex flex-col gap-4">
             <ProfilView idees={idees} />

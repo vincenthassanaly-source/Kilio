@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { addDays, format, isWeekend, nextMonday, nextSaturday } from "date-fns";
+import { addDays, isWeekend, nextMonday, nextSaturday } from "date-fns";
+import { toISODate } from "@/lib/date/iso";
 import { aujourdhuiISO } from "@/lib/date/recurrence";
 import { input, label as labelClass } from "@/lib/ui";
 
@@ -10,7 +11,7 @@ import { input, label as labelClass } from "@/lib/ui";
 // Le samedi et le dimanche, le prochain samedi est celui d'après : le libellé le dit.
 function raccourcisEcheance(): { label: string; aria: string; iso: string }[] {
   const base = new Date(`${aujourdhuiISO()}T00:00:00`);
-  const iso = (d: Date) => format(d, "yyyy-MM-dd");
+  const iso = toISODate;
   const weekEnd = isWeekend(base) ? "Week-end prochain" : "Ce week-end";
   return [
     { label: "Aujourd'hui", aria: "Définir l'échéance à aujourd'hui", iso: iso(base) },

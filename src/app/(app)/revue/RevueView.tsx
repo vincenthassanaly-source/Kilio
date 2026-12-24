@@ -1,8 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { format } from "date-fns";
-import { fr } from "date-fns/locale";
+import { formatFr } from "@/lib/date/format-fr";
 import { useQuery } from "@tanstack/react-query";
 import { getEvenements } from "@/app/actions/evenements";
 import { getSyntheseSemaine } from "@/app/actions/sante";
@@ -178,7 +177,7 @@ export function RevueView({ today }: { today: string }) {
               <li key={jour.date}>
                 <TransitionLink
                   href={`/agenda?date=${jour.date}&from=revue`}
-                  aria-label={`Ouvrir ${format(parseISODate(jour.date), "EEEE d MMMM", { locale: fr })} dans l'agenda`}
+                  aria-label={`Ouvrir ${formatFr(parseISODate(jour.date), "EEEE d MMMM")} dans l'agenda`}
                   // Le nom du lien remplace son contenu : sans description, un lecteur
                   // d'écran n'entendait ni la charge ni les rendez-vous du jour.
                   aria-describedby={`revue-etat-${jour.date}${vide ? "" : ` revue-detail-${jour.date}`}`}
@@ -188,7 +187,7 @@ export function RevueView({ today }: { today: string }) {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="min-w-0 flex-1 text-label font-semibold text-ink first-letter:uppercase">
-                      {format(parseISODate(jour.date), "EEEE d MMM", { locale: fr })}
+                      {formatFr(parseISODate(jour.date), "EEEE d MMM")}
                     </span>
                     <span id={`revue-etat-${jour.date}`} className="flex shrink-0 items-center">
                       {jour.charge && (

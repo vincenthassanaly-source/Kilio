@@ -36,3 +36,10 @@ describe("MenuActions", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 });
+
+it("choisir une action rend le focus au bouton du menu", () => {
+  render(<MenuActions libelle="Actions" actions={[{ libelle: "Modifier", onSelect: vi.fn() }]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Modifier" }));
+  expect(screen.getByRole("button", { name: "Actions" })).toHaveFocus();
+});

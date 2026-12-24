@@ -21,9 +21,28 @@ export function isPushSupported(): boolean {
   return typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window;
 }
 
+const DELAI_SERVICE_WORKER_MS = 10_000;
+
+/**
+ * `serviceWorker.ready` n'échoue jamais : si le service worker n'a pas pu
+ * s'installer, il attend sans fin et l'interrupteur de Réglages restait grisé
+ * sans explication.
+ */
+async function serviceWorkerPret(): Promise<ServiceWorkerRegistration> {
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  const delai = new Promise<never>((_, rejeter) => {
+    minuteur = setTimeout(() => rejeter(new Error("Service worker indisponible.")), DELAI_SERVICE_WORKER_MS);
+  });
+  try {
+    return await Promise.race([navigator.serviceWorker.ready, delai]);
+  } finally {
+    clearTimeout(minuteur);
+  }
+}
+
 export async function getExistingSubscription(): Promise<PushSubscription | null> {
   if (!isPushSupported()) return null;
-  const registration = await navigator.serviceWorker.ready;
+  const registration = await serviceWorkerPret();
   return registration.pushManager.getSubscription();
 }
 
@@ -95,7 +114,7 @@ export async function subscribeToPush(): Promise<void> {
     throw new Error("Permission de notification refusée.");
   }
 
-  const registration = await navigator.serviceWorker.ready;
+  const registration = await serviceWorkerPret();
   const subscription = await registration.pushManager.subscribe({
     userVisibleOnly: true,
     applicationServerKey: urlBase64ToUint8Array(vapidPublicKey) as BufferSource,

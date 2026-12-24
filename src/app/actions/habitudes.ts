@@ -220,8 +220,11 @@ export async function enregistrerEntreeHabitude(
   updateTag(HABITUDES_TAG);
 }
 
+// Colonnes lues par les écrans et le calcul des séries (jusqu'à un an de lignes par habitude).
+type EntreeLue = Pick<Tables<"habitude_entries">, "habitude_id" | "date" | "valeur">;
+
 export type HabitudeDuJour = Tables<"habitudes"> & {
-  entreeDuJour: Tables<"habitude_entries"> | null;
+  entreeDuJour: EntreeLue | null;
   // Jours (quotidienne/série) ou semaines (fréquence hebdo) consécutifs.
   streak: number;
   // Fréquence hebdo uniquement : check faits cette semaine (lundi-dimanche).
@@ -244,7 +247,7 @@ export async function getHabitudesDuJour(date: string): Promise<HabitudeDuJour[]
   if (!habitudes || habitudes.length === 0) return [];
 
   const entriesParHabitude = new Map<string, Map<string, number>>();
-  const entreeDuJourParHabitude = new Map<string, Tables<"habitude_entries">>();
+  const entreeDuJourParHabitude = new Map<string, EntreeLue>();
   // Lecture paginée : une année de quelques habitudes dépasse les 1000 lignes
   // que PostgREST renvoie au plus, et la troncature est silencieuse (la coche
   // du jour disparaissait, les séries retombaient à zéro).
@@ -253,7 +256,7 @@ export async function getHabitudesDuJour(date: string): Promise<HabitudeDuJour[]
     const entries = await fetchAllRows((from, to) =>
       supabase
         .from("habitude_entries")
-        .select("*")
+        .select("habitude_id, date, valeur")
         .in("habitude_id", ids)
         .gte("date", debut)
         .lte("date", fin)

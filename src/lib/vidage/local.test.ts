@@ -18,12 +18,18 @@ const etat = vi.hoisted(() => ({
   lignes: new Map<string, Ligne>(),
   enregistrerFeuille: vi.fn(),
   getFeuille: vi.fn(),
+  transactions: 0,
 }));
 
 vi.mock("@/lib/offline/db", () => {
   const trier = () => [...etat.lignes.values()].sort((a, b) => (a.jour < b.jour ? -1 : 1));
   return {
     db: {
+      // Comme Dexie : une écriture étrangère attend la fin de la transaction.
+      transaction: async (_mode: string, _table: unknown, corps: () => Promise<void>) => {
+        etat.transactions += 1;
+        await corps();
+      },
       vidage_feuilles: {
         get: async (jour: string) => etat.lignes.get(jour),
         put: async (l: Ligne) => void etat.lignes.set(l.jour, { ...l }),
@@ -99,6 +105,18 @@ describe("memoriserFeuilleServeur", () => {
     await ecrireFeuilleLocale("2026-10-19", [T, T], 3000);
     await memoriserFeuilleServeur(serveur());
     expect(await lireFeuilleLocale("2026-10-19")).toMatchObject({ a_envoyer: 1, hauteur: 3000 });
+  });
+});
+
+describe("lecture puis écriture dans une même transaction", () => {
+  // Sans transaction, un trait écrit entre les deux serait remplacé ou marqué « envoyé » à tort.
+  it("pour la mise en cache et pour le marquage « envoyée »", async () => {
+    etat.transactions = 0;
+    await memoriserFeuilleServeur(serveur());
+    expect(etat.transactions).toBe(1);
+    await ecrireFeuilleLocale(aujourdhuiParis(), [T], 2000);
+    await synchroniserFeuilles();
+    expect(etat.transactions).toBe(2);
   });
 });
 

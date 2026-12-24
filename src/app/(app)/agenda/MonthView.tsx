@@ -5,7 +5,6 @@ import {
   eachDayOfInterval,
   endOfMonth,
   endOfWeek,
-  format,
   isSameMonth,
   isToday,
   startOfMonth,
@@ -13,7 +12,7 @@ import {
   startOfWeek,
   subMonths,
 } from "date-fns";
-import { fr } from "date-fns/locale";
+import { formatFr } from "@/lib/date/format-fr";
 import type { Tables } from "@/lib/supabase/types";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import type { Evenement } from "@/app/actions/evenements";
@@ -40,7 +39,7 @@ function monthCellAriaLabel(
   jourTravaille: boolean,
   ferie?: string
 ): string {
-  const dateLabel = format(day, "EEEE d MMMM", { locale: fr });
+  const dateLabel = formatFr(day, "EEEE d MMMM");
   const tachesLabel = count === 0 ? "aucune tâche" : count === 1 ? "1 tâche" : `${count} tâches`;
   const evenementsLabel =
     nbEvenements === 0 ? "" : nbEvenements === 1 ? ", 1 événement" : `, ${nbEvenements} événements`;
@@ -137,7 +136,7 @@ export function MonthView({
               } ${inMonth ? "text-ink" : "text-ink-3"} ${jourTravaille ? "" : "bg-surface"}`}
               style={jourTravaille ? { backgroundColor: "var(--accent-planning-travail-soft)" } : undefined}
             >
-              <span className={ferie ? "underline decoration-2 underline-offset-4" : undefined}>{format(day, "d")}</span>
+              <span className={ferie ? "underline decoration-2 underline-offset-4" : undefined}>{formatFr(day, "d")}</span>
               {/* Deux compteurs côte à côte tiennent dans une case de 37 px (écran de 320 px). */}
               {(count > 0 || nbEvenements > 0) && (
                 <span className="flex max-w-full items-center gap-0.5">

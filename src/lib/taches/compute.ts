@@ -1,4 +1,5 @@
-import { addDays, format } from "date-fns";
+import { addDays } from "date-fns";
+import { toISODate } from "@/lib/date/iso";
 import { calculerProchaineOccurrence } from "@/lib/date/recurrence";
 import type { Enums, Tables } from "@/lib/supabase/types";
 
@@ -163,7 +164,7 @@ function origineRecurrence(echeance: string, jourVoulu: number | null | undefine
   if (new Date(annee, mois, 0).getDate() !== jour) return echeance;
   let origine = new Date(annee, mois - pas, 0);
   while (origine.getDate() < jourVoulu) origine = new Date(origine.getFullYear(), origine.getMonth() + 1 - pas, 0);
-  return format(new Date(origine.getFullYear(), origine.getMonth(), jourVoulu), "yyyy-MM-dd");
+  return toISODate(new Date(origine.getFullYear(), origine.getMonth(), jourVoulu));
 }
 
 /**
@@ -370,9 +371,9 @@ export type CibleReport = "aujourdhui" | "demain" | "semaine_prochaine";
 export function dateReport(cible: CibleReport, today: string): string {
   const base = new Date(`${today}T00:00:00`);
   if (cible === "aujourdhui") return today;
-  if (cible === "demain") return format(addDays(base, 1), "yyyy-MM-dd");
+  if (cible === "demain") return toISODate(addDays(base, 1));
   const joursJusquauLundi = ((8 - base.getDay()) % 7) || 7;
-  return format(addDays(base, joursJusquauLundi), "yyyy-MM-dd");
+  return toISODate(addDays(base, joursJusquauLundi));
 }
 
 // --- Listes -----------------------------------------------------------------

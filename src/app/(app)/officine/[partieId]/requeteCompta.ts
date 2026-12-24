@@ -3,6 +3,7 @@ import { fail } from "@/lib/actions/result";
 import { PIECES_JOURNAL } from "@/lib/officine/compta/presentation";
 import { lireResultat } from "@/lib/films/lire";
 import { isNetworkError } from "@/lib/network";
+import { OPTIONS_LECTURE } from "@/lib/officine/optionsLecture";
 import { queryKeys } from "@/lib/query/keys";
 
 /**
@@ -11,6 +12,7 @@ import { queryKeys } from "@/lib/query/keys";
  */
 export function requeteCompta(partieId: string, semaine: number, annee?: number, piecesJournal = PIECES_JOURNAL) {
   return {
+    ...OPTIONS_LECTURE,
     queryKey: [...queryKeys.officineCompta(partieId), semaine, annee ?? "courant", piecesJournal] as const,
     // Une erreur levée (réseau, réponse inattendue) devient un message français : seuls ceux de `fail()` s'affichent.
     queryFn: () =>

@@ -3,7 +3,7 @@
 import { useEffect, useSyncExternalStore, type RefObject } from "react";
 import type { CreneauDuJour } from "@/lib/agenda/planning-travail";
 import { getBlocInterval } from "@/lib/agenda/compute";
-import { heureToMinutes } from "./date-utils";
+import { heureToMinutes } from "@/lib/date/heure";
 import { BASE_HOUR_HEIGHT, GUTTER_WIDTH } from "./useAgendaZoom";
 
 // Grille horaire partagée entre WeekView et DayView : scroll vertical (pas

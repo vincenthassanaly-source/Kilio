@@ -1,22 +1,17 @@
 "use client";
 
 import { useBackClose } from "@/hooks/useBackClose";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ajouterLienVideo, uploadCollectionPhotos } from "@/app/actions/collections";
 import { queryKeys } from "@/lib/query/keys";
-import { estErreurReseau, runAction } from "@/lib/actions/runAction";
-import {
-  TAILLE_MAX_REQUETE_OCTETS,
-  compresserImages,
-  fichiersTropLourds,
-  formatTaille,
-  repartirEnLots,
-} from "@/lib/images/compression";
-import { errorText, input, primaryButton, textButton } from "@/lib/ui";
+import { runAction } from "@/lib/actions/runAction";
+import { envoyerPhotos, messageEnvoi, preparerPhotos, type PhotoAEnvoyer } from "@/lib/collection/envoiPhotos";
+import { showErrorToast } from "@/components/toast/toast-store";
+import { errorText, input, primaryButton, secondaryButton, textButton } from "@/lib/ui";
 
 const ADD_PHOTO_BUTTON =
-  "flex flex-1 cursor-pointer items-center justify-center gap-1.5 min-h-11 rounded-2xl border-[1.5px] border-dashed border-kcal/50 py-3 text-small font-semibold text-kcal transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-kcal-soft active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kcal has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-kcal";
+  "flex flex-1 cursor-pointer items-center justify-center gap-1.5 min-h-11 rounded-2xl border-[1.5px] border-dashed border-kcal/50 px-2 py-3 text-small font-semibold text-kcal transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-kcal-soft active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kcal has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-kcal";
 
 function CameraIcon() {
   return (
@@ -61,19 +56,39 @@ export function AddPhotoButton({
   onAjoute?: () => void;
 }) {
   const queryClient = useQueryClient();
-  const cameraInputRef = useRef<HTMLInputElement>(null);
-  const galerieInputRef = useRef<HTMLInputElement>(null);
-  const [isPending, startTransition] = useTransition();
+  // Un état simple et non `useTransition` : React lie entre elles les transitions
+  // asynchrones, un long envoi retarderait donc aussi les changements de page.
+  const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [etape, setEtape] = useState<string | null>(null);
-  const [source, setSource] = useState<"camera" | "galerie" | null>(null);
+  const [source, setSource] = useState<"camera" | "galerie" | "reprise" | null>(null);
+  // Photos déjà compressées dont l'envoi n'a pas abouti : gardées pour « Réessayer ».
+  const [restantes, setRestantes] = useState<PhotoAEnvoyer[]>([]);
 
   const [videoOpen, setVideoOpen] = useState(false);
   const [videoUrl, setVideoUrl] = useState("");
-  const [videoPending, startVideoTransition] = useTransition();
+  const [videoPending, setVideoPending] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
   // Cohérent avec AddCollectionToggle : le geste retour ferme le formulaire.
   useBackClose(videoOpen, () => setVideoOpen(false));
+
+  const idErreurVideo = useId();
+  const boutonVideoRef = useRef<HTMLButtonElement>(null);
+  const champVideoRef = useRef<HTMLInputElement>(null);
+
+  // Écran quitté pendant un envoi : le message part en bas de l'écran au lieu de se perdre.
+  const affiche = useRef(false);
+  useEffect(() => {
+    affiche.current = true;
+    return () => {
+      affiche.current = false;
+    };
+  }, []);
+
+  function signaler(message: string, afficher: (message: string) => void) {
+    afficher(message);
+    if (!affiche.current) showErrorToast(message);
+  }
 
   // Résolue une fois la collection rechargée : `onAjoute` lit alors les
   // éléments à jour dans le cache.
@@ -85,77 +100,76 @@ export function AddPhotoButton({
   // Compression côté client avant envoi (vague 1, point « uploads ») : les
   // photos de téléphone (2-5 Mo) dépassaient à deux ou trois le plafond de
   // 4 Mo des Server Actions. Les photos compressées partent ensuite par lots
-  // qui tiennent chacun sous ce plafond.
-  function handleFiles(
-    files: FileList | null,
-    inputRef: React.RefObject<HTMLInputElement | null>,
-    origine: "camera" | "galerie",
-  ) {
-    if (!files || files.length === 0) return;
-    const selection = Array.from(files);
-
+  // qui tiennent chacun sous ce plafond. Celles d'un envoi précédent qui n'ont
+  // pas abouti repartent avec.
+  async function envoyer(selection: File[], origine: "camera" | "galerie" | "reprise") {
     setError(null);
     setVideoError(null);
     setSource(origine);
-    setEtape("Compression…");
-    startTransition(async () => {
-      try {
-        const compressees = await compresserImages(selection);
-        const tropLourdes = fichiersTropLourds(compressees);
-        const aEnvoyer = compressees.filter((f) => !tropLourdes.includes(f));
-        const lots = repartirEnLots(aEnvoyer);
-        for (const [i, lot] of lots.entries()) {
-          setEtape(lots.length > 1 ? `Envoi ${i + 1}/${lots.length}…` : "Envoi…");
-          const formData = new FormData();
-          for (const file of lot) formData.append("photos", file);
-          await uploadCollectionPhotos(collectionId, formData);
-        }
-        if (tropLourdes.length > 0) {
-          setError(
-            `${tropLourdes.length} photo${tropLourdes.length > 1 ? "s" : ""} trop lourde${tropLourdes.length > 1 ? "s" : ""} même compressée${tropLourdes.length > 1 ? "s" : ""} (plus de ${formatTaille(TAILLE_MAX_REQUETE_OCTETS)}) : non envoyée${tropLourdes.length > 1 ? "s" : ""}.`
-          );
-        }
-        await invalidate();
-        if (aEnvoyer.length > 0) onAjoute?.();
-      } catch (err) {
-        // Contrat T1 : message lisible (celui d'une exception de Server
-        // Action est masqué en production) ; les lots déjà envoyés restent.
-        setError(
-          estErreurReseau(err)
-            ? "Pas de connexion : les photos n'ont pas été envoyées. Réessaie une fois en ligne."
-            : "L'envoi des photos a échoué. Réessaie."
-        );
-        invalidate();
-      } finally {
-        setEtape(null);
-        if (inputRef.current) inputRef.current.value = "";
-      }
-    });
+    setIsPending(true);
+    try {
+      if (selection.length > 0) setEtape("Compression…");
+      const { pretes, tropLourdes, illisibles } = await preparerPhotos(selection);
+      const photos = [...restantes, ...pretes];
+      const bilan = await envoyerPhotos(
+        photos,
+        (formData) => uploadCollectionPhotos(collectionId, formData),
+        (rang, total) => setEtape(total > 1 ? `Envoi ${rang}/${total}…` : "Envoi…")
+      );
+      setRestantes(bilan.restantes);
+      const message = messageEnvoi(bilan, { tropLourdes, illisibles });
+      if (message) signaler(message, setError);
+      // Même après un échec : la réponse a pu se perdre alors que les photos sont arrivées.
+      if (photos.length > 0) await invalidate();
+      if (bilan.envoyees > 0) onAjoute?.();
+    } catch {
+      signaler("L'envoi des photos a échoué. Réessaie.", setError);
+    } finally {
+      setEtape(null);
+      setIsPending(false);
+    }
   }
 
-  function handleAjouterVideo(e: React.FormEvent) {
+  function handleFiles(input: HTMLInputElement, origine: "camera" | "galerie") {
+    const selection = Array.from(input.files ?? []);
+    // Vidé tout de suite : rechoisir la même photo doit redéclencher `change`.
+    input.value = "";
+    if (selection.length > 0) void envoyer(selection, origine);
+  }
+
+  async function handleAjouterVideo(e: React.FormEvent) {
     e.preventDefault();
     const lien = videoUrl.trim();
-    if (!lien) return;
+    if (!lien || videoPending) return;
 
     setVideoError(null);
     setError(null);
-    startVideoTransition(async () => {
-      // `runAction` : un lien refusé arrive comme message lisible (une exception
-      // de Server Action est masquée en production, d'où l'ancienne erreur #441).
-      const resultat = await runAction(() => ajouterLienVideo(collectionId, lien), {
-        silencieux: true,
-        erreur: "Erreur lors de l'ajout.",
-      });
-      if (!resultat.ok) {
-        setVideoError(resultat.error);
-        return;
-      }
-      await invalidate();
-      setVideoUrl("");
-      setVideoOpen(false);
-      onAjoute?.();
+    setVideoPending(true);
+    // `runAction` : un lien refusé arrive comme message lisible (une exception
+    // de Server Action est masquée en production, d'où l'ancienne erreur #441).
+    const resultat = await runAction(() => ajouterLienVideo(collectionId, lien), {
+      silencieux: true,
+      erreur: "Erreur lors de l'ajout.",
     });
+    if (!resultat.ok) {
+      signaler(resultat.error, setVideoError);
+      setVideoPending(false);
+      champVideoRef.current?.focus();
+      // La réponse a pu se perdre alors que le lien est enregistré.
+      void invalidate();
+      return;
+    }
+    await invalidate();
+    setVideoPending(false);
+    setVideoUrl("");
+    fermerVideo();
+    onAjoute?.();
+  }
+
+  // Le champ qui avait le focus disparaît : on le rend au bouton qui l'a ouvert.
+  function fermerVideo() {
+    setVideoOpen(false);
+    if (affiche.current) boutonVideoRef.current?.focus();
   }
 
   return (
@@ -167,14 +181,13 @@ export function AddPhotoButton({
           <CameraIcon />
           {isPending && source === "camera" ? (etape ?? "Envoi…") : "Appareil photo"}
           <input
-            ref={cameraInputRef}
             type="file"
             accept="image/*"
             capture="environment"
             multiple
             disabled={isPending}
             className="sr-only"
-            onChange={(e) => handleFiles(e.target.files, cameraInputRef, "camera")}
+            onChange={(e) => handleFiles(e.currentTarget, "camera")}
           />
         </label>
 
@@ -182,20 +195,24 @@ export function AddPhotoButton({
           <GalerieIcon />
           {isPending && source === "galerie" ? (etape ?? "Envoi…") : "Galerie"}
           <input
-            ref={galerieInputRef}
             type="file"
             accept="image/*"
             multiple
             disabled={isPending}
             className="sr-only"
-            onChange={(e) => handleFiles(e.target.files, galerieInputRef, "galerie")}
+            onChange={(e) => handleFiles(e.currentTarget, "galerie")}
           />
         </label>
       </div>
 
+      <span role="status" className="sr-only">
+        {etape ?? ""}
+      </span>
+
       {/* Bloqué pendant l'ajout : refermer le formulaire en cours d'envoi
           masquerait l'erreur éventuelle du lien. */}
       <button
+        ref={boutonVideoRef}
         type="button"
         onClick={() => setVideoOpen((v) => !v)}
         aria-expanded={videoOpen}
@@ -212,6 +229,7 @@ export function AddPhotoButton({
         // renvoie déjà « Lien TikTok ou YouTube invalide », affiché en français.
         <form onSubmit={handleAjouterVideo} noValidate className="flex flex-wrap items-center gap-2">
           <input
+            ref={champVideoRef}
             autoFocus
             type="url"
             inputMode="url"
@@ -219,8 +237,10 @@ export function AddPhotoButton({
             value={videoUrl}
             onChange={(e) => setVideoUrl(e.target.value)}
             placeholder="https://www.tiktok.com/… ou https://youtube.com/…"
-            disabled={videoPending}
-            className={`${input} min-w-[12rem] flex-1`}
+            readOnly={videoPending}
+            aria-invalid={videoError !== null}
+            aria-describedby={videoError ? idErreurVideo : undefined}
+            className={`${input} min-w-[min(12rem,100%)] flex-1`}
           />
           <button type="submit" disabled={videoPending} className={primaryButton}>
             {videoPending ? "Ajout…" : "Ajouter"}
@@ -228,7 +248,7 @@ export function AddPhotoButton({
           <button
             type="button"
             onClick={() => {
-              setVideoOpen(false);
+              fermerVideo();
               setVideoUrl("");
               setVideoError(null);
             }}
@@ -241,8 +261,31 @@ export function AddPhotoButton({
       )}
 
       {(error || videoError) && (
-        <p className={errorText} role="alert">
+        <p id={idErreurVideo} className={errorText} role="alert">
           {error ?? videoError}
+        </p>
+      )}
+
+      {restantes.length > 0 && !isPending && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <button type="button" onClick={() => void envoyer([], "reprise")} className={secondaryButton}>
+            Réessayer l&apos;envoi ({restantes.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRestantes([]);
+              setError(null);
+            }}
+            className={textButton}
+          >
+            Abandonner
+          </button>
+        </div>
+      )}
+      {isPending && source === "reprise" && (
+        <p className="text-label text-ink-2" aria-hidden="true">
+          {etape ?? "Envoi…"}
         </p>
       )}
     </div>

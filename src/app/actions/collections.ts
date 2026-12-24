@@ -99,6 +99,64 @@ async function miniatureAEnregistrer(
   return (await copierMiniatureTiktok(supabase, miniature)) ?? miniature;
 }
 
+// Adresses par requête : elles voyagent dans l'URL de lecture, dont la longueur est limitée.
+const LOT_URLS = 40;
+
+/** Fichiers de `urls` encore affichés par un élément hors de `exclus` : revenir en
+ * arrière après un partage permet de ranger la même photo dans deux collections,
+ * supprimer l'une ne doit pas effacer le fichier de l'autre. */
+async function urlsUtiliseesAilleurs(
+  supabase: SupabaseClient,
+  urls: string[],
+  exclus: { colonne: "id" | "collection_id"; valeur: string }
+): Promise<Set<string>> {
+  const utilisees = new Set<string>();
+  for (let i = 0; i < urls.length; i += LOT_URLS) {
+    const { data, error } = await supabase
+      .from("collection_items")
+      .select("url")
+      .in("url", urls.slice(i, i + LOT_URLS))
+      .neq(exclus.colonne, exclus.valeur);
+    // Sans réponse sûre, on n'efface rien.
+    if (error) throw new Error(error.message);
+    for (const { url } of data ?? []) utilisees.add(url);
+  }
+  return utilisees;
+}
+
+/** Chemins de stockage à effacer avec ces éléments (photos et miniatures copiées). */
+async function cheminsAEffacer(
+  supabase: SupabaseClient,
+  elements: { url: string; thumbnail_url: string | null }[],
+  exclus: { colonne: "id" | "collection_id"; valeur: string }
+): Promise<string[]> {
+  const photos = [...new Set(elements.map((e) => e.url).filter((url) => extraireCheminStorage(url) !== null))];
+  const ailleurs = await urlsUtiliseesAilleurs(supabase, photos, exclus);
+  return [
+    ...photos.filter((url) => !ailleurs.has(url)),
+    ...elements.map((e) => e.thumbnail_url).filter((m): m is string => estMiniatureStockee(m)),
+  ]
+    .map(extraireCheminStorage)
+    .filter((c): c is string => c !== null);
+}
+
+/** Prochain rang libre à la fin d'une collection. */
+async function prochainOrdre(supabase: SupabaseClient, collectionId: string): Promise<number> {
+  const { data } = await supabase
+    .from("collection_items")
+    .select("ordre")
+    .eq("collection_id", collectionId)
+    .order("ordre", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data?.ordre ?? -1) + 1;
+}
+
+// Codes Postgres : clé déjà prise (l'essai précédent avait abouti), collection disparue.
+const CLE_DEJA_PRISE = "23505";
+const REFERENCE_ABSENTE = "23503";
+const COLLECTION_DISPARUE = "Cette collection n'existe plus.";
+
 async function supprimerMiniatureStockee(supabase: SupabaseClient, miniature: string | null | undefined) {
   const chemin = miniature && estMiniatureStockee(miniature) ? extraireCheminStorage(miniature) : null;
   if (chemin) await retirerObjetsStorage(supabase, COLLECTION_IMAGES_BUCKET, [chemin]);
@@ -140,6 +198,7 @@ export type CollectionAvecPhotos = Tables<"collections"> & {
 };
 
 export async function getCollectionAvecPhotos(id: string): Promise<CollectionAvecPhotos | null> {
+  if (!estUuid(id)) return null;
   const supabase = createAdminClient();
 
   const { data, error } = await supabase
@@ -156,7 +215,14 @@ export async function getCollectionAvecPhotos(id: string): Promise<CollectionAve
   return { ...collection, photos: collection_items };
 }
 
-async function creerCollection(supabase: SupabaseClient, nom: string): Promise<string> {
+// `idVoulu` : identifiant tiré sur le téléphone et gardé d'un essai à l'autre. Si
+// la réponse s'est perdue alors que la collection est créée, le nouvel essai la
+// retrouve au lieu d'en ajouter une seconde du même nom.
+async function creerCollection(
+  supabase: SupabaseClient,
+  nom: string,
+  idVoulu?: string
+): Promise<{ id: string; dejaLa: boolean }> {
   const { data: derniere } = await supabase
     .from("collections")
     .select("ordre")
@@ -166,12 +232,13 @@ async function creerCollection(supabase: SupabaseClient, nom: string): Promise<s
 
   const { data, error } = await supabase
     .from("collections")
-    .insert({ nom, ordre: (derniere?.ordre ?? -1) + 1 })
+    .insert({ ...(idVoulu && { id: idVoulu }), nom, ordre: (derniere?.ordre ?? -1) + 1 })
     .select("id")
     .single();
 
+  if (error && idVoulu && error.code === CLE_DEJA_PRISE) return { id: idVoulu, dejaLa: true };
   if (error) throw new Error(error.message);
-  return data.id;
+  return { id: data.id, dejaLa: false };
 }
 
 export type CollectionFormState = { error: string | null };
@@ -182,11 +249,12 @@ export async function createCollection(
 ): Promise<CollectionFormState> {
   const nom = String(formData.get("nom") ?? "").trim();
   if (!nom) return { error: "Le nom est requis." };
+  const id = formData.get("id");
 
   const supabase = createAdminClient();
 
   try {
-    await creerCollection(supabase, nom);
+    await creerCollection(supabase, nom, estUuid(id) ? id : undefined);
   } catch (err) {
     // Le détail Postgres reste dans les journaux : l'écran n'affiche qu'un message lisible.
     console.error("createCollection:", err instanceof Error ? err.message : err);
@@ -197,16 +265,18 @@ export async function createCollection(
   return { error: null };
 }
 
-export async function renameCollection(id: string, nom: string) {
+export async function renameCollection(id: string, nom: string): Promise<ActionResult> {
   const trimmed = nom.trim();
-  if (!trimmed) throw new Error("Le nom est requis.");
+  if (!trimmed) return fail("Le nom est requis.");
 
   const supabase = createAdminClient();
-  const { error } = await supabase.from("collections").update({ nom: trimmed }).eq("id", id);
+  const { data, error } = await supabase.from("collections").update({ nom: trimmed }).eq("id", id).select("id");
 
   if (error) throw new Error(error.message);
+  if (data?.length === 0) return fail(COLLECTION_DISPARUE);
 
   revalidateCollectionsPaths(id);
+  return ok();
 }
 
 export async function deleteCollection(id: string) {
@@ -218,9 +288,7 @@ export async function deleteCollection(id: string) {
     .eq("collection_id", id);
   if (fetchError) throw new Error(fetchError.message);
 
-  const chemins = (photos ?? [])
-    .flatMap((p) => [extraireCheminStorage(p.url), estMiniatureStockee(p.thumbnail_url) ? extraireCheminStorage(p.thumbnail_url!) : null])
-    .filter((c): c is string => c !== null);
+  const chemins = await cheminsAEffacer(supabase, photos ?? [], { colonne: "collection_id", valeur: id });
   const removeError = await retirerObjetsStorage(supabase, COLLECTION_IMAGES_BUCKET, chemins);
   if (removeError) throw new Error(removeError.message);
 
@@ -232,39 +300,62 @@ export async function deleteCollection(id: string) {
 
 // --- Photos (depuis la vue d'une collection) ---
 
-export async function uploadCollectionPhotos(collectionId: string, formData: FormData) {
-  if (!estUuid(collectionId)) throw new Error("Collection introuvable.");
-  // Le client compresse avant l'envoi : on ne garde que de vraies images.
-  const fichiers = formData
+/**
+ * Envoie un lot de photos. Chaque photo porte un identifiant tiré sur le
+ * téléphone (champ `ids`, dans le même ordre que `photos`) : renvoyée après une
+ * réponse perdue, elle est reconnue et n'est pas ajoutée en double. Une photo
+ * illisible n'empêche pas les autres de passer ; renvoie les identifiants de
+ * celles qui n'ont pas été enregistrées.
+ */
+export async function uploadCollectionPhotos(collectionId: string, formData: FormData): Promise<ActionResult<string[]>> {
+  if (!estUuid(collectionId)) return fail("Collection introuvable.");
+  const ids = formData.getAll("ids").map(String);
+  const photos = formData
     .getAll("photos")
-    .filter((f): f is File => f instanceof File && f.size > 0 && f.type.startsWith("image/"));
-  if (fichiers.length === 0) return;
+    .map((fichier, i) => ({ id: ids[i], fichier }))
+    .filter((p): p is { id: string; fichier: File } => p.fichier instanceof File && p.fichier.size > 0);
+  if (photos.length === 0) return ok([]);
+  if (photos.some((p) => !estUuid(p.id))) return fail("Envoi invalide. Recharge la page.");
 
   const supabase = createAdminClient();
 
-  const { data: derniere } = await supabase
+  const { data: presentes, error: lectureError } = await supabase
     .from("collection_items")
-    .select("ordre")
-    .eq("collection_id", collectionId)
-    .order("ordre", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const ordreDepart = (derniere?.ordre ?? -1) + 1;
-
-  const urls = await Promise.all(fichiers.map((fichier) => compresserEtUploaderPhoto(supabase, fichier)));
-
-  const { error: insertError } = await supabase.from("collection_items").insert(
-    urls.map((url, index) => ({ collection_id: collectionId, url, ordre: ordreDepart + index }))
-  );
-  if (insertError) {
-    // Sans ligne en base, les fichiers déjà envoyés seraient orphelins dans le Storage.
-    const chemins = urls.map(extraireCheminStorage).filter((c): c is string => c !== null);
-    await retirerObjetsStorage(supabase, COLLECTION_IMAGES_BUCKET, chemins).catch(() => null);
-    throw new Error(insertError.message);
+    .select("id")
+    .in("id", photos.map((p) => p.id));
+  if (lectureError) {
+    console.error("uploadCollectionPhotos: lecture refusée", lectureError);
+    return fail("L'envoi des photos a échoué. Réessaie.");
   }
+  const dejaLa = new Set((presentes ?? []).map((p) => p.id));
+  const aEnvoyer = photos.filter((p) => !dejaLa.has(p.id));
 
-  revalidateCollectionsPaths(collectionId);
+  const envois = await Promise.allSettled(aEnvoyer.map((p) => compresserEtUploaderPhoto(supabase, p.fichier)));
+  const envoyees: { id: string; url: string }[] = [];
+  const echecs: string[] = [];
+  envois.forEach((envoi, i) => {
+    if (envoi.status === "fulfilled") envoyees.push({ id: aEnvoyer[i].id, url: envoi.value });
+    else {
+      console.error("uploadCollectionPhotos: photo refusée", envoi.reason instanceof Error ? envoi.reason.message : envoi.reason);
+      echecs.push(aEnvoyer[i].id);
+    }
+  });
+
+  if (envoyees.length > 0) {
+    const ordre = await prochainOrdre(supabase, collectionId);
+    const { error } = await supabase
+      .from("collection_items")
+      .insert(envoyees.map((p, i) => ({ id: p.id, collection_id: collectionId, url: p.url, ordre: ordre + i })));
+    if (error) {
+      // Sans ligne en base, les fichiers déjà envoyés seraient orphelins dans le Storage.
+      const chemins = envoyees.map((p) => extraireCheminStorage(p.url)).filter((c): c is string => c !== null);
+      await retirerObjetsStorage(supabase, COLLECTION_IMAGES_BUCKET, chemins).catch(() => null);
+      console.error("uploadCollectionPhotos: enregistrement refusé", error);
+      return fail(error.code === REFERENCE_ABSENTE ? COLLECTION_DISPARUE : "L'envoi des photos a échoué. Réessaie.");
+    }
+    revalidateCollectionsPaths(collectionId);
+  }
+  return ok(echecs);
 }
 
 // Ajoute un lien vidéo (TikTok ou YouTube, détecté depuis l'URL) à une
@@ -281,13 +372,14 @@ export async function ajouterLienVideo(collectionId: string, url: string): Promi
 
   const supabase = createAdminClient();
 
-  const { data: derniere } = await supabase
+  // Même lien déjà rangé ici : double envoi, ou nouvel essai après une réponse perdue.
+  const { data: existants } = await supabase
     .from("collection_items")
-    .select("ordre")
+    .select("id")
     .eq("collection_id", collectionId)
-    .order("ordre", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .eq("url", metadonnees.url)
+    .limit(1);
+  if ((existants?.length ?? 0) > 0) return fail("Cette vidéo est déjà dans la collection.");
 
   const miniature = await miniatureAEnregistrer(supabase, metadonnees.type, metadonnees.thumbnailUrl);
 
@@ -297,12 +389,12 @@ export async function ajouterLienVideo(collectionId: string, url: string): Promi
     url: metadonnees.url,
     thumbnail_url: miniature,
     titre: metadonnees.titre || null,
-    ordre: (derniere?.ordre ?? -1) + 1,
+    ordre: await prochainOrdre(supabase, collectionId),
   });
   if (error) {
     await supprimerMiniatureStockee(supabase, miniature);
     console.error("ajouterLienVideo : échec de l'enregistrement du lien", error);
-    return fail("L'ajout du lien a échoué. Réessaie.");
+    return fail(error.code === REFERENCE_ABSENTE ? COLLECTION_DISPARUE : "L'ajout du lien a échoué. Réessaie.");
   }
 
   revalidateCollectionsPaths(collectionId);
@@ -316,13 +408,12 @@ export async function deleteCollectionItem(itemId: string) {
     .from("collection_items")
     .select("url, thumbnail_url, collection_id")
     .eq("id", itemId)
-    .single();
+    .maybeSingle();
   if (fetchError) throw new Error(fetchError.message);
+  // Déjà supprimé (avec sa collection, ou à l'essai précédent) : rien à signaler.
+  if (!item) return;
 
-  const chemins = [
-    extraireCheminStorage(item.url),
-    estMiniatureStockee(item.thumbnail_url) ? extraireCheminStorage(item.thumbnail_url!) : null,
-  ].filter((c): c is string => c !== null);
+  const chemins = await cheminsAEffacer(supabase, [item], { colonne: "id", valeur: itemId });
   const removeError = await retirerObjetsStorage(supabase, COLLECTION_IMAGES_BUCKET, chemins);
   if (removeError) throw new Error(removeError.message);
 
@@ -370,7 +461,16 @@ export async function rafraichirMiniatureVideo(itemId: string): Promise<ActionRe
 // dans le bucket, sans les rattacher à une collection.
 export async function uploaderPhotosPartagees(fichiers: File[]): Promise<string[]> {
   const supabase = createAdminClient();
-  return Promise.all(fichiers.map((fichier) => compresserEtUploaderPhoto(supabase, fichier)));
+  const envois = await Promise.allSettled(fichiers.map((fichier) => compresserEtUploaderPhoto(supabase, fichier)));
+  const urls = envois.flatMap((e) => (e.status === "fulfilled" ? [e.value] : []));
+  const echec = envois.find((e) => e.status === "rejected");
+  if (echec) {
+    // Tout sera renvoyé : sans ce retrait, les photos déjà passées resteraient orphelines.
+    const chemins = urls.map(extraireCheminStorage).filter((c): c is string => c !== null);
+    await retirerObjetsStorage(supabase, COLLECTION_IMAGES_BUCKET, chemins).catch(() => null);
+    throw echec.reason;
+  }
+  return urls;
 }
 
 // Variante appelée depuis le navigateur (flux de partage via le service
@@ -415,7 +515,8 @@ export async function rattacherPhotoACollection(
 ): Promise<RattacherPhotoFormState> {
   const collectionIdChoisie = String(formData.get("collection_id") ?? "").trim();
   const nouvelleCollectionNom = String(formData.get("nouvelle_collection") ?? "").trim();
-  const urls = formData.getAll("url").map(String).filter(Boolean);
+  const nouvelleCollectionId = formData.get("nouvelle_collection_id");
+  const urls = [...new Set(formData.getAll("url").map(String).filter(Boolean))];
   const videoUrl = String(formData.get("video_url") ?? "").trim();
   const videoThumbnail = String(formData.get("video_thumbnail") ?? "").trim();
   const videoTitre = String(formData.get("video_titre") ?? "").trim();
@@ -432,49 +533,67 @@ export async function rattacherPhotoACollection(
   if (!collectionIdChoisie && !nouvelleCollectionNom) {
     return { error: "Choisis une collection ou crée-en une nouvelle." };
   }
+  if (collectionIdChoisie && !estUuid(collectionIdChoisie)) return { error: "Collection introuvable." };
 
   const supabase = createAdminClient();
   let collectionId: string;
   let collectionCreee = false;
+  let miniature: string | null = null;
 
   try {
     if (collectionIdChoisie) {
       collectionId = collectionIdChoisie;
     } else {
-      collectionId = await creerCollection(supabase, nouvelleCollectionNom);
-      collectionCreee = true;
+      const { id, dejaLa } = await creerCollection(
+        supabase,
+        nouvelleCollectionNom,
+        estUuid(nouvelleCollectionId) ? nouvelleCollectionId : undefined
+      );
+      collectionId = id;
+      collectionCreee = !dejaLa;
     }
 
-    const { data: derniere } = await supabase
-      .from("collection_items")
-      .select("ordre")
-      .eq("collection_id", collectionId)
-      .order("ordre", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    // Nouvel essai après une réponse perdue : ce qui est déjà rangé n'est pas ajouté en double.
+    const dejaRangees = new Set<string>();
+    const demandees = videoUrl ? [...urls, videoUrl] : urls;
+    for (let i = 0; i < demandees.length; i += LOT_URLS) {
+      const { data, error: lectureError } = await supabase
+        .from("collection_items")
+        .select("url")
+        .eq("collection_id", collectionId)
+        .in("url", demandees.slice(i, i + LOT_URLS));
+      if (lectureError) throw lectureError;
+      for (const { url } of data ?? []) dejaRangees.add(url);
+    }
 
-    let ordre = (derniere?.ordre ?? -1) + 1;
+    let ordre = await prochainOrdre(supabase, collectionId);
 
-    const items: TablesInsert<"collection_items">[] = urls.map((url) => ({
+    const items: TablesInsert<"collection_items">[] = urls.filter((url) => !dejaRangees.has(url)).map((url) => ({
       collection_id: collectionId,
       url,
       ordre: ordre++,
     }));
 
-    if (videoUrl) {
+    if (videoUrl && !dejaRangees.has(videoUrl)) {
+      miniature = await miniatureAEnregistrer(supabase, videoType, videoThumbnail || null);
       items.push({
         collection_id: collectionId,
         type: videoType,
         url: videoUrl,
-        thumbnail_url: await miniatureAEnregistrer(supabase, videoType, videoThumbnail || null),
+        thumbnail_url: miniature,
         titre: videoTitre || null,
         ordre: ordre++,
       });
     }
 
-    const { error } = await supabase.from("collection_items").insert(items);
-    if (error) throw new Error(error.message);
+    if (items.length > 0) {
+      const { error } = await supabase.from("collection_items").insert(items);
+      if (error) throw error;
+    }
   } catch (err) {
+    // Le détail Postgres reste dans les journaux : l'écran n'affiche qu'un message lisible.
+    console.error("rattacherPhotoACollection:", err);
+    await supprimerMiniatureStockee(supabase, miniature);
     // Collection créée pour l'occasion : sans nettoyage, un nouvel essai en
     // créerait une seconde du même nom et celle-ci resterait vide.
     if (collectionCreee) {
@@ -482,7 +601,8 @@ export async function rattacherPhotoACollection(
       if (nettoyage) console.error("rattacherPhotoACollection: collection vide non supprimée", nettoyage);
       revalidateCollectionsPaths();
     }
-    return { error: err instanceof Error ? err.message : "Erreur lors de l'ajout." };
+    const disparue = (err as { code?: string } | null)?.code === REFERENCE_ABSENTE;
+    return { error: disparue ? COLLECTION_DISPARUE : "L'ajout a échoué. Réessaie." };
   }
 
   revalidateCollectionsPaths(collectionId);

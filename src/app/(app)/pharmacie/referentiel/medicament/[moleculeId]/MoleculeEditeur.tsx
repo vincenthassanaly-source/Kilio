@@ -10,21 +10,38 @@ import { runAction } from "@/lib/actions/runAction";
 import { queryKeys } from "@/lib/query/keys";
 import { errorText, input, label, primaryButton } from "@/lib/ui";
 import type { PharmaMolecule } from "@/lib/pharmacie/referentiel";
+import { SaisieReprise } from "../../../SaisieReprise";
 import { useRendreFocus } from "../../../useRendreFocus";
+import { useSaisieGardee } from "../../../useSaisieGardee";
 
 // Correction rapide des textes d'une molécule. Les ajouts (classes, molécules,
 // protocoles) passent par le chat ; ici seulement les indications et les
 // particularités, qui sont les champs qu'on retouche le plus souvent.
 export function MoleculeEditeur({ molecule, onClose }: { molecule: PharmaMolecule; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [indications, setIndications] = useState(molecule.indications.join("\n"));
-  const [particularites, setParticularites] = useState(molecule.particularites ?? "");
+  const garde = useSaisieGardee(`molecule-${molecule.id}`, {
+    indications: molecule.indications.join("\n"),
+    particularites: molecule.particularites ?? "",
+  });
+  const [indications, setIndications] = useState(garde.initiale.indications);
+  const [particularites, setParticularites] = useState(garde.initiale.particularites);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
 
   const enregistrerRef = useRef<HTMLButtonElement>(null);
 
-  useBackClose(true, onClose);
+  function fermer() {
+    garde.quitter({ indications, particularites }, enCours);
+    onClose();
+  }
+
+  function repartirDeLaFiche() {
+    setIndications(garde.depart.indications);
+    setParticularites(garde.depart.particularites);
+    garde.repartir();
+  }
+
+  useBackClose(true, fermer);
   useRendreFocus(enCours, enregistrerRef);
 
   function enregistrer(e: React.FormEvent) {
@@ -35,16 +52,18 @@ export function MoleculeEditeur({ molecule, onClose }: { molecule: PharmaMolecul
         () => modifierMolecule(molecule.id, { indications: indications.split("\n"), particularites }),
         { silencieux: true, onError: setErreur }
       );
-      if (!resultat.ok) return;
+      if (!resultat.ok) return garde.signalerEchec(resultat.error);
+      garde.oublier();
       await queryClient.invalidateQueries({ queryKey: queryKeys.pharmacieReferentiel });
       showToast("Fiche enregistrée");
-      onClose();
+      if (!garde.estFermee()) onClose();
     });
   }
 
   return (
-    <Modal title={`Modifier ${molecule.dci}`} onClose={onClose}>
+    <Modal title={`Modifier ${molecule.dci}`} onClose={fermer}>
       <form onSubmit={enregistrer} className="flex flex-col gap-3.5">
+        {garde.reprise && <SaisieReprise libelle="Repartir de la fiche" onRepartir={repartirDeLaFiche} />}
         <label className="flex flex-col gap-1.5">
           <span className={label}>Indications (une par ligne)</span>
           <textarea

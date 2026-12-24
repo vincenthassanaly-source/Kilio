@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { getCollectionsAvecApercu, type CollectionAvecApercu } from "@/app/actions/collections";
+import { precharger, quandInactif } from "@/lib/prechargement";
 import { queryKeys } from "@/lib/query/keys";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { CollectionMosaic, PhotoPlaceholderIcon } from "./CollectionMosaic";
 import { AddCollectionToggle } from "./AddCollectionToggle";
-import { ReorganiserCollectionsModal } from "./ReorganiserCollectionsModal";
+import { AttenteReseau } from "./AttenteReseau";
 import { CollectionsSkeleton } from "./GrilleSkeleton";
 import { EtincelleIcon } from "@/components/EtincelleIcon";
 import { TransitionLink } from "@/components/TransitionLink";
@@ -16,6 +18,11 @@ import { ghostButton, nameText } from "@/lib/ui";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { ErrorInline } from "@/components/ErrorInline";
 import { showErrorToast } from "@/components/toast/toast-store";
+
+const chargerReorganiser = () => import("./ReorganiserCollectionsModal");
+const ReorganiserCollectionsModal = dynamic(() => chargerReorganiser().then((m) => m.ReorganiserCollectionsModal), {
+  ssr: false,
+});
 
 function CollectionsMosaic({ collections }: { collections: CollectionAvecApercu[] }) {
   if (collections.length === 0) {
@@ -60,7 +67,7 @@ function CollectionsMosaic({ collections }: { collections: CollectionAvecApercu[
 
 export function CollectionsGrid() {
   const queryClient = useQueryClient();
-  const { data: collections, isLoading, isError, isRefetchError, refetch } = useQuery({
+  const { data: collections, isLoading, isPaused, isError, isRefetchError, refetch } = useQuery({
     queryKey: queryKeys.collections,
     queryFn: getCollectionsAvecApercu,
   });
@@ -76,8 +83,10 @@ export function CollectionsGrid() {
     if (isRefetchError) showErrorToast("Actualisation impossible. Les collections affichées peuvent être périmées.");
   }, [isRefetchError]);
 
+  useEffect(() => quandInactif(() => precharger(chargerReorganiser)), []);
+
   function invalidate() {
-    queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+    return queryClient.invalidateQueries({ queryKey: queryKeys.collections });
   }
 
   return (
@@ -98,6 +107,8 @@ export function CollectionsGrid() {
         {reorganiser && <ReorganiserCollectionsModal onClose={() => setReorganiser(false)} />}
         {isLoading ? (
           <CollectionsSkeleton />
+        ) : isPaused && !collections ? (
+          <AttenteReseau />
         ) : isError && !collections ? (
           <ErrorInline message="Impossible de charger les collections." retry={() => refetch()} />
         ) : (

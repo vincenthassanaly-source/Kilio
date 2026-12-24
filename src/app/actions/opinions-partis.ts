@@ -136,17 +136,21 @@ export async function supprimerParti(id: string): Promise<ActionResult> {
 
 // --- Programmes ---
 
-export async function creerProgramme(partiId: string, echeance: string, date: string | null): Promise<ActionResult> {
+export async function creerProgramme(partiId: string, echeance: string, date: string | null): Promise<ActionResult<{ id: string }>> {
   if (!estUuid(partiId)) return fail("Parti introuvable.");
   const propres = nettoyerProgramme(echeance, date);
   if (typeof propres === "string") return fail(propres);
 
   const supabase = createAdminClient();
-  const { error } = await supabase.from("opinions_programmes").insert({ parti_id: partiId, ...propres });
+  const { data, error } = await supabase
+    .from("opinions_programmes")
+    .insert({ parti_id: partiId, ...propres })
+    .select("id")
+    .single();
   if (error) return echecBase("creerProgramme", error);
 
   revalider();
-  return ok();
+  return ok({ id: data.id });
 }
 
 export async function modifierProgramme(id: string, echeance: string, date: string | null): Promise<ActionResult> {

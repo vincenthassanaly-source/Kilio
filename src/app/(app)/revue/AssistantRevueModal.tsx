@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { format } from "date-fns";
-import { fr } from "date-fns/locale";
+import { formatFr } from "@/lib/date/format-fr";
 import {
   analyserSemaine,
   appliquerReplanification,
@@ -63,7 +62,7 @@ function Squelette() {
 }
 
 function jourCourt(date: string): string {
-  return format(parseISODate(date), "EEE d MMM", { locale: fr });
+  return formatFr(parseISODate(date), "EEE d MMM");
 }
 
 function ListeReplanification({

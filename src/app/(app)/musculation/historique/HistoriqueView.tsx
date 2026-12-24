@@ -44,6 +44,7 @@ export function HistoriqueView() {
     queryKey: queryKeys.musculationHistorique(limite),
     queryFn: () => getEntrainements(limite),
     placeholderData: keepPreviousData,
+    networkMode: "always",
   });
   // Séances en cours de suppression (toast « Annuler » encore affiché) : cachées.
   const masquees = useMasques("entrainement");
@@ -65,7 +66,7 @@ export function HistoriqueView() {
           <Skeleton className="h-20 w-full rounded-row" />
         </div>
       )}
-      {isError && <ErrorInline message="Impossible de charger l'historique. Vérifie ta connexion." retry={() => refetch()} />}
+      {isError && !toutes && <ErrorInline message="Impossible de charger l'historique. Vérifie ta connexion." retry={() => refetch()} />}
       {data && data.length === 0 && (
         <p className={emptyState}>Aucune séance enregistrée pour l&apos;instant.</p>
       )}

@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { DndContext } from "@dnd-kit/core";
 
 import { ModulesGrid } from "./ModulesGrid";
 
-const edit = vi.hoisted(() => ({ isEditing: false }));
+const edit = vi.hoisted(() => ({ isEditing: false, activeHref: null as string | null }));
 
 vi.mock("@/lib/navigation/NavigationEditContext", () => ({
-  useNavigationEdit: () => ({ ordreGrillePlus: ["/taches", "/courses"], isEditing: edit.isEditing }),
+  useNavigationEdit: () => ({ ordreGrillePlus: ["/taches", "/courses"], isEditing: edit.isEditing, activeHref: edit.activeHref }),
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/plus",
@@ -17,14 +17,17 @@ vi.mock("next/navigation", () => ({
 afterEach(() => {
   cleanup();
   edit.isEditing = false;
+  edit.activeHref = null;
 });
 
+const arbre = () => (
+  <DndContext>
+    <ModulesGrid />
+  </DndContext>
+);
+
 function rendu() {
-  return render(
-    <DndContext>
-      <ModulesGrid />
-    </DndContext>,
-  );
+  return render(arbre());
 }
 
 describe("ModulesGrid", () => {
@@ -54,5 +57,26 @@ describe("ModulesGrid", () => {
       expect(b.closest("a")).toBeNull();
     }
     for (const l of screen.getAllByRole("link")) expect(l.getAttribute("role")).toBeNull();
+  });
+
+  it("tuile saisie au doigt : le défilement est retenu ; sinon il reste libre", () => {
+    const { rerender } = rendu();
+    // fireEvent renvoie false quand preventDefault a été appelé.
+    expect(fireEvent.touchMove(screen.getAllByRole("link")[0])).toBe(true);
+    edit.activeHref = "/taches";
+    rerender(arbre());
+    expect(fireEvent.touchMove(screen.getAllByRole("link")[0])).toBe(false);
+    edit.activeHref = null;
+    rerender(arbre());
+    expect(fireEvent.touchMove(screen.getAllByRole("link")[0])).toBe(true);
+  });
+
+  it("sortie du mode édition : la poignée rend le focus au lien de sa tuile", () => {
+    edit.isEditing = true;
+    const { rerender } = rendu();
+    screen.getAllByRole("button")[1].focus();
+    edit.isEditing = false;
+    rerender(arbre());
+    expect(document.activeElement).toBe(screen.getAllByRole("link")[1]);
   });
 });

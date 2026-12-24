@@ -79,7 +79,7 @@ describe("lireEntrainement", () => {
       if (a.table === "entrainement_exercices") {
         return { data: [{ id: "l1", exercice_id: EXO, ordre: 0, repos_s: 60 }, { id: "l2", exercice_id: "disparu", ordre: 1, repos_s: null }] };
       }
-      if (a.table === "exercices") return { data: [{ id: EXO, nom: "Développé couché", mode_saisie: "poids_reps" }] };
+      if (a.table === "exercices") return { data: [{ id: EXO, nom: "Développé couché", mode_saisie: "poids_reps", animation: "developpe-couche-barre" }] };
       if (a.table === "entrainement_series") {
         return { data: [{ entrainement_exercice_id: "l1", ordre: 0, type_serie: "normale", poids_kg: 80, reps: 8, duree_s: null, distance_m: null }] };
       }
@@ -104,6 +104,7 @@ describe("lireEntrainement", () => {
           nom: "Développé couché",
           mode: "poids_reps",
           reposS: 60,
+          animation: "developpe-couche-barre",
           series: [{ type: "normale", poids: 80, reps: 8, duree: null, distance: null }],
         },
       ],

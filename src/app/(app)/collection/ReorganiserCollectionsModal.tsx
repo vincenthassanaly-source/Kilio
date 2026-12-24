@@ -35,6 +35,9 @@ function Section({ titre, children }: { titre: string; children: React.ReactNode
   );
 }
 
+// Le temps de retrouver du réseau avant de réessayer l'annulation.
+const DUREE_REPRISE_MS = 30_000;
+
 const carte = (actif: boolean) => `flex flex-col gap-2 rounded-2xl border border-line p-3 ${actif ? "bg-surface" : "bg-surface-alt/60"}`;
 
 /**
@@ -125,18 +128,21 @@ export function ReorganiserCollectionsModal({ onClose }: { onClose: () => void }
         }),
       { silencieux: true }
     );
-    if (!resultat.ok) {
-      setErreur(resultat.error);
-      setEtape("apercu");
-      return;
-    }
-    const { deplaces, fusionnees, renommees, echecs, raison, anciens, creees, supprimees, anciensNoms } = resultat.data;
     // « collection » (préfixe) couvre la page de chaque collection ; les listes sont à recharger aussi.
     const recharger = () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.collections });
       queryClient.invalidateQueries({ queryKey: ["collection"] });
     };
+    // Même après un échec : la réponse a pu se perdre alors que le rangement a changé.
     recharger();
+    if (!resultat.ok) {
+      // Fenêtre refermée entre-temps : l'échec s'affiche en bas de l'écran.
+      if (arret.current) showErrorToast(resultat.error);
+      setErreur(resultat.error);
+      setEtape("apercu");
+      return;
+    }
+    const { deplaces, fusionnees, renommees, echecs, raison, anciens, creees, supprimees, anciensNoms } = resultat.data;
     if (echecs > 0) {
       showErrorToast(`${pluriel(echecs, "changement")} n'${echecs > 1 ? "ont" : "a"} pas pu être appliqué${echecs > 1 ? "s" : ""}${raison ? ` (${raison})` : ""}.`);
     }
@@ -146,19 +152,27 @@ export function ReorganiserCollectionsModal({ onClose }: { onClose: () => void }
       renommees > 0 ? pluriel(renommees, "renommage") : null,
     ].filter(Boolean);
     if (fait.length > 0) {
-      showActionToast(fait.join(", "), {
-        ariaLabel: "Annuler la réorganisation des collections",
-        onAction: () => {
-          void runAction(() => annulerReorganisationCollections(anciens, creees, supprimees, anciensNoms), {
-            erreur: "La réorganisation n'a pas pu être annulée. Réessaie.",
-          }).then((annulation) => {
-            recharger();
-            if (annulation.ok) showToast("Réorganisation annulée");
-          });
-        },
-      });
+      // Une annulation échouée reste possible : sans elle, une fusion serait définitive.
+      const annuler = () => {
+        void runAction(() => annulerReorganisationCollections(anciens, creees, supprimees, anciensNoms), {
+          erreur: "La réorganisation n'a pas pu être annulée.",
+          silencieux: true,
+        }).then((annulation) => {
+          recharger();
+          if (annulation.ok) showToast("Réorganisation annulée");
+          else {
+            showActionToast(annulation.error, {
+              label: "Réessayer",
+              ariaLabel: "Réessayer d'annuler la réorganisation des collections",
+              dureeMs: DUREE_REPRISE_MS,
+              onAction: annuler,
+            });
+          }
+        });
+      };
+      showActionToast(fait.join(", "), { ariaLabel: "Annuler la réorganisation des collections", onAction: annuler });
     }
-    onClose();
+    if (!arret.current) onClose();
   }
 
   const occupe = etape === "application";

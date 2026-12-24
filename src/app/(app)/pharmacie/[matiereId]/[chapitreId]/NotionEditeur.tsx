@@ -22,7 +22,9 @@ import {
 import { pluriel } from "@/lib/pharmacie/format";
 import type { PharmaNotion } from "@/lib/pharmacie/types";
 import { ContenuColore, IconeNiveau } from "../../ContenuColore";
+import { SaisieReprise } from "../../SaisieReprise";
 import { useRendreFocus } from "../../useRendreFocus";
+import { useSaisieGardee } from "../../useSaisieGardee";
 
 // Cible tactile de 44 px (min-h-11), anneau de focus au clavier comme les autres boutons.
 const boutonNiveau =
@@ -40,19 +42,32 @@ export function NotionEditeur({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [titre, setTitre] = useState(notion.titre);
-  const [contenu, setContenu] = useState(notion.contenu);
-  const [tags, setTags] = useState(notion.tags.join(", "));
+  const garde = useSaisieGardee(`notion-${notion.id}`, { titre: notion.titre, contenu: notion.contenu, tags: notion.tags.join(", ") });
+  const [titre, setTitre] = useState(garde.initiale.titre);
+  const [contenu, setContenu] = useState(garde.initiale.contenu);
+  const [tags, setTags] = useState(garde.initiale.tags);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
   const idContenu = useId();
   const idAutres = useId();
   // Les couleurs de catégorie restent repliées, sauf si la notion en utilise déjà.
-  const [autresOuvertes, setAutresOuvertes] = useState(() => contientAutreCouleur(notion.contenu));
+  const [autresOuvertes, setAutresOuvertes] = useState(() => contientAutreCouleur(garde.initiale.contenu));
   const zoneRef = useRef<HTMLTextAreaElement>(null);
   const enregistrerRef = useRef<HTMLButtonElement>(null);
 
-  useBackClose(true, onClose);
+  function fermer() {
+    garde.quitter({ titre, contenu, tags }, enCours);
+    onClose();
+  }
+
+  function repartirDeLaFiche() {
+    setTitre(garde.depart.titre);
+    setContenu(garde.depart.contenu);
+    setTags(garde.depart.tags);
+    garde.repartir();
+  }
+
+  useBackClose(true, fermer);
   useRendreFocus(enCours, enregistrerRef);
 
   // Colore la ligne du curseur (ou toutes les lignes de la sélection) sans
@@ -99,10 +114,11 @@ export function NotionEditeur({
           }),
         { silencieux: true, onError: setErreur }
       );
-      if (!resultat.ok) return;
+      if (!resultat.ok) return garde.signalerEchec(resultat.error);
+      garde.oublier();
       await queryClient.invalidateQueries({ queryKey: queryKeys.pharmacie });
       showToast("Notion enregistrée");
-      onClose();
+      if (!garde.estFermee()) onClose();
     });
   }
 
@@ -110,6 +126,7 @@ export function NotionEditeur({
   // fenêtre se ferme), « Annuler » la ramène pendant le délai du toast. Ses cartes
   // de révision partent avec elle à l'expiration du délai ; annuler = rien n'a changé.
   function supprimer() {
+    garde.oublier();
     supprimerAvecAnnulation({
       texte: `Notion « ${notion.titre} » supprimée${nbCartes > 0 ? ` avec ${pluriel(nbCartes, "carte")} de révision` : ""}`,
       ariaLabel: `Annuler la suppression de la notion « ${notion.titre} »`,
@@ -123,8 +140,9 @@ export function NotionEditeur({
 
   return (
     <>
-      <Modal title="Modifier la notion" onClose={onClose}>
+      <Modal title="Modifier la notion" onClose={fermer}>
         <form onSubmit={enregistrer} className="flex flex-col gap-3.5">
+          {garde.reprise && <SaisieReprise libelle="Repartir de la notion" onRepartir={repartirDeLaFiche} />}
           <label className="flex flex-col gap-1.5">
             <span className={label}>Titre</span>
             <input value={titre} onChange={(e) => setTitre(e.target.value)} className={input} required maxLength={200} />

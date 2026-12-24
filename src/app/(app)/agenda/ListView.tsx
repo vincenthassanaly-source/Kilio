@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { compareAsc, format, isSameYear, startOfToday } from "date-fns";
-import { fr } from "date-fns/locale";
+import { compareAsc, isSameYear, startOfToday } from "date-fns";
+import { formatFr } from "@/lib/date/format-fr";
 import type { TacheAvecRelations } from "@/app/actions/taches";
 import type { Tables } from "@/lib/supabase/types";
 import type { Evenement } from "@/app/actions/evenements";
@@ -20,7 +20,7 @@ import { majusculePremiere, sortByHeure } from "./date-utils";
 function titreJour(iso: string): string {
   const date = parseISODate(iso);
   return majusculePremiere(
-    format(date, isSameYear(date, new Date()) ? "EEEE d MMMM" : "EEEE d MMMM yyyy", { locale: fr })
+    formatFr(date, isSameYear(date, new Date()) ? "EEEE d MMMM" : "EEEE d MMMM yyyy")
   );
 }
 
@@ -201,8 +201,8 @@ export function ListView({
 
       {fenetreEvenements && (
         <p className="text-center text-caption text-ink-2">
-          Événements affichés du {format(parseISODate(fenetreEvenements.debut), "d MMM", { locale: fr })} au{" "}
-          {format(parseISODate(fenetreEvenements.fin), "d MMM yyyy", { locale: fr })}.
+          Événements affichés du {formatFr(parseISODate(fenetreEvenements.debut), "d MMM")} au{" "}
+          {formatFr(parseISODate(fenetreEvenements.fin), "d MMM yyyy")}.
         </p>
       )}
     </div>

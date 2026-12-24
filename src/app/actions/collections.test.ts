@@ -1,7 +1,7 @@
 // @vitest-environment node
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ecritures, fauxSupabase, type Repondre, type RepondreStockage } from "@/test/fake-supabase";
+import { ecritures, fauxSupabase, type Appel, type Repondre, type RepondreStockage } from "@/test/fake-supabase";
 
 const etat = vi.hoisted(() => ({
   client: null as unknown,
@@ -44,6 +44,10 @@ import {
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const BUCKET = "collection-images";
+const P1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const P2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+/** Lecture « ces adresses servent-elles encore ailleurs ? » avant d'effacer des fichiers. */
+const estPartage = (a: Appel) => a.action === "select" && a.filtres.some((f) => f[0] === "in" && f[1] === "url");
 const URL_PUBLIQUE = `https://stockage.test/storage/v1/object/public/${BUCKET}`;
 
 function brancher(repondre?: Repondre, stockage?: RepondreStockage) {
@@ -68,6 +72,7 @@ function form(champs: Record<string, string | File | (string | File)[]>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(console, "error").mockImplementation(() => {});
   etat.redirect.mockImplementation((url: string) => {
     throw new Error(`REDIRECT:${url}`);
   });
@@ -144,25 +149,55 @@ describe("createCollection et renameCollection", () => {
 
   it("renameCollection nettoie, refuse le vide et revalide le détail", async () => {
     const fake = brancher();
-    await expect(renameCollection(ID, "  ")).rejects.toThrow("Le nom est requis.");
+    expect(await renameCollection(ID, "  ")).toEqual({ ok: false, error: "Le nom est requis." });
     await renameCollection(ID, " Été ");
     expect(ecritures(fake.appels, "collections", "update")[0].payload).toEqual({ nom: "Été" });
     expect(etat.revalidatePath).toHaveBeenCalledWith(`/collection/${ID}`);
     brancher(() => ({ error: { message: "ko" } }));
     await expect(renameCollection(ID, "x")).rejects.toThrow("ko");
   });
+
+  it("renameCollection signale une collection disparue au lieu d'annoncer un succès", async () => {
+    brancher((a) => (a.action === "update" ? { data: [] } : undefined));
+    expect(await renameCollection(ID, "x")).toEqual({ ok: false, error: "Cette collection n'existe plus." });
+  });
+
+  it("createCollection : un nouvel essai après une réponse perdue ne crée pas de doublon", async () => {
+    const fake = brancher((a) => (a.action === "insert" ? { error: { message: "duplicate key", code: "23505" } } : undefined));
+    expect(await createCollection({ error: null }, form({ nom: "Voyage", id: P1 }))).toEqual({ error: null });
+    expect(ecritures(fake.appels, "collections", "insert")[0].payload).toMatchObject({ id: P1 });
+  });
 });
 
 describe("deleteCollection", () => {
   it("supprime les images du stockage (hors liens vidéo externes) puis la collection", async () => {
     const fake = brancher((a) =>
-      a.table === "collection_items"
+      a.table === "collection_items" && !estPartage(a)
         ? { data: [{ url: `${URL_PUBLIQUE}/a.jpg` }, { url: "https://www.tiktok.com/@x/video/1" }, { url: `${URL_PUBLIQUE}/b.jpg` }] }
         : undefined
     );
     await deleteCollection(ID);
     expect(fake.stockage).toEqual([{ bucket: BUCKET, action: "remove", chemins: ["a.jpg", "b.jpg"] }]);
     expect(ecritures(fake.appels, "collections", "delete")[0].filtres).toContainEqual(["eq", "id", ID]);
+  });
+
+  it("garde le fichier d'une photo rangée aussi dans une autre collection", async () => {
+    const fake = brancher((a) => {
+      if (estPartage(a)) return { data: [{ url: `${URL_PUBLIQUE}/a.jpg` }] };
+      return a.table === "collection_items" ? { data: [{ url: `${URL_PUBLIQUE}/a.jpg` }, { url: `${URL_PUBLIQUE}/b.jpg` }] } : undefined;
+    });
+    await deleteCollection(ID);
+    expect(fake.stockage).toEqual([{ bucket: BUCKET, action: "remove", chemins: ["b.jpg"] }]);
+  });
+
+  it("n'efface rien si l'usage des fichiers n'a pas pu être vérifié", async () => {
+    const fake = brancher((a) => {
+      if (estPartage(a)) return { error: { message: "lecture ko" } };
+      return a.table === "collection_items" ? { data: [{ url: `${URL_PUBLIQUE}/a.jpg` }] } : undefined;
+    });
+    await expect(deleteCollection(ID)).rejects.toThrow("lecture ko");
+    expect(fake.stockage).toHaveLength(0);
+    expect(ecritures(fake.appels, "collections")).toHaveLength(0);
   });
 
   it("ne touche pas au stockage quand il n'y a que des liens externes", async () => {
@@ -173,7 +208,7 @@ describe("deleteCollection", () => {
 
   it("garde la collection si le nettoyage du stockage échoue, et lève les autres erreurs", async () => {
     const fake = brancher(
-      (a) => (a.table === "collection_items" ? { data: [{ url: `${URL_PUBLIQUE}/a.jpg` }] } : undefined),
+      (a) => (a.table === "collection_items" && !estPartage(a) ? { data: [{ url: `${URL_PUBLIQUE}/a.jpg` }] } : undefined),
       () => ({ error: { message: "stockage ko" } })
     );
     await expect(deleteCollection(ID)).rejects.toThrow("stockage ko");
@@ -195,23 +230,55 @@ describe("uploadCollectionPhotos", () => {
   });
 
   it("compresse en JPEG, envoie et numérote à la suite de l'existant", async () => {
-    const fake = brancher((a) => (a.action === "select" ? { data: { ordre: 9 } } : undefined));
-    await uploadCollectionPhotos(ID, form({ photos: [await photo("a.png"), await photo("b.png")] }));
+    const fake = brancher((a) => (a.terminal === "maybeSingle" ? { data: { ordre: 9 } } : undefined));
+    const res = await uploadCollectionPhotos(ID, form({ photos: [await photo("a.png"), await photo("b.png")], ids: [P1, P2] }));
 
+    expect(res).toEqual({ ok: true, data: [] });
     expect(fake.stockage.map((s) => s.contentType)).toEqual(["image/jpeg", "image/jpeg"]);
     const lignes = ecritures(fake.appels, "collection_items", "insert")[0].payload as Record<string, unknown>[];
-    expect(lignes.map((l) => [l.collection_id, l.ordre])).toEqual([[ID, 10], [ID, 11]]);
+    expect(lignes.map((l) => [l.id, l.collection_id, l.ordre])).toEqual([[P1, ID, 10], [P2, ID, 11]]);
     expect(String(lignes[0].url)).toMatch(new RegExp(`^${URL_PUBLIQUE}/[0-9a-f-]{36}\\.jpg$`));
     expect(etat.revalidatePath).toHaveBeenCalledWith(`/collection/${ID}`);
   });
 
-  it("lève l'erreur d'envoi (sans insérer) ou d'insertion", async () => {
-    const fake = brancher(undefined, () => ({ error: { message: "envoi ko" } }));
-    await expect(uploadCollectionPhotos(ID, form({ photos: await photo() }))).rejects.toThrow("envoi ko");
-    expect(ecritures(fake.appels, "collection_items")).toHaveLength(0);
+  it("ne renvoie pas une photo déjà enregistrée à l'essai précédent", async () => {
+    const fake = brancher((a) => (a.filtres.some((f) => f[0] === "in") ? { data: [{ id: P1 }] } : undefined));
+    const res = await uploadCollectionPhotos(ID, form({ photos: [await photo("a.png"), await photo("b.png")], ids: [P1, P2] }));
+    expect(res).toEqual({ ok: true, data: [] });
+    expect(fake.stockage).toHaveLength(1);
+    expect(ecritures(fake.appels, "collection_items", "insert")[0].payload).toMatchObject([{ id: P2 }]);
+  });
 
-    brancher((a) => (a.action === "insert" ? { error: { message: "insert ko" } } : undefined));
-    await expect(uploadCollectionPhotos(ID, form({ photos: await photo() }))).rejects.toThrow("insert ko");
+  it("une photo illisible n'empêche pas les autres d'être enregistrées", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fake = brancher();
+    const abimee = new File(["pas une image"], "b.heic", { type: "image/heic" });
+    const res = await uploadCollectionPhotos(ID, form({ photos: [abimee, await photo("a.png")], ids: [P1, P2] }));
+    expect(res).toEqual({ ok: true, data: [P1] });
+    expect(ecritures(fake.appels, "collection_items", "insert")[0].payload).toMatchObject([{ id: P2, ordre: 0 }]);
+  });
+
+  it("signale toutes les photos refusées par le stockage, sans rien insérer", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fake = brancher(undefined, () => ({ error: { message: "envoi ko" } }));
+    expect(await uploadCollectionPhotos(ID, form({ photos: await photo(), ids: P1 }))).toEqual({ ok: true, data: [P1] });
+    expect(ecritures(fake.appels, "collection_items")).toHaveLength(0);
+  });
+
+  it("retire les fichiers envoyés si l'enregistrement échoue, avec un message lisible", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fake = brancher((a) => (a.action === "insert" ? { error: { message: "insert ko" } } : undefined));
+    expect(await uploadCollectionPhotos(ID, form({ photos: await photo(), ids: P1 }))).toEqual({
+      ok: false,
+      error: "L'envoi des photos a échoué. Réessaie.",
+    });
+    expect(fake.stockage.map((o) => o.action)).toEqual(["upload", "remove"]);
+
+    brancher((a) => (a.action === "insert" ? { error: { message: "fk", code: "23503" } } : undefined));
+    expect(await uploadCollectionPhotos(ID, form({ photos: await photo(), ids: P1 }))).toEqual({
+      ok: false,
+      error: "Cette collection n'existe plus.",
+    });
   });
 });
 
@@ -244,6 +311,13 @@ describe("ajouterLienVideo", () => {
     });
   });
 
+  it("n'ajoute pas deux fois la même vidéo", async () => {
+    etat.metadonnees.mockResolvedValue(meta);
+    const fake = brancher((a) => (a.filtres.some((f) => f[1] === "url") ? { data: [{ id: P1 }] } : undefined));
+    expect(await ajouterLienVideo(ID, "https://youtu.be/abc")).toEqual({ ok: false, error: "Cette vidéo est déjà dans la collection." });
+    expect(ecritures(fake.appels, "collection_items")).toHaveLength(0);
+  });
+
   it("met un titre vide à null et retourne l'échec d'insertion sans montrer le texte technique", async () => {
     etat.metadonnees.mockResolvedValue({ ...meta, titre: "" });
     const fake = brancher();
@@ -258,11 +332,23 @@ describe("ajouterLienVideo", () => {
 
 describe("deleteCollectionItem", () => {
   it("supprime l'image du stockage puis la ligne", async () => {
-    const fake = brancher((a) => (a.action === "select" ? { data: { url: `${URL_PUBLIQUE}/a.jpg`, collection_id: "C1" } } : undefined));
+    const fake = brancher((a) => (a.action === "select" && !estPartage(a) ? { data: { url: `${URL_PUBLIQUE}/a.jpg`, collection_id: "C1" } } : undefined));
     await deleteCollectionItem(ID);
     expect(fake.stockage).toEqual([{ bucket: BUCKET, action: "remove", chemins: ["a.jpg"] }]);
     expect(ecritures(fake.appels, "collection_items", "delete")).toHaveLength(1);
     expect(etat.revalidatePath).toHaveBeenCalledWith("/collection/C1");
+  });
+
+  it("garde le fichier si la photo est rangée ailleurs, et ne signale rien si elle est déjà supprimée", async () => {
+    const url = `${URL_PUBLIQUE}/a.jpg`;
+    const fake = brancher((a) => (estPartage(a) ? { data: [{ url }] } : a.action === "select" ? { data: { url, collection_id: "C1" } } : undefined));
+    await deleteCollectionItem(ID);
+    expect(fake.stockage).toHaveLength(0);
+    expect(ecritures(fake.appels, "collection_items", "delete")).toHaveLength(1);
+
+    const vide = brancher();
+    await deleteCollectionItem(ID);
+    expect(ecritures(vide.appels, "collection_items")).toHaveLength(0);
   });
 
   it("ne touche pas au stockage pour un lien externe", async () => {
@@ -275,7 +361,7 @@ describe("deleteCollectionItem", () => {
     brancher((a) => (a.action === "select" ? { error: { message: "lecture ko" } } : undefined));
     await expect(deleteCollectionItem(ID)).rejects.toThrow("lecture ko");
 
-    const fake = brancher((a) => (a.action === "select" ? { data: { url: `${URL_PUBLIQUE}/a.jpg`, collection_id: "C1" } } : undefined), () => ({
+    const fake = brancher((a) => (a.action === "select" && !estPartage(a) ? { data: { url: `${URL_PUBLIQUE}/a.jpg`, collection_id: "C1" } } : undefined), () => ({
       error: { message: "stockage ko" },
     }));
     await expect(deleteCollectionItem(ID)).rejects.toThrow("stockage ko");
@@ -429,6 +515,13 @@ describe("partage natif", () => {
     });
   });
 
+  it("uploaderPhotosPartagees retire les photos déjà passées quand une autre échoue", async () => {
+    const fake = brancher();
+    await expect(uploaderPhotosPartagees([await photo(), new File(["x"], "b.heic", { type: "image/heic" })])).rejects.toThrow();
+    expect(fake.stockage.map((o) => o.action)).toEqual(["upload", "remove"]);
+    expect(fake.stockage[1].chemins).toEqual([fake.stockage[0].chemin]);
+  });
+
   it("recupererLienVideoPartage délègue au dispatcher vidéo", async () => {
     etat.metadonneesOuLien.mockResolvedValue({ type: "tiktok" });
     expect(await recupererLienVideoPartage("https://vm.tiktok.com/x")).toEqual({ type: "tiktok" });
@@ -461,7 +554,7 @@ describe("rattacherPhotoACollection", () => {
   });
 
   it("rattache photos et vidéo à une collection existante dans l'ordre, puis redirige", async () => {
-    const fake = brancher((a) => (a.action === "select" ? { data: { ordre: 3 } } : undefined));
+    const fake = brancher((a) => (a.terminal === "maybeSingle" ? { data: { ordre: 3 } } : undefined));
 
     await expect(
       rattacherPhotoACollection(
@@ -483,6 +576,18 @@ describe("rattacherPhotoACollection", () => {
       { collection_id: ID, type: "youtube", url: "https://youtu.be/abc", thumbnail_url: "https://i/a.jpg", titre: "Titre", ordre: 6 },
     ]);
     expect(etat.revalidatePath).toHaveBeenCalledWith("/collection");
+  });
+
+  it("nouvel essai après une réponse perdue : ni collection ni photo en double", async () => {
+    const fake = brancher((a) => {
+      if (a.table === "collections" && a.action === "insert") return { error: { message: "duplicate key", code: "23505" } };
+      return a.filtres.some((f) => f[0] === "in") ? { data: [{ url: "https://x/a.jpg" }] } : undefined;
+    });
+    await expect(
+      rattacherPhotoACollection(etatInitial, form({ nouvelle_collection: "Italie", nouvelle_collection_id: P1, url: "https://x/a.jpg" }))
+    ).rejects.toThrow(`REDIRECT:/collection/${P1}`);
+    expect(ecritures(fake.appels, "collection_items")).toHaveLength(0);
+    expect(ecritures(fake.appels, "collections", "delete")).toHaveLength(0);
   });
 
   it("crée la collection à la volée quand aucun id n'est choisi", async () => {
@@ -511,7 +616,7 @@ describe("rattacherPhotoACollection", () => {
   it("renvoie l'erreur d'insertion sans rediriger", async () => {
     brancher((a) => (a.action === "insert" ? { error: { message: "insert ko" } } : undefined));
     expect(await rattacherPhotoACollection(etatInitial, form({ collection_id: ID, url: "https://x/a.jpg" }))).toEqual({
-      error: "insert ko",
+      error: "L'ajout a échoué. Réessaie.",
     });
     expect(etat.redirect).not.toHaveBeenCalled();
   });
@@ -519,7 +624,7 @@ describe("rattacherPhotoACollection", () => {
   it("renvoie l'erreur de création de la collection sans rien rattacher", async () => {
     const fake = brancher((a) => (a.table === "collections" && a.action === "insert" ? { error: { message: "création ko" } } : undefined));
     expect(await rattacherPhotoACollection(etatInitial, form({ nouvelle_collection: "X", url: "https://x/a.jpg" }))).toEqual({
-      error: "création ko",
+      error: "L'ajout a échoué. Réessaie.",
     });
     expect(ecritures(fake.appels, "collection_items")).toHaveLength(0);
   });

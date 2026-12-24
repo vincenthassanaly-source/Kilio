@@ -2,16 +2,8 @@
 
 import { useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  addMonths,
-  eachDayOfInterval,
-  endOfMonth,
-  format,
-  isSameMonth,
-  startOfMonth,
-  subMonths,
-} from "date-fns";
-import { fr } from "date-fns/locale";
+import { addMonths, eachDayOfInterval, endOfMonth, isSameMonth, startOfMonth, subMonths } from "date-fns";
+import { formatFr } from "@/lib/date/format-fr";
 import { ErrorInline } from "@/components/ErrorInline";
 import { getHistoriqueHabitude } from "@/app/actions/habitudes";
 import { queryKeys } from "@/lib/query/keys";
@@ -140,7 +132,7 @@ export function HistoriqueView({
                 <ChevronIcon sens="gauche" size={18} />
               </button>
               <span aria-live="polite" className="font-display text-heading-sm font-semibold capitalize text-ink">
-                {format(mois, "MMMM yyyy", { locale: fr })}
+                {formatFr(mois, "MMMM yyyy")}
               </span>
               <button
                 type="button"
@@ -160,7 +152,7 @@ export function HistoriqueView({
             </div>
 
             <div
-              key={format(mois, "yyyy-MM")}
+              key={toISODate(mois).slice(0, 7)}
               className={`flex flex-col gap-3 ${
                 sens === "suivant" ? "agenda-glisse-suivant" : "agenda-glisse-precedent"
               }`}
@@ -229,9 +221,9 @@ export function HistoriqueView({
                           : undefined
                       }
                     >
-                      <span aria-hidden="true">{format(day, "d")}</span>
+                      <span aria-hidden="true">{formatFr(day, "d")}</span>
                       <span className="sr-only">
-                        {format(day, "EEEE d MMMM", { locale: fr })} : {etat}
+                        {formatFr(day, "EEEE d MMMM")} : {etat}
                       </span>
                     </div>
                   );

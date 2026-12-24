@@ -7,6 +7,7 @@
 // La confiance affichée est celle de la source principale de l'entrée.
 // Module neutre (ni "use server" ni "use client").
 
+import { normalizeSearch } from "@/lib/normalize";
 import { eurosEntiers, euros } from "../format";
 import { DELAI_ENTRE_NEGOCIATIONS, PENALITE_SANCTION, RELATION_SANCTION, REMISE_PLANCHER, TOLERANCE_ENGAGEMENT } from "../moteur/fournisseurs";
 import { CONDITIONS_DEFAUT } from "../moteur/prix";
@@ -347,14 +348,8 @@ export const GLOSSAIRE: readonly TermeGlossaire[] = [
 
 // ── Consultation ─────────────────────────────────────────────────────────────
 
-/** Minuscules sans accents, pour comparer sans se soucier de la saisie. */
-export function normaliser(texte: string): string {
-  return texte
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
-}
+/** Minuscules sans accents ni ligatures (« œuvre » = « oeuvre »), pour comparer sans se soucier de la saisie. */
+export const normaliser = normalizeSearch;
 
 export function trouverTerme(id: string): TermeGlossaire | undefined {
   return GLOSSAIRE.find((t) => t.id === id);

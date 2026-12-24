@@ -65,7 +65,7 @@ export const DashboardHabitItem = memo(function DashboardHabitItem({
                 ...appliquerValeurDuJour(h, nouvelleValeur),
                 entreeDuJour: h.entreeDuJour
                   ? { ...h.entreeDuJour, valeur: nouvelleValeur }
-                  : { id: "", habitude_id: h.id, date, valeur: nouvelleValeur, created_at: new Date().toISOString() },
+                  : { habitude_id: h.id, date, valeur: nouvelleValeur },
               }
             : h
         )

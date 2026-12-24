@@ -173,9 +173,9 @@ export type FicheExercice = { exercice: ExerciceCatalogue; stats: StatsExercice 
 export async function getStatsExercice(exerciceId: string): Promise<FicheExercice | null> {
   if (typeof exerciceId !== "string" || !estUuid(exerciceId)) return null;
   const supabase = createAdminClient();
-  const exercice = await lireExercice(supabase, exerciceId);
+  const [exercice, series] = await Promise.all([lireExercice(supabase, exerciceId), seriesDeExercice(supabase, exerciceId)]);
   if (!exercice) return null;
-  return { exercice, stats: statsExercice(await seriesDeExercice(supabase, exerciceId)) };
+  return { exercice, stats: statsExercice(series) };
 }
 
 /** Records de plusieurs exercices (repère « PR » pendant la séance en direct). */

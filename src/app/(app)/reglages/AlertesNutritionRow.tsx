@@ -1,14 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
 import { updateReglageAlerteKcal, updateReglagesRappelSaisie } from "@/app/actions/briefing";
 import { Switch } from "@/components/Switch";
-import { runAction } from "@/lib/actions/runAction";
 import { errorText, input } from "@/lib/ui";
 import type { Tables } from "@/lib/supabase/types";
 import { showToast } from "@/components/toast/toast-store";
 import { DependsOnNotifications } from "./NotificationsContext";
 import { MESSAGE_HEURE_ENREGISTREE, Pastille, ReglageDetail, ReglageEntete } from "./ReglageUi";
+import { heureValide, useReglage } from "./useReglage";
 
 const ICONE = {
   width: 16,
@@ -22,64 +21,31 @@ const ICONE = {
   "aria-hidden": true,
 };
 
-const HEURE_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
-
 /** Alerte à l'approche de la limite kcal (85 %) et rappel de saisie du soir. */
 export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"reglages_briefing">, "alerte_kcal_actif" | "rappel_saisie_actif" | "rappel_saisie_heure"> }) {
-  const [alerteKcal, setAlerteKcal] = useState(reglages.alerte_kcal_actif);
-  const initialSaisie = { actif: reglages.rappel_saisie_actif, heure: (reglages.rappel_saisie_heure ?? "20:00").slice(0, 5) };
-  const [saisie, setSaisie] = useState(initialSaisie);
-  // Dernier état enregistré : référence pour le retour arrière après un échec.
-  const [saisieEnregistree, setSaisieEnregistree] = useState(initialSaisie);
-  // Une erreur par ligne : l'échec de l'alerte kcal s'affiche sous l'alerte,
-  // pas sous le rappel de saisie.
-  const [erreurKcal, setErreurKcal] = useState<string | null>(null);
-  const [erreurSaisie, setErreurSaisie] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
-
-  function basculerAlerteKcal() {
-    const suivant = !alerteKcal;
-    setErreurKcal(null);
-    setAlerteKcal(suivant);
-    startTransition(async () => {
-      await runAction(() => updateReglageAlerteKcal(suivant), {
-        silencieux: true,
-        erreur: "Le réglage n'a pas pu être enregistré. Réessaie.",
-        onError: (message) => {
-          setErreurKcal(message);
-          setAlerteKcal(!suivant);
-        },
-      });
-    });
-  }
-
-  function persisterSaisie(suivant: typeof saisie) {
-    if (!HEURE_REGEX.test(suivant.heure)) {
-      setSaisie(saisieEnregistree);
-      return;
-    }
-    if (suivant.actif === saisieEnregistree.actif && suivant.heure === saisieEnregistree.heure) return;
-    const precedent = saisieEnregistree;
-    setErreurSaisie(null);
-    setSaisie(suivant);
-    setSaisieEnregistree(suivant);
-    startTransition(async () => {
-      const resultat = await runAction(() => updateReglagesRappelSaisie(suivant.actif, suivant.heure), {
-        silencieux: true,
-        erreur: "Le réglage n'a pas pu être enregistré. Réessaie.",
-        onError: (message) => {
-          setErreurSaisie(message);
-          setSaisie(precedent);
-          setSaisieEnregistree(precedent);
-        },
-      });
-      if (resultat.ok && suivant.heure !== precedent.heure) showToast(MESSAGE_HEURE_ENREGISTREE);
-    });
-  }
+  // Deux réglages indépendants : l'échec de l'un s'affiche sous lui et ne touche pas l'autre.
+  const kcal = useReglage({
+    serveur: { actif: reglages.alerte_kcal_actif },
+    enregistrer: ({ actif }) => updateReglageAlerteKcal(actif),
+  });
+  const alerteKcal = kcal.valeur.actif;
+  const {
+    valeur: saisie,
+    erreur: erreurSaisie,
+    saisir,
+    demander,
+  } = useReglage({
+    serveur: { actif: reglages.rappel_saisie_actif, heure: (reglages.rappel_saisie_heure ?? "20:00").slice(0, 5) },
+    enregistrer: ({ actif, heure }) => updateReglagesRappelSaisie(actif, heure),
+    valide: ({ heure }) => heureValide(heure),
+    onEnregistre: (suivant, precedent) => {
+      if (suivant.heure !== precedent.heure) showToast(MESSAGE_HEURE_ENREGISTREE);
+    },
+  });
 
   return (
     <DependsOnNotifications>
-      <div className="flex flex-col gap-2 border-t border-line py-3.5">
+      <div role="group" aria-label="Alerte limite kcal" className="flex flex-col gap-2 border-t border-line py-3.5">
         <ReglageEntete
           icone={
             <Pastille>
@@ -91,7 +57,7 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
             </Pastille>
           }
           titre="Alerte limite kcal"
-          action={<Switch checked={alerteKcal} onToggle={basculerAlerteKcal} label="Alerte à l'approche de la limite kcal" />}
+          action={<Switch checked={alerteKcal} onToggle={() => kcal.demander({ actif: !alerteKcal })} label="Alerte limite kcal" />}
         />
         <ReglageDetail>
           <p className="text-small leading-snug text-ink-2">
@@ -99,15 +65,15 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
               ? "Une notification (une par jour) quand tu atteins 85 % de ta limite kcal. Pas d'alerte un jour libre."
               : "Désactivée : aucune alerte quand tu approches de ta limite kcal."}
           </p>
-          {erreurKcal && (
+          {kcal.erreur && (
             <p role="alert" className={errorText}>
-              {erreurKcal}
+              {kcal.erreur}
             </p>
           )}
         </ReglageDetail>
       </div>
 
-      <div className="flex flex-col gap-2 border-t border-line py-3.5">
+      <div role="group" aria-label="Rappel de saisie des repas" className="flex flex-col gap-2 border-t border-line py-3.5">
         <ReglageEntete
           icone={
             <Pastille>
@@ -120,7 +86,7 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
           action={
             <Switch
               checked={saisie.actif}
-              onToggle={() => persisterSaisie({ ...saisie, actif: !saisie.actif })}
+              onToggle={() => demander({ actif: !saisie.actif })}
               label="Rappel de saisie des repas"
             />
           }
@@ -132,17 +98,17 @@ export function AlertesNutritionRow({ reglages }: { reglages: Pick<Tables<"regla
               : "Désactivé : aucun rappel quand le Carnet alimentaire reste vide."}
           </p>
           {saisie.actif && (
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="heure-rappel-saisie" className="text-small text-ink-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="heure-rappel-saisie" className="flex-[1_1_min-content] text-small text-ink-2">
                 Heure du rappel
               </label>
               <input
                 id="heure-rappel-saisie"
                 type="time"
                 value={saisie.heure}
-                onChange={(e) => setSaisie({ ...saisie, heure: e.target.value })}
-                onBlur={(e) => persisterSaisie({ ...saisie, heure: e.target.value })}
-                className={`${input} min-h-11 w-28 shrink-0 text-center tabular-nums`}
+                onChange={(e) => saisir({ heure: e.target.value })}
+                onBlur={() => demander()}
+                className={`${input} min-h-11 w-28 max-w-full shrink-0 text-center tabular-nums`}
               />
             </div>
           )}

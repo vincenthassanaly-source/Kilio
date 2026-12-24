@@ -328,19 +328,12 @@ export async function listerRoutines(supabase: Client): Promise<RoutinesEtDossie
 
 /** Routine complète (exercices du catalogue et séries cibles), ou `null` si introuvable. */
 export async function lireRoutine(supabase: Client, id: string): Promise<RoutineDetail | null> {
-  const { data: routine, error } = await supabase
-    .from("routines")
-    .select("id, nom, type_seance, dossier_id")
-    .eq("id", id)
-    .maybeSingle();
+  const [{ data: routine, error }, { data: lignes, error: erreurLignes }] = await Promise.all([
+    supabase.from("routines").select("id, nom, type_seance, dossier_id").eq("id", id).maybeSingle(),
+    supabase.from("routine_exercices").select("id, exercice_id, ordre, repos_s").eq("routine_id", id).order("ordre"),
+  ]);
   if (error) throw new Error(error.message);
   if (!routine) return null;
-
-  const { data: lignes, error: erreurLignes } = await supabase
-    .from("routine_exercices")
-    .select("id, exercice_id, ordre, repos_s")
-    .eq("routine_id", id)
-    .order("ordre");
   if (erreurLignes) throw new Error(erreurLignes.message);
 
   const ids = (lignes ?? []).map((l) => l.id);
@@ -595,25 +588,26 @@ export async function listerEntrainements(supabase: Client, limite: number): Pro
 
 /** Séance complète pour l'affichage, l'édition ou la création d'une routine, ou `null`. */
 export async function lireEntrainement(supabase: Client, id: string): Promise<EntrainementDetail | null> {
-  const { data: e, error } = await supabase
-    .from("entrainements")
-    .select("id, titre, date, debut_at, fin_at, duree_s, type_seance, routine_id")
-    .eq("id", id)
-    .maybeSingle();
+  const [{ data: e, error }, { data: lignes, error: erreurLignes }] = await Promise.all([
+    supabase
+      .from("entrainements")
+      .select("id, titre, date, debut_at, fin_at, duree_s, type_seance, routine_id")
+      .eq("id", id)
+      .maybeSingle(),
+    supabase
+      .from("entrainement_exercices")
+      .select("id, exercice_id, ordre, repos_s")
+      .eq("entrainement_id", id)
+      .order("ordre"),
+  ]);
   if (error) throw new Error(error.message);
   if (!e) return null;
-
-  const { data: lignes, error: erreurLignes } = await supabase
-    .from("entrainement_exercices")
-    .select("id, exercice_id, ordre, repos_s")
-    .eq("entrainement_id", id)
-    .order("ordre");
   if (erreurLignes) throw new Error(erreurLignes.message);
 
   const idsExercices = [...new Set((lignes ?? []).map((l) => l.exercice_id))];
   const [catalogue, series] = await Promise.all([
     idsExercices.length > 0
-      ? supabase.from("exercices").select("id, nom, mode_saisie").in("id", idsExercices)
+      ? supabase.from("exercices").select("id, nom, mode_saisie, animation").in("id", idsExercices)
       : Promise.resolve({ data: [], error: null }),
     lireSeriesParLigne(supabase, (lignes ?? []).map((l) => l.id)),
   ]);
@@ -630,6 +624,7 @@ export async function lireEntrainement(supabase: Client, id: string): Promise<En
       nom: x.nom,
       mode: modeOuDefaut(x.mode_saisie),
       reposS: l.repos_s,
+      animation: cleAnimationOuNull(x.animation),
       series: series.get(l.id) ?? [],
     });
   }

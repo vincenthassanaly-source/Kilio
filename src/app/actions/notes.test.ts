@@ -81,7 +81,6 @@ describe("createNote", () => {
       type: "texte",
       couleur: "sauge",
     });
-    expect(ecritures(fake.appels, "notes_tags", "delete")).toHaveLength(1);
     expect(ecritures(fake.appels, "notes_tags", "insert")[0].payload).toEqual([{ note_id: ID, tag_id: TAG1 }]);
     expect(etat.updateTag).toHaveBeenCalledWith("notes");
     expect(etat.revalidatePath).toHaveBeenCalledWith("/notes");
@@ -131,10 +130,10 @@ describe("createNote", () => {
 
     brancher((a) => {
       if (a.table === "notes") return { data: { id: ID } };
-      if (a.table === "notes_tags" && a.action === "delete") return { error: { message: "tags ko" } };
+      if (a.table === "notes_tags" && a.action === "insert") return { error: { message: "tags ko" } };
       return undefined;
     });
-    expect(await createNote({ error: null }, form(texte))).toEqual({ error: "Les tags n'ont pas pu être enregistrés. Réessaie." });
+    expect(await createNote({ error: null }, form({ ...texte, tag_ids: [TAG1] }))).toEqual({ error: "Les tags n'ont pas pu être enregistrés. Réessaie." });
     // La note est déjà écrite : le cache doit être expiré même en cas d'erreur.
     expect(etat.updateTag).toHaveBeenCalled();
 
@@ -185,8 +184,66 @@ describe("updateNote", () => {
     brancher((a) => (a.table === "notes" ? { data: [] } : undefined));
     expect(await updateNote({ error: null }, form({ ...texte, id: ID }))).toEqual({ error: "Note introuvable." });
 
-    brancher((a) => (a.table === "notes" ? { data: [{ id: ID }] } : a.table === "notes_tags" && a.action === "delete" ? { error: { message: "tags ko" } } : undefined));
+    brancher((a) => (a.table === "notes" ? { data: [{ id: ID }] } : a.table === "notes_tags" ? { error: { message: "tags ko" } } : undefined));
     expect(await updateNote({ error: null }, form({ ...texte, id: ID }))).toEqual({ error: "Les tags n'ont pas pu être enregistrés. Réessaie." });
+  });
+
+  const TAG2 = "33333333-3333-4333-8333-333333333333";
+  const TAG3 = "44444444-4444-4444-8444-444444444444";
+  const depart = { depart_titre: "Idées", depart_contenu: "Voyage en Italie", depart_couleur: "" };
+  const enBase = (note: object, tags: string[] = []): Repondre => (a) => {
+    if (a.table === "notes") return a.action === "update" ? { data: [{ id: ID }] } : { data: note };
+    if (a.table === "notes_tags" && a.action === "select") return { data: tags.map((tag_id) => ({ tag_id })) };
+    return undefined;
+  };
+  const inchangee = { titre: "Idées", contenu: "Voyage en Italie", couleur: null };
+
+  it("texte modifié des deux côtés : rien n'est écrit, l'autre version est renvoyée", async () => {
+    const autre = { ...inchangee, contenu: "Voyage au Japon" };
+    const fake = brancher(enBase(autre));
+    const res = await updateNote({ error: null }, form({ ...texte, ...depart, id: ID, contenu: "Voyage en Grèce" }));
+    expect(res.conflit).toEqual(autre);
+    expect(res.error).toContain("modifiée ailleurs");
+    expect(ecritures(fake.appels, "notes")).toHaveLength(0);
+  });
+
+  it("n'écrit que les champs changés : un contenu réécrit ailleurs survit à un changement de couleur", async () => {
+    const fake = brancher(enBase({ ...inchangee, contenu: "Réécrit par l'assistant" }));
+    expect(await updateNote({ error: null }, form({ ...texte, ...depart, id: ID, couleur: "sauge" }))).toEqual({ error: null });
+    expect(ecritures(fake.appels, "notes", "update")[0].payload).toEqual({ type: "texte", couleur: "sauge" });
+  });
+
+  it("tags : ajoute avant de retirer, et garde un tag posé ailleurs entre-temps", async () => {
+    const fake = brancher(enBase(inchangee, [TAG1, TAG3]));
+    await updateNote({ error: null }, form({ ...texte, ...depart, id: ID, depart_tag_ids: [TAG1], tag_ids: [TAG2] }));
+    const tags = ecritures(fake.appels, "notes_tags");
+    expect(tags.map((a) => a.action)).toEqual(["insert", "delete"]);
+    expect(tags[0].payload).toEqual([{ note_id: ID, tag_id: TAG2 }]);
+    expect(tags[1].filtres).toContainEqual(["in", "tag_id", [TAG1]]);
+  });
+
+  it("tags : aucun retrait quand l'ajout échoue", async () => {
+    const base = enBase(inchangee, [TAG1]);
+    const fake = brancher((a) => (a.table === "notes_tags" && a.action === "insert" ? { error: { message: "ko" } } : base(a)));
+    const res = await updateNote({ error: null }, form({ ...texte, ...depart, id: ID, depart_tag_ids: [TAG1], tag_ids: [TAG2] }));
+    expect(res.error).toContain("tags");
+    expect(ecritures(fake.appels, "notes_tags", "delete")).toHaveLength(0);
+  });
+
+  it("tags : un tag supprimé entre-temps est ignoré, un nom déjà pris (casse, #) est réutilisé", async () => {
+    const base = enBase(inchangee);
+    const fake = brancher((a) => (a.table === "tags" ? { data: [{ id: TAG1, nom: "Voyage" }] } : base(a)));
+    await updateNote({ error: null }, form({ ...texte, ...depart, id: ID, tag_ids: [TAG2], nouveaux_tags: "#voyage" }));
+    expect(ecritures(fake.appels, "tags")).toHaveLength(0);
+    expect(ecritures(fake.appels, "notes_tags", "insert")[0].payload).toEqual([{ note_id: ID, tag_id: TAG1 }]);
+  });
+
+  it("checklist : l'item tapé sans « Ajouter » est enregistré à la suite", async () => {
+    const base = enBase({ titre: "C", contenu: "", couleur: null });
+    const fake = brancher((a) => (a.table === "note_items" && a.action === "select" ? { data: { position: 3 } } : base(a)));
+    const envoi = { id: ID, type: "checklist", titre: "C", depart_titre: "C", depart_contenu: "", nouvel_item: " Beurre " };
+    expect(await updateNote({ error: null }, form(envoi))).toEqual({ error: null });
+    expect(ecritures(fake.appels, "note_items", "insert")[0].payload).toEqual({ note_id: ID, libelle: "Beurre", position: 4 });
   });
 });
 
@@ -230,6 +287,12 @@ describe("écritures simples", () => {
     expect(ecritures(fake.appels, "note_items", "insert")[0].payload).toEqual({ note_id: ID, libelle: "Beurre", position: 7 });
   });
 
+  it("addNoteItem n'insère rien si la dernière position est illisible", async () => {
+    const fake = brancher((a) => (a.action === "select" ? { error: { message: "lecture ko" } } : undefined));
+    await expect(addNoteItem(ID, "Beurre")).rejects.toThrow("lecture ko");
+    expect(ecritures(fake.appels, "note_items")).toHaveLength(0);
+  });
+
   it("addNoteItem démarre à la position 0 dans une note vide", async () => {
     const fake = brancher();
     await addNoteItem(ID, "Premier");
@@ -243,11 +306,24 @@ describe("reorderNoteItems", () => {
   it("échange la position avec l'élément voisin", async () => {
     const fake = brancher((a) => (a.action === "select" ? { data: items } : undefined));
     await reorderNoteItems(ID, "b", "bas");
-    expect(ecritures(fake.appels, "note_items", "update").map((m) => [m.payload, m.filtres[0]])).toEqual([
-      [{ position: 2 }, ["eq", "id", "b"]],
-      [{ position: 1 }, ["eq", "id", "c"]],
-    ]);
+    expect(ecritures(fake.appels, "note_items", "update").map((m) => [m.payload, m.filtres[0]])).toEqual(
+      expect.arrayContaining([
+        [{ position: 2 }, ["eq", "id", "b"]],
+        [{ position: 1 }, ["eq", "id", "c"]],
+      ])
+    );
+    expect(ecritures(fake.appels, "note_items", "update")).toHaveLength(2);
     expect(etat.updateTag).toHaveBeenCalledWith("notes");
+  });
+
+  it("positions en double : la liste est renumérotée au lieu de ne pas bouger", async () => {
+    const doublons = [{ id: "a", position: 0 }, { id: "b", position: 0 }, { id: "c", position: 1 }];
+    const fake = brancher((a) => (a.action === "select" ? { data: doublons } : undefined));
+    await reorderNoteItems(ID, "b", "haut");
+    expect(ecritures(fake.appels, "note_items", "update").map((m) => [m.payload, m.filtres[0]])).toEqual([
+      [{ position: 1 }, ["eq", "id", "a"]],
+      [{ position: 2 }, ["eq", "id", "c"]],
+    ]);
   });
 
   it("ne fait rien aux extrémités ni pour un élément inconnu", async () => {

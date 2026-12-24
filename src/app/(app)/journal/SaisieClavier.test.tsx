@@ -1,6 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/components/TransitionLink", () => ({
+  TransitionLink: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
+}));
+
 import { SaisieClavier } from "./SaisieClavier";
 import { oublierBrouillons } from "./brouillonClavier";
 
@@ -28,6 +32,23 @@ describe("SaisieClavier : le brouillon survit à un démontage", () => {
 
     render(<SaisieClavier jour="2026-11-11" onAjouter={vi.fn()} />);
     expect(zone().value).toBe("");
+    // Écrire un autre jour ne détruit pas la note en attente (minuit passé), et le chemin est indiqué.
+    fireEvent.change(zone(), { target: { value: "texte du 11" } });
+    expect(screen.getByRole("link", { name: "La reprendre" })).toHaveAttribute("href", "/journal/2026-11-12");
+    cleanup();
+    render(<SaisieClavier jour="2026-11-12" onAjouter={vi.fn()} />);
+    expect(zone().value).toBe("texte du 12");
+  });
+
+  it("garde ce qui est tapé pendant l'envoi de la note", async () => {
+    let finir: (v: boolean) => void = () => undefined;
+    const onAjouter = vi.fn(() => new Promise<boolean>((r) => (finir = r)));
+    render(<SaisieClavier jour="2026-11-12" onAjouter={onAjouter} />);
+    fireEvent.change(zone(), { target: { value: "Première idée" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter" }));
+    fireEvent.change(zone(), { target: { value: "Première idée\nDeuxième idée" } });
+    finir(true);
+    await waitFor(() => expect(zone().value).toBe("Deuxième idée"));
   });
 
   it("vide le brouillon une fois la note ajoutée", async () => {

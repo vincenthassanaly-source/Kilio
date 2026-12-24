@@ -1,14 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
 import { updateReglagesRevue } from "@/app/actions/briefing";
 import { Switch } from "@/components/Switch";
-import { runAction } from "@/lib/actions/runAction";
 import { errorText, input } from "@/lib/ui";
 import type { Tables } from "@/lib/supabase/types";
 import { showToast } from "@/components/toast/toast-store";
 import { DependsOnNotifications } from "./NotificationsContext";
 import { MESSAGE_HEURE_ENREGISTREE, Pastille, ReglageDetail, ReglageEntete } from "./ReglageUi";
+import { heureValide, useReglage } from "./useReglage";
 
 // 0 = dimanche, comme Date#getDay et la colonne revue_jour.
 const JOURS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"] as const;
@@ -23,43 +22,24 @@ function RevueIcon() {
   );
 }
 
-type Etat = { actif: boolean; jour: number; heure: string };
-
 export function RevueHebdoRow({ reglages }: { reglages: Pick<Tables<"reglages_briefing">, "revue_actif" | "revue_jour" | "revue_heure"> }) {
-  const initial: Etat = { actif: reglages.revue_actif, jour: reglages.revue_jour, heure: reglages.revue_heure.slice(0, 5) };
-  const [etat, setEtat] = useState<Etat>(initial);
-  // Dernier état enregistré : référence pour le retour arrière après un échec.
-  const [enregistre, setEnregistre] = useState<Etat>(initial);
-  const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
-
-  function persister(suivant: Etat) {
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(suivant.heure)) {
-      setEtat(enregistre);
-      return;
-    }
-    if (suivant.actif === enregistre.actif && suivant.jour === enregistre.jour && suivant.heure === enregistre.heure) return;
-    const precedent = enregistre;
-    setError(null);
-    setEtat(suivant);
-    setEnregistre(suivant);
-    startTransition(async () => {
-      const resultat = await runAction(() => updateReglagesRevue(suivant.actif, suivant.jour, suivant.heure), {
-        silencieux: true,
-        erreur: "Le réglage n'a pas pu être enregistré. Réessaie.",
-        onError: (message) => {
-          setError(message);
-          setEtat(precedent);
-          setEnregistre(precedent);
-        },
-      });
-      if (resultat.ok && suivant.heure !== precedent.heure) showToast(MESSAGE_HEURE_ENREGISTREE);
-    });
-  }
+  const {
+    valeur: etat,
+    erreur,
+    saisir,
+    demander,
+  } = useReglage({
+    serveur: { actif: reglages.revue_actif, jour: reglages.revue_jour, heure: reglages.revue_heure.slice(0, 5) },
+    enregistrer: ({ actif, jour, heure }) => updateReglagesRevue(actif, jour, heure),
+    valide: ({ heure }) => heureValide(heure),
+    onEnregistre: (suivant, precedent) => {
+      if (suivant.heure !== precedent.heure) showToast(MESSAGE_HEURE_ENREGISTREE);
+    },
+  });
 
   return (
     <DependsOnNotifications>
-      <div className="flex flex-col gap-2 border-t border-line py-3.5">
+      <div role="group" aria-label="Rappel de la revue hebdomadaire" className="flex flex-col gap-2 border-t border-line py-3.5">
         <ReglageEntete
           icone={
             <Pastille>
@@ -70,7 +50,7 @@ export function RevueHebdoRow({ reglages }: { reglages: Pick<Tables<"reglages_br
           action={
             <Switch
               checked={etat.actif}
-              onToggle={() => persister({ ...etat, actif: !etat.actif })}
+              onToggle={() => demander({ actif: !etat.actif })}
               label="Rappel de la revue hebdomadaire"
             />
           }
@@ -86,12 +66,12 @@ export function RevueHebdoRow({ reglages }: { reglages: Pick<Tables<"reglages_br
               <label htmlFor="jour-revue" className="text-small text-ink-2">
                 Jour et heure
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   id="jour-revue"
                   value={etat.jour}
-                  onChange={(e) => persister({ ...etat, jour: Number(e.target.value) })}
-                  className={`${input} min-h-11 min-w-0 flex-1`}
+                  onChange={(e) => demander({ jour: Number(e.target.value) })}
+                  className={`${input} min-h-11 min-w-[min(100%,8rem)] flex-1`}
                 >
                   {JOURS.map((nom, i) => (
                     <option key={nom} value={i}>
@@ -103,16 +83,16 @@ export function RevueHebdoRow({ reglages }: { reglages: Pick<Tables<"reglages_br
                   type="time"
                   aria-label="Heure du rappel de revue"
                   value={etat.heure}
-                  onChange={(e) => setEtat({ ...etat, heure: e.target.value })}
-                  onBlur={(e) => persister({ ...etat, heure: e.target.value })}
-                  className={`${input} min-h-11 w-28 shrink-0 text-center tabular-nums`}
+                  onChange={(e) => saisir({ heure: e.target.value })}
+                  onBlur={() => demander()}
+                  className={`${input} min-h-11 w-28 max-w-full shrink-0 text-center tabular-nums`}
                 />
               </div>
             </div>
           )}
-          {error && (
+          {erreur && (
             <p role="alert" className={errorText}>
-              {error}
+              {erreur}
             </p>
           )}
         </ReglageDetail>

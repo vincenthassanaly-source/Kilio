@@ -1,6 +1,7 @@
 import type { Tables } from "@/lib/supabase/types";
 import { normalizeSearch } from "@/lib/normalize";
 import { aUneFauteDePres } from "./selecteurs";
+import { estDosage, motsDeRequete, motsDuTexte, texteCherchable } from "./texteRecherche";
 
 // Référentiel médicaments : classes (arbre) > molécules (DCI) > spécialités
 // (noms commerciaux), et pathologies > profils > lignes de traitement > items.
@@ -22,6 +23,8 @@ export type PharmaRefSnapshot = {
   items: PharmaLigneItem[];
   /** ISO : moment de la lecture serveur (affiché quand on lit la copie locale). */
   genereLe: string;
+  /** Serveur injoignable : données de la dernière copie gardée sur le téléphone. */
+  copieLocale?: boolean;
 };
 
 const PROFIL_GENERAL = "Général";
@@ -201,8 +204,9 @@ function scoreMot(mot: string, champ: string, motsChamp: string[]): number {
 // la requête doit apparaître dans au moins un des champs d’un résultat.
 // DCI et noms commerciaux pèsent plus que les indications.
 export function rechercherReferentiel(snap: PharmaRefSnapshot, requete: string): ResultatReferentiel[] {
-  const mots = normalizeSearch(requete).split(/\s+/).filter((m) => m.length >= 2);
+  const mots = motsDeRequete(requete);
   if (mots.length === 0) return [];
+  const dosageFacultatif = mots.some((m) => !estDosage(m));
 
   const classeParMolecule = new Map(snap.classes.map((c) => [c.id, c]));
   const marquesParMolecule = new Map<string, PharmaSpecialite[]>();
@@ -215,32 +219,38 @@ export function rechercherReferentiel(snap: PharmaRefSnapshot, requete: string):
   for (const molecule of snap.molecules) {
     const classe = classeParMolecule.get(molecule.classe_id);
     const marques = marquesParMolecule.get(molecule.id) ?? [];
-    const dci = normalizeSearch(molecule.dci);
-    const nomsClasse = normalizeSearch(classe?.nom ?? "");
-    const marquesTexte = marques.map((s) => normalizeSearch(s.nom));
-    const indications = normalizeSearch(molecule.indications.join(" "));
-    const composants = normalizeSearch(molecule.composants.join(" "));
-    const motsDci = dci.split(/[^a-z0-9]+/).filter(Boolean);
+    const dci = texteCherchable(molecule.dci);
+    const nomsClasse = texteCherchable(classe?.nom ?? "");
+    const marquesTexte = marques.map((s) => texteCherchable(s.nom));
+    const dosages = texteCherchable(marques.map((s) => s.dosages ?? "").join(" "));
+    const indications = texteCherchable(molecule.indications.join(" "));
+    const composants = texteCherchable(molecule.composants.join(" "));
+    const motsDci = motsDuTexte(dci);
 
     let total = 0;
     let trouve = true;
     let marqueTrouvee: string | undefined;
     for (const mot of mots) {
       const scoreDci = scoreMot(mot, dci, motsDci);
-      const scoreMarque = Math.max(0, ...marquesTexte.map((m) => scoreMot(mot, m, m.split(/[^a-z0-9]+/).filter(Boolean))));
+      const scoresMarques = marquesTexte.map((m) => scoreMot(mot, m, motsDuTexte(m)));
+      const scoreMarque = Math.max(0, ...scoresMarques);
       const meilleur = Math.max(
         scoreDci * 3,
         scoreMarque * 3,
         composants.includes(mot) ? 4 : 0,
         nomsClasse.includes(mot) ? 2 : 0,
-        indications.includes(mot) ? 1 : 0
+        indications.includes(mot) ? 1 : 0,
+        dosages.includes(mot) ? 1 : 0
       );
+      // « doliprane 1000 » : un dosage absent de la fiche ne doit pas cacher le médicament.
+      if (meilleur === 0 && dosageFacultatif && estDosage(mot)) continue;
       if (meilleur === 0) {
         trouve = false;
         break;
       }
       if (scoreMarque > 0 && scoreMarque * 3 === meilleur && !marqueTrouvee) {
-        marqueTrouvee = marques.find((s) => normalizeSearch(s.nom).includes(mot))?.nom;
+        // Nommée aussi quand elle est trouvée malgré une faute de frappe : c'est ce que l'on a tapé.
+        marqueTrouvee = marques[scoresMarques.indexOf(scoreMarque)]?.nom;
       }
       total += meilleur;
     }
@@ -251,12 +261,12 @@ export function rechercherReferentiel(snap: PharmaRefSnapshot, requete: string):
   }
 
   for (const classe of snap.classes) {
-    const nom = normalizeSearch(classe.nom);
-    const mecanisme = normalizeSearch(classe.mecanisme ?? "");
+    const nom = texteCherchable(classe.nom);
+    const mecanisme = texteCherchable(classe.mecanisme ?? "");
     let total = 0;
     let trouve = true;
     for (const mot of mots) {
-      const s = scoreMot(mot, nom, nom.split(/[^a-z0-9]+/).filter(Boolean)) * 3 || (mecanisme.includes(mot) ? 1 : 0);
+      const s = scoreMot(mot, nom, motsDuTexte(nom)) * 3 || (mecanisme.includes(mot) ? 1 : 0);
       if (s === 0) {
         trouve = false;
         break;
@@ -276,11 +286,11 @@ export function rechercherReferentiel(snap: PharmaRefSnapshot, requete: string):
   }
 
   for (const pathologie of snap.pathologies) {
-    const nom = normalizeSearch(pathologie.nom);
+    const nom = texteCherchable(pathologie.nom);
     let total = 0;
     let trouve = true;
     for (const mot of mots) {
-      const s = scoreMot(mot, nom, nom.split(/[^a-z0-9]+/).filter(Boolean)) * 3;
+      const s = scoreMot(mot, nom, motsDuTexte(nom)) * 3;
       if (s === 0) {
         trouve = false;
         break;

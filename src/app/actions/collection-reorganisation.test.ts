@@ -43,6 +43,9 @@ function brancher(repondre?: Repondre) {
 }
 
 const aFiltre = (a: Appel, nom: string) => a.filtres.some((f) => f[0] === nom);
+/** Comptage (`head: true`) : seulement filtré par collection, sans tri ni limite. */
+const estComptage = (a: Appel) =>
+  a.table === "collection_items" && a.action === "select" && aFiltre(a, "eq") && !aFiltre(a, "in") && a.modificateurs.length === 0;
 const aTri = (a: Appel) => a.modificateurs.some((m) => m[0] === "order");
 
 beforeEach(() => {
@@ -187,7 +190,9 @@ describe("appliquerReorganisationCollections", () => {
       base((a) =>
         a.table === "collection_items" && a.action === "select" && aFiltre(a, "eq") && aTri(a) && !aFiltre(a, "in")
           ? { data: [{ id: E1, ordre: 0 }, { id: E2, ordre: 1 }] }
-          : undefined
+          : estComptage(a)
+            ? { count: 0 }
+            : undefined
       )
     );
     const r = await appliquerReorganisationCollections({
@@ -203,6 +208,24 @@ describe("appliquerReorganisationCollections", () => {
     expect(ecritures(fake.appels, "collection_items", "update")).toHaveLength(2);
     const [suppression] = ecritures(fake.appels, "collections", "delete");
     expect(suppression.filtres).toContainEqual(["eq", "id", C2]);
+  });
+
+  it("ne supprime jamais une source qui contient encore des éléments", async () => {
+    const fake = brancher(base((a) => (estComptage(a) ? { count: 3 } : undefined)));
+    const r = await appliquerReorganisationCollections({ deplacements: [], fusions: [{ deId: C2, versId: C1 }], renommages: [] });
+    expect(r).toMatchObject({ ok: true, data: { fusionnees: 0, echecs: 1, supprimees: [] } });
+    expect(ecritures(fake.appels, "collections", "delete")).toHaveLength(0);
+  });
+
+  it("ne crée aucune collection quand la lecture des éléments échoue", async () => {
+    const fake = brancher(base((a) => (a.table === "collection_items" && aFiltre(a, "in") ? { error: { message: "boom" } } : undefined)));
+    const r = await appliquerReorganisationCollections({
+      deplacements: [{ id: E1, versId: null, versNom: "Idées déco" }],
+      fusions: [],
+      renommages: [],
+    });
+    expect(r).toMatchObject({ ok: false });
+    expect(ecritures(fake.appels, "collections")).toHaveLength(0);
   });
 
   it("conserve la collection source si un élément n'a pas pu être déplacé", async () => {
@@ -284,6 +307,14 @@ describe("annulerReorganisationCollections", () => {
     expect(ordre).toEqual(["collections:insert", "collection_items:update", "collections:update", "collections:delete"]);
     expect(ecritures(fake.appels, "collections", "insert")[0].payload).toEqual([{ id: C2, nom: "Cuisine", ordre: 1 }]);
     expect(ecritures(fake.appels, "collection_items", "update")[0].payload).toEqual({ collection_id: C2, ordre: 3 });
+  });
+
+  it("peut être relancée : une collection déjà recréée n'est pas insérée de nouveau", async () => {
+    const fake = brancher((a) => (a.table === "collections" && a.action === "select" ? { data: [{ id: C2 }] } : undefined));
+    const r = await annulerReorganisationCollections([{ id: E1, deId: C2, ordre: 3 }], [], [{ id: C2, nom: "Cuisine", ordre: 1 }], []);
+    expect(r).toMatchObject({ ok: true });
+    expect(ecritures(fake.appels, "collections", "insert")).toHaveLength(0);
+    expect(ecritures(fake.appels, "collection_items", "update")).toHaveLength(1);
   });
 
   it("ne supprime pas une collection créée qui contient encore des éléments", async () => {

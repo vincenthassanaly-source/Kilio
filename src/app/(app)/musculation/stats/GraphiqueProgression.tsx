@@ -66,7 +66,8 @@ export function GraphiqueProgression({ points, unite, libelle }: { points: Point
         <svg
           viewBox={`0 0 ${L} ${H}`}
           className="h-auto w-full touch-pan-y select-none"
-          role="img"
+          // « group » et non « img » : les points, focusables, doivent rester lisibles un par un.
+          role="group"
           aria-label={`${libelle} : ${points.length} séance${points.length > 1 ? "s" : ""}, de ${formaterPoids(points[0].valeur)} à ${formaterPoids(points.at(-1)!.valeur)} ${unite}`}
         >
           {echelle.ticks.map((t) => (

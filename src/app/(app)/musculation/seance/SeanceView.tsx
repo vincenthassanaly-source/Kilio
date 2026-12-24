@@ -7,14 +7,16 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { ecrireBrouillon, effacerBrouillon, lireBrouillonSecurise, synchroniserSeances, terminerSeance } from "@/lib/musculation/brouillon";
-import { exerciceDepuisCatalogue } from "@/lib/musculation/demarrer";
+import { memoriserReperes, reperesAvecCache } from "@/lib/musculation/cacheLocal";
+import { exerciceSansReperes } from "@/lib/musculation/demarrer";
 import {
-  ajouterExercice,
   ajouterSerie,
   ajusterRepos,
   ajusterReposExercice,
   basculerSerie,
+  completerReperes,
   compterSeries,
+  creerExerciceBrouillon,
   deplacerExercice,
   dureeMarcheFinale,
   dureeTropLongue,
@@ -34,6 +36,7 @@ import {
 } from "@/lib/musculation/seance";
 import { synchroniserRappelRepos } from "@/lib/musculation/rappelRepos";
 import { signalerFinRepos, useMinuteurRepos } from "@/lib/musculation/useMinuteurRepos";
+import { useRemiseANeuf } from "@/lib/musculation/useEcranNeuf";
 import { useWakeLock } from "@/lib/musculation/useWakeLock";
 import { invaliderSeances } from "@/lib/musculation/invalidation";
 import { LIBELLES_TYPE, ORDRE_TYPES } from "@/lib/seances/compute";
@@ -88,13 +91,29 @@ export function SeanceView() {
   const [marcheFinaleS, setMarcheFinaleS] = useState(0);
   // Séance restée ouverte plus de 24 h : durée réelle (minutes) saisie pour pouvoir l'enregistrer.
   const [dureeReelleMin, setDureeReelleMin] = useState("60");
-  // Une fois la séance terminée ou abandonnée, plus aucune écriture du brouillon.
-  const clos = useRef(false);
-
   // Lecture du stockage local impossible : on ne redirige PAS (la séance existe
   // sans doute encore), on propose de réessayer.
   const [erreurLecture, setErreurLecture] = useState(false);
   const [essaiLecture, setEssaiLecture] = useState(0);
+  // `true` une fois la série à faire ramenée à l'écran (voir plus bas).
+  const dejaAffichee = useRef(false);
+  // Une fois la séance terminée ou abandonnée, plus aucune écriture du brouillon.
+  const clos = useRef(false);
+
+  // Écran quitté : Next le garde en vie, caché. Sans remise à neuf, la séance suivante
+  // y retrouvait `clos` à vrai (plus rien n'était sauvegardé ni enregistrable), et un
+  // retour en arrière réécrivait une vieille copie par-dessus la séance du téléphone.
+  useRemiseANeuf(() => {
+    clos.current = false;
+    dejaAffichee.current = false;
+    setBrouillon(undefined);
+    setErreurLecture(false);
+    setSelecteur(false);
+    setRemplacementPour(null);
+    setConfirmation(null);
+    setEnvoi(false);
+    setDureeReelleMin("60");
+  });
 
   useEffect(() => {
     let annule = false;
@@ -136,7 +155,6 @@ export function SeanceView() {
   // Ramène la série à faire au centre de l'écran : à l'ouverture de la séance (retour depuis
   // une autre page ou l'app rouverte) puis après chaque série cochée.
   const serieCourante = brouillon ? (prochaineSerie(brouillon)?.serieId ?? null) : null;
-  const dejaAffichee = useRef(false);
   useEffect(() => {
     if (!serieCourante) return;
     const cible = document.querySelector(`[data-serie-id="${CSS.escape(serieCourante)}"]`);
@@ -183,6 +201,16 @@ export function SeanceView() {
   const { faites, total } = compterSeries(b);
   const volume = Math.round(volumeTotal(b));
 
+  /** Repères (dernière séance, records) d'un exercice déjà affiché : ils arrivent quand ils peuvent. */
+  async function chargerReperes(cle: string, exerciceId: string) {
+    const reperes = (await reperesAvecCache([exerciceId]))[exerciceId];
+    if (!reperes) return;
+    maj((courant) =>
+      // L'exercice a pu être remplacé entre-temps : ces repères ne sont plus les siens.
+      courant.exercices.some((e) => e.cle === cle && e.exerciceId === exerciceId) ? completerReperes(courant, cle, reperes) : courant,
+    );
+  }
+
   async function finir(ajoutS = 0, finA?: string) {
     // Second tap pendant la fermeture de la confirmation : la fin est déjà en route.
     if (clos.current) return;
@@ -204,6 +232,7 @@ export function SeanceView() {
       showErrorToast("La séance n'a pas pu être enregistrée sur le téléphone. Réessaie.");
       return;
     }
+    void memoriserReperes(b);
     synchroniserRappelRepos(null);
     let resultat: Awaited<ReturnType<typeof synchroniserSeances>>;
     try {
@@ -251,6 +280,7 @@ export function SeanceView() {
 
   return (
     <div className="flex flex-col gap-4 pb-44">
+      <h1 className="sr-only">Séance de musculation</h1>
       {/* La taille vient du conteneur : sur écran tactile, globals.css impose
           `font-size: max(16px, 1em)` aux champs, où 1em est celle du parent. */}
       <div className="font-display text-display font-semibold leading-[1.15] tracking-[-0.02em] text-ink">
@@ -258,7 +288,8 @@ export function SeanceView() {
           value={b.nom}
           onChange={(e) => maj((courant) => ({ ...courant, nom: e.target.value.slice(0, 80) }))}
           aria-label="Nom de la séance"
-          className="w-full rounded-xl bg-transparent pr-1 text-ellipsis outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+          // Marges négatives : 44 px à toucher sans rien décaler.
+          className="-my-1.5 w-full rounded-xl bg-transparent py-1.5 pr-1 text-ellipsis outline-none focus-visible:ring-2 focus-visible:ring-kcal"
         />
       </div>
 
@@ -323,8 +354,9 @@ export function SeanceView() {
           onDeplacer={(cle, sens) => maj((courant) => deplacerExercice(courant, cle, sens))}
           onModifierSerie={(cle, serieId, champs) => maj((courant) => modifierSerie(courant, cle, serieId, champs))}
           onBasculer={(cle, serieId) => {
-            const apres = basculerSerie(b, cle, serieId, new Date().toISOString());
-            setBrouillon(apres);
+            const instant = new Date().toISOString();
+            maj((courant) => basculerSerie(courant, cle, serieId, instant));
+            const apres = basculerSerie(b, cle, serieId, instant);
             // Dernière série = la marche de fin : on propose de terminer la séance tout de suite.
             const marche = dureeMarcheFinale(apres, cle, serieId);
             if (marche !== null) {
@@ -357,10 +389,11 @@ export function SeanceView() {
       <SelecteurExercices
         ouvert={selecteur}
         onClose={() => setSelecteur(false)}
-        onChoisir={async (exercice) => {
+        onChoisir={(exercice) => {
           setSelecteur(false);
-          const nouvel = await exerciceDepuisCatalogue(exercice);
-          maj((courant) => ajouterExercice(courant, nouvel));
+          const nouvel = creerExerciceBrouillon(exerciceSansReperes(exercice));
+          maj((courant) => ({ ...courant, exercices: [...courant.exercices, nouvel] }));
+          void chargerReperes(nouvel.cle, exercice.id);
         }}
       />
 
@@ -368,12 +401,12 @@ export function SeanceView() {
         ouvert={remplacementPour !== null}
         titre="Remplacer l'exercice"
         onClose={() => setRemplacementPour(null)}
-        onChoisir={async (exercice) => {
+        onChoisir={(exercice) => {
           const cle = remplacementPour;
           setRemplacementPour(null);
           if (!cle) return;
-          const nouvel = await exerciceDepuisCatalogue(exercice);
-          maj((courant) => remplacerExercice(courant, cle, nouvel));
+          maj((courant) => remplacerExercice(courant, cle, exerciceSansReperes(exercice)));
+          void chargerReperes(cle, exercice.id);
         }}
       />
 

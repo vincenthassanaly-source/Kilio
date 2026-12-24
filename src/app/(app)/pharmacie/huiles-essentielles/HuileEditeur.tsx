@@ -19,7 +19,9 @@ import {
   type PharmaHuile,
 } from "@/lib/pharmacie/huiles";
 import { TagsInput } from "./TagsInput";
+import { SaisieReprise } from "../SaisieReprise";
 import { useRendreFocus } from "../useRendreFocus";
+import { useSaisieGardee } from "../useSaisieGardee";
 
 function champsDe(huile?: PharmaHuile): HuileChamps {
   return {
@@ -98,13 +100,19 @@ function basculer(liste: string[], cle: string, actif: boolean): string[] {
 export function HuileEditeur({ huile, huiles, onClose }: { huile?: PharmaHuile; huiles: PharmaHuile[]; onClose: () => void }) {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const [champs, setChamps] = useState<HuileChamps>(() => champsDe(huile));
+  const garde = useSaisieGardee<HuileChamps>(`huile-${huile?.id ?? "nouvelle"}`, champsDe(huile));
+  const [champs, setChamps] = useState<HuileChamps>(garde.initiale);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
 
   const enregistrerRef = useRef<HTMLButtonElement>(null);
 
-  useBackClose(true, onClose);
+  function fermer() {
+    garde.quitter(champs, enCours);
+    onClose();
+  }
+
+  useBackClose(true, fermer);
   useRendreFocus(enCours, enregistrerRef);
 
   function maj<K extends keyof HuileChamps>(cle: K, valeur: HuileChamps[K]) {
@@ -124,7 +132,8 @@ export function HuileEditeur({ huile, huiles, onClose }: { huile?: PharmaHuile; 
         queryClient.invalidateQueries({ queryKey: queryKeys.pharmacieHuiles }),
         queryClient.invalidateQueries({ queryKey: queryKeys.pharmacie }),
       ]);
-      if (!resultat.ok) return;
+      if (!resultat.ok) return garde.signalerEchec(resultat.error);
+      garde.oublier();
       const creee = huile ? undefined : (resultat.data as { id: string; cartesEnEchec: boolean } | undefined);
       if (creee?.cartesEnEchec) {
         showErrorToast("Huile ajoutée, mais sans ses cartes de révision. Ouvre « Modifier la fiche » et enregistre pour les créer.");
@@ -133,14 +142,24 @@ export function HuileEditeur({ huile, huiles, onClose }: { huile?: PharmaHuile; 
       }
       // La fermeture retire l'entrée d'historique de la feuille (`history.back()`,
       // asynchrone) : naviguer avant ce retour l'annulait, on restait sur la liste.
+      if (garde.estFermee()) return;
       if (creee) apresRetour(() => router.push(`/pharmacie/huiles-essentielles/${creee.id}`));
       onClose();
     });
   }
 
   return (
-    <Modal title={huile ? `Modifier ${huile.nom_fr}` : "Nouvelle huile essentielle"} onClose={onClose}>
+    <Modal title={huile ? `Modifier ${huile.nom_fr}` : "Nouvelle huile essentielle"} onClose={fermer}>
       <form onSubmit={enregistrer} className="flex flex-col gap-5">
+        {garde.reprise && (
+          <SaisieReprise
+            libelle={huile ? "Repartir de la fiche" : "Tout effacer"}
+            onRepartir={() => {
+              setChamps(garde.depart);
+              garde.repartir();
+            }}
+          />
+        )}
         <Groupe titre="Identité">
           <Champ libelle="Nom français *">
             <input

@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { getReglagesBriefing } from "@/app/actions/briefing";
 import { getReglagesNettoyage } from "@/app/actions/nettoyage";
+import { ErrorInlineRefresh } from "@/components/ErrorInlineRefresh";
 import { TransitionLink } from "@/components/TransitionLink";
 import { screenTitle, sectionTitle } from "@/lib/ui";
 import { AlertesNutritionRow } from "./AlertesNutritionRow";
@@ -34,9 +35,23 @@ function ChevronIcon() {
   );
 }
 
+// Une lecture en échec ne prive que ses propres lignes : le thème, la navigation et
+// les notifications ne dépendent pas de la base et restent réglables.
+async function lireOuNull<T>(lecture: () => Promise<T>): Promise<T | null> {
+  try {
+    return await lecture();
+  } catch (erreur) {
+    console.error("Réglages : lecture impossible", erreur);
+    return null;
+  }
+}
+
 export default async function ReglagesPage() {
   await connection();
-  const [reglagesNettoyage, reglagesBriefing] = await Promise.all([getReglagesNettoyage(), getReglagesBriefing()]);
+  const [reglagesNettoyage, reglagesBriefing] = await Promise.all([
+    lireOuNull(getReglagesNettoyage),
+    lireOuNull(getReglagesBriefing),
+  ]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -77,11 +92,19 @@ export default async function ReglagesPage() {
         <div className="rounded-card border border-line bg-surface px-4 shadow-card">
           <NotificationsProvider>
             <NotificationsRow />
-            <BandeauNotificationsEteintes />
-            <BriefingRow reglages={reglagesBriefing} />
-            <RevueHebdoRow reglages={reglagesBriefing} />
-            <AlertesNutritionRow reglages={reglagesBriefing} />
-            <VidageRow reglages={reglagesBriefing} />
+            {reglagesBriefing ? (
+              <>
+                <BandeauNotificationsEteintes />
+                <BriefingRow reglages={reglagesBriefing} />
+                <RevueHebdoRow reglages={reglagesBriefing} />
+                <AlertesNutritionRow reglages={reglagesBriefing} />
+                <VidageRow reglages={reglagesBriefing} />
+              </>
+            ) : (
+              <div className="pb-4">
+                <ErrorInlineRefresh message="Tes rappels n'ont pas pu être chargés." />
+              </div>
+            )}
           </NotificationsProvider>
         </div>
       </section>
@@ -89,7 +112,13 @@ export default async function ReglagesPage() {
       <section aria-labelledby="reglages-donnees" className="flex flex-col gap-2.5">
         <h2 id="reglages-donnees" className={sectionTitle}>Données</h2>
         <div className="rounded-card border border-line bg-surface px-4 shadow-card">
-          <NettoyageAutoRow reglages={reglagesNettoyage} />
+          {reglagesNettoyage ? (
+            <NettoyageAutoRow reglages={reglagesNettoyage} />
+          ) : (
+            <div className="py-4">
+              <ErrorInlineRefresh message="Le nettoyage automatique n'a pas pu être chargé." />
+            </div>
+          )}
         </div>
       </section>
 

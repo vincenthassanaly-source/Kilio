@@ -1,4 +1,4 @@
-import { libelleParti, type PartiClasse } from "@/lib/opinions/partis";
+import { libelleParti, rangProximite, type PartiClasse } from "@/lib/opinions/partis";
 import { varCouleurParti } from "@/lib/opinions/couleurs";
 import { emptyState, metaText, pillTag } from "@/lib/ui";
 import { PastilleParti } from "./CouleursOpinions";
@@ -23,14 +23,14 @@ export function ClassementProximite({ classement, aDesIdees }: { classement: rea
     <div className="flex flex-col gap-3">
       {comparables.length > 0 && (
         <ol className="flex flex-col gap-2.5">
-          {comparables.map(({ parti, proximite }, index) => {
+          {comparables.map(({ parti, proximite }) => {
             if (!proximite) return null;
             const partielle = proximite.comparees / proximite.miennes < COUVERTURE_PARTIELLE;
             return (
               <li key={parti.id} className={LIGNE}>
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-2 text-body font-semibold text-ink [overflow-wrap:anywhere]">
-                    <span className="tabular-nums text-ink-3">{index + 1}.</span>
+                    <span className="tabular-nums text-ink-3">{rangProximite(comparables, proximite.pourcentage)}.</span>
                     <PastilleParti couleur={parti.couleur} />
                     {libelleParti(parti)}
                   </span>

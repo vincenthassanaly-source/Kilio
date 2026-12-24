@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fail, ok } from "@/lib/actions/result";
 import type { PartieDetail } from "@/lib/officine/dto";
@@ -11,7 +11,12 @@ const avancerPartie = vi.hoisted(() => vi.fn());
 const chargerPartie = vi.hoisted(() => vi.fn());
 const revenirSemaine = vi.hoisted(() => vi.fn());
 vi.mock("@/app/actions/officine", () => ({ avancerPartie, chargerPartie, revenirSemaine }));
-vi.mock("@/lib/actions/runAction", () => ({ runAction: async (action: () => Promise<unknown>) => action() }));
+vi.mock("@/lib/actions/runAction", () => ({
+  MESSAGE_HORS_LIGNE: "hors ligne",
+  runAction: async (action: () => Promise<unknown>) => action(),
+}));
+const showErrorToast = vi.hoisted(() => vi.fn());
+vi.mock("@/components/toast/toast-store", async (original) => ({ ...(await original<object>()), showErrorToast }));
 // Les onglets ont leurs propres tests : ici on ne vérifie que le cadre de la partie.
 vi.mock("./TableauDeBord", () => ({
   TableauDeBord: ({
@@ -151,7 +156,7 @@ describe("PartieView : retour d'information quand on joue des semaines", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Semaine suivante" }));
 
-    await waitFor(() => expect(avancerPartie).toHaveBeenCalledWith("p1", 1));
+    await waitFor(() => expect(avancerPartie).toHaveBeenCalledWith("p1", 1, 0));
     await waitFor(() => expect(screen.getByRole("status")).toBeEmptyDOMElement());
   });
 
@@ -296,7 +301,7 @@ describe("PartieView : réglages encore en cours d'écriture", () => {
     expect(avancerPartie).not.toHaveBeenCalled();
 
     terminer();
-    await waitFor(() => expect(avancerPartie).toHaveBeenCalledWith("p1", 1));
+    await waitFor(() => expect(avancerPartie).toHaveBeenCalledWith("p1", 1, 0));
   });
 
   it("ne relit pas la partie pendant une écriture : la relecture rendrait les anciennes valeurs", async () => {
@@ -321,5 +326,52 @@ describe("PartieView : série interrompue", () => {
     chargerPartie.mockResolvedValue(ok({ ...detail, partie: { ...detail.partie, semaine: 5 } }));
     await userEvent.click(screen.getByRole("button", { name: "+13 semaines" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("5 semaines jouées sur 13 : la suite n'a pas pu être calculée."));
+  });
+
+  it("réponse perdue alors que toute la série a été jouée : l'annonce comme jouée, sans message d'échec", async () => {
+    showErrorToast.mockClear();
+    avancerPartie.mockResolvedValue(fail("hors ligne"));
+    afficher();
+    await screen.findByRole("button", { name: "+4 semaines" });
+    chargerPartie.mockResolvedValue(ok({ ...detail, partie: { ...detail.partie, semaine: 4 } }));
+    await userEvent.click(screen.getByRole("button", { name: "+4 semaines" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("4 semaines jouées."));
+    expect(showErrorToast).not.toHaveBeenCalled();
+  });
+
+  it("hors ligne, n'affirme pas que rien n'a été enregistré", async () => {
+    showErrorToast.mockClear();
+    avancerPartie.mockResolvedValue(fail("hors ligne"));
+    afficher();
+    await userEvent.click(await screen.findByRole("button", { name: "Semaine suivante" }));
+    await waitFor(() =>
+      expect(showErrorToast).toHaveBeenCalledWith("Pas de connexion : la partie se remettra à jour à ton retour en ligne."),
+    );
+  });
+});
+
+describe("PartieView : relecture en échec", () => {
+  it("garde la partie à l'écran avec « Réessayer », au lieu de la remplacer par une erreur", async () => {
+    const client = afficher();
+    await screen.findByText("Contenu du bord");
+    chargerPartie.mockRejectedValue(new TypeError("Failed to fetch"));
+    await client.invalidateQueries({ queryKey: ["officine"] });
+    expect(await screen.findByText("Actualisation impossible : dernières données affichées.")).toBeInTheDocument();
+    expect(screen.getByText("Contenu du bord")).toBeInTheDocument();
+
+    chargerPartie.mockResolvedValue(ok(detail));
+    await userEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(screen.queryByText(/Actualisation impossible/)).not.toBeInTheDocument());
+  });
+
+  it("hors ligne à l'ouverture, dit « Partie indisponible » au lieu de rester sur des blocs gris", async () => {
+    onlineManager.setOnline(false);
+    try {
+      chargerPartie.mockRejectedValue(new TypeError("Failed to fetch"));
+      afficher();
+      expect(await screen.findByRole("heading", { level: 1, name: "Partie indisponible" }, { timeout: 3000 })).toBeInTheDocument();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });

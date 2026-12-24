@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { Skeleton } from "@/components/skeletons/Skeleton";
-import { card, screenTitle } from "@/lib/ui";
+import { card, errorText, screenTitle, textButton } from "@/lib/ui";
+import { dateDeCopie } from "@/lib/pharmacie/format";
 import { useSnapshotPharmacie } from "@/lib/pharmacie/useSnapshotPharmacie";
 import type { PharmaSnapshot } from "@/lib/pharmacie/types";
 import { ErrorInline } from "@/components/ErrorInline";
@@ -25,6 +26,22 @@ export function PharmacieSkeleton({ recherche = false }: { recherche?: boolean }
   );
 }
 
+/** Copie locale affichée faute de serveur : on le dit, avec sa date. Même bandeau que Tâches et Courses. */
+export function BandeauCopieLocale({ snapshot, reessayer }: { snapshot: { copieLocale?: boolean; genereLe: string }; reessayer: () => void }) {
+  if (!snapshot.copieLocale) return null;
+  const date = dateDeCopie(snapshot.genereLe);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3">
+      <p role="status" className={errorText}>
+        Actualisation impossible : {date ? `données du ${date}` : "dernières données affichées"}.
+      </p>
+      <button type="button" onClick={reessayer} className={textButton}>
+        Réessayer
+      </button>
+    </div>
+  );
+}
+
 // Coquille commune aux écrans du module : chargement, erreur, puis rendu du
 // contenu avec l'instantané (jamais de rendu partiel).
 export function AvecSnapshot({ children }: { children: (snapshot: PharmaSnapshot) => ReactNode }) {
@@ -34,7 +51,12 @@ export function AvecSnapshot({ children }: { children: (snapshot: PharmaSnapshot
   if (isError || !data) {
     return <ErrorInline message="Impossible de charger la Pharmacie. Vérifie ta connexion." retry={() => refetch()} />;
   }
-  return <>{children(data)}</>;
+  return (
+    <>
+      <BandeauCopieLocale snapshot={data} reessayer={() => void refetch()} />
+      {children(data)}
+    </>
+  );
 }
 
 /** Carte d'état vide ou « introuvable ». `titre` ajoute le `<h1>` de la page

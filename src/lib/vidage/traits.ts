@@ -105,6 +105,15 @@ export function traitsTouches(traits: Trait[], x: number, y: number, rayon: numb
   return touches;
 }
 
+/**
+ * Indices, dans `apres`, des traits désignés par `indices` dans `avant`. La feuille peut changer
+ * pendant un coup de gomme (traits du serveur intégrés) : les anciens indices gommeraient d'autres traits.
+ */
+export function indicesActuels(avant: Trait[], apres: Trait[], indices: number[]): number[] {
+  if (avant === apres) return indices;
+  return indices.map((i) => apres.indexOf(avant[i])).filter((i) => i >= 0);
+}
+
 // Étendue verticale [min, max] de chaque trait, calculée une fois (les traits
 // ne sont jamais modifiés après création) : le canvas redessine la fenêtre
 // visible à chaque défilement, sans reparcourir tous les points.

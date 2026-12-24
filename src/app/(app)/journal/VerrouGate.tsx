@@ -13,6 +13,7 @@ import {
 } from "@/app/actions/verrou";
 import { BackLink } from "@/components/BackLink";
 import { Skeleton } from "@/components/skeletons/Skeleton";
+import { isNetworkError } from "@/lib/network";
 import { errorText, input, label, primaryButton, screenTitle } from "@/lib/ui";
 
 // Le module n'affiche rien (pas même un titre) tant que le serveur n'a pas ouvert la session de
@@ -40,6 +41,7 @@ function messagePourErreur(erreur: unknown): string {
   const nom = erreur instanceof Error ? erreur.name : "";
   if (nom === "NotAllowedError" || nom === "AbortError") return "Lecture annulée ou expirée. Réessaie.";
   if (nom === "InvalidStateError") return "Ce téléphone est déjà enregistré.";
+  if (isNetworkError(erreur)) return "Impossible de joindre le serveur. Vérifie ta connexion.";
   if (nom === "NotSupportedError" || nom === "SecurityError") return "Ce navigateur ne peut pas utiliser l'empreinte ici.";
   return "La lecture a échoué. Réessaie.";
 }

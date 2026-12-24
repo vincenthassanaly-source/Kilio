@@ -1,7 +1,7 @@
 import { enTexteBrut } from "./contenu";
 import { estAcquise } from "./srs";
 import { aujourdhuiParis } from "@/lib/date/paris";
-import { normalizeSearch } from "@/lib/normalize";
+import { motsDeRequete, motsDuTexte, texteCherchable } from "./texteRecherche";
 import type { PharmaCarte, PharmaChapitre, PharmaMatiere, PharmaNotion, PharmaSnapshot } from "./types";
 
 const parOrdre = <T extends { ordre: number }>(a: T, b: T) => a.ordre - b.ordre;
@@ -90,15 +90,15 @@ export type ResultatRechercheNotion = { notion: PharmaNotion; score: number };
 // chaque mot de la requête doit apparaître dans le titre, les tags ou le
 // contenu ; les mots de 4 lettres et plus tolèrent une faute de frappe.
 export function rechercherNotions(snap: PharmaSnapshot, requete: string): ResultatRechercheNotion[] {
-  const mots = normalizeSearch(requete).split(/\s+/).filter((m) => m.length >= 2);
+  const mots = motsDeRequete(requete);
   if (mots.length === 0) return [];
 
   const resultats: ResultatRechercheNotion[] = [];
   for (const notion of snap.notions) {
-    const titre = normalizeSearch(notion.titre);
-    const tags = normalizeSearch(notion.tags.join(" "));
-    const contenu = normalizeSearch(enTexteBrut(notion.contenu));
-    const motsTexte = `${titre} ${tags} ${contenu}`.split(/[^a-z0-9]+/).filter(Boolean);
+    const titre = texteCherchable(notion.titre);
+    const tags = texteCherchable(notion.tags.join(" "));
+    const contenu = texteCherchable(enTexteBrut(notion.contenu));
+    const motsTexte = motsDuTexte(`${titre} ${tags} ${contenu}`);
 
     let total = 0;
     let tousTrouves = true;

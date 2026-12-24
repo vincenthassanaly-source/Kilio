@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { deleteCollectionItem, rafraichirMiniatureVideo } from "@/app/actions/collections";
 import { queryKeys } from "@/lib/query/keys";
+import { useMasques } from "@/lib/actions/elementsMasques";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { FadeInImage } from "@/components/FadeInImage";
 import { indexDepart, videosDuFil } from "@/lib/collection/fil";
@@ -21,6 +22,9 @@ const ImageLightbox = dynamic(() => import("@/components/ImageLightbox").then((m
 const VideoFeed = dynamic(() => import("@/components/VideoFeed").then((m) => m.VideoFeed), {
   ssr: false,
 });
+
+/** Éléments cachés pendant le délai d'annulation de leur suppression. */
+export const TYPE_MASQUE_ELEMENT = "collection-element";
 
 function TiktokIcon() {
   return (
@@ -63,14 +67,19 @@ export function PhotosGrid({
   photos: Tables<"collection_items">[];
   collectionId: string;
 }) {
-  const [lightboxItem, setLightboxItem] = useState<Tables<"collection_items"> | null>(null);
+  // `indexVideo` est figé à l'ouverture : recalculé à chaque suppression, il
+  // ramenait le fil à la première vidéo dès qu'on supprimait celle ouverte.
+  const [ouvert, setOuvert] = useState<{ item: Tables<"collection_items">; indexVideo: number } | null>(null);
+  const grilleRef = useRef<HTMLUListElement>(null);
   const queryClient = useQueryClient();
 
   // Photos masquées le temps du toast « Annuler » (constat T2 : la
   // suppression retirait le fichier du Storage en un tap, sans retour
   // possible). L'appel serveur n'a lieu qu'à l'expiration du toast ;
   // « Annuler » réaffiche simplement la photo, rien n'a encore été effacé.
-  const [masquees, setMasquees] = useState<ReadonlySet<string>>(() => new Set());
+  // Store partagé et non état local : l'élément reste caché si on quitte la
+  // collection et qu'on y revient pendant le délai.
+  const masquees = useMasques(TYPE_MASQUE_ELEMENT);
   const visibles = photos.filter((p) => !masquees.has(p.id));
   // Fil plein écran : toutes les vidéos de la collection, dans l'ordre de la grille.
   const videos = videosDuFil(visibles);
@@ -105,13 +114,7 @@ export function PhotosGrid({
     supprimerAvecAnnulation({
       texte: `${libelle} supprimée`,
       ariaLabel: `Annuler la suppression de la ${libelle.toLowerCase()}`,
-      masquer: () => setMasquees((m) => new Set(m).add(photo.id)),
-      restaurer: () =>
-        setMasquees((m) => {
-          const suivant = new Set(m);
-          suivant.delete(photo.id);
-          return suivant;
-        }),
+      masque: { type: TYPE_MASQUE_ELEMENT, id: photo.id },
       supprimer: () => deleteCollectionItem(photo.id),
       erreur: `Impossible de supprimer la ${libelle.toLowerCase()}. Réessaie.`,
       onSupprime: () => {
@@ -119,6 +122,16 @@ export function PhotosGrid({
         queryClient.invalidateQueries({ queryKey: queryKeys.collections });
       },
     });
+  }
+
+  // Au clavier ou au lecteur d'écran (`detail` vaut 0), le focus passe à
+  // l'élément voisin au lieu de retomber en haut de la page.
+  function supprimerDepuisGrille(photo: Tables<"collection_items">, index: number, auClavier: boolean) {
+    const voisin = visibles[index + 1] ?? visibles[index - 1];
+    supprimer(photo);
+    if (auClavier && voisin) {
+      grilleRef.current?.querySelector<HTMLElement>(`[data-supprimer="${CSS.escape(voisin.id)}"]`)?.focus();
+    }
   }
 
   if (visibles.length === 0) {
@@ -133,13 +146,15 @@ export function PhotosGrid({
 
   return (
     <>
-      <ul className="grid grid-cols-2 gap-2">
+      <ul ref={grilleRef} className="grid grid-cols-2 gap-2">
         <AnimatePresence initial={false}>
           {visibles.map((photo, index) => {
             const estVideo = estTypeVideo(photo.type);
             const src = estVideo
               ? (miniaturesRafraichies[photo.id] ?? photo.thumbnail_url ?? photo.url)
               : photo.url;
+            // Distingue les boutons d'une tuile à l'autre pour un lecteur d'écran.
+            const precision = photo.titre ? ` : ${photo.titre}` : ` (${index + 1} sur ${visibles.length})`;
             const miniatureIndisponible = estVideo && sansMiniature.has(photo.id);
 
             return (
@@ -158,9 +173,10 @@ export function PhotosGrid({
               >
                 <button
                   type="button"
-                  onClick={() => setLightboxItem(photo)}
-                  aria-label={photo.titre ? `${ariaLabelOuverture(photo.type)} : ${photo.titre}` : ariaLabelOuverture(photo.type)}
-                  className="relative block h-full w-full"
+                  onClick={() => setOuvert({ item: photo, indexVideo: indexDepart(videos, photo.id) })}
+                  aria-label={`${ariaLabelOuverture(photo.type)}${precision}`}
+                  // Anneau intérieur : le cadre de la tuile (`overflow-hidden`) couperait un anneau extérieur.
+                  className="relative block h-full w-full rounded-2xl after:pointer-events-none after:absolute after:inset-0 after:rounded-2xl after:ring-inset after:ring-kcal focus-visible:outline-none focus-visible:after:ring-[3px]"
                 >
                   {miniatureIndisponible ? (
                     <span
@@ -183,12 +199,13 @@ export function PhotosGrid({
                   )}
                   {estVideo && <VideoBadge type={photo.type} />}
                 </button>
-                {estVideo && <CopierLienVideoButton url={photo.url} />}
+                {estVideo && <CopierLienVideoButton url={photo.url} precision={precision} />}
                 {/* Zone de tap de 44 px, pastille visible de 28 px. */}
                 <button
                   type="button"
-                  onClick={() => supprimer(photo)}
-                  aria-label={estVideo ? "Supprimer la vidéo" : "Supprimer la photo"}
+                  onClick={(e) => supprimerDepuisGrille(photo, index, e.detail === 0)}
+                  data-supprimer={photo.id}
+                  aria-label={`${estVideo ? "Supprimer la vidéo" : "Supprimer la photo"}${precision}`}
                   className="group absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none"
                 >
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-black/50 text-white group-focus-visible:ring-2 group-focus-visible:ring-white">
@@ -202,16 +219,16 @@ export function PhotosGrid({
           })}
         </AnimatePresence>
       </ul>
-      {lightboxItem &&
-        (estTypeVideo(lightboxItem.type) ? (
+      {ouvert &&
+        (estTypeVideo(ouvert.item.type) ? (
           <VideoFeed
             videos={videos}
-            indexDepart={indexDepart(videos, lightboxItem.id)}
-            onClose={() => setLightboxItem(null)}
+            indexDepart={ouvert.indexVideo}
+            onClose={() => setOuvert(null)}
             onSupprimer={supprimer}
           />
         ) : (
-          <ImageLightbox src={lightboxItem.url} onClose={() => setLightboxItem(null)} />
+          <ImageLightbox src={ouvert.item.url} onClose={() => setOuvert(null)} />
         ))}
     </>
   );

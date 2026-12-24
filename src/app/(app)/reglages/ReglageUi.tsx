@@ -19,8 +19,10 @@ export function Pastille({ children, teinte = "var(--accent-kcal)" }: { children
 /** En-tête d'une ligne : pastille + titre à gauche, contrôle (interrupteur, bouton) à droite. */
 export function ReglageEntete({ icone, titre, action }: { icone: ReactNode; titre: string; action?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="flex min-w-0 items-center gap-2.5">
+    // Le contrôle ne passe dessous que si le plus long mot du titre ne tient plus
+    // à côté (320 px et texte à 200 %) : il recouvrait le titre.
+    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+      <span className="flex min-w-0 flex-[1_1_min-content] items-center gap-2.5">
         {icone}
         <span className="min-w-0 text-label font-medium text-ink">{titre}</span>
       </span>
@@ -31,8 +33,8 @@ export function ReglageEntete({ icone, titre, action }: { icone: ReactNode; titr
 
 /**
  * Détail d'une ligne (explication, heure, erreur) : aligné sous le titre
- * (pastille 2 rem + écart 0,625 rem : en rem pour suivre le texte agrandi) pour qu'on lise qu'il en dépend.
+ * (pastille 2 rem + écart 0,625 rem : en rem pour suivre le texte agrandi, plafonné sur un écran étroit) pour qu'on lise qu'il en dépend.
  */
 export function ReglageDetail({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-2.5 pl-[2.625rem]">{children}</div>;
+  return <div className="flex flex-col gap-2.5 pl-[min(2.625rem,13.2vw)]">{children}</div>;
 }
