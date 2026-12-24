@@ -17,8 +17,10 @@ import { avancementPartie, dateLongue, erreurGraine, resumeTypologie, valeurGrai
 import { fail } from "@/lib/actions/result";
 import { isNetworkError } from "@/lib/network";
 import { TYPOLOGIES, TYPOLOGIES_ORDRE, type Typologie } from "@/lib/officine/scenarios/typologies";
+import { OPTIONS_LECTURE } from "@/lib/officine/optionsLecture";
 import { queryKeys } from "@/lib/query/keys";
 import { addCard, addCardIcon, addCardSousTitre, addCardTitre, card, emptyState, errorText, input, label, metaText, primaryButton } from "@/lib/ui";
+import { BandeauActualisation } from "./BandeauActualisation";
 import { CompteurNom, compteurVisible, LONGUEUR_MAX_NOM } from "./CompteurNom";
 
 // Ligne d'une partie dans le registre : un seul panneau posé, des filets entre les lignes (pas une carte par partie).
@@ -174,6 +176,7 @@ export function OfficineAccueil() {
           fail(isNetworkError(e) ? "Pas de connexion : les parties n'ont pas pu être chargées." : "Impossible de charger les parties. Réessaie."),
         ),
       ),
+    ...OPTIONS_LECTURE,
   });
 
   return (
@@ -188,13 +191,14 @@ export function OfficineAccueil() {
         </span>
       </button>
 
+      {error && data ? <BandeauActualisation reessayer={() => void refetch()} /> : null}
       {isPending ? (
         <div className="flex flex-col gap-3" aria-hidden="true">
           <Skeleton className="h-[100px] w-full rounded-card" />
           <Skeleton className="h-[100px] w-full rounded-card" />
         </div>
-      ) : error ? (
-        <ErrorInline niveau={2} message={error.message} retry={() => void refetch()} />
+      ) : !data ? (
+        <ErrorInline niveau={2} message={error?.message ?? "Impossible de charger les parties. Réessaie."} retry={() => void refetch()} />
       ) : data.length === 0 ? (
         <p className={emptyState}>Aucune partie pour le moment. Ajoute-en une pour apprendre la gestion d&apos;une pharmacie.</p>
       ) : (

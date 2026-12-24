@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fail, ok } from "@/lib/actions/result";
 
@@ -21,6 +21,7 @@ function afficher() {
       <OfficineAccueil />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 async function ouvrirEtRemplir(nom: string) {
@@ -137,5 +138,27 @@ describe("OfficineAccueil : liste des parties", () => {
     afficher();
     await ouvrirEtRemplir("x".repeat(52));
     expect(screen.getByText("52/60")).toBeInTheDocument();
+  });
+
+  it("garde la liste quand une relecture échoue, avec « Réessayer »", async () => {
+    listerParties.mockResolvedValue(ok([resume(2)]));
+    const client = afficher();
+    await screen.findByText("Partie 2");
+    listerParties.mockRejectedValue(new TypeError("Failed to fetch"));
+    await client.invalidateQueries();
+    expect(await screen.findByText("Actualisation impossible : dernières données affichées.")).toBeInTheDocument();
+    expect(screen.getByText("Partie 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Réessayer" })).toBeInTheDocument();
+  });
+
+  it("hors ligne, dit ce qui se passe au lieu de rester sur des blocs gris", async () => {
+    onlineManager.setOnline(false);
+    try {
+      listerParties.mockRejectedValue(new TypeError("Failed to fetch"));
+      afficher();
+      expect(await screen.findByRole("button", { name: "Réessayer" })).toBeInTheDocument();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });

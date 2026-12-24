@@ -219,8 +219,12 @@ export async function chargerPartie(partieId: string): Promise<ActionResult<Part
   });
 }
 
-/** Joue 1 à 13 semaines d'affilée ; chaque semaine est enregistrée atomiquement (état, rapport, écritures). */
-export async function avancerPartie(partieId: string, nombre = 1): Promise<ActionResult<{ semaine: number }>> {
+/**
+ * Joue 1 à 13 semaines d'affilée ; chaque semaine est enregistrée atomiquement (état, rapport, écritures).
+ * `semaineVue` : la semaine affichée au moment du tap. Quand la réponse d'une série s'est perdue (réseau faible),
+ * la partie a déjà avancé ; rejouer depuis l'écran en retard ajoutait une seconde série : elle est refusée.
+ */
+export async function avancerPartie(partieId: string, nombre = 1, semaineVue?: number): Promise<ActionResult<{ semaine: number }>> {
   if (!estUuid(partieId)) return fail("Partie introuvable.");
   if (!Number.isInteger(nombre) || nombre < 1 || nombre > NOMBRE_MAX_SEMAINES) {
     return fail(`Choisis entre 1 et ${NOMBRE_MAX_SEMAINES} semaines.`);
@@ -229,6 +233,9 @@ export async function avancerPartie(partieId: string, nombre = 1): Promise<Actio
     const supabase = createAdminClient();
     const charge = await lirePartieEtEtat(supabase, partieId);
     if (typeof charge === "string") return fail(charge);
+    if (semaineVue !== undefined && semaineVue !== charge.etat.semaine) {
+      return fail("La partie a avancé depuis ton dernier écran : vérifie la semaine affichée, puis rejoue.");
+    }
 
     let etat = charge.etat;
     for (let i = 0; i < nombre; i++) {

@@ -9,7 +9,8 @@ import { SegmentedControl, type SegmentOption } from "@/components/SegmentedCont
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { TransitionLink } from "@/components/TransitionLink";
 import { fail } from "@/lib/actions/result";
-import { runAction } from "@/lib/actions/runAction";
+import { MESSAGE_HORS_LIGNE, runAction } from "@/lib/actions/runAction";
+import { showErrorToast } from "@/components/toast/toast-store";
 import { lireResultat } from "@/lib/films/lire";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { isNetworkError } from "@/lib/network";
@@ -20,6 +21,8 @@ import { Comprendre } from "./Comprendre";
 import { Comptabilite } from "./Comptabilite";
 import { Fournisseurs } from "./Fournisseurs";
 import { attendreEcritures, Reglages, type AvantJeu } from "./Reglages";
+import { OPTIONS_LECTURE } from "@/lib/officine/optionsLecture";
+import { BandeauActualisation } from "../BandeauActualisation";
 import { TableauDeBord } from "./TableauDeBord";
 
 /** Message renvoyé par le serveur pour une partie absente ou un identifiant invalide (`chargerPartie`). */
@@ -132,6 +135,7 @@ export function PartieView({ partieId }: { partieId: string }) {
       );
       return lireResultat(resultat);
     },
+    ...OPTIONS_LECTURE,
     // Une partie introuvable le restera : pas de nouvelle tentative, l'écran le dit tout de suite.
     retry: (echecs, erreur) => erreur.message !== PARTIE_INTROUVABLE && echecs < 1,
   });
@@ -170,20 +174,25 @@ export function PartieView({ partieId }: { partieId: string }) {
     await viderReglages.current?.();
     // Aussi quand l'onglet Réglages vient d'être quitté : son écriture de démontage peut être encore en route.
     await attendreEcritures();
-    const resultat = await runAction(() => avancerPartie(partieId, nombre));
+    const resultat = await runAction(() => avancerPartie(partieId, nombre, avant), { silencieux: true });
     // Relecture AVANT d'annoncer et de rendre la main : on ne rejoue jamais depuis un écran périmé.
     // Même après un échec : une série interrompue a pu jouer une partie de ses semaines.
     await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
     setEnCours(false);
-    if (resultat.ok) {
+    const apres = queryClient.getQueryData<PartieDetail>(queryKeys.officinePartie(partieId))?.partie.semaine;
+    // Réponse perdue en route alors que tout a été joué : la relecture le montre, ce n'est pas un échec.
+    const joueeMalgreTout = !resultat.ok && avant !== undefined && apres === avant + nombre;
+    if (resultat.ok || joueeMalgreTout) {
+      const semaine = resultat.ok ? resultat.data.semaine : (apres as number);
       setAnnonce(nombre === 1 ? "Semaine jouée." : `${nombre} semaines jouées.`);
       // Point de départ tiré du résultat, et non de l'écran affiché (qui pouvait être en retard d'une série).
-      setPeriodeJouee(nombre >= 2 ? { depuis: resultat.data.semaine - nombre } : null);
+      setPeriodeJouee(nombre >= 2 ? { depuis: semaine - nombre } : null);
       montrerLeResultat();
       return;
     }
     // Série interrompue en route : on dit ce qui a quand même été joué (le message d'erreur part en notification).
-    const apres = queryClient.getQueryData<PartieDetail>(queryKeys.officinePartie(partieId))?.partie.semaine;
+    // Sans réseau, on ne sait pas si le serveur a joué : ne pas affirmer que « rien n'a été enregistré ».
+    showErrorToast(resultat.error === MESSAGE_HORS_LIGNE ? "Pas de connexion : la partie se remettra à jour à ton retour en ligne." : resultat.error);
     if (avant !== undefined && apres !== undefined && apres > avant) {
       const jouees = apres - avant;
       const s = jouees > 1 ? "s" : "";
@@ -222,8 +231,9 @@ export function PartieView({ partieId }: { partieId: string }) {
       </div>
     );
   }
-  if (error) {
-    const introuvable = error.message === PARTIE_INTROUVABLE;
+  const introuvable = error?.message === PARTIE_INTROUVABLE;
+  // Une relecture en échec garde la partie déjà chargée : la remplacer par une erreur démontait aussi un réglage en cours.
+  if (error && (!data || introuvable)) {
     return (
       <div className="flex flex-col gap-3">
         <ErrorInline
@@ -255,6 +265,8 @@ export function PartieView({ partieId }: { partieId: string }) {
       <div className="sticky -top-4 z-20 -mx-4 -my-2 bg-background px-4 py-2">
         <SegmentedControl options={ONGLETS} value={onglet} onChange={allerA} ariaLabel="Sections de la partie" taille="sm" glissant />
       </div>
+
+      {error ? <BandeauActualisation reessayer={() => void refetch()} /> : null}
 
       {/* La barre du bas de l'app est masquée ici (voir `immersif.ts`) : jouer une semaine est à portée de pouce, quel que soit
           le défilement. Le message d'état s'ouvre au-dessus des boutons. */}

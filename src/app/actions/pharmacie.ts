@@ -94,11 +94,15 @@ export async function modifierNotion(
   if (contenu.length > CONTENU_MAX) return fail(`Le contenu est trop long (${CONTENU_MAX} caractères au plus).`);
 
   const supabase = createAdminClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("pharma_notions")
     .update({ titre, contenu, tags: nettoyerTags(champs.tags), updated_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) return echecEcriture("modifierNotion", error.message, "Impossible d'enregistrer la notion. Réessaie.");
+  // Aucune ligne touchée : notion supprimée ou fusionnée entre-temps (depuis le chat). Ce n'est pas une erreur
+  // pour Postgres, et l'écran annonçait « Notion enregistrée ».
+  if (!data?.length) return fail("Cette notion n'existe plus : rien n'a été enregistré.");
 
   revalidatePath("/pharmacie");
   return ok();
@@ -156,11 +160,13 @@ export async function modifierMolecule(
   if (particularites.length > PARTICULARITES_MAX) return fail(`Les particularités sont trop longues (${PARTICULARITES_MAX} caractères au plus).`);
 
   const supabase = createAdminClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("pharma_ref_molecules")
     .update({ indications, particularites: particularites || null })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) return echecEcriture("modifierMolecule", error.message, "Impossible d'enregistrer le médicament. Réessaie.");
+  if (!data?.length) return fail("Ce médicament n'existe plus : rien n'a été enregistré.");
 
   revalidatePath("/pharmacie/referentiel");
   return ok();

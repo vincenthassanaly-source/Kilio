@@ -5,6 +5,7 @@ import { getPharmacieSnapshot } from "@/app/actions/pharmacie";
 import { queryKeys } from "@/lib/query/keys";
 import { enregistrerSnapshotLocal, lireNotesEnFile, lireSnapshotLocal } from "./cache";
 import { appliquerNotes, notesRetenues } from "./notesLocales";
+import { OPTIONS_LECTURE } from "./optionsLecture";
 import type { PharmaSnapshot } from "./types";
 
 export async function chargerSnapshot(): Promise<PharmaSnapshot> {
@@ -20,13 +21,13 @@ export async function chargerSnapshot(): Promise<PharmaSnapshot> {
     // Hors ligne (ou serveur injoignable) : on retombe sur la dernière copie
     // locale plutôt que d'afficher une erreur au comptoir.
     const local = await lireSnapshotLocal();
-    if (local) return local;
+    if (local) return { ...local, copieLocale: true };
     throw err;
   }
 }
 
 export function useSnapshotPharmacie() {
-  return useQuery({ queryKey: queryKeys.pharmacie, queryFn: chargerSnapshot });
+  return useQuery({ queryKey: queryKeys.pharmacie, queryFn: chargerSnapshot, ...OPTIONS_LECTURE });
 }
 
 /** Met à jour le cache TanStack Query ET la copie locale (révision optimiste). */

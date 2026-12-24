@@ -364,7 +364,7 @@ export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: st
             ))}
           </select>
         ) : null}
-        {data && !error ? (
+        {data ? (
           <p className={`${metaText} min-w-56 flex-1`}>{textePeriode(data, vue, !plusieurs)}</p>
         ) : null}
       </div>
@@ -380,8 +380,8 @@ export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: st
             </div>
           ))}
         </div>
-      ) : error ? (
-        <ErrorInline niveau={2} message={error.message} retry={() => void refetch()} />
+      ) : !data ? (
+        <ErrorInline niveau={2} message={error?.message ?? "Impossible de charger la comptabilité. Réessaie."} retry={() => void refetch()} />
       ) : (
         <div aria-busy={isPlaceholderData} className={`flex flex-col gap-3 transition-opacity duration-150 ease-[var(--ease-out)] ${isPlaceholderData ? "opacity-60" : ""}`}>
           {vue === "resultat" ? (

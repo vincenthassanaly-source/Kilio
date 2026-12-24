@@ -16,3 +16,17 @@ export function pourcentage(partie: number, total: number): number {
 export function pluriel(n: number, singulier: string, plur = `${singulier}s`): string {
   return `${n} ${n > 1 ? plur : singulier}`;
 }
+
+const DATE_COPIE = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "Europe/Paris",
+  day: "numeric",
+  month: "long",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** « 24 décembre à 09:05 », heure de Paris ; `null` si la date est illisible. */
+export function dateDeCopie(iso: string): string | null {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? null : DATE_COPIE.format(date);
+}

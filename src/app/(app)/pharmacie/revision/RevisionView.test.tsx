@@ -1,3 +1,4 @@
+import { Activity } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -193,5 +194,66 @@ describe("RevisionView", () => {
     expect(screen.getByText(/20 cartes revues\. Encore 2 cartes/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
     expect(screen.getByText("Question 20")).toBeInTheDocument();
+  });
+
+  const passee = (id: string) => ({ ...carte(id, `Question ${id}`), echeance: "2099-01-01T00:00:00.000Z" });
+  const ecran = (client: QueryClient, visible: boolean) => (
+    <QueryClientProvider client={client}>
+      <Activity mode={visible ? "visible" : "hidden"}>
+        <RevisionView />
+      </Activity>
+    </QueryClientProvider>
+  );
+  function toutNoter() {
+    while (screen.queryByRole("button", { name: "Voir la réponse" })) {
+      fireEvent.click(screen.getByRole("button", { name: "Voir la réponse" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Bien/ }));
+    }
+  }
+
+  it("rouvert après une séance finie, repart avec les cartes dues au lieu de « Séance terminée »", () => {
+    const client = new QueryClient();
+    const { rerender } = render(ecran(client, true));
+    toutNoter();
+    expect(screen.getByText("Séance terminée, bien joué.")).toBeInTheDocument();
+
+    rerender(ecran(client, false));
+    snapshot = { ...snapshot, cartes: [passee("a"), passee("b"), carte("c", "Question C")] };
+    rerender(ecran(client, true));
+    expect(screen.getByText("Question C")).toBeInTheDocument();
+    expect(screen.queryByText("Séance terminée, bien joué.")).not.toBeInTheDocument();
+  });
+
+  it("rouvert en pleine séance, garde la carte en cours", () => {
+    const client = new QueryClient();
+    const { rerender } = render(ecran(client, true));
+    fireEvent.click(screen.getByRole("button", { name: "Voir la réponse" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Bien/ }));
+    rerender(ecran(client, false));
+    rerender(ecran(client, true));
+    expect(screen.getByText("Question B")).toBeInTheDocument();
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+  });
+
+  it("commence quand des cartes dues arrivent après l'ouverture de l'écran", () => {
+    const client = new QueryClient();
+    snapshot = { ...snapshot, cartes: [passee("a")] };
+    const { rerender } = render(ecran(client, true));
+    expect(screen.queryByRole("button", { name: "Voir la réponse" })).not.toBeInTheDocument();
+    snapshot = { ...snapshot, cartes: [passee("a"), carte("b", "Question B")] };
+    rerender(ecran(client, true));
+    expect(screen.getByText("Question B")).toBeInTheDocument();
+  });
+
+  it("ne compte pas dans « Encore N cartes » celles d'une notion en cours de suppression", () => {
+    snapshot = { ...snapshot, cartes: [carte("a", "Question A")] };
+    const client = new QueryClient();
+    const { rerender } = render(ecran(client, true));
+    toutNoter();
+    act(() => masquerElement("pharma-notion", "n2"));
+    snapshot = { ...snapshot, cartes: [passee("a"), { ...carte("z", "Question Z"), notion_id: "n2" }] };
+    rerender(ecran(client, true));
+    expect(screen.queryByText(/Encore/)).not.toBeInTheDocument();
+    act(() => reafficherElement("pharma-notion", "n2"));
   });
 });

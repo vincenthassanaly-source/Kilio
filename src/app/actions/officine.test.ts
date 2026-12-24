@@ -275,6 +275,22 @@ describe("avancerPartie", () => {
   });
 });
 
+describe("avancerPartie depuis un écran en retard", () => {
+  it("refuse de rejouer une série dont la réponse s'était perdue, sans rien écrire", async () => {
+    const fake = brancher(partieAZero());
+    expect(await avancerPartie(ID, 13, 4)).toEqual({
+      ok: false,
+      error: "La partie a avancé depuis ton dernier écran : vérifie la semaine affichée, puis rejoue.",
+    });
+    expect(fake.appels.filter((a) => a.table.startsWith("rpc:"))).toHaveLength(0);
+  });
+
+  it("joue quand l'écran est à jour", async () => {
+    brancher(partieAZero());
+    expect(await avancerPartie(ID, 1, 0)).toEqual({ ok: true, data: { semaine: 1 } });
+  });
+});
+
 describe("changerDecisions", () => {
   it("enregistre des réglages valides sur l'état courant", async () => {
     const fake = brancher(partieAZero());

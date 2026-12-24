@@ -24,6 +24,9 @@ function brancher(repondre?: Repondre) {
   return fake;
 }
 
+/** L'update a bien trouvé la ligne. */
+const ligneTouchee: Repondre = (a) => (a.action === "update" ? { data: [{ id: ID }] } : undefined);
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -136,7 +139,7 @@ describe("modifierNotion", () => {
   });
 
   it("nettoie les tags : minuscules, sans doublon ni vide, 12 au maximum", async () => {
-    const fake = brancher();
+    const fake = brancher(ligneTouchee);
     const tags = [" Cardio ", "cardio", "", "  ", ...Array.from({ length: 20 }, (_, i) => `t${i}`)];
     expect(await modifierNotion(ID, { titre: " Titre ", contenu: " Contenu ", tags })).toMatchObject({ ok: true });
     const payload = ecritures(fake.appels, "pharma_notions", "update")[0].payload as { titre: string; contenu: string; tags: string[]; updated_at: string };
@@ -206,7 +209,7 @@ describe("référentiel", () => {
   });
 
   it("modifierMolecule nettoie les indications (dédoublonnées, 20 au maximum) et les particularités", async () => {
-    const fake = brancher();
+    const fake = brancher(ligneTouchee);
     const indications = [" HTA ", "HTA", ...Array.from({ length: 30 }, (_, i) => `i${i}`)];
     expect(await modifierMolecule(ID, { indications, particularites: "  " })).toMatchObject({ ok: true });
     const payload = ecritures(fake.appels, "pharma_ref_molecules", "update")[0].payload as { indications: string[]; particularites: string | null };
@@ -227,5 +230,21 @@ describe("référentiel", () => {
       error: "Impossible d'enregistrer le médicament. Réessaie.",
     });
     expect(await modifierMolecule("x", { indications: ["HTA"], particularites: "" })).toEqual({ ok: false, error: "Médicament introuvable." });
+  });
+});
+
+describe("fiche supprimée entre-temps", () => {
+  // Zéro ligne modifiée n'est pas une erreur pour Postgres : l'écran annonçait « enregistrée » et la saisie était perdue.
+  it("le dit au lieu d'annoncer un enregistrement", async () => {
+    brancher((a) => (a.action === "update" ? { data: [] } : undefined));
+    expect(await modifierNotion(ID, { titre: "x", contenu: "y", tags: [] })).toEqual({
+      ok: false,
+      error: "Cette notion n'existe plus : rien n'a été enregistré.",
+    });
+    expect(await modifierMolecule(ID, { indications: ["HTA"], particularites: "" })).toEqual({
+      ok: false,
+      error: "Ce médicament n'existe plus : rien n'a été enregistré.",
+    });
+    expect(etat.revalidatePath).not.toHaveBeenCalled();
   });
 });
