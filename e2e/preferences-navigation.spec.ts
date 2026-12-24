@@ -198,7 +198,9 @@ test("un écran périmé n'écrase pas l'ordre enregistré ailleurs", async ({ p
 
   await deplacerTuile(page, "/collection", "/");
   const ailleurs = await grillePlus(browser);
-  expect(ailleurs[0]).toBe("/collection");
+  // Pas de position absolue : un test précédent peut avoir laissé un autre ordre.
+  expect(ailleurs).not.toEqual(avant);
+  expect(ailleurs.indexOf("/collection")).toBeLessThan(avant.indexOf("/collection"));
 
   const poignee = perimee.locator('a[data-nav-edit-tile][href="/taches"]');
   const cible = perimee.locator('a[data-nav-edit-tile][href="/agenda"]');
@@ -210,7 +212,9 @@ test("un écran périmé n'écrase pas l'ordre enregistré ailleurs", async ({ p
   await perimee.mouse.move(vers.x + vers.width / 2, vers.y + vers.height / 2, { steps: 15 });
   await perimee.mouse.up();
   await expect(perimee.getByText("La disposition avait changé ailleurs")).toBeVisible();
-  await expect(perimee.locator("a[data-nav-edit-tile]").first()).toHaveAttribute("href", "/collection");
+  await expect
+    .poll(() => perimee.locator("a[data-nav-edit-tile]").evaluateAll((l) => l.map((a) => a.getAttribute("href"))))
+    .toEqual(ailleurs);
   expect(await grillePlus(browser)).toEqual(ailleurs);
   await contexte.close();
 
