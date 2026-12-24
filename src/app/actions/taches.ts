@@ -1,5 +1,6 @@
 "use server";
 
+import { erreurLongueur, estCouleurHexOuVide } from "@/lib/validation";
 import { revalidatePath, revalidateTag } from "next/cache";
 import sharp from "sharp";
 import { LIMITE_PIXELS_ENTREE } from "@/lib/storage/objets";
@@ -63,6 +64,11 @@ function revalidateTachesPaths() {
   revalidatePath("/taches");
   revalidatePath("/agenda");
   revalidatePath("/");
+}
+
+/** Contrôles communs aux listes et aux tags ; la couleur finit dans un style CSS. */
+function erreurNomEtCouleur(nom: string, couleur: string): string | null {
+  return erreurLongueur(nom, "Le nom") ?? (estCouleurHexOuVide(couleur) ? null : "Couleur invalide.");
 }
 
 async function resolveTagIds(
@@ -680,6 +686,8 @@ export async function createListe(
   const nom = String(formData.get("nom") ?? "").trim();
   const couleur = String(formData.get("couleur") ?? "").trim();
   if (!nom) return { error: "Le nom est requis." };
+  const invalide = erreurNomEtCouleur(nom, couleur);
+  if (invalide) return { error: invalide };
 
   const supabase = createAdminClient();
 
@@ -720,6 +728,8 @@ export async function updateListe(
   const nom = String(formData.get("nom") ?? "").trim();
   const couleur = String(formData.get("couleur") ?? "").trim();
   if (!nom) return { error: "Le nom est requis." };
+  const invalide = erreurNomEtCouleur(nom, couleur);
+  if (invalide) return { error: invalide };
 
   const supabase = createAdminClient();
 
@@ -959,6 +969,8 @@ export async function createTag(
   const nom = nettoyerNomTag(String(formData.get("nom") ?? ""));
   const couleur = String(formData.get("couleur") ?? "").trim();
   if (!nom) return { error: "Le nom est requis." };
+  const invalide = erreurNomEtCouleur(nom, couleur);
+  if (invalide) return { error: invalide };
 
   const supabase = createAdminClient();
   if (await tagDejaPris(supabase, nom)) return { error: messageTagDejaPris(nom) };
@@ -981,6 +993,8 @@ export async function updateTag(
   const nom = nettoyerNomTag(String(formData.get("nom") ?? ""));
   const couleur = String(formData.get("couleur") ?? "").trim();
   if (!nom) return { error: "Le nom est requis." };
+  const invalide = erreurNomEtCouleur(nom, couleur);
+  if (invalide) return { error: invalide };
 
   const supabase = createAdminClient();
   if (await tagDejaPris(supabase, nom, id)) return { error: messageTagDejaPris(nom) };
@@ -1027,6 +1041,8 @@ export async function getTags(): Promise<Tables<"tags">[]> {
 export async function createSousTache(tacheId: string, titre: string): Promise<ActionResult> {
   const trimmed = titre.trim();
   if (!trimmed) return fail("Le titre de la sous-tâche est requis.");
+  const tropLong = erreurLongueur(trimmed, "Le titre");
+  if (tropLong) return fail(tropLong);
   if (!estUuid(tacheId)) return fail("Tâche introuvable.");
 
   const supabase = createAdminClient();

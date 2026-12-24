@@ -423,9 +423,19 @@ async function envoyerActionTache(notification, chemin, corps, echec) {
   });
 }
 
+// Une notification n'ouvre que l'app : toute adresse d'un autre site est remplacée par l'Agenda.
+function cheminInterne(url) {
+  try {
+    if (url && new URL(url, self.location.origin).origin === self.location.origin) return url;
+  } catch {
+    // Adresse illisible : Agenda ci-dessous.
+  }
+  return "/agenda";
+}
+
 self.addEventListener("notificationclick", (event) => {
   const { action, notification } = event;
-  const url = notification.data?.url || "/agenda";
+  const url = cheminInterne(notification.data?.url);
   const tacheId = notification.data?.tacheId;
 
   if (action === "marquer-fait" && tacheId) {

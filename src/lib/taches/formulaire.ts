@@ -1,3 +1,4 @@
+import { TEXTE_LONG_MAX, erreurLongueur, premiereErreur } from "@/lib/validation";
 import type { Enums } from "@/lib/supabase/types";
 import { aujourdhuiISO } from "@/lib/date/recurrence";
 import { estUuid } from "@/lib/uuid";
@@ -67,6 +68,8 @@ export function parseTacheInput(formData: FormData): ParseResult {
   const duree_minutes = parseDureeMinutes(dureeBrute);
 
   if (!titre) return { ok: false, error: "Le titre est requis." };
+  const tropLong = premiereErreur(erreurLongueur(titre, "Le titre"), erreurLongueur(notes, "Les notes", TEXTE_LONG_MAX));
+  if (tropLong) return { ok: false, error: tropLong };
   if (!liste_id) return { ok: false, error: "La liste est requise." };
   if (!estUuid(liste_id)) return { ok: false, error: "Liste introuvable." };
   if (echeance && !DATE_REGEX.test(echeance)) return { ok: false, error: "Date d'échéance invalide." };

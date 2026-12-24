@@ -12,6 +12,7 @@ const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 // Dates (YYYY-MM-DD) marquées « jour libre » entre `debut` et `fin` incluses :
 // la limite kcal est suspendue ces jours-là (pas d'alerte, jour neutre au Bilan).
 export async function getJoursLibres(debut: string, fin: string): Promise<string[]> {
+  if (!DATE_REGEX.test(debut) || !DATE_REGEX.test(fin)) throw new Error("Date invalide.");
   const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("jours_libres")

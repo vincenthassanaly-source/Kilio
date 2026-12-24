@@ -20,7 +20,7 @@ describe("recupererMetadonneesVideoOuLien", () => {
       "fetch",
       vi.fn().mockImplementation(async (u: string) => {
         if (u.includes("oembed")) throw new Error("bloqué");
-        return { url: complete };
+        return new Response(null, { status: 302, headers: { location: complete } });
       })
     );
     expect(await recupererMetadonneesVideoOuLien("https://vm.tiktok.com/ZMabc/")).toMatchObject({ url: complete });

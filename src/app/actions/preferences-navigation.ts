@@ -1,5 +1,6 @@
 "use server";
 
+import { NAV_ITEMS } from "@/lib/navigation/registry";
 import { revalidatePath, updateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PREFERENCES_ID, PREFERENCES_NAVIGATION_TAG } from "@/lib/navigation/preferences";
@@ -9,7 +10,17 @@ import { PREFERENCES_ID, PREFERENCES_NAVIGATION_TAG } from "@/lib/navigation/pre
 // la base (lecture de ses propres écritures), et la coquille statique des
 // routes (app) est régénérée avec le nouvel ordre.
 
+const HREFS_CONNUS: ReadonlySet<string> = new Set(NAV_ITEMS.map((item) => item.href));
+
+/** Seuls les modules du registre sont enregistrés (une seule fois chacun). */
+function verifierModules(hrefs: string[]) {
+  if (!Array.isArray(hrefs) || hrefs.some((h) => !HREFS_CONNUS.has(h)) || new Set(hrefs).size !== hrefs.length) {
+    throw new Error("Module inconnu.");
+  }
+}
+
 export async function updateOrdreGrillePlus(hrefs: string[]): Promise<void> {
+  verifierModules(hrefs);
   const supabase = createAdminClient();
   const { error } = await supabase
     .from("preferences_navigation")
@@ -24,6 +35,7 @@ export async function updateOrdreGrillePlus(hrefs: string[]): Promise<void> {
 
 export async function updateModulesBarreBasse(hrefs: string[]): Promise<void> {
   if (hrefs.length !== 4) throw new Error("La barre du bas doit contenir exactement 4 emplacements.");
+  verifierModules(hrefs);
 
   const supabase = createAdminClient();
   const { error } = await supabase

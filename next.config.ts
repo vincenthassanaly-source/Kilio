@@ -28,7 +28,9 @@ const nextConfig: NextConfig = {
     ];
   },
   // En-têtes de durcissement (audit 2026-11-07) : aucun n'altère le rendu.
-  // Pas de CSP ici : elle demande un arbitrage dédié (scripts inline du thème).
+  // CSP limitée aux directives sans effet sur les scripts et les styles : la
+  // politique complète (nonces) est à arbitrer, voir
+  // reports/2026-12-24-securite-accessibilite.md.
   async headers() {
     return [
       {
@@ -36,6 +38,11 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          {
+            key: "Content-Security-Policy",
+            value: "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'self'",
+          },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           // Caméra (scanner, photos) réservée à l'app ; le reste est coupé.
           { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" },

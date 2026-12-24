@@ -1,5 +1,6 @@
 "use server";
 
+import { TEXTE_LONG_MAX, erreurLongueur, premiereErreur } from "@/lib/validation";
 import { redirect } from "next/navigation";
 import { revalidatePath, updateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -57,6 +58,12 @@ function parseRecetteInput(formData: FormData): ParseResult {
   if (!SOURCES.includes(source as Enums<"recette_source">)) {
     return { ok: false, error: "Source invalide." };
   }
+  const tropLong = premiereErreur(
+    erreurLongueur(nom, "Le nom"),
+    erreurLongueur(description, "La description", TEXTE_LONG_MAX),
+    erreurLongueur(ustensilesRaw, "Les ustensiles", TEXTE_LONG_MAX)
+  );
+  if (tropLong) return { ok: false, error: tropLong };
   if (!Number.isInteger(portions) || portions <= 0) {
     return { ok: false, error: "Le nombre de portions doit être un entier positif." };
   }

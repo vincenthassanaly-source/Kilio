@@ -88,12 +88,17 @@ export const linkButton = `relative after:absolute after:-inset-x-2 after:-inset
 // l'utilisent gardent donc au moins 16 px entre deux rangées de pills pour ne
 // jamais chevaucher la zone du voisin.
 export const zoneTapPill = "relative after:absolute after:inset-x-0 after:-inset-y-2";
+// Même pill dans une rangée unique : pas de rangée voisine à 16 px, la zone
+// atteint donc 44 px. Sur un conteneur qui défile (`overflow-x-auto` rogne aussi en
+// hauteur), ajouter `rangeePills` ; deux rangées superposées : 20 px d'écart, padding compris.
+export const zoneTapPillRangee = "relative after:absolute after:inset-x-0 after:-inset-y-2.5";
+export const rangeePills = "-my-2.5 py-2.5";
 
 // Action texte seule d'une tuile (Modifier, Supprimer…) : pas de contour, pour que
 // deux boutons bordés n'écrasent pas chaque tuile d'une grille ; zone de tap de 44 px
 // par pseudo-élément. La couleur du texte est donnée par l'appelant.
 export const actionTuile =
-  "relative rounded-lg px-1.5 py-1.5 text-small font-semibold transition-[color,background-color,transform] active:scale-[0.97] after:absolute after:inset-x-0 after:-inset-y-1.5 hover:bg-ink/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal disabled:opacity-60";
+  "relative rounded-lg px-1.5 py-1.5 text-small font-semibold transition-[color,background-color,transform] active:scale-[0.97] after:absolute after:inset-x-0 after:-inset-y-[6.5px] hover:bg-ink/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal disabled:opacity-60";
 
 // Carte vide sans icône : bordure pointillée, texte d'aide centré.
 export const emptyState =

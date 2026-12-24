@@ -34,7 +34,7 @@ describe("getJoursLibres", () => {
     expect(fake.appels[0].filtres).toContainEqual(["lte", "date", "2026-10-18"]);
 
     brancher(() => ({ error: { message: "ko" } }));
-    await expect(getJoursLibres("a", "b")).rejects.toThrow("ko");
+    await expect(getJoursLibres("2026-10-12", "2026-10-18")).rejects.toThrow("ko");
   });
 
   it("lit la semaine en cours plus celle de demain pour Aujourd'hui", async () => {

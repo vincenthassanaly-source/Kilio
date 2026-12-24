@@ -1,5 +1,6 @@
 "use server";
 
+import { estUuid } from "@/lib/uuid";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAllRows } from "@/lib/supabase/pagination";
@@ -84,6 +85,7 @@ export async function creerHuile(champs: HuileChamps): Promise<ActionResult<{ id
 }
 
 export async function modifierHuile(id: string, champs: HuileChamps): Promise<ActionResult> {
+  if (!estUuid(id)) return fail("Fiche introuvable.");
   const validation = validerHuile(champs);
   if (!validation.ok) return fail(validation.erreur);
 
@@ -102,6 +104,7 @@ export async function modifierHuile(id: string, champs: HuileChamps): Promise<Ac
 
 // Les cartes de l'huile partent avec elle (ON DELETE CASCADE).
 export async function supprimerHuile(id: string): Promise<ActionResult> {
+  if (!estUuid(id)) return fail("Fiche introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("pharma_he_huiles").delete().eq("id", id);
   if (error) return failServeur("supprimerHuile", error, "Impossible de supprimer la fiche. Réessaie.");
