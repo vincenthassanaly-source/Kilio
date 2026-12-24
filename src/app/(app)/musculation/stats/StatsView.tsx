@@ -120,8 +120,13 @@ export function StatsView() {
     queryKey: queryKeys.musculationResume(type, decalage),
     queryFn: () => getResumePeriode(type, decalage),
     placeholderData: keepPreviousData,
+    networkMode: "always",
   });
-  const exercices = useQuery({ queryKey: queryKeys.musculationExercicesPratiques, queryFn: getExercicesPratiques });
+  const exercices = useQuery({
+    queryKey: queryKeys.musculationExercicesPratiques,
+    queryFn: getExercicesPratiques,
+    networkMode: "always",
+  });
 
   const donnees = periode.data;
   return (
@@ -152,7 +157,7 @@ export function StatsView() {
         </button>
       </div>
 
-      {periode.isError && <ErrorInline message="Impossible de charger les statistiques. Vérifie ta connexion." retry={() => periode.refetch()} />}
+      {periode.isError && !donnees && <ErrorInline message="Impossible de charger les statistiques. Vérifie ta connexion." retry={() => periode.refetch()} />}
       {!donnees && periode.isLoading && <Skeleton className="h-40 w-full rounded-card" />}
 
       {donnees && (
@@ -179,6 +184,9 @@ export function StatsView() {
       <section className="flex flex-col gap-3" aria-label="Exercices">
         <h2 className={sectionTitle}>Progression par exercice</h2>
         {exercices.isLoading && <Skeleton className="h-16 w-full rounded-row" />}
+        {exercices.isError && !exercices.data && (
+          <ErrorInline message="Impossible de charger tes exercices. Vérifie ta connexion." retry={() => exercices.refetch()} />
+        )}
         {exercices.data && exercices.data.length === 0 && <p className={metaText}>Tes exercices apparaîtront ici après ta première séance.</p>}
         {exercices.data && exercices.data.length > 0 && (
           <ul className="flex flex-col gap-2">

@@ -111,23 +111,23 @@ describe("brouillonPourRefaire", () => {
     expect(b.exercices[0].series.every((s) => !s.fait && s.faitA === null)).toBe(true);
   });
 
-  it("préremplit poids et reps avec la dernière performance, pas avec la séance copiée", () => {
+  it("préremplit les séries de travail avec la dernière performance, au même rang, et garde l'échauffement copié", () => {
     const b = brouillonPourRefaire(detail, { [EXO]: precedent }, {}, MAINTENANT, compteur());
     expect(b.exercices[0].series.map((s) => [s.poids, s.reps])).toEqual([
+      [40, 10],
       [85, 6],
-      [90, 5],
       [90, 5],
     ]);
     expect(b.exercices[0].precedent).toEqual(precedent);
   });
 
-  it("démarre sans valeurs quand l'exercice n'a pas d'historique, et garde une séance libre sans routine", () => {
+  it("sans repère (hors ligne), reprend les valeurs de la séance copiée, et garde une séance libre sans routine", () => {
     const b = brouillonPourRefaire(detail, {}, {}, MAINTENANT, compteur());
     expect(b.routineId).toBeNull();
     expect(b.exercices[0].series.map((s) => [s.poids, s.reps])).toEqual([
-      [null, null],
-      [null, null],
-      [null, null],
+      [40, 10],
+      [80, 8],
+      [-20, 8],
     ]);
   });
 

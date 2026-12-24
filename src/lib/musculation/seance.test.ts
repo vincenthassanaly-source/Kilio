@@ -5,6 +5,7 @@ import {
   ajusterRepos,
   ajusterReposExercice,
   basculerSerie,
+  completerReperes,
   compterSeries,
   creerBrouillon,
   deplacerExercice,
@@ -167,6 +168,36 @@ describe("édition", () => {
   });
 });
 
+describe("completerReperes", () => {
+  const sansRepere: NouvelExercice = { ...banc, precedent: [], nbSeries: 2 };
+  const reperes = { precedent: [{ poids: 80, reps: 8, duree: null, distance: null }], records: null };
+
+  it("préremplit les séries vides, jamais une valeur déjà tapée ni une série faite", () => {
+    let b = creerBrouillon({ nom: "x", routineId: null, maintenant: DEBUT, exercices: [{ ...sansRepere, nbSeries: 3 }] }, compteur());
+    const { cle, series } = b.exercices[0];
+    b = { ...b, exercices: [{ ...b.exercices[0], series: [{ ...series[0], poids: 60 }, series[1], series[2]] }] };
+    b = basculerSerie(b, cle, series[1].id, apres(10));
+    const e = completerReperes(b, cle, reperes).exercices[0];
+    expect(e.series.map((s) => [s.poids, s.reps, s.fait])).toEqual([
+      [60, null, false],
+      [null, null, true],
+      [80, 8, false],
+    ]);
+    expect(e.precedent).toEqual(reperes.precedent);
+  });
+});
+
+describe("retirerSerie et repos", () => {
+  it("retirer la série qui a lancé le repos arrête le minuteur", () => {
+    let b = brouillon();
+    const { cle, series } = b.exercices[0];
+    b = basculerSerie(b, cle, series.at(-1)!.id, apres(10));
+    expect(b.repos).not.toBeNull();
+    expect(retirerSerie(b, cle, series[0].id).repos).toEqual(b.repos);
+    expect(retirerSerie(b, cle, series.at(-1)!.id).repos).toBeNull();
+  });
+});
+
 describe("remplacerExercice", () => {
   const AUTRE = "22222222-2222-4222-8222-222222222222";
   const planche: NouvelExercice = {
@@ -196,7 +227,9 @@ describe("remplacerExercice", () => {
     expect([e.cle, e.exerciceId, e.nom, e.mode, e.reposS, e.animation]).toEqual([cle, AUTRE, "Planche", "duree", 45, "planche"]);
     expect(e.series.map((s) => s.id)).toEqual(series.map((s) => s.id));
     expect(e.series.map((s) => s.type)).toEqual(["echauffement", "normale", "normale"]);
-    expect(e.series.every((s) => !s.fait && s.faitA === null && s.poids === null && s.duree === 60)).toBe(true);
+    expect(e.series.every((s) => !s.fait && s.faitA === null && s.poids === null)).toBe(true);
+    // Le repère ne décrit que des séries de travail : l'échauffement reste vide.
+    expect(e.series.map((s) => s.duree)).toEqual([null, 60, 60]);
   });
 
   it("laisse un repos en cours finir", () => {

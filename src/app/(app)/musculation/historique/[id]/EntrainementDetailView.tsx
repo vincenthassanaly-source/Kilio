@@ -103,8 +103,10 @@ function Contenu({ detail }: { detail: EntrainementDetail }) {
       await demarrerDepuisEntrainement(detail);
       router.push("/musculation/seance");
     } catch {
-      setDemarrage(false);
       showErrorToast("Impossible de démarrer la séance sur ce téléphone.");
+    } finally {
+      // Aussi après un succès : cet écran reste en vie une fois quitté.
+      setDemarrage(false);
     }
   }
 
@@ -250,6 +252,8 @@ export function EntrainementDetailView({ id }: { id: string }) {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.musculationEntrainement(id),
     queryFn: () => getEntrainement(id),
+    // Hors ligne, une lecture en pause passerait pour une séance introuvable.
+    networkMode: "always",
   });
 
   if (isLoading) {
@@ -261,7 +265,7 @@ export function EntrainementDetailView({ id }: { id: string }) {
       </div>
     );
   }
-  if (isError || !data) {
+  if (!data) {
     return (
       <div className="flex flex-col gap-4">
         <Retour />

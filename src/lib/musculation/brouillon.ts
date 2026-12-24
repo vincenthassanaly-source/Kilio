@@ -1,7 +1,7 @@
 "use client";
 
 import { enregistrerEntrainement } from "@/app/actions/musculation";
-import { isNetworkError } from "@/lib/network";
+import { estPannePassagere } from "@/lib/network";
 import { finPourDuree, nomSeanceParDefaut, type Brouillon, type EntrainementPayload } from "./seance";
 
 // Stockage local de la séance (Dexie, voir lib/offline/db.ts) : la séance vit
@@ -16,6 +16,8 @@ export const EVENEMENT_BROUILLON = "kilio:musculation-brouillon";
 export const EVENEMENT_BROUILLON_MAJ = "kilio:musculation-brouillon-maj";
 /** Émis quand une séance terminée est mise en attente d'envoi (voir MusculationSync). */
 export const EVENEMENT_SEANCE_EN_ATTENTE = "kilio:musculation-seance-en-attente";
+/** Émis après un envoi qui a changé la file (séance reçue ou refusée) : voir SeancesBloquees. */
+export const EVENEMENT_FILE_SEANCES_MAJ = "kilio:musculation-file-maj";
 
 // Dexie est chargé à la demande (comme lib/offline/queue.ts) : il n'alourdit
 // pas le JS initial des écrans qui n'en ont pas besoin.
@@ -55,11 +57,31 @@ export async function lireBrouillonSecurise(essais = 3, delaiMs = 400): Promise<
   return { statut: "erreur" };
 }
 
-/** Écrit le brouillon. `signal` : prévient les autres écrans (bannière « séance en cours »). */
+/** Écrit le brouillon de la séance en cours. `signal` : prévient les autres écrans (bannière « séance en cours »). */
 export async function ecrireBrouillon(valeur: Brouillon, signal = false): Promise<void> {
   await (await base()).musculation_brouillon.put({ cle: CLE_BROUILLON, valeur });
   signaler(EVENEMENT_BROUILLON_MAJ);
   if (signal) signaler(EVENEMENT_BROUILLON);
+}
+
+/**
+ * Enregistre une séance qui démarre, SAUF s'il y en a déjà une : la séance en cours
+ * est alors rendue telle quelle. Vérifié dans la même transaction que l'écriture :
+ * un bouton « Démarrer » encore actif (lecture locale pas finie, préparation lente
+ * d'une autre séance) ne peut pas écraser des séries déjà saisies. Une lecture
+ * impossible lève une erreur : rien n'est écrit.
+ */
+export async function demarrerBrouillon(nouveau: Brouillon): Promise<Brouillon> {
+  const db = await base();
+  const existant = await db.transaction("rw", db.musculation_brouillon, async () => {
+    const lu = (await db.musculation_brouillon.get(CLE_BROUILLON))?.valeur as Brouillon | undefined;
+    if (lu) return lu;
+    await db.musculation_brouillon.put({ cle: CLE_BROUILLON, valeur: nouveau });
+    return null;
+  });
+  signaler(EVENEMENT_BROUILLON_MAJ);
+  signaler(EVENEMENT_BROUILLON);
+  return existant ?? nouveau;
 }
 
 export async function effacerBrouillon(): Promise<void> {
@@ -90,18 +112,17 @@ async function compterSeancesEnAttente(): Promise<number> {
   }
 }
 
-export type SeanceRefusee = { id: string; nom: string; debutA: string; erreur: string };
+/** `erreur` : message du refus, `null` si la séance attend simplement le réseau. */
+export type SeanceEnAttente = { id: string; nom: string; debutA: string; erreur: string | null };
 
-/** Séances terminées que le serveur a refusées et qui attendent sur le téléphone. */
-export async function lireSeancesRefusees(): Promise<SeanceRefusee[]> {
+/** Séances terminées encore sur le téléphone : refusées par le serveur, ou pas encore envoyées. */
+export async function lireSeancesEnAttente(): Promise<SeanceEnAttente[]> {
   try {
     const enAttente = await (await base()).musculation_a_envoyer.orderBy("cree_le").toArray();
-    return enAttente
-      .filter((seance) => seance.erreur)
-      .map((seance) => {
-        const payload = seance.payload as EntrainementPayload;
-        return { id: seance.id, nom: payload.nom, debutA: payload.debutA, erreur: seance.erreur as string };
-      });
+    return enAttente.map((seance) => {
+      const payload = seance.payload as EntrainementPayload;
+      return { id: seance.id, nom: payload.nom, debutA: payload.debutA, erreur: seance.erreur ?? null };
+    });
   } catch {
     return [];
   }
@@ -149,7 +170,7 @@ export async function rearmerSeancesEnErreurTechnique(): Promise<void> {
   }
 }
 
-export type ResultatEnvoi ={ envoyees: number; restantes: number; refus: string[] };
+export type ResultatEnvoi = { envoyees: number; restantes: number; refus: string[] };
 
 // Les envois s'enchaînent : fin de séance et synchronisation de fond peuvent
 // partir en même temps, le second appel attend le premier puis traite ce qui
@@ -159,7 +180,8 @@ let derniereFile: Promise<unknown> = Promise.resolve();
 /**
  * Envoie les séances terminées, de la plus ancienne à la plus récente.
  *  - Succès : la séance est retirée du téléphone.
- *  - Erreur réseau : on s'arrête, tout reste en attente.
+ *  - Erreur réseau ou panne passagère (portail Wi-Fi de la salle, 502 pendant un
+ *    déploiement) : on s'arrête, tout reste en attente et sera renvoyé.
  *  - Refus du serveur : la séance RESTE en attente avec le message (jamais
  *    supprimée), les suivantes continuent.
  * L'envoi est idempotent côté serveur : renvoyer une séance déjà reçue est sans effet.
@@ -191,7 +213,9 @@ async function envoyerEnAttente(): Promise<ResultatEnvoi> {
         refus.push(resultat.error);
       }
     } catch (erreur) {
-      if (isNetworkError(erreur)) break;
+      // Page ouverte avant un déploiement : seul un rechargement peut débloquer l'envoi, on le signale comme un refus.
+      const versionPerimee = erreur instanceof Error && erreur.name === "UnrecognizedActionError";
+      if (estPannePassagere(erreur) && !versionPerimee) break;
       // Remontée comme un refus : l'écran dit la vérité au lieu d'annoncer un
       // envoi « dès que le réseau revient » qui n'aura pas lieu. Les suivantes
       // partent quand même : une séance bloquée n'en retient pas d'autres.
@@ -199,5 +223,6 @@ async function envoyerEnAttente(): Promise<ResultatEnvoi> {
       refus.push(MESSAGE_ERREUR_SERVEUR);
     }
   }
+  if (envoyees > 0 || refus.length > 0) signaler(EVENEMENT_FILE_SEANCES_MAJ);
   return { envoyees, restantes: await compterSeancesEnAttente(), refus };
 }

@@ -607,7 +607,7 @@ export async function lireEntrainement(supabase: Client, id: string): Promise<En
   const idsExercices = [...new Set((lignes ?? []).map((l) => l.exercice_id))];
   const [catalogue, series] = await Promise.all([
     idsExercices.length > 0
-      ? supabase.from("exercices").select("id, nom, mode_saisie").in("id", idsExercices)
+      ? supabase.from("exercices").select("id, nom, mode_saisie, animation").in("id", idsExercices)
       : Promise.resolve({ data: [], error: null }),
     lireSeriesParLigne(supabase, (lignes ?? []).map((l) => l.id)),
   ]);
@@ -624,6 +624,7 @@ export async function lireEntrainement(supabase: Client, id: string): Promise<En
       nom: x.nom,
       mode: modeOuDefaut(x.mode_saisie),
       reposS: l.repos_s,
+      animation: cleAnimationOuNull(x.animation),
       series: series.get(l.id) ?? [],
     });
   }

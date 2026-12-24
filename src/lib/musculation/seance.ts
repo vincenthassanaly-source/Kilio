@@ -79,6 +79,8 @@ export type NouvelExercice = {
   mode: ModeSaisie;
   reposS: number;
   nbSeries: number;
+  /** Types des séries, s'ils sont connus d'avance (routine, séance refaite) ; « normale » sinon. */
+  types?: readonly TypeSerie[];
   precedent: SeriePrecedente[];
   records?: RecordsExercice | null;
   animation?: CleAnimation | null;
@@ -135,11 +137,27 @@ function serieVide(modele: SeriePrecedente | undefined, id: string, type: TypeSe
 }
 
 /**
- * Exercice prêt à saisir : chaque série reprend celle de même rang de la
+ * Série de la dernière séance qui sert de modèle à la série `index`. Le repère ne
+ * contient que des séries de travail : le rang se compte donc sans les
+ * échauffements, qui n'ont pas de modèle (sinon l'échauffement reprendrait la
+ * charge de travail, et chaque série celle de la suivante).
+ */
+function modelePrecedent(
+  precedent: readonly SeriePrecedente[],
+  types: readonly (TypeSerie | undefined)[],
+  index: number,
+): SeriePrecedente | undefined {
+  if (types[index] === "echauffement") return undefined;
+  const rang = types.slice(0, index).filter((t) => t !== "echauffement").length;
+  return precedent[rang] ?? precedent.at(-1);
+}
+
+/**
+ * Exercice prêt à saisir : chaque série de travail reprend celle de même rang de la
  * dernière séance (sinon la dernière connue), pour que valider soit un seul tap.
  */
 export function creerExerciceBrouillon(source: NouvelExercice, genererId: GenererId = uuid): ExerciceBrouillon {
-  const nb = Math.max(1, source.nbSeries);
+  const types = Array.from({ length: Math.max(1, source.nbSeries) }, (_, i) => source.types?.[i] ?? "normale");
   return {
     cle: genererId(),
     exerciceId: source.exerciceId,
@@ -149,9 +167,7 @@ export function creerExerciceBrouillon(source: NouvelExercice, genererId: Genere
     precedent: source.precedent,
     records: source.records ?? null,
     animation: source.animation ?? null,
-    series: Array.from({ length: nb }, (_, i) =>
-      serieVide(source.precedent[i] ?? source.precedent.at(-1), genererId()),
-    ),
+    series: types.map((type, i) => serieVide(modelePrecedent(source.precedent, types, i), genererId(), type)),
   };
 }
 
@@ -185,6 +201,30 @@ export function ajouterExercice(b: Brouillon, source: NouvelExercice, genererId:
   return { ...b, exercices: [...b.exercices, creerExerciceBrouillon(source, genererId)] };
 }
 
+/**
+ * Ajoute après coup les repères (dernière séance, records) d'un exercice déjà placé
+ * dans la séance : on peut commencer à saisir sans les attendre. Seules les séries
+ * encore vides et non faites sont préremplies, jamais une valeur déjà tapée.
+ */
+export function completerReperes(
+  b: Brouillon,
+  cle: string,
+  reperes: { precedent: SeriePrecedente[]; records: RecordsExercice | null },
+): Brouillon {
+  return surExercice(b, cle, (e) => {
+    const types = e.series.map((s) => s.type);
+    return {
+      ...e,
+      precedent: reperes.precedent,
+      records: reperes.records,
+      series: e.series.map((s, i) => {
+        const vide = s.poids === null && s.reps === null && s.duree === null && s.distance === null && s.vitesse == null;
+        return s.fait || !vide ? s : serieVide(modelePrecedent(reperes.precedent, types, i), s.id, s.type);
+      }),
+    };
+  });
+}
+
 export function retirerExercice(b: Brouillon, cle: string): Brouillon {
   const repos = b.repos?.exerciceCle === cle ? null : b.repos;
   return { ...b, exercices: b.exercices.filter((e) => e.cle !== cle), repos };
@@ -197,11 +237,14 @@ export function retirerExercice(b: Brouillon, cle: string): Brouillon {
  */
 export function remplacerExercice(b: Brouillon, cle: string, source: NouvelExercice, genererId: GenererId = uuid): Brouillon {
   return surExercice(b, cle, (ancien) => {
-    const nouveau = creerExerciceBrouillon(source, genererId);
+    const nouveau = creerExerciceBrouillon(
+      { ...source, nbSeries: ancien.series.length, types: ancien.series.map((s) => s.type) },
+      genererId,
+    );
     return {
       ...nouveau,
       cle: ancien.cle,
-      series: ancien.series.map((s, i) => serieVide(source.precedent[i] ?? source.precedent.at(-1), s.id, s.type)),
+      series: nouveau.series.map((s, i) => ({ ...s, id: ancien.series[i].id })),
     };
   });
 }
@@ -225,9 +268,13 @@ export function ajouterSerie(b: Brouillon, cle: string, genererId: GenererId = u
 }
 
 export function retirerSerie(b: Brouillon, cle: string, serieId: string): Brouillon {
-  return surExercice(b, cle, (e) =>
-    e.series.length <= 1 ? e : { ...e, series: e.series.filter((s) => s.id !== serieId) },
-  );
+  const exercice = b.exercices.find((e) => e.cle === cle);
+  const serie = exercice?.series.find((s) => s.id === serieId);
+  if (!exercice || !serie || exercice.series.length <= 1) return b;
+  // Même règle qu'en décochant : le repos lancé par cette série disparaît avec elle.
+  const lanceeParCetteSerie = serie.fait && b.repos?.exerciceCle === cle && b.repos.debutA === serie.faitA;
+  const reste = surExercice(b, cle, (e) => ({ ...e, series: e.series.filter((s) => s.id !== serieId) }));
+  return lanceeParCetteSerie ? { ...reste, repos: null } : reste;
 }
 
 /** Repos prévu après chaque série de cet exercice (0 à 30 min, par pas libres). */

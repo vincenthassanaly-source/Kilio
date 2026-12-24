@@ -22,6 +22,7 @@ import {
   type Brouillon,
 } from "@/lib/musculation/seance";
 import { invaliderSeances } from "@/lib/musculation/invalidation";
+import { useCleDeCreation } from "@/lib/musculation/useEcranNeuf";
 import { queryKeys } from "@/lib/query/keys";
 import { card, emptyState, errorText, input, label, primaryButton, screenTitle, secondaryButton } from "@/lib/ui";
 import { ExerciceBloc } from "../seance/ExerciceBloc";
@@ -40,7 +41,7 @@ function toutFait(b: Brouillon): Brouillon {
   };
 }
 
-function Formulaire({ detail }: { detail: EntrainementDetail | null }) {
+function Formulaire({ detail, onEnregistre }: { detail: EntrainementDetail | null; onEnregistre?: () => void }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const aujourdhui = aujourdhuiParis();
@@ -79,6 +80,7 @@ function Formulaire({ detail }: { detail: EntrainementDetail | null }) {
     invaliderSeances(queryClient);
     void queryClient.invalidateQueries({ queryKey: queryKeys.musculationEntrainement(payload.id) });
     showToast("Séance enregistrée");
+    onEnregistre?.();
     router.replace(`/musculation/historique/${payload.id}`);
   }
 
@@ -170,18 +172,35 @@ function Formulaire({ detail }: { detail: EntrainementDetail | null }) {
   );
 }
 
+/**
+ * Saisie d'une séance passée. Next garde l'écran en vie une fois quitté : sans nouvelle
+ * clé après l'enregistrement, la saisie suivante reprenait l'identifiant de la
+ * précédente et la remplaçait dans l'historique.
+ */
+function NouvelleSeancePassee() {
+  const [cle, marquerEnregistre] = useCleDeCreation();
+  return <Formulaire key={cle} detail={null} onEnregistre={marquerEnregistre} />;
+}
+
 /** Modification d'une séance enregistrée (`id`) ou saisie d'une séance passée (`id` null). */
 export function EditionEntrainement({ id }: { id: string | null }) {
+  // Clé propre à chaque ouverture : le formulaire relit la séance au lieu de
+  // retrouver celui, périmé, que Next a gardé en vie. Le retour arrière le conserve.
+  const { bfcacheId } = useRouter();
+  return id === null ? <NouvelleSeancePassee /> : <Modification key={bfcacheId} id={id} />;
+}
+
+function Modification({ id }: { id: string }) {
   const { data, isLoading, isError, refetch } = useQuery({
     // Copie à part, jamais resservie : le formulaire ne lit ses données qu'à l'ouverture,
     // une version en cache l'aurait rempli avec d'anciennes valeurs (réenregistrées ensuite).
-    queryKey: [...queryKeys.musculationEntrainement(id ?? "nouvelle"), "edition"],
-    queryFn: () => getEntrainement(id!),
-    enabled: id !== null,
+    queryKey: [...queryKeys.musculationEntrainement(id), "edition"],
+    queryFn: () => getEntrainement(id),
     gcTime: 0,
+    // Hors ligne, une lecture en pause passerait pour une séance introuvable.
+    networkMode: "always",
   });
 
-  if (id === null) return <Formulaire detail={null} />;
   // Même lien de retour que le formulaire : visible dès le chargement, et seule issue en cas d'erreur.
   const retour = <BackLink href={`/musculation/historique/${id}`}>Séance</BackLink>;
   if (isLoading) {
@@ -193,7 +212,9 @@ export function EditionEntrainement({ id }: { id: string | null }) {
       </div>
     );
   }
-  if (isError || !data) {
+  // `data` d'abord : une relecture qui échoue (retour du réseau, instable) ne doit pas
+  // démonter le formulaire et effacer la saisie.
+  if (!data) {
     return (
       <div className="flex flex-col gap-4">
         {retour}
