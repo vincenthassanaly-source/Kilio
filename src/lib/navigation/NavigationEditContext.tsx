@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   DndContext,
@@ -19,8 +19,8 @@ import {
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { epinglerModule } from "@/lib/navigation/epingler";
 import { findNavItem, NAV_ITEMS } from "@/lib/navigation/registry";
+import { useOrdreEnregistre } from "@/lib/navigation/useOrdreEnregistre";
 import { updateModulesBarreBasse, updateOrdreGrillePlus } from "@/app/actions/preferences-navigation";
-import { showToast } from "@/components/toast/toast-store";
 import { card } from "@/lib/ui";
 
 // Préfixe des ids `useDroppable` des 4 emplacements configurables de
@@ -94,17 +94,18 @@ export function NavigationEditProvider({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [ordreGrillePlus, setOrdreGrillePlus] = useState(initialOrdreGrillePlus);
-  const [modulesBarreBasse, setModulesBarreBasse] = useState(initialModulesBarreBasse);
+  const [ordreGrillePlus, changerOrdreGrillePlus] = useOrdreEnregistre(
+    initialOrdreGrillePlus,
+    updateOrdreGrillePlus,
+    "Échec de la réorganisation, réessaie."
+  );
+  const [modulesBarreBasse, changerModulesBarreBasse] = useOrdreEnregistre(
+    initialModulesBarreBasse,
+    updateModulesBarreBasse,
+    "Échec de l'épinglage, réessaie."
+  );
   const [isEditingRaw, setIsEditingRaw] = useState(false);
   const [activeHref, setActiveHref] = useState<string | null>(null);
-
-  // Sérialise les appels serveur par champ : un drag lancé pendant qu'un
-  // précédent est encore en vol attend que celui-ci se résolve avant de
-  // partir, pour que l'ordre des écritures corresponde à l'ordre des drags
-  // (CLICK-PATH-102) au lieu de dépendre de l'ordre de résolution réseau.
-  const ordreGrillePlusChainRef = useRef<Promise<void>>(Promise.resolve());
-  const modulesBarreBasseChainRef = useRef<Promise<void>>(Promise.resolve());
 
   // Prefetch anticipé de tous les modules non épinglés en barre du bas (ex.
   // Courses) dès le montage de ce Provider (donc dès la première page de
@@ -214,19 +215,7 @@ export function NavigationEditProvider({
       const index = Number(overId.slice(BOTTOM_BAR_SLOT_PREFIX.length));
       if (Number.isNaN(index) || modulesBarreBasse[index] === draggedHref) return;
 
-      const previous = modulesBarreBasse;
-      const next = epinglerModule(modulesBarreBasse, index, draggedHref);
-      setModulesBarreBasse(next);
-      modulesBarreBasseChainRef.current = modulesBarreBasseChainRef.current.then(() =>
-        updateModulesBarreBasse(next).catch(() => {
-          // Update fonctionnel : ne revient à `previous` que si l'état
-          // courant est toujours celui de CE drag — un drag plus récent
-          // qui a déjà appliqué son propre changement n'est pas écrasé par
-          // l'échec de celui-ci (CLICK-PATH-101).
-          setModulesBarreBasse((current) => (current === next ? previous : current));
-          showToast("Échec de l'épinglage, réessaie.");
-        })
-      );
+      changerModulesBarreBasse(epinglerModule(modulesBarreBasse, index, draggedHref));
       return;
     }
 
@@ -235,15 +224,7 @@ export function NavigationEditProvider({
     const newIndex = ordreGrillePlus.indexOf(overId);
     if (oldIndex === -1 || newIndex === -1) return;
 
-    const previous = ordreGrillePlus;
-    const next = arrayMove(ordreGrillePlus, oldIndex, newIndex);
-    setOrdreGrillePlus(next);
-    ordreGrillePlusChainRef.current = ordreGrillePlusChainRef.current.then(() =>
-      updateOrdreGrillePlus(next).catch(() => {
-        setOrdreGrillePlus((current) => (current === next ? previous : current));
-        showToast("Échec de la réorganisation, réessaie.");
-      })
-    );
+    changerOrdreGrillePlus(arrayMove(ordreGrillePlus, oldIndex, newIndex));
   }
 
   const value = useMemo<NavigationEditContextValue>(

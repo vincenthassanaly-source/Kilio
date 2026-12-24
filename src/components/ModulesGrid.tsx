@@ -1,6 +1,7 @@
 "use client";
 
-import type { CSSProperties, KeyboardEventHandler, MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import type { ButtonHTMLAttributes, CSSProperties, KeyboardEventHandler, MouseEvent } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   SortableContext,
@@ -12,6 +13,60 @@ import { findNavItem } from "@/lib/navigation/registry";
 import { useNavigationEdit } from "@/lib/navigation/NavigationEditContext";
 import { TransitionLink } from "@/components/TransitionLink";
 import { card } from "@/lib/ui";
+
+// Poignée du mode édition. En sortant du mode édition au clavier (Échap), elle
+// disparaît avec le focus : elle le rend d'abord au lien de sa tuile, sinon il
+// repartirait du haut de la page.
+function PoigneeReorganiser({
+  setActivatorNodeRef,
+  attributs,
+  label,
+}: {
+  setActivatorNodeRef: (noeud: HTMLElement | null) => void;
+  attributs: ButtonHTMLAttributes<HTMLButtonElement>;
+  label: string;
+}) {
+  const bouton = useRef<HTMLButtonElement | null>(null);
+  const poserRef = useCallback(
+    (noeud: HTMLButtonElement | null) => {
+      bouton.current = noeud;
+      setActivatorNodeRef(noeud);
+    },
+    [setActivatorNodeRef]
+  );
+  useLayoutEffect(() => {
+    const noeud = bouton.current;
+    const lien = noeud?.parentElement?.querySelector("a");
+    return () => {
+      if (noeud && document.activeElement === noeud) lien?.focus({ preventScroll: true });
+    };
+  }, []);
+
+  return (
+    <button
+      ref={poserRef}
+      type="button"
+      {...attributs}
+      aria-label={`Réorganiser « ${label} »`}
+      className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-card text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        width="20"
+        height="20"
+        fill="currentColor"
+      >
+        <circle cx="9" cy="6" r="1.6" />
+        <circle cx="15" cy="6" r="1.6" />
+        <circle cx="9" cy="12" r="1.6" />
+        <circle cx="15" cy="12" r="1.6" />
+        <circle cx="9" cy="18" r="1.6" />
+        <circle cx="15" cy="18" r="1.6" />
+      </svg>
+    </button>
+  );
+}
 
 function ModuleTile({ href, isEditing }: { href: string; isEditing: boolean }) {
   const mod = findNavItem(href);
@@ -39,6 +94,8 @@ function ModuleTile({ href, isEditing }: { href: string; isEditing: boolean }) {
     // natif (le navigateur doit donc laisser passer ces mouvements à
     // dnd-kit) tout en laissant le scroll vertical fonctionner pour un
     // simple swipe — meilleur compromis pour un drag 2D dans une grille.
+    // Une fois le déplacement commencé, c'est ModulesGrid qui retient le
+    // défilement (voir son écouteur touchmove).
     touchAction: "pan-y",
   };
 
@@ -103,40 +160,42 @@ function ModuleTile({ href, isEditing }: { href: string; isEditing: boolean }) {
         </span>
       </TransitionLink>
       {isEditing && (
-        <button
-          ref={setActivatorNodeRef}
-          type="button"
-          {...attributes}
-          aria-label={`Réorganiser « ${mod.label} »`}
-          className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-card text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            fill="currentColor"
-          >
-            <circle cx="9" cy="6" r="1.6" />
-            <circle cx="15" cy="6" r="1.6" />
-            <circle cx="9" cy="12" r="1.6" />
-            <circle cx="15" cy="12" r="1.6" />
-            <circle cx="9" cy="18" r="1.6" />
-            <circle cx="15" cy="18" r="1.6" />
-          </svg>
-        </button>
+        <PoigneeReorganiser setActivatorNodeRef={setActivatorNodeRef} attributs={attributes} label={mod.label} />
       )}
     </div>
   );
 }
 
 export function ModulesGrid() {
-  const { ordreGrillePlus, isEditing } = useNavigationEdit();
+  const { ordreGrillePlus, isEditing, activeHref } = useNavigationEdit();
   const reduceMotion = useReducedMotion() ?? false;
+  const grille = useRef<HTMLDivElement>(null);
+  const deplacementEnCours = useRef(false);
+
+  useEffect(() => {
+    deplacementEnCours.current = activeHref !== null;
+  }, [activeHref]);
+
+  // Au doigt, `touch-action: pan-y` laisse le navigateur prendre tout geste
+  // vertical pour un défilement : il envoyait `pointercancel` et le déplacement
+  // s'annulait dès qu'on montait, ou descendait vers la barre du bas. Tant
+  // qu'une tuile est saisie, on refuse ce défilement. Écouteur posé d'avance
+  // (le navigateur décide au premier contact) et non passif (React les pose
+  // passifs, `preventDefault` y serait sans effet) ; hors déplacement, il ne
+  // fait rien et la page défile normalement.
+  useEffect(() => {
+    const noeud = grille.current;
+    if (!noeud) return;
+    function retenirDefilement(e: TouchEvent) {
+      if (deplacementEnCours.current && e.cancelable) e.preventDefault();
+    }
+    noeud.addEventListener("touchmove", retenirDefilement, { passive: false });
+    return () => noeud.removeEventListener("touchmove", retenirDefilement);
+  }, []);
 
   return (
     <SortableContext items={ordreGrillePlus} strategy={rectSortingStrategy}>
-      <div className="plus-grille grid grid-cols-2 gap-3">
+      <div ref={grille} className="plus-grille grid grid-cols-2 gap-3">
         {ordreGrillePlus.map((href, index) => (
           <motion.div
             key={href}

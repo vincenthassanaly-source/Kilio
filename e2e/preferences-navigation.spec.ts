@@ -132,6 +132,8 @@ test("un module déjà dans la barre échange sa place, sans doublon", async ({ 
 });
 
 test("la poignée « Réorganiser » déplace une tuile au clavier", async ({ page }) => {
+  // Rien n'est enregistré : sinon le projet suivant part d'un ordre modifié.
+  await page.route("**/*", (route) => (route.request().method() === "POST" ? undefined : route.continue()));
   await page.goto("/plus?edition=1");
   const hrefs = () => page.locator("a[data-nav-edit-tile]").evaluateAll((l) => l.map((a) => a.getAttribute("href")));
   const poignee = page.getByRole("button", { name: "Réorganiser « Agenda »" });
@@ -143,4 +145,78 @@ test("la poignée « Réorganiser » déplace une tuile au clavier", async ({ pa
     await page.waitForTimeout(300);
   }
   await expect.poll(hrefs).not.toEqual(avant);
+});
+
+// Un vrai geste tactile (CDP) : le navigateur y arbitre entre déplacement et
+// défilement, ce que la souris ne montre pas. Avant le correctif, tout trajet
+// vertical finissait en `pointercancel` et rien ne bougeait.
+async function glisserAuDoigt(page: Page, depuis: Locator, vers: Locator, attenteMs: number) {
+  const a = await boite(depuis);
+  const b = await boite(vers);
+  const de = { x: a.x + a.width / 2, y: a.y + a.height / 2 };
+  const a2 = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  const toucher = (type: "touchStart" | "touchMove" | "touchEnd", points: { x: number; y: number }[]) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  await toucher("touchStart", [de]);
+  await page.waitForTimeout(attenteMs);
+  for (let i = 1; i <= 15; i++) {
+    await toucher("touchMove", [{ x: de.x + ((a2.x - de.x) * i) / 15, y: de.y + ((a2.y - de.y) * i) / 15 }]);
+    await page.waitForTimeout(16);
+  }
+  await toucher("touchEnd", []);
+}
+
+test("au doigt : appui long puis trajet vertical déplace la tuile ou l'épingle, un balayage fait défiler", async ({ browser }) => {
+  const contexte = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await contexte.newPage();
+  // Rien n'est enregistré : l'état partagé avec les autres tests reste intact.
+  await page.route("**/*", (route) => (route.request().method() === "POST" ? undefined : route.continue()));
+  await page.goto("/plus");
+  const tuile = (href: string) => page.locator(`a[data-nav-edit-tile][href="${href}"]`);
+  await expect(tuile("/")).toBeVisible();
+
+  await glisserAuDoigt(page, tuile("/collection"), tuile("/"), 0);
+  await expect.poll(() => page.evaluate(() => document.querySelector("main")!.scrollTop + window.scrollY)).toBeGreaterThan(50);
+  await expect(page.getByRole("button", { name: "Terminé" })).toHaveCount(0);
+
+  await page.goto("/plus");
+  await glisserAuDoigt(page, tuile("/taches"), tuile("/"), 600);
+  await expect(page.locator("a[data-nav-edit-tile]").first()).toHaveAttribute("href", "/taches");
+  await glisserAuDoigt(page, tuile("/courses"), navLink(page, "/agenda"), 600);
+  await expect(navLink(page, "/courses")).toBeVisible();
+  await expect(navLink(page, "/agenda")).toHaveCount(0);
+  await contexte.close();
+});
+
+test("un écran périmé n'écrase pas l'ordre enregistré ailleurs", async ({ page, browser }) => {
+  const avant = await grillePlus(browser);
+  const contexte = await browser.newContext();
+  const perimee = await contexte.newPage();
+  await perimee.goto("/plus");
+  await expect(perimee.locator("a[data-nav-edit-tile]").first()).toBeVisible();
+
+  await deplacerTuile(page, "/collection", "/");
+  const ailleurs = await grillePlus(browser);
+  expect(ailleurs[0]).toBe("/collection");
+
+  const poignee = perimee.locator('a[data-nav-edit-tile][href="/taches"]');
+  const cible = perimee.locator('a[data-nav-edit-tile][href="/agenda"]');
+  const de = await boite(poignee);
+  const vers = await boite(cible);
+  await perimee.mouse.move(de.x + de.width / 2, de.y + de.height / 2);
+  await perimee.mouse.down();
+  await perimee.waitForTimeout(600);
+  await perimee.mouse.move(vers.x + vers.width / 2, vers.y + vers.height / 2, { steps: 15 });
+  await perimee.mouse.up();
+  await expect(perimee.getByText("La disposition avait changé ailleurs")).toBeVisible();
+  await expect(perimee.locator("a[data-nav-edit-tile]").first()).toHaveAttribute("href", "/collection");
+  expect(await grillePlus(browser)).toEqual(ailleurs);
+  await contexte.close();
+
+  // Remise en état, dans un contexte neuf (cache HTTP du navigateur, voir en tête).
+  const neuf = await browser.newContext();
+  await deplacerTuile(await neuf.newPage(), "/collection", avant[avant.indexOf("/collection") - 1]!);
+  await neuf.close();
+  expect(await grillePlus(browser)).toEqual(avant);
 });
