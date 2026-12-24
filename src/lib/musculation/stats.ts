@@ -104,6 +104,16 @@ export function calculerRecords(series: readonly SerieHistorique[]): RecordsExer
   return records;
 }
 
+/** Le meilleur de chaque record ; à égalité, celui de `connus` (réalisé en premier). */
+export function fusionnerRecords(connus: RecordsExercice, nouveaux: RecordsExercice): RecordsExercice {
+  const fusion = { ...connus };
+  for (const cle of Object.keys(connus) as (keyof RecordsExercice)[]) {
+    const nouveau = nouveaux[cle];
+    if (nouveau && nouveau.valeur > (connus[cle]?.valeur ?? 0)) fusion[cle] = nouveau;
+  }
+  return fusion;
+}
+
 // --- Progression ----------------------------------------------------------
 
 export type PointProgression = { entrainementId: string; date: string; debutA: string; valeur: number };

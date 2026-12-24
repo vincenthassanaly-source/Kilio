@@ -2,6 +2,7 @@
 // séance enregistrée et ce que manipulent l'éditeur (brouillon) et les
 // routines. Logique pure : aucun accès réseau ni React.
 import { aujourdhuiParis } from "@/lib/date/paris";
+import type { CleAnimation } from "./animations";
 import { compteDansLeVolume, type ModeSaisie, type TypeSeance } from "./constantes";
 import type { RoutineEntree, RoutineSerie } from "./routines";
 import { creerBrouillon, REPOS_PAR_DEFAUT_S } from "./seance";
@@ -29,6 +30,7 @@ type EntrainementExerciceDetail = {
   nom: string;
   mode: ModeSaisie;
   reposS: number | null;
+  animation?: CleAnimation | null;
   series: RoutineSerie[];
 };
 
@@ -115,9 +117,10 @@ export function brouillonDepuisEntrainement(
 /**
  * Nouvelle séance à partir d'une séance passée (« Refaire cette séance ») : mêmes
  * exercices, même nombre de séries et mêmes types de série (échauffement…),
- * titre et routine repris. Les poids et répétitions ne viennent pas de la séance
- * copiée mais de la dernière performance de chaque exercice (« Précédent »),
- * comme pour toute séance. Aucune série n'est faite. `routineId` est déjà null
+ * titre et routine repris. Les poids et répétitions viennent de la dernière
+ * performance de chaque exercice (« Précédent »), comme pour toute séance ; à
+ * défaut (repères non chargés : pas de réseau en salle), de la séance copiée, qui
+ * sert toujours pour les échauffements. Aucune série n'est faite. `routineId` est déjà null
  * quand la routine d'origine a été supprimée.
  */
 export function brouillonPourRefaire(
@@ -138,8 +141,10 @@ export function brouillonPourRefaire(
         mode: e.mode,
         reposS: e.reposS ?? REPOS_PAR_DEFAUT_S,
         nbSeries: e.series.length,
-        precedent: precedents[e.exerciceId] ?? [],
+        types: e.series.map((s) => s.type),
+        precedent: precedents[e.exerciceId] ?? e.series.filter((s) => s.type !== "echauffement"),
         records: records[e.exerciceId] ?? null,
+        animation: e.animation ?? null,
       })),
     },
     genererId,
@@ -149,7 +154,18 @@ export function brouillonPourRefaire(
     typeSeance: detail.typeSeance,
     exercices: base.exercices.map((exercice, i) => ({
       ...exercice,
-      series: exercice.series.map((serie, j) => ({ ...serie, type: detail.exercices[i].series[j]?.type ?? serie.type })),
+      series: exercice.series.map((serie, j) => {
+        const copiee = detail.exercices[i].series[j];
+        if (copiee?.type !== "echauffement") return serie;
+        return {
+          ...serie,
+          poids: copiee.poids,
+          reps: copiee.reps,
+          duree: copiee.duree,
+          distance: copiee.distance,
+          vitesse: copiee.vitesse ?? null,
+        };
+      }),
     })),
   };
 }

@@ -17,14 +17,15 @@ const exercice: ExerciceBrouillon = {
   precedent: [],
 };
 
-function rendre(props: { edition?: boolean; onBasculer?: () => void } = {}) {
+function rendre(props: { edition?: boolean; onBasculer?: () => void; onRemplacer?: () => void; onRetirerDerniereSerie?: () => void; series?: ExerciceBrouillon["series"] } = {}) {
   return render(
     <ExerciceBloc
-      exercice={exercice}
+      exercice={props.series ? { ...exercice, series: props.series } : exercice}
+      onRemplacer={props.onRemplacer}
       onModifierSerie={() => {}}
       onBasculer={props.onBasculer ?? (() => {})}
       onAjouterSerie={() => {}}
-      onRetirerDerniereSerie={() => {}}
+      onRetirerDerniereSerie={props.onRetirerDerniereSerie ?? (() => {})}
       onRetirerExercice={() => {}}
       onReposExercice={() => {}}
       edition={props.edition}
@@ -57,5 +58,19 @@ describe("ExerciceBloc", () => {
     cleanup();
     const { container: edition } = rendre({ edition: true });
     expect(edition.textContent).not.toContain("Précédent");
+  });
+
+  it.each([
+    ["Remplacer l'exercice", "Choisir un autre exercice", "onRemplacer"],
+    ["Retirer la dernière série", "Retirer la série", "onRetirerDerniereSerie"],
+  ] as const)("« %s » demande confirmation quand des séries validées seraient perdues", async (geste, confirmer, rappel) => {
+    const action = vi.fn();
+    const faite = { ...exercice.series[0], fait: true, faitA: "2026-12-22T10:00:00.000Z" };
+    rendre({ [rappel]: action, series: [faite, { ...faite, id: "s2" }] });
+    fireEvent.click(screen.getByRole("button", { name: "Options de Développé couché" }));
+    fireEvent.click(screen.getByRole("button", { name: geste }));
+    expect(action).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: confirmer }));
+    expect(action).toHaveBeenCalledTimes(1);
   });
 });

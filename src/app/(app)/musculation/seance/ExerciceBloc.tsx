@@ -104,7 +104,8 @@ export function ExerciceBloc({
   edition?: boolean;
 }) {
   const [options, setOptions] = useState(false);
-  const [confirmerRetrait, setConfirmerRetrait] = useState(false);
+  // Geste qui effacerait des séries validées, en attente de confirmation.
+  const [aConfirmer, setAConfirmer] = useState<"exercice" | "remplacer" | "serie" | null>(null);
   // Série dont le sélecteur de type (normale, échauffement…) est ouvert.
   const [typeOuvertPour, setTypeOuvertPour] = useState<string | null>(null);
   // Horodatage du dernier tap sur un ✓ : un double tap involontaire ne doit pas valider puis annuler la série.
@@ -204,6 +205,7 @@ export function ExerciceBloc({
               type="button"
               className={ligneMenu}
               onClick={() => {
+                if (faites > 0) return setAConfirmer("remplacer");
                 setOptions(false);
                 onRemplacer(cle);
               }}
@@ -216,7 +218,8 @@ export function ExerciceBloc({
             <button
               type="button"
               className={ligneMenu}
-              onClick={() => onRetirerDerniereSerie(cle)}
+              // En modification d'une séance passée, tout est « fait » et rien n'est écrit avant « Enregistrer ».
+              onClick={() => (!edition && exercice.series.at(-1)?.fait ? setAConfirmer("serie") : onRetirerDerniereSerie(cle))}
               disabled={exercice.series.length <= 1}
             >
               <IconeMenu d="M5 12h14" />
@@ -226,7 +229,7 @@ export function ExerciceBloc({
           <button
             type="button"
             className={`${ligneMenu} !text-ink-2 hover:!text-alert focus-visible:!text-alert`}
-            onClick={() => (faites > 0 ? setConfirmerRetrait(true) : onRetirerExercice(cle))}
+            onClick={() => (faites > 0 ? setAConfirmer("exercice") : onRetirerExercice(cle))}
           >
             <IconeMenu d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
             Retirer l&apos;exercice
@@ -235,17 +238,24 @@ export function ExerciceBloc({
       )}
 
       <ConfirmDialog
-        open={confirmerRetrait}
-        titre="Retirer l'exercice ?"
-        confirmer="Retirer l'exercice"
-        onClose={() => setConfirmerRetrait(false)}
+        open={aConfirmer !== null}
+        titre={aConfirmer === "serie" ? "Retirer la dernière série ?" : aConfirmer === "remplacer" ? "Remplacer l'exercice ?" : "Retirer l'exercice ?"}
+        confirmer={aConfirmer === "serie" ? "Retirer la série" : aConfirmer === "remplacer" ? "Choisir un autre exercice" : "Retirer l'exercice"}
+        // Rien n'est perdu tant qu'un autre exercice n'est pas choisi : pas de rouge.
+        destructif={aConfirmer !== "remplacer"}
+        onClose={() => setAConfirmer(null)}
         onConfirm={() => {
-          setConfirmerRetrait(false);
-          onRetirerExercice(cle);
+          setAConfirmer(null);
+          if (aConfirmer === "serie") return onRetirerDerniereSerie(cle);
+          if (aConfirmer === "exercice") return onRetirerExercice(cle);
+          setOptions(false);
+          onRemplacer?.(cle);
         }}
       >
         <p>
-          {faites > 1
+          {aConfirmer === "serie"
+            ? "Cette série est validée : elle sera perdue."
+            : faites > 1
             ? `${faites} séries validées sur ${exercice.nom} seront perdues.`
             : `1 série validée sur ${exercice.nom} sera perdue.`}
         </p>
@@ -261,7 +271,7 @@ export function ExerciceBloc({
             </span>
           ))}
           {!edition && (
-            <span className={entete}>
+            <span className={`${entete} flex items-center justify-center`}>
               <CheckIcon size={12} />
               <span className="sr-only">Fait</span>
             </span>

@@ -37,10 +37,12 @@ function Contenu({ onChoisir }: { onChoisir: (exercice: ExerciceCatalogue) => vo
   const [muscle, setMuscle] = useState<Muscle | null>(null);
   const [affiches, setAffiches] = useState(PAGE);
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: queryKeys.musculationExercices,
     queryFn: exercicesAvecCache,
     staleTime: 5 * 60_000,
+    // Par défaut TanStack Query met la lecture en pause hors ligne : la copie locale ne serait jamais lue.
+    networkMode: "always",
   });
 
   const rechercheDifferee = useDeferredValue(recherche);
@@ -50,7 +52,7 @@ function Contenu({ onChoisir }: { onChoisir: (exercice: ExerciceCatalogue) => vo
   );
 
   if (isLoading) return <ListItemSkeletonGroup count={5} withSubtitle />;
-  if (isError || !data) {
+  if (!data) {
     return <ErrorInline message="Impossible de charger les exercices. Vérifie ta connexion." retry={() => refetch()} />;
   }
   if (data.length === 0) {

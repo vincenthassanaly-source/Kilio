@@ -1,3 +1,4 @@
+import { Activity } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +9,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 vi.mock("./SelecteurExercices", () => ({ SelecteurExercices: () => null }));
 vi.mock("@/lib/musculation/useWakeLock", () => ({ useWakeLock: () => {} }));
 vi.mock("@/lib/musculation/rappelRepos", () => ({ synchroniserRappelRepos: vi.fn() }));
-vi.mock("@/lib/musculation/demarrer", () => ({ exerciceDepuisCatalogue: vi.fn() }));
+vi.mock("@/lib/musculation/demarrer", () => ({ exerciceSansReperes: vi.fn() }));
+vi.mock("@/lib/musculation/cacheLocal", () => ({ memoriserReperes: vi.fn(), reperesAvecCache: vi.fn() }));
 vi.mock("@/lib/musculation/brouillon", () => ({
   ecrireBrouillon: vi.fn(),
   effacerBrouillon: vi.fn(),
@@ -121,4 +123,34 @@ describe("SeanceView : fin de séance", () => {
     });
     expect(replace).toHaveBeenCalledWith("/musculation");
   });
+});
+
+// Next (cacheComponents) garde l'écran quitté en vie dans un <Activity> caché.
+it("la séance suivante, rouverte dans le même écran, est sauvegardée et peut être terminée", async () => {
+  const client = new QueryClient();
+  const ecran = (mode: "visible" | "hidden") => (
+    <QueryClientProvider client={client}>
+      <Activity mode={mode}>
+        <SeanceView />
+      </Activity>
+    </QueryClientProvider>
+  );
+  const { rerender } = render(ecran("visible"));
+  await screen.findByLabelText("Nom de la séance");
+  fireEvent.click(screen.getByRole("button", { name: "Terminer" }));
+  const confirmer = await screen.findByRole("button", { name: "Terminer et enregistrer" });
+  await act(async () => confirmer.click());
+  rerender(ecran("hidden"));
+
+  vi.mocked(ecrireBrouillon).mockClear();
+  vi.mocked(lireBrouillonSecurise).mockResolvedValue({ statut: "ok", brouillon: { ...SEANCE, id: "suivante", nom: "Pull A" } as never });
+  rerender(ecran("visible"));
+  await vi.waitFor(() => expect((screen.getByLabelText("Nom de la séance") as HTMLInputElement).value).toBe("Pull A"));
+  // Jamais l'ancienne séance : elle réapparaîtrait comme « en cours » après avoir été terminée.
+  expect(vi.mocked(ecrireBrouillon).mock.calls.every(([b]) => b.id === "suivante")).toBe(true);
+
+  fireEvent.click(screen.getByRole("button", { name: "Valider la série 2" }));
+  expect(vi.mocked(ecrireBrouillon).mock.lastCall?.[0].exercices[0].series.every((s) => s.fait)).toBe(true);
+  await act(async () => screen.getByRole("button", { name: "Terminer" }).click());
+  expect(vi.mocked(terminerSeance).mock.lastCall?.[0].id).toBe("suivante");
 });

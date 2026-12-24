@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { enregistrerRoutine, getRoutine, getRoutines, supprimerRoutine } from "@/app/actions/musculation";
+import { enregistrerRoutine, getRoutine, supprimerRoutine } from "@/app/actions/musculation";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { showToast } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
@@ -20,7 +20,7 @@ import {
   type ModeSaisie,
   type TypeSeance,
 } from "@/lib/musculation/constantes";
-import { routineAvecCache } from "@/lib/musculation/cacheLocal";
+import { routineAvecCache, routinesAvecCache } from "@/lib/musculation/cacheLocal";
 import {
   NB_EXERCICES_ROUTINE_MAX,
   NB_SERIES_EXERCICE_MAX,
@@ -32,6 +32,7 @@ import {
 } from "@/lib/musculation/routines";
 import { formaterMinutes } from "@/lib/musculation/seance";
 import type { ExerciceCatalogue } from "@/lib/musculation/serveur";
+import { useCleDeCreation } from "@/lib/musculation/useEcranNeuf";
 import { queryKeys } from "@/lib/query/keys";
 import { LIBELLES_TYPE, ORDRE_TYPES } from "@/lib/seances/compute";
 import { card, dangerButton, errorText, ghostButton, ghostButtonIcone, input, label, metaText, nameText, primaryButton, screenTitle, secondaryButton, zoneTapPill } from "@/lib/ui";
@@ -55,6 +56,9 @@ const OPTIONS_TYPE: SegmentOption<TypeSeance | typeof AUCUN>[] = [
 // texte neutre qui ne passe au rouge qu'au survol ou au focus, comme toute suppression de ligne.
 const boutonRetirer =
   "relative flex min-h-11 items-center rounded-xl px-2.5 text-label font-medium text-ink-2 transition-[color,background-color,transform] hover:bg-surface-alt hover:text-alert focus-visible:text-alert active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2";
+
+// L'icône de 16 px laisse 40 px de zone de tap : on l'étend à 44 px, sans changer le dessin.
+const boutonFleche = `${ghostButtonIcone} after:!-inset-y-2`;
 
 const serieVide = (): RoutineSerie => ({ type: "normale", poids: null, reps: null, duree: null, distance: null, vitesse: null });
 
@@ -100,7 +104,7 @@ function exerciceDepuisCatalogue(e: ExerciceCatalogue): RoutineExerciceDetail {
   };
 }
 
-function Formulaire({ initial }: { initial: RoutineDetail | null }) {
+function Formulaire({ initial, onEnregistre }: { initial: RoutineDetail | null; onEnregistre?: () => void }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [nom, setNom] = useState(initial?.nom ?? "");
@@ -115,7 +119,7 @@ function Formulaire({ initial }: { initial: RoutineDetail | null }) {
   // Erreur propre au champ « Nom » : affichée juste dessous, pas sous la liste d'exercices.
   const [erreurNom, setErreurNom] = useState<string | null>(null);
 
-  const { data: liste } = useQuery({ queryKey: queryKeys.musculationRoutines, queryFn: getRoutines });
+  const { data: liste } = useQuery({ queryKey: queryKeys.musculationRoutines, queryFn: routinesAvecCache, networkMode: "always" });
   const dossiers = liste?.dossiers ?? [];
 
   const surExercice = (index: number, f: (e: RoutineExerciceDetail) => RoutineExerciceDetail) =>
@@ -173,6 +177,7 @@ function Formulaire({ initial }: { initial: RoutineDetail | null }) {
     // Copie du téléphone (démarrage hors ligne) : à jour tout de suite, pas au prochain préchargement.
     void routineAvecCache(resultat.data.id).catch(() => {});
     showToast("Routine enregistrée");
+    onEnregistre?.();
     router.replace("/musculation");
   }
 
@@ -266,7 +271,7 @@ function Formulaire({ initial }: { initial: RoutineDetail | null }) {
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  className={ghostButtonIcone}
+                  className={boutonFleche}
                   onClick={() => deplacer(index, -1)}
                   disabled={index === 0}
                   aria-label={`Monter ${exercice.nom}`}
@@ -275,7 +280,7 @@ function Formulaire({ initial }: { initial: RoutineDetail | null }) {
                 </button>
                 <button
                   type="button"
-                  className={ghostButtonIcone}
+                  className={boutonFleche}
                   onClick={() => deplacer(index, 1)}
                   disabled={index === exercices.length - 1}
                   aria-label={`Descendre ${exercice.nom}`}
@@ -434,18 +439,31 @@ function Formulaire({ initial }: { initial: RoutineDetail | null }) {
   );
 }
 
+/** Nouvelle routine : formulaire vierge après un enregistrement (Next garde l'écran quitté en vie). */
+function NouvelleRoutine() {
+  const [cle, marquerEnregistre] = useCleDeCreation();
+  return <Formulaire key={cle} initial={null} onEnregistre={marquerEnregistre} />;
+}
+
 /** Création (`routineId` null) ou modification d'une routine. */
 export function RoutineEditeur({ routineId }: { routineId: string | null }) {
+  // Clé propre à chaque ouverture : la routine est relue au lieu de retrouver le
+  // formulaire, périmé, que Next a gardé en vie. Le retour arrière le conserve.
+  const { bfcacheId } = useRouter();
+  return routineId === null ? <NouvelleRoutine /> : <Modification key={bfcacheId} routineId={routineId} />;
+}
+
+function Modification({ routineId }: { routineId: string }) {
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: queryKeys.musculationRoutine(routineId ?? "nouvelle"),
-    queryFn: () => getRoutine(routineId!),
-    enabled: routineId !== null,
+    queryKey: queryKeys.musculationRoutine(routineId),
+    queryFn: () => getRoutine(routineId),
+    // Hors ligne, une lecture en pause passerait pour une routine introuvable.
+    networkMode: "always",
     // Jamais resservie du cache : le formulaire ne lit ses données qu'à l'ouverture, une version
     // périmée (routine mise à jour depuis une séance) serait réenregistrée par-dessus la bonne.
     gcTime: 0,
   });
 
-  if (routineId === null) return <Formulaire initial={null} />;
   if (isLoading) {
     return (
       <div className="flex flex-col gap-4">
@@ -455,7 +473,8 @@ export function RoutineEditeur({ routineId }: { routineId: string | null }) {
       </div>
     );
   }
-  if (isError) {
+  // `!data` : une relecture qui échoue ne doit pas démonter le formulaire et effacer la saisie.
+  if (isError && !data) {
     return (
       <div className="flex flex-col gap-4">
         <BackLink href="/musculation">Musculation</BackLink>

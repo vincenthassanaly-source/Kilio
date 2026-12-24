@@ -2,10 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const jamais = () => new Promise<never>(() => {});
 vi.mock("@/app/actions/musculation", () => ({ getDernieresSeries: vi.fn(), getRecordsExercices: vi.fn() }));
-vi.mock("./brouillon", () => ({ ecrireBrouillon: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/lib/offline/db", () => ({ db: { cache_lecture: { get: async () => undefined, put: async () => {} } } }));
+vi.mock("./brouillon", () => ({ demarrerBrouillon: vi.fn(async (b: unknown) => b) }));
 
 import { getDernieresSeries, getRecordsExercices } from "@/app/actions/musculation";
-import { demarrerDepuisRoutine } from "./demarrer";
+import { dismissToast, getToasts } from "@/components/toast/toast-store";
+import { demarrerBrouillon } from "./brouillon";
+import { demarrerDepuisRoutine, demarrerSeanceVide } from "./demarrer";
 
 const ROUTINE = {
   id: "33333333-3333-4333-8333-333333333333",
@@ -37,5 +40,15 @@ describe("demarrerDepuisRoutine", () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect((await demarrage).exercices).toHaveLength(1);
+  });
+});
+
+describe("séance déjà en cours", () => {
+  it("rend la séance en cours et dit qu'elle n'a pas été remplacée", async () => {
+    vi.mocked(demarrerBrouillon).mockResolvedValueOnce({ id: "autre", nom: "Push A" } as never);
+    expect((await demarrerSeanceVide()).id).toBe("autre");
+    const [toast] = getToasts();
+    expect(JSON.stringify(toast)).toContain("« Push A » est déjà en cours");
+    dismissToast(toast.id);
   });
 });

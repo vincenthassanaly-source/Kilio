@@ -88,6 +88,21 @@ describe("exerciceDepuisRoutine", () => {
     ]);
   });
 
+  it("décale les repères des échauffements : la 1re série de travail reprend la 1re de la dernière séance", () => {
+    const deux = [precedent[0], { poids: 85, reps: 5, duree: null, distance: null }];
+    const vide = { poids: null, reps: null, duree: null, distance: null };
+    const e = exerciceDepuisRoutine(
+      { ...detail, series: [{ type: "echauffement", ...vide }, { type: "normale", ...vide }, { type: "normale", ...vide }] },
+      deux,
+      compteur(),
+    );
+    expect(e.series.map((s) => [s.poids, s.reps])).toEqual([
+      [null, null],
+      [80, 6],
+      [85, 5],
+    ]);
+  });
+
   it("complète les cibles manquantes avec la dernière performance", () => {
     const e = exerciceDepuisRoutine({ ...detail, series: [{ type: "normale", poids: null, reps: null, duree: null, distance: null }] }, precedent, compteur());
     expect(e.series[0]).toMatchObject({ poids: 80, reps: 6 });
