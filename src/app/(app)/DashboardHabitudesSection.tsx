@@ -6,14 +6,21 @@ import { getHabitudesDuJour } from "@/app/actions/habitudes";
 import { queryKeys } from "@/lib/query/keys";
 import { ErrorInline } from "@/components/ErrorInline";
 import { Skeleton } from "@/components/skeletons/Skeleton";
+import { useMasques } from "@/lib/actions/elementsMasques";
+import { TYPE_MASQUE_HABITUDE } from "@/lib/habitudes/compute";
+import { AttenteReseau } from "./_accueil/AttenteReseau";
 import { DashboardHabitItem } from "./DashboardHabitItem";
 import { sectionTitle } from "@/lib/ui";
 
 export function DashboardHabitudesSection({ today, className = "mt-4" }: { today: string; className?: string }) {
-  const { data: habitudes, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, isPaused, refetch } = useQuery({
     queryKey: queryKeys.habitudes(today),
     queryFn: () => getHabitudesDuJour(today),
   });
+
+  // Habitude en cours d'archivage (toast « Annuler » affiché) : comme dans Habitudes.
+  const masquees = useMasques(TYPE_MASQUE_HABITUDE);
+  const habitudes = data?.filter((h) => !masquees.has(h.id));
 
   return (
     <div className={`${className} flex flex-col gap-2.5`}>
@@ -46,6 +53,8 @@ export function DashboardHabitudesSection({ today, className = "mt-4" }: { today
         </div>
       ) : isError && !habitudes ? (
         <ErrorInline message="Habitudes indisponibles pour le moment." retry={() => void refetch()} />
+      ) : isPaused && !habitudes ? (
+        <AttenteReseau quoi="Tes habitudes se chargeront" enCarte={false} />
       ) : !habitudes || habitudes.length === 0 ? (
         <p className="flex flex-wrap items-center justify-between gap-x-3 text-label text-ink-2">
           Aucune habitude pour l&apos;instant.

@@ -64,6 +64,7 @@ function LigneRetard({
             heure={tache.heure}
             fait={tache.fait}
             echeance={tache.echeance}
+            ligneHaute
             detail={libelleRetard(tache.echeance!, today)}
             onOuvrir={onOuvrir ? () => onOuvrir(tache) : undefined}
           />
@@ -73,7 +74,8 @@ function LigneRetard({
             type="button"
             aria-expanded={ouvert}
             aria-controls={idPuces}
-            aria-label={`Choisir une date de report pour « ${tache.titre} »`}
+            // Commence par le mot visible (commande vocale, WCAG 2.5.3).
+            aria-label={`Reporter « ${tache.titre} » : choisir une date`}
             onClick={() => setOuvert((v) => !v)}
             className={pastilleAction}
           >

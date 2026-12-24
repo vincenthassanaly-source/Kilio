@@ -1,14 +1,18 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence } from "framer-motion";
 import { interpreterSaisie } from "@/app/actions/saisie";
 import { Modal } from "@/components/Modal";
 import { useBackClose } from "@/hooks/useBackClose";
-import { runAction } from "@/lib/actions/runAction";
+import { MESSAGE_HORS_LIGNE, runAction } from "@/lib/actions/runAction";
 import { LONGUEUR_MAX_SAISIE, type ElementSaisie } from "@/lib/saisie/compute";
 import { errorText, inputAvecIcone, primaryButton } from "@/lib/ui";
 import { ApercuSaisie } from "./ApercuSaisie";
+
+type Apercu = { phrase: string; elements: ElementSaisie[] };
+
+const MESSAGE_SANS_RESEAU = "Pas de connexion : ta phrase est gardée, réessaie une fois en ligne.";
 
 /**
  * Barre « Ajoute… » de l'accueil : une phrase libre, interprétée par Gemini
@@ -36,19 +40,28 @@ export function SaisieNaturelle({
   const setTexte = onValeur ?? setTexteInterne;
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [apercu, setApercu] = useState<ElementSaisie[] | null>(null);
-  // Phrase interprétée : après l'ajout, on n'efface que celle-là, pas un texte
-  // tapé entre-temps.
-  const phraseRef = useRef("");
+  // `phrase` : celle qui a été interprétée. Après l'ajout, on n'efface que
+  // celle-là, pas un texte tapé entre-temps.
+  const [apercu, setApercu] = useState<Apercu | null>(null);
+  // Valeurs du dernier rendu : un ajout peut finir après la fermeture de l'aperçu.
+  const texteRef = useRef(texte);
+  const apercuRef = useRef(apercu);
+  useEffect(() => {
+    texteRef.current = texte;
+    apercuRef.current = apercu;
+  });
   // Ajout partiel : titres restants, qui remplacent la phrase à la fermeture
   // (la renvoyer entière recréerait ce qui est déjà ajouté).
   const resteRef = useRef<string | null>(null);
 
   function fermer() {
-    const suite = resteRef.current;
+    if (apercu && resteRef.current !== null) remplacerPhrase(apercu.phrase, resteRef.current);
     resteRef.current = null;
-    if (suite !== null && texte.trim() === phraseRef.current) setTexte(suite);
     setApercu(null);
+  }
+
+  function remplacerPhrase(phrase: string, suite: string) {
+    if (texteRef.current.trim() === phrase) setTexte(suite);
   }
   // Le bouton retour du téléphone ferme l'aperçu (et ne quitte pas l'app).
   useBackClose(apercu !== null, fermer);
@@ -59,14 +72,13 @@ export function SaisieNaturelle({
     if (!phrase || enCours) return;
     setEnCours(true);
     setErreur(null);
-    phraseRef.current = phrase;
     const resultat = await runAction(() => interpreterSaisie(phrase), {
       silencieux: true,
       erreur: "Impossible d'interpréter la phrase. Réessaie.",
     });
     setEnCours(false);
-    if (resultat.ok) setApercu(resultat.data);
-    else setErreur(resultat.error);
+    if (resultat.ok) setApercu({ phrase, elements: resultat.data });
+    else setErreur(resultat.error === MESSAGE_HORS_LIGNE ? MESSAGE_SANS_RESEAU : resultat.error);
   }
 
   return (
@@ -141,13 +153,18 @@ export function SaisieNaturelle({
         {apercu && (
           <Modal key="apercu-saisie" title="Vérifie avant d'ajouter" onClose={() => history.back()}>
             <ApercuSaisie
-              initiaux={apercu}
+              initiaux={apercu.elements}
               onTermine={(ajoute) => {
-                if (ajoute) resteRef.current = "";
+                if (ajoute) remplacerPhrase(apercu.phrase, "");
+                // Déjà refermé (Retour pendant l'ajout) : un autre aperçu a pu s'ouvrir.
+                if (apercuRef.current !== apercu) return;
+                if (ajoute) resteRef.current = null;
                 fermer();
               }}
               onPartiel={(titres) => {
-                resteRef.current = titres.join(", ").slice(0, LONGUEUR_MAX_SAISIE);
+                const reste = titres.join(", ").slice(0, LONGUEUR_MAX_SAISIE);
+                if (apercuRef.current === apercu) resteRef.current = reste;
+                else remplacerPhrase(apercu.phrase, reste);
               }}
             />
           </Modal>

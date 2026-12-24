@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { enregistrerEntreeHabitude } from "@/app/actions/habitudes";
 import { enqueueAction } from "@/lib/offline/queue";
 import { queryKeys } from "@/lib/query/keys";
@@ -61,5 +61,34 @@ describe("DashboardHabitItem", () => {
     await waitFor(() => expect(enqueueAction).toHaveBeenCalled());
     await waitFor(() => expect(client.isMutating()).toBe(0));
     expect(client.getQueryState(queryKeys.habitudes("2026-11-23"))!.isInvalidated).toBe(false);
+  });
+
+  it("second tap pendant l'envoi : pris en compte, dans l'ordre", async () => {
+    let finir!: () => void;
+    vi.mocked(enregistrerEntreeHabitude).mockReset();
+    vi.mocked(enregistrerEntreeHabitude)
+      .mockReturnValueOnce(new Promise<void>((r) => (finir = r)) as never)
+      .mockResolvedValue(undefined as never);
+    const client = new QueryClient();
+    const cle = queryKeys.habitudes("2026-11-23");
+    client.setQueryData(cle, [{ ...base, type: "boolean", entreeDuJour: null }]);
+    function Tuile() {
+      const { data } = useQuery<never[]>({ queryKey: cle, queryFn: () => new Promise<never[]>(() => {}), staleTime: Infinity });
+      return <DashboardHabitItem habitude={data![0]} date="2026-11-23" />;
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <Tuile />
+      </QueryClientProvider>
+    );
+    const bouton = screen.getByRole("button", { name: /Eau/ });
+    fireEvent.click(bouton);
+    await waitFor(() => expect(bouton.getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.click(bouton);
+    await waitFor(() => expect(bouton.getAttribute("aria-pressed")).toBe("false"));
+    expect(enregistrerEntreeHabitude).toHaveBeenCalledTimes(1);
+    await act(async () => finir());
+    await waitFor(() => expect(enregistrerEntreeHabitude).toHaveBeenLastCalledWith("h1", "2026-11-23", 0));
+    expect(bouton.getAttribute("aria-pressed")).toBe("false");
   });
 });

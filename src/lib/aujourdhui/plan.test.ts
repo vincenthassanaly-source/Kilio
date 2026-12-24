@@ -77,7 +77,9 @@ describe("construirePlanDuJour", () => {
     const taches = Array.from({ length: 8 }, () => t({ duree_minutes: 15 }));
     const plan = construirePlanDuJour(taches, [{ debut: "08:00", fin: "20:00" }], TODAY, 5);
     expect(plan.propositions).toHaveLength(5);
-    expect(plan.nonPlacees).toHaveLength(3);
+    // Elles tiennent dans la journée : ne pas inviter à les reporter.
+    expect(plan.nbEnsuite).toBe(3);
+    expect(plan.nonPlacees).toEqual([]);
   });
 
   it("utilise 30 min quand la durée est inconnue", () => {

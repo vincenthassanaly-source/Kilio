@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { rechercheGlobale, type ModuleRecherche, type ResultatRecherche } from "@/app/actions/recherche";
 import { inputAvecIcone } from "@/lib/ui";
-import { runAction } from "@/lib/actions/runAction";
+import { MESSAGE_HORS_LIGNE, runAction } from "@/lib/actions/runAction";
 
 function idOption(item: ResultatRecherche): string {
   return `recherche-option-${item.module}-${item.id}`;
@@ -57,6 +57,8 @@ export function GlobalSearchBar({
   const [rechercheFaite, setRechercheFaite] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Incrémenté au retour du réseau pour relancer une recherche en échec.
+  const [essai, setEssai] = useState(0);
   const [isPending, startTransition] = useTransition();
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -82,7 +84,7 @@ export function GlobalSearchBar({
         });
         if (perimee) return;
         if (!resultat.ok) {
-          setErreur(resultat.error);
+          setErreur(resultat.error === MESSAGE_HORS_LIGNE ? "Pas de connexion : la recherche reprendra une fois en ligne." : resultat.error);
           setResultats([]);
           setRechercheFaite(q);
           setActiveIndex(-1);
@@ -99,7 +101,14 @@ export function GlobalSearchBar({
       perimee = true;
       clearTimeout(timeout);
     };
-  }, [query]);
+  }, [query, essai]);
+
+  useEffect(() => {
+    if (!erreur) return;
+    const relancer = () => setEssai((n) => n + 1);
+    window.addEventListener("online", relancer);
+    return () => window.removeEventListener("online", relancer);
+  }, [erreur]);
 
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {
@@ -157,7 +166,15 @@ export function GlobalSearchBar({
   }
 
   return (
-    <div ref={containerRef} className="relative">
+    <div
+      ref={containerRef}
+      className="relative"
+      // Au clavier, sortir du champ referme la liste, qui recouvre sinon la page.
+      // `relatedTarget` nul (tap sur iOS) : le clic est géré plus haut.
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOuvert(false);
+      }}
+    >
       <div className="relative">
         {prefixe ?? (
           <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2">
@@ -178,7 +195,7 @@ export function GlobalSearchBar({
           placeholder="Rechercher dans Kilio…"
           aria-label="Rechercher dans Kilio"
           aria-expanded={dropdownVisible}
-          aria-controls="recherche-globale-listbox"
+          aria-controls={dropdownVisible ? "recherche-globale-listbox" : undefined}
           aria-activedescendant={flatItems[activeIndex] ? idOption(flatItems[activeIndex]) : undefined}
           role="combobox"
           aria-autocomplete="list"
@@ -197,7 +214,9 @@ export function GlobalSearchBar({
       {dropdownVisible && (
         <div
           id="recherche-globale-listbox"
-          role="listbox"
+          // Sans résultat, ce n'est qu'un message : une liste n'en contient pas.
+          role={groupes.length > 0 ? "listbox" : undefined}
+          aria-label={groupes.length > 0 ? "Résultats de la recherche" : undefined}
           className="absolute inset-x-0 top-[calc(100%+6px)] z-50 max-h-[70vh] overflow-y-auto rounded-row border border-line bg-surface p-2 shadow-float"
         >
           {groupes.length === 0 ? (
@@ -206,15 +225,16 @@ export function GlobalSearchBar({
                 {erreur}
               </p>
             ) : (
-              <p className="px-3 py-4 text-center text-label text-ink-2">
+              <p role="status" className="px-3 py-4 text-center text-label text-ink-2">
                 {aJour ? "Aucun résultat." : "Recherche…"}
               </p>
             )
           ) : (
             <div className="flex flex-col gap-2">
               {groupes.map(({ module, items }) => (
-                <div key={module} className="flex flex-col gap-1">
+                <div key={module} role="group" aria-label={MODULE_INFO[module].label} className="flex flex-col gap-1">
                   <span
+                    aria-hidden
                     className="px-2.5 pt-1 text-micro font-bold uppercase tracking-wide"
                     style={{ color: MODULE_INFO[module].accentVar }}
                   >

@@ -151,3 +151,19 @@ test("seules la saisie naturelle et le bouton « + » créent depuis Aujourd'hui
     await expect(page.getByRole("button", { name: nom, exact: true })).toBeVisible();
   }
 });
+
+// Next garde l'état de l'écran quitté (Cache Components) : après une séance, les
+// boutons « Commencer » restaient bloqués jusqu'au rechargement de l'app. La séance
+// vit sur le téléphone (Dexie) : rien n'est écrit dans le faux Supabase.
+test("après une séance quittée, une autre se démarre sans recharger l'accueil", async ({ page }) => {
+  await page.goto("/");
+  const push = page.getByRole("button", { name: /^Commencer Push A/ }).filter({ visible: true });
+  await push.click();
+  await page.waitForURL(/\/musculation\/seance$/);
+  await page.getByRole("button", { name: "Quitter", exact: true }).click();
+  await page.getByRole("button", { name: "Quitter sans enregistrer" }).click();
+  await page.waitForURL((u) => u.pathname === "/musculation");
+  await page.getByRole("navigation").locator('a[href="/"]').filter({ visible: true }).first().click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await expect(push).toBeEnabled();
+});

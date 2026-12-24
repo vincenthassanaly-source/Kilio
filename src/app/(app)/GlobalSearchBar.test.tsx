@@ -43,4 +43,29 @@ describe("GlobalSearchBar", () => {
     expect(screen.queryByText("Aucun résultat.")).toBeNull();
     expect(screen.getByText("Recherche…")).toBeTruthy();
   });
+
+  it("hors ligne : message de recherche, relancée au retour du réseau", async () => {
+    vi.mocked(rechercheGlobale).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue([PAIN]);
+    render(<GlobalSearchBar />);
+    await userEvent.type(screen.getByRole("combobox"), "pain");
+    expect(await screen.findByRole("alert")).toHaveTextContent("la recherche reprendra une fois en ligne");
+    window.dispatchEvent(new Event("online"));
+    expect(await screen.findByRole("option", { name: "Pain" })).toBeTruthy();
+  });
+
+  it("quitter le champ au clavier referme la liste, y entrer non", async () => {
+    vi.mocked(rechercheGlobale).mockResolvedValue([PAIN]);
+    render(
+      <>
+        <GlobalSearchBar />
+        <button type="button">Suivant</button>
+      </>
+    );
+    await userEvent.type(screen.getByRole("combobox"), "pain");
+    await screen.findByRole("option", { name: "Pain" });
+    await userEvent.tab();
+    expect(screen.getByRole("option", { name: "Pain" })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.queryByRole("option")).toBeNull();
+  });
 });

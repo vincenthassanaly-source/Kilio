@@ -22,7 +22,7 @@ import {
 } from "@/app/actions/taches";
 import { ErrorInline } from "@/components/ErrorInline";
 import { Modal } from "@/components/Modal";
-import { showToast } from "@/components/toast/toast-store";
+import { dismissInfoToasts, showToast } from "@/components/toast/toast-store";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
@@ -38,7 +38,8 @@ import { useBackClose } from "@/hooks/useBackClose";
 import { card, cardTight } from "@/lib/ui";
 import { DashboardHabitudesSection } from "../DashboardHabitudesSection";
 import { QuickAddFab } from "../QuickAddFab";
-import { DayTimeline } from "./DayTimeline";
+import { AttenteReseau } from "./AttenteReseau";
+import { DayTimeline, type EtatJournee } from "./DayTimeline";
 import { EnRetardSection } from "./EnRetardSection";
 import { EvenementForm } from "./EvenementForm";
 import {
@@ -71,6 +72,7 @@ const PlanDuJourCardMemo = memo(PlanDuJourCard);
 const JourLibreCardMemo = memo(JourLibreCard);
 
 const AUCUNE_TACHE: TacheAvecRelations[] = [];
+const AUCUN_EVENEMENT: Evenement[] = [];
 
 const DUREE_SURBRILLANCE_MS = 2600;
 const STALE_PLANNING_MS = 30_000;
@@ -97,10 +99,9 @@ export function AujourdhuiView({
   const queryClient = useQueryClient();
   const router = useRouter();
   const [formulaire, setFormulaire] = useState<Formulaire>(null);
-  // Événements masqués le temps du toast « Annuler » d'une suppression.
-  const [masques, setMasques] = useState<ReadonlySet<string>>(() => new Set());
-  // Suppressions lancées ailleurs (l'agenda) et encore annulables : même masque partagé.
-  const masquesPartages = useMasques("evenement");
+  // Événements supprimés, ici ou dans l'agenda (même masque partagé). Ils restent
+  // masqués ensuite : une relecture en échec ne les fait pas réapparaître.
+  const masques = useMasques("evenement");
   const [tacheSurlignee, setTacheSurlignee] = useState<string | null>(null);
   // Tâche ouverte par un tap sur son titre (modification dans une feuille).
   const [tacheOuverteId, setTacheOuverteId] = useState<string | null>(null);
@@ -123,27 +124,30 @@ export function AujourdhuiView({
     data: taches,
     isLoading: tachesChargent,
     isError: tachesKo,
+    isPaused: tachesEnPause,
     refetch: relancerTaches,
   } = useQuery({
     queryKey: queryKeys.taches,
     queryFn: getTachesAvecRelations,
   });
   const {
-    data: evenements = [],
+    data: evenementsLus,
     isError: evenementsKo,
+    isPaused: evenementsEnPause,
     refetch: relancerEvenements,
   } = useQuery({
     queryKey: queryKeys.evenementsDuJour(today),
     queryFn: () => getEvenements(today, today),
   });
+  const evenements = evenementsLus ?? AUCUN_EVENEMENT;
   // Planning de travail : sans mutation côté app ; préchargé par le serveur,
   // donc relu seulement s'il a plus de 30 s (même choix que l'Agenda).
-  const { data: creneaux = [] } = useQuery({
+  const planning = useQuery({
     queryKey: queryKeys.planningTravail,
     queryFn: getPlanningTravail,
     staleTime: STALE_PLANNING_MS,
   });
-  const { data: exceptions = [] } = useQuery({
+  const planningExceptions = useQuery({
     queryKey: queryKeys.planningTravailExceptions,
     queryFn: getPlanningTravailExceptions,
     staleTime: STALE_PLANNING_MS,
@@ -157,10 +161,38 @@ export function AujourdhuiView({
   });
   const ferieDuJour = joursFeries[0]?.nom;
 
+  const creneaux = planning.data;
+  const exceptions = planningExceptions.data;
   const creneauxDuJour = useMemo(
-    () => getCreneauxDuJour(creneaux, parseISODate(today), exceptions),
+    () =>
+      getCreneauxDuJour(creneaux ?? [], parseISODate(today), exceptions ?? []),
     [creneaux, exceptions, today],
   );
+  const planningConnu = creneaux !== undefined && exceptions !== undefined;
+  // Une lecture manquante n'est pas une journée vide : ni trou « libre », ni
+  // « plus rien de prévu », ni plan tant qu'on ne sait pas ce qui l'occupe.
+  const agendaKo =
+    (evenementsKo && !evenementsLus) ||
+    (planning.isError && !creneaux) ||
+    (planningExceptions.isError && !exceptions);
+  let etatJournee: EtatJournee = "prete";
+  if (!taches || !evenementsLus || !planningConnu) {
+    if (
+      (tachesEnPause && !taches) ||
+      (evenementsEnPause && !evenementsLus) ||
+      (planning.isPaused && !creneaux) ||
+      (planningExceptions.isPaused && !exceptions)
+    )
+      etatJournee = "hors-ligne";
+    else if (agendaKo || (tachesKo && !taches)) etatJournee = "erreur";
+    else etatJournee = "chargement";
+  }
+  const journeeConnue = etatJournee === "prete";
+  function relancerAgenda() {
+    if (!evenementsLus) void relancerEvenements();
+    if (!creneaux) void planning.refetch();
+    if (!exceptions) void planningExceptions.refetch();
+  }
   const enRetard = useMemo(
     () => tachesEnRetard(taches ?? [], today),
     [taches, today],
@@ -182,11 +214,8 @@ export function AujourdhuiView({
     [],
   );
   const evenementsVisibles = useMemo(
-    () =>
-      evenements.filter(
-        (e) => !masques.has(e.id) && !masquesPartages.has(e.id),
-      ),
-    [evenements, masques, masquesPartages],
+    () => evenements.filter((e) => !masques.has(e.id)),
+    [evenements, masques],
   );
   const evenementsHorairesVisibles = useMemo(
     () => evenementsHoraires(evenementsVisibles),
@@ -201,21 +230,29 @@ export function AujourdhuiView({
   // (créneaux proposés), pour que les deux ne se contredisent jamais.
   const libresCalculees = useMemo(
     () =>
-      plagesLibresDuJour({
-        maintenant,
-        creneauxTravail: creneauxDuJour,
-        blocs: [
-          ...horodatees.map((t) => ({
-            heure: t.heure,
-            heure_fin: t.heure_fin,
-          })),
-          ...evenementsHorairesVisibles.map((e) => ({
-            heure: e.heure,
-            heure_fin: e.heure_fin,
-          })),
-        ],
-      }),
-    [maintenant, creneauxDuJour, horodatees, evenementsHorairesVisibles],
+      journeeConnue
+        ? plagesLibresDuJour({
+            maintenant,
+            creneauxTravail: creneauxDuJour,
+            blocs: [
+              ...horodatees.map((t) => ({
+                heure: t.heure,
+                heure_fin: t.heure_fin,
+              })),
+              ...evenementsHorairesVisibles.map((e) => ({
+                heure: e.heure,
+                heure_fin: e.heure_fin,
+              })),
+            ],
+          })
+        : [],
+    [
+      journeeConnue,
+      maintenant,
+      creneauxDuJour,
+      horodatees,
+      evenementsHorairesVisibles,
+    ],
   );
   // Les trous ne changent que rarement d'une minute à l'autre : on garde la
   // même référence tant que leur contenu est identique, pour ne pas re-rendre
@@ -241,7 +278,8 @@ export function AujourdhuiView({
 
   function handleSaved() {
     const modification = formulaire?.evenement !== undefined;
-    fermerFormulaire();
+    // Fermé pendant l'envoi : ne pas refermer un autre formulaire ouvert depuis.
+    setFormulaire((f) => (f === formulaire ? null : f));
     showToast(modification ? "Événement modifié" : "Événement ajouté");
     void queryClient.invalidateQueries({ queryKey: queryKeys.evenements });
     // L'événement peut avoir été déplacé à un autre jour : les écrans serveur
@@ -251,29 +289,19 @@ export function AujourdhuiView({
 
   function handleSupprimer(evenement: Evenement) {
     fermerFormulaire();
+    // « Événement modifié » contredirait « supprimé · Annuler ».
+    dismissInfoToasts();
     supprimerAvecAnnulation({
-      texte: `« ${evenement.titre} » supprimé`,
+      // La suppression porte sur la série : le dire, comme dans l'agenda.
+      texte: evenement.recurrence_frequence
+        ? `« ${evenement.titre} » supprimé, avec toutes ses dates`
+        : `« ${evenement.titre} » supprimé`,
       ariaLabel: `Annuler la suppression de « ${evenement.titre} »`,
       masque: { type: "evenement", id: evenement.id },
-      masquer: () => setMasques((m) => new Set(m).add(evenement.id)),
-      restaurer: () =>
-        setMasques((m) => {
-          const suivant = new Set(m);
-          suivant.delete(evenement.id);
-          return suivant;
-        }),
       supprimer: () => deleteEvenement(evenement.id),
       erreur: `Impossible de supprimer « ${evenement.titre} ». Réessaie.`,
       onSupprime: () => {
-        void queryClient
-          .invalidateQueries({ queryKey: queryKeys.evenements })
-          .then(() =>
-            setMasques((m) => {
-              const suivant = new Set(m);
-              suivant.delete(evenement.id);
-              return suivant;
-            }),
-          );
+        void queryClient.invalidateQueries({ queryKey: queryKeys.evenements });
       },
     });
   }
@@ -317,7 +345,7 @@ export function AujourdhuiView({
 
       <ScoreDuJourCardMemo
         today={today}
-        tachesDuJour={duJour}
+        tachesDuJour={taches ? duJour : null}
         tachesChargent={tachesChargent}
       />
 
@@ -328,15 +356,16 @@ export function AujourdhuiView({
         creneaux={creneauxDuJour}
         libres={libres}
         maintenant={maintenant}
+        etat={etatJournee}
         onSelectEvenement={(evenement) => setFormulaire({ evenement })}
         onSelectTache={setTacheSurlignee}
       />
 
-      {evenementsKo && evenements.length === 0 && (
+      {agendaKo && (
         <div className={card}>
           <ErrorInline
             message="Agenda indisponible pour le moment."
-            retry={() => void relancerEvenements()}
+            retry={relancerAgenda}
           />
         </div>
       )}
@@ -350,11 +379,13 @@ export function AujourdhuiView({
             retry={() => void relancerTaches()}
           />
         </div>
+      ) : !taches ? (
+        <AttenteReseau quoi="Tes tâches se chargeront" />
       ) : (
         <TachesDuJourMemo
           taches={duJour}
           today={today}
-          libres={libres}
+          libres={journeeConnue ? libres : null}
           tacheSurlignee={tacheSurlignee}
           onOuvrir={ouvrirTache}
         />
@@ -406,7 +437,7 @@ export function AujourdhuiView({
         </summary>
 
         <div className="flex flex-col gap-4">
-          {!tachesChargent && (
+          {journeeConnue && (
             <PlanDuJourCardMemo
               taches={taches ?? AUCUNE_TACHE}
               libres={libres}

@@ -25,8 +25,10 @@ export type Proposition<T> = { tache: T; creneau: Plage; dureeMinutes: number };
 
 export type PlanDuJour<T> = {
   propositions: Proposition<T>[];
-  // Candidates qui ne tiennent dans aucun trou libre (ou au-delà du plafond).
+  // Candidates qui ne tiennent dans aucun trou libre.
   nonPlacees: T[];
+  // Candidates qui tiennent, mais au-delà du plafond : proposées au tour suivant.
+  nbEnsuite: number;
   // Pour dire « 3 h estimées pour 2 h libres » sans calcul côté écran.
   minutesDemandees: number;
   minutesLibres: number;
@@ -66,25 +68,31 @@ export function construirePlanDuJour<T extends TachePlanifiable>(
   const trous = libres.map((p) => ({ debut: enMinutes(p.debut), fin: enMinutes(p.fin) }));
   const propositions: Proposition<T>[] = [];
   const nonPlacees: T[] = [];
+  let nbEnsuite = 0;
 
   for (const tache of candidates) {
     const duree = dureeDe(tache);
-    const trou = propositions.length < max ? trous.find((p) => p.fin - p.debut >= duree) : undefined;
+    const trou = trous.find((p) => p.fin - p.debut >= duree);
     if (!trou) {
       nonPlacees.push(tache);
       continue;
     }
-    propositions.push({
-      tache,
-      creneau: { debut: enHeure(trou.debut), fin: enHeure(trou.debut + duree) },
-      dureeMinutes: duree,
-    });
+    if (propositions.length < max) {
+      propositions.push({
+        tache,
+        creneau: { debut: enHeure(trou.debut), fin: enHeure(trou.debut + duree) },
+        dureeMinutes: duree,
+      });
+    } else {
+      nbEnsuite++;
+    }
     trou.debut += duree;
   }
 
   return {
     propositions,
     nonPlacees,
+    nbEnsuite,
     minutesDemandees: candidates.reduce((somme, t) => somme + dureeDe(t), 0),
     minutesLibres: dureeTotale([...libres]),
   };

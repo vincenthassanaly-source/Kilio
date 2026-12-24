@@ -4,16 +4,18 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { getRoutine } from "@/app/actions/musculation";
 import { getSemaineSeances } from "@/app/actions/seances";
 import { ErrorInline } from "@/components/ErrorInline";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { showErrorToast } from "@/components/toast/toast-store";
+import { lireBrouillon } from "@/lib/musculation/brouillon";
+import { routineAvecCache } from "@/lib/musculation/cacheLocal";
 import { demarrerDepuisRoutine } from "@/lib/musculation/demarrer";
 import { useBrouillonEnCours } from "@/lib/musculation/useBrouillonEnCours";
 import { queryKeys } from "@/lib/query/keys";
 import { LIBELLES_TYPE, progressionSemaine, type GroupeSemaine, type PastilleRoutine } from "@/lib/seances/compute";
 import { card, sectionTitle } from "@/lib/ui";
+import { AttenteReseau } from "./AttenteReseau";
 import { EntrainementBouton } from "./EntrainementBouton";
 
 function Coche({ faite }: { faite: boolean }) {
@@ -75,7 +77,7 @@ export function SeancesCard({ today }: { today: string }) {
   const enCours = useBrouillonEnCours();
   const [demarrage, setDemarrage] = useState(false);
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isError, isPaused, refetch } = useQuery({
     queryKey: queryKeys.seancesSemaine(today),
     queryFn: () => getSemaineSeances(today),
   });
@@ -83,17 +85,26 @@ export function SeancesCard({ today }: { today: string }) {
   async function demarrer(id: string) {
     setDemarrage(true);
     try {
-      const routine = await getRoutine(id);
+      // Séance déjà en cours, pas encore lue à l'écran (tap dès l'ouverture) :
+      // en démarrer une autre l'écraserait, on la reprend.
+      if (await lireBrouillon()) {
+        router.push("/musculation/seance");
+        return;
+      }
+      // Copie locale en salle sans réseau, comme dans Musculation.
+      const routine = await routineAvecCache(id);
       if (!routine) {
         showErrorToast("Cette routine n'existe plus.");
-        setDemarrage(false);
         return;
       }
       await demarrerDepuisRoutine(routine);
       router.push("/musculation/seance");
     } catch {
-      setDemarrage(false);
       showErrorToast("Impossible de démarrer la routine. Vérifie ta connexion.");
+    } finally {
+      // Même en cas de succès : Next garde l'état de l'écran quitté (Cache
+      // Components), les boutons restaient bloqués au retour de la séance.
+      setDemarrage(false);
     }
   }
 
@@ -105,7 +116,8 @@ export function SeancesCard({ today }: { today: string }) {
     );
   }
 
-  if (isLoading || !data) {
+  if (!data) {
+    if (isPaused) return <AttenteReseau quoi="Tes séances se chargeront" />;
     return (
       <div className={`${card} flex flex-col gap-2`}>
         <Skeleton className="h-3.5 w-1/3" />

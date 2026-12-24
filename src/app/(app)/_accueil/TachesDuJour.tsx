@@ -15,17 +15,20 @@ function Ligne({
   libres,
   planificationOuverte,
   onTogglePlanification,
+  onFermerPlanification,
   onOuvrir,
 }: {
   tache: TacheAvecRelations;
   surlignee: boolean;
   today: string;
-  libres: Plage[];
+  libres: Plage[] | null;
   planificationOuverte: boolean;
-  onTogglePlanification: () => void;
+  onTogglePlanification?: () => void;
+  onFermerPlanification?: () => void;
   onOuvrir?: (tache: TacheAvecRelations) => void;
 }) {
   const ref = useRef<HTMLLIElement>(null);
+  const boutonPlanifier = useRef<HTMLButtonElement>(null);
 
   // Tap sur un bloc de la frise : la ligne correspondante est mise en vue.
   useEffect(() => {
@@ -49,11 +52,13 @@ function Ligne({
             heure={tache.heure}
             fait={tache.fait}
             echeance={tache.echeance}
+            ligneHaute={planifiable}
             onOuvrir={onOuvrir ? () => onOuvrir(tache) : undefined}
           />
         </div>
         {planifiable && (
           <button
+            ref={boutonPlanifier}
             type="button"
             aria-expanded={planificationOuverte}
             aria-label={`Planifier « ${tache.titre} »`}
@@ -65,7 +70,18 @@ function Ligne({
         )}
       </div>
       {planifiable && planificationOuverte && (
-        <PlanifierPanneau tache={tache} today={today} libres={libres} onClose={onTogglePlanification} />
+        <PlanifierPanneau
+          tache={tache}
+          today={today}
+          libres={libres}
+          onClose={() => {
+            // Le bouton « Fermer » disparaît : le focus revient à « Planifier »,
+            // sauf s'il est déjà ailleurs (planification finie en tâche de fond).
+            const dansLaLigne = ref.current?.contains(document.activeElement);
+            onFermerPlanification?.();
+            if (dansLaLigne) boutonPlanifier.current?.focus();
+          }}
+        />
       )}
     </li>
   );
@@ -85,8 +101,8 @@ export function TachesDuJour({
   // Toutes les tâches du jour (faites ou non), déjà triées.
   taches: TacheAvecRelations[];
   today: string;
-  // Trous libres du jour, pour « Planifier ».
-  libres: Plage[];
+  // Trous libres du jour, pour « Planifier » ; `null` : agenda pas encore lu.
+  libres: Plage[] | null;
   tacheSurlignee: string | null;
   // Toucher le titre d'une tâche l'ouvre (cocher reste sur la case).
   onOuvrir?: (tache: TacheAvecRelations) => void;
@@ -124,6 +140,8 @@ export function TachesDuJour({
               libres={libres}
               planificationOuverte={planificationId === t.id}
               onTogglePlanification={() => setPlanificationId((id) => (id === t.id ? null : t.id))}
+              // Une planification finie ne referme que son propre panneau.
+              onFermerPlanification={() => setPlanificationId((id) => (id === t.id ? null : id))}
               onOuvrir={onOuvrir}
             />
           ))}
@@ -148,7 +166,6 @@ export function TachesDuJour({
                 today={today}
                 libres={libres}
                 planificationOuverte={false}
-                onTogglePlanification={() => {}}
                 onOuvrir={onOuvrir}
               />
             ))}

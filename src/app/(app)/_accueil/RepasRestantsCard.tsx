@@ -9,6 +9,7 @@ import { severiteDepassement, type SeveriteDepassement } from "@/lib/nutrition/b
 import { card, sectionTitle } from "@/lib/ui";
 import { ErrorInline } from "@/components/ErrorInline";
 import { Skeleton } from "@/components/skeletons/Skeleton";
+import { AttenteReseau } from "./AttenteReseau";
 
 // Même règle graduée que le Journal (ResumeJour.tsx) : jusqu'à +10 % le
 // dépassement reste ambre, seul un écart net passe au rouge d'alerte. Le
@@ -37,19 +38,10 @@ function Macro({ lettre, restant, severite }: { lettre: string; restant: Restant
  * que d'inventer une cible.
  */
 export function RepasRestantsCard({ today }: { today: string }) {
-  const { data: resume, isLoading, isError, refetch } = useQuery({
+  const { data: resume, isError, isPaused, refetch } = useQuery({
     queryKey: queryKeys.resumeNutrition(today),
     queryFn: () => getResumeNutritionJour(today),
   });
-
-  if (isLoading) {
-    return (
-      <div className={`${card} flex flex-col gap-2`}>
-        <Skeleton className="h-3.5 w-1/4" />
-        <Skeleton className="h-5 w-1/2" />
-      </div>
-    );
-  }
 
   if (isError && !resume) {
     return (
@@ -59,10 +51,21 @@ export function RepasRestantsCard({ today }: { today: string }) {
     );
   }
 
-  const reste = resume ? repasRestants(resume.consomme, resume.kcalGoal, resume.macroGoals) : null;
+  // Pas encore lu n'est pas « 0 kcal, objectif à définir ».
+  if (!resume) {
+    if (isPaused) return <AttenteReseau quoi="Tes repas se chargeront" />;
+    return (
+      <div className={`${card} flex flex-col gap-2`}>
+        <Skeleton className="h-3.5 w-1/4" />
+        <Skeleton className="h-5 w-1/2" />
+      </div>
+    );
+  }
+
+  const reste = repasRestants(resume.consomme, resume.kcalGoal, resume.macroGoals);
   // Gravité du dépassement, lue sur le consommé et la cible (et non sur le reste arrondi).
   const severite =
-    resume && resume.kcalGoal !== null && resume.macroGoals !== null
+    resume.kcalGoal !== null && resume.macroGoals !== null
       ? {
           kcal: severiteDepassement(resume.consomme.kcal, resume.kcalGoal),
           proteines: severiteDepassement(resume.consomme.proteines, resume.macroGoals.proteines),
@@ -81,7 +84,7 @@ export function RepasRestantsCard({ today }: { today: string }) {
         <h2 className={sectionTitle}>Repas</h2>
         <span className="text-small font-semibold text-kcal">Ajouter un repas</span>
       </div>
-      {resume?.jourLibre ? (
+      {resume.jourLibre ? (
         <p className="text-label leading-snug text-ink-2">
           <span className="font-display text-heading font-semibold tracking-[-0.02em] text-ink">Jour libre</span>
           <br />
@@ -101,7 +104,7 @@ export function RepasRestantsCard({ today }: { today: string }) {
         </>
       ) : (
         <p className="text-label text-ink-2">
-          {Math.round(resume?.consomme.kcal ?? 0)} kcal aujourd&apos;hui · objectif à définir
+          {Math.round(resume.consomme.kcal)} kcal aujourd&apos;hui · objectif à définir
         </p>
       )}
     </Link>

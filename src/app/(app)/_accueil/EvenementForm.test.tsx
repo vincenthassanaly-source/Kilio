@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { getToasts } from "@/components/toast/toast-store";
 import { EvenementForm } from "./EvenementForm";
 
 vi.mock("@/app/actions/evenements", () => ({
@@ -220,5 +221,27 @@ describe("EvenementForm", () => {
   it("créneau de 23:30 choisi sur la grille : la durée proposée tient avant minuit", () => {
     render(<EvenementForm dateParDefaut="2026-10-04" heureInitiale="23:30" onSaved={vi.fn()} />);
     expect((screen.getByLabelText("Durée") as HTMLSelectElement).value).toBe("30");
+  });
+
+  it("feuille refermée pendant l'envoi : l'échec est annoncé, avec le titre", async () => {
+    let repondre!: (r: { ok: false; error: string }) => void;
+    vi.mocked(createEvenement).mockReturnValue(new Promise((r) => (repondre = r)) as never);
+    const { unmount } = render(<EvenementForm dateParDefaut="2026-10-04" onSaved={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Titre"), "Dentiste");
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter" }));
+    unmount();
+    await act(async () => repondre({ ok: false, error: "Base indisponible." }));
+    expect(getToasts().at(-1)).toMatchObject({ text: "« Dentiste » : Base indisponible.", tone: "error" });
+  });
+
+  it("à 23 h 10, propose 23 h 30 et non une heure déjà passée", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-24T22:10:00Z") });
+    try {
+      render(<EvenementForm dateParDefaut="2026-12-24" onSaved={vi.fn()} />);
+      expect(screen.getByLabelText("Heure")).toHaveValue("23:30");
+      expect(screen.getByLabelText("Durée")).toHaveValue("30");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

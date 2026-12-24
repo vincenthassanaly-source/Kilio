@@ -5,12 +5,15 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { annulerCochage, setTacheFait, type TacheAvecRelations } from "@/app/actions/taches";
 import { queryKeys } from "@/lib/query/keys";
 import { restaurerElement } from "@/lib/query/rollback";
-import { showActionToast, showToast } from "@/components/toast/toast-store";
+import { showActionToast, showErrorToast, showToast } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
 import { CheckToggle } from "@/components/CheckToggle";
 import { vibrate } from "@/lib/haptics";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
 import { oublierActionsPerimees } from "@/lib/offline/perimees";
+
+// Coches lancées depuis l'accueil : la dernière à finir relit la liste.
+const CLE_COCHE = "accueil-coche-tache";
 
 export const DashboardTaskItem = memo(function DashboardTaskItem({
   id,
@@ -19,6 +22,7 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
   fait,
   echeance,
   detail,
+  ligneHaute = false,
   onOuvrir,
 }: {
   id: string;
@@ -31,6 +35,9 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
   // Texte discret sous le titre, à la place de l'heure (ex. « il y a 3 j » pour
   // une tâche en retard) : à droite, il écrasait les titres longs.
   detail?: string;
+  // Ligne d'au moins 36 px (pastille « Planifier » ou « Reporter ») : la case a la
+  // place d'une zone de tap de 44 px sans déborder sur sa voisine.
+  ligneHaute?: boolean;
   // Fourni : le titre devient un bouton qui ouvre la tâche.
   onOuvrir?: () => void;
 }) {
@@ -45,6 +52,7 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
     // le repli hors ligne ci-dessous n'est jamais atteint (voir TaskCard,
     // TasksList.tsx, pour le même correctif).
     networkMode: "always",
+    mutationKey: [CLE_COCHE],
     mutationFn: async (): Promise<{ enfile: boolean }> => {
       vibrate();
       const nextFait = !fait;
@@ -65,15 +73,19 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
       queryClient.setQueryData<TacheAvecRelations[]>(queryKeys.taches, (old) =>
         old?.map((t) => (t.id === id ? { ...t, fait: !t.fait } : t))
       );
-      return { previous, avaitFait: fait, echeance };
+      // État d'avant la coche, pour « Annuler ».
+      return { previous, avaitFait: fait, avant: previous?.find((t) => t.id === id) };
     },
     onError: (_err, _vars, context) => {
       restaurerElement(queryClient, queryKeys.taches, context?.previous, id);
-      showToast("Impossible de mettre à jour la tâche.");
+      showErrorToast(`« ${titre} » n'a pas pu être mise à jour. Réessaie.`);
     },
     // Action en file : on garde l'état optimiste jusqu'au rejeu (voir TaskCard).
     onSettled: (resultat) => {
-      if (!resultat?.enfile) queryClient.invalidateQueries({ queryKey: queryKeys.taches });
+      if (resultat?.enfile) return;
+      // Relire pendant qu'une autre coche est en vol la décocherait un instant.
+      if (queryClient.isMutating({ mutationKey: [CLE_COCHE] }) > 1) return;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.taches });
     },
     // Même toast « Annuler » que sur /taches : cocher est le geste le plus
     // fréquent et le plus facile à rater au pouce.
@@ -82,10 +94,25 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
       showActionToast(`« ${titre} » faite`, {
         ariaLabel: `Annuler : « ${titre} » faite`,
         onAction: () => {
+          // Cocher une récurrente avance son échéance, décoche ses sous-tâches et
+          // oublie son jour du mois : tout est rétabli, comme dans Tâches. Pour une
+          // tâche simple, l'échéance n'est pas envoyée (elle relancerait son rappel).
+          const { avant } = context;
+          const recurrente = Boolean(avant?.recurrence_frequence);
           queryClient.setQueryData<TacheAvecRelations[]>(queryKeys.taches, (old) =>
-            old?.map((t) => (t.id === id ? { ...t, fait: false } : t))
+            old?.map((t) => (t.id === id ? { ...t, fait: false, echeance: recurrente ? avant!.echeance : t.echeance } : t))
           );
-          void runAction(() => annulerCochage(id, false, context.echeance ?? undefined), {
+          const annuler = () =>
+            recurrente
+              ? annulerCochage(
+                  id,
+                  false,
+                  avant!.echeance,
+                  avant!.sous_taches.filter((s) => s.fait).map((s) => s.id),
+                  avant!.recurrence_jour ?? undefined
+                )
+              : annulerCochage(id, false);
+          void runAction(annuler, {
             erreur: "Impossible d'annuler. Réessaie.",
             onError: () => queryClient.invalidateQueries({ queryKey: queryKeys.taches }),
           }).then((r) => {
@@ -108,7 +135,7 @@ export const DashboardTaskItem = memo(function DashboardTaskItem({
         // Lignes empilées avec `gap-2.5` (10px, TachesDuJour) : hitSlop
         // réduit pour que deux zones de tap voisines ne se chevauchent pas (voir
         // reports/2026-09-16-fix-dashboard-audit-constats-1-2.md).
-        hitSlop={4}
+        hitSlop={ligneHaute ? 11 : 4}
       />
       <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col items-start">

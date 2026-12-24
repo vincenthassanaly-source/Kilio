@@ -68,7 +68,8 @@ export function EvenementBlock({
       // n'est répétée que si le texte visible ne la porte pas (bloc compact).
       aria-label={`${texte}, événement${avecFin ? "" : ` ${plage}`}. Modifier`}
       title={texte}
-      className={`${className} ${zoneTap} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`}
+      // Même retour au tap que TacheBlock.
+      className={`${className} ${zoneTap} transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`}
       style={blockStyle}
     >
       {!sansTexte && (

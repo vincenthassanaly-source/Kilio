@@ -10,6 +10,7 @@ import { shiftDate } from "@/lib/date/iso";
 import { runAction } from "@/lib/actions/runAction";
 import { JETONS_PAR_SEMAINE, erreurPoseJourLibre, jetonsRestants } from "@/lib/nutrition/libres";
 import { queryKeys } from "@/lib/query/keys";
+import { AttenteReseau } from "./AttenteReseau";
 import { card, ghostButton, secondaryButton, sectionTitle } from "@/lib/ui";
 
 /**
@@ -25,7 +26,7 @@ export function JourLibreCard({ today }: { today: string }) {
   // semaine), il ne doit pas occuper une carte entière de l'écran chaque jour.
   const [ouvert, setOuvert] = useState(false);
 
-  const { data: joursLibres, isError, refetch } = useQuery({
+  const { data: joursLibres, isError, isPaused, refetch } = useQuery({
     queryKey: queryKeys.joursLibresAutour(today),
     queryFn: () => getJoursLibresAutour(today),
   });
@@ -41,6 +42,7 @@ export function JourLibreCard({ today }: { today: string }) {
   }
 
   if (!joursLibres) {
+    if (isPaused) return <AttenteReseau quoi="Tes jours libres se chargeront" />;
     return (
       <div className={`${card} flex flex-col gap-2`}>
         <Skeleton className="h-3.5 w-1/3" />
