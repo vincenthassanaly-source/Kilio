@@ -1,5 +1,7 @@
 import type { Tables } from "@/lib/supabase/types";
 import { normalizeSearch } from "@/lib/normalize";
+import { aUneFauteDePres } from "./selecteurs";
+import { motsDeRequete, motsDuTexte, texteCherchable } from "./texteRecherche";
 
 // Huiles essentielles : une table, lue en un seul instantané (quelques dizaines
 // de fiches de texte court), mis en cache comme le référentiel (TanStack Query
@@ -11,6 +13,8 @@ export type HuilesSnapshot = {
   huiles: PharmaHuile[];
   /** ISO : moment de la lecture serveur (affiché quand on lit la copie locale). */
   genereLe: string;
+  /** Serveur injoignable : données de la dernière copie gardée sur le téléphone. */
+  copieLocale?: boolean;
 };
 
 /** « Comestible » n'est pas un champ : c'est la voie orale. */
@@ -152,19 +156,28 @@ export function filtrerHuiles(huiles: PharmaHuile[], filtres: FiltresHuiles): Ph
   );
 }
 
-/** Recherche tolérante aux accents : chaque mot doit se retrouver dans le nom, le latin, la famille ou les tags. */
+/**
+ * Recherche tolérante aux accents : chaque mot doit se retrouver dans le nom, le latin, la famille ou les tags.
+ * Sans aucun résultat exact, une faute de frappe est admise (« eucaliptus »), comme dans les deux autres onglets.
+ */
 export function rechercherHuiles(huiles: PharmaHuile[], requete: string): PharmaHuile[] {
-  const mots = normalizeSearch(requete).split(/\s+/).filter((m) => m.length >= 2);
+  const mots = motsDeRequete(requete);
   if (mots.length === 0) return trierHuiles(huiles);
 
-  return trierHuiles(
-    huiles.filter((h) => {
-      const botte = normalizeSearch(
-        [h.nom_fr, h.nom_latin, h.famille, h.chemotype, ...h.indications, ...h.proprietes].filter(Boolean).join(" ")
-      );
-      return mots.every((m) => botte.includes(m));
-    })
-  );
+  const fiches = huiles.map((huile) => {
+    const texte = [huile.nom_fr, huile.nom_latin, huile.famille, huile.chemotype, ...huile.indications, ...huile.proprietes]
+      .filter(Boolean)
+      .join(" ");
+    return { huile, texte: texteCherchable(texte), mots: motsDuTexte(texte) };
+  });
+  const exactes = fiches.filter((f) => mots.every((m) => f.texte.includes(m)));
+  const retenues =
+    exactes.length > 0
+      ? exactes
+      : fiches.filter((f) =>
+          mots.every((m) => f.texte.includes(m) || (m.length >= 4 && f.mots.some((mot) => aUneFauteDePres(m, mot))))
+        );
+  return trierHuiles(retenues.map((f) => f.huile));
 }
 
 /** Tags déjà saisis, du plus utilisé au moins utilisé : suggestions du formulaire et filtres. */

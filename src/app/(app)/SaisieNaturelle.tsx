@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { AnimatePresence } from "framer-motion";
 import { interpreterSaisie } from "@/app/actions/saisie";
 import { Modal } from "@/components/Modal";
@@ -8,7 +9,12 @@ import { useBackClose } from "@/hooks/useBackClose";
 import { runAction } from "@/lib/actions/runAction";
 import { LONGUEUR_MAX_SAISIE, type ElementSaisie } from "@/lib/saisie/compute";
 import { errorText, inputAvecIcone, primaryButton } from "@/lib/ui";
-import { ApercuSaisie } from "./ApercuSaisie";
+import { precharger } from "@/lib/prechargement";
+
+// Aperçu : visible seulement après une réponse de Gemini, donc téléchargé
+// pendant l'attente de celle-ci (voir `envoyer`).
+const chargerApercu = () => import("./ApercuSaisie");
+const ApercuSaisie = dynamic(() => chargerApercu().then((m) => m.ApercuSaisie), { ssr: false });
 
 /**
  * Barre « Ajoute… » de l'accueil : une phrase libre, interprétée par Gemini
@@ -60,6 +66,7 @@ export function SaisieNaturelle({
     setEnCours(true);
     setErreur(null);
     phraseRef.current = phrase;
+    precharger(chargerApercu);
     const resultat = await runAction(() => interpreterSaisie(phrase), {
       silencieux: true,
       erreur: "Impossible d'interpréter la phrase. Réessaie.",

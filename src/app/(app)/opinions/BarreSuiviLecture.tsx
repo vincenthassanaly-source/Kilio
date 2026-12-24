@@ -52,8 +52,8 @@ export function BarreSuiviLecture({
 
   return (
     <div ref={ref} className={`flex flex-col gap-1 border-b border-line pb-2 ${MARGE_DEFILEMENT}`}>
-      <div className="flex items-center gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="flex min-w-[min(5rem,100%)] flex-1 flex-col gap-1.5">
           <p className="text-small font-semibold text-ink tabular-nums" aria-live="polite">
             {lues}/{total} lues
           </p>

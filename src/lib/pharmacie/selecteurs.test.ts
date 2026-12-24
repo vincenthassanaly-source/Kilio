@@ -52,3 +52,22 @@ describe("cartes et stats", () => {
     expect(statsMatiere(SNAP, "m1")).toEqual({ chapitres: 1, notions: 2, cartes: 2, acquises: 1 });
   });
 });
+
+describe("rechercherNotions : écriture des mots", () => {
+  const trouve = (contenu: string, requete: string) =>
+    rechercherNotions({ ...SNAP, notions: [notion("x", "Fiche", contenu)] }, requete).length === 1;
+  it.each([
+    ["Inhibe l’enzyme de conversion", "l'enzyme de conversion"],
+    ["Les β-bloquants ralentissent le cœur", "beta-bloquants"],
+    ["Les bêta-bloquants", "β bloquants"],
+    ["Apport en vitamine B₁₂", "b12"],
+    ["Ralentit le cœur", "coeur"],
+    ["Dose : 0,5 mg", "0.5 mg"],
+    ["Dose : 25 µg", "25 μg"],
+  ])("« %s » se trouve avec « %s »", (contenu, requete) => {
+    expect(trouve(contenu, requete)).toBe(true);
+  });
+  it("ne trouve pas n'importe quoi", () => {
+    expect(trouve("Les β-bloquants", "alpha-bloquants")).toBe(false);
+  });
+});

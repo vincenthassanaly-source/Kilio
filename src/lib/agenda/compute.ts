@@ -1,4 +1,4 @@
-import { heureToMinutes } from "@/app/(app)/agenda/date-utils";
+import { heureToMinutes } from "@/lib/date/heure";
 
 // Fonctions pures de mise en page de la grille horaire (DayView/WeekView) :
 // bornes temporelles d'un bloc et affectation des colonnes en cas de

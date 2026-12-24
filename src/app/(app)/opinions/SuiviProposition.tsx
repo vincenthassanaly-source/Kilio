@@ -27,9 +27,12 @@ function Etoile({ pleine }: { pleine: boolean }) {
 export function SuiviProposition({
   proposition,
   onBasculer,
+  decritPar,
 }: {
   proposition: Pick<PropositionParti, "lu" | "favori">;
   onBasculer: (champ: "lu" | "favori") => void;
+  /** Id du texte de la proposition : distingue les cases, toutes nommées « Lu ». */
+  decritPar?: string;
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
@@ -38,6 +41,7 @@ export function SuiviProposition({
           <input
             type="checkbox"
             checked={proposition.lu}
+            aria-describedby={decritPar}
             onChange={() => onBasculer("lu")}
             className="peer h-5 w-5 cursor-pointer appearance-none rounded-md border-2 border-control-border bg-surface-alt transition-colors checked:border-kcal checked:bg-kcal motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
           />
@@ -61,6 +65,7 @@ export function SuiviProposition({
       <button
         type="button"
         aria-pressed={proposition.favori}
+        aria-describedby={decritPar}
         aria-label={proposition.favori ? "Retirer des favoris" : "Mettre en favori"}
         onClick={() => onBasculer("favori")}
         className={`flex h-11 w-11 items-center justify-center rounded-xl transition-[color,background-color,transform] active:scale-[0.94] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2 ${

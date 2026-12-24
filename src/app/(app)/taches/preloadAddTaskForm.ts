@@ -1,3 +1,5 @@
+import { quandInactif } from "@/lib/prechargement";
+
 // Précharge le chunk de AddTaskForm (chargé à la demande via next/dynamic
 // dans TasksList et QuickAddFab) avant que l'utilisateur
 // n'ouvre le formulaire : au premier appui sur un bouton d'ajout, ou quand
@@ -17,14 +19,8 @@ export function preloadAddTaskForm(): void {
   });
 }
 
-// À l'inactivité du navigateur, sans retarder l'affichage initial (repli sur
-// un délai court pour Safari, qui n'a pas requestIdleCallback). Renvoie la
-// fonction d'annulation, à utiliser comme nettoyage d'effet.
+// À l'inactivité du navigateur. Renvoie la fonction d'annulation, à utiliser
+// comme nettoyage d'effet.
 export function preloadAddTaskFormWhenIdle(): () => void {
-  if (typeof window.requestIdleCallback === "function") {
-    const handle = window.requestIdleCallback(() => preloadAddTaskForm(), { timeout: 3000 });
-    return () => window.cancelIdleCallback(handle);
-  }
-  const timer = window.setTimeout(preloadAddTaskForm, 1500);
-  return () => window.clearTimeout(timer);
+  return quandInactif(preloadAddTaskForm);
 }

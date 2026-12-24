@@ -17,7 +17,8 @@ export function AxeBarre({
   const { axe, moyenne, nombre } = profil;
   const pluriel = nombre > 1 ? "s" : "";
   const comptage = `${nombre} ${unite}${pluriel}`;
-  const description = decrireMoyenne(axe, moyenne);
+  // « Pas encore de position » parle de moi ; pour un parti, on dit ce qui manque.
+  const description = moyenne === null && unite !== "idée" ? `Aucune ${unite}` : decrireMoyenne(axe, moyenne);
   const demiLargeur = moyenne === null ? 0 : (Math.abs(moyenne) / 2) * 50;
   const gauche = moyenne === null ? 50 : moyenne < 0 ? 50 - demiLargeur : 50;
   const ariaLabel =

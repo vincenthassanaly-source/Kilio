@@ -67,6 +67,14 @@ describe("getPreferencesNavigationResolues", () => {
     expect(res.ordreGrillePlus).toHaveLength(tousLesHrefs.length);
   });
 
+  it("un href enregistré deux fois ne donne qu'une tuile", async () => {
+    const [a, b] = tousLesHrefs;
+    mocks.single.mockResolvedValue({ data: { ordre_grille_plus: [b, a, b], modules_barre_basse: [] }, error: null });
+    const { ordreGrillePlus } = await getPreferencesNavigationResolues();
+    expect(ordreGrillePlus).toHaveLength(tousLesHrefs.length);
+    expect(ordreGrillePlus.slice(0, 2)).toEqual([b, a]);
+  });
+
   it("garde les emplacements enregistrés de la barre du bas et complète par défaut", async () => {
     const perso = tousLesHrefs.find((h) => !DEFAULT_MODULES_BARRE_BASSE.includes(h))!;
     mocks.single.mockResolvedValue({

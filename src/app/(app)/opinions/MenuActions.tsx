@@ -24,7 +24,16 @@ const item =
  * lecture reste épurée, la gestion est à un tap. Les suppressions viennent
  * toujours en dernier, après un séparateur, jamais en tête de menu.
  */
-export function MenuActions({ libelle, actions }: { libelle: string; actions: readonly ActionMenu[] }) {
+export function MenuActions({
+  libelle,
+  actions,
+  decritPar,
+}: {
+  libelle: string;
+  actions: readonly ActionMenu[];
+  /** Id du texte concerné, quand le même menu se répète dans une liste. */
+  decritPar?: string;
+}) {
   const [ouvert, setOuvert] = useState(false);
   const racine = useRef<HTMLDivElement>(null);
   const declencheur = useRef<HTMLButtonElement>(null);
@@ -53,11 +62,19 @@ export function MenuActions({ libelle, actions }: { libelle: string; actions: re
 
   function choisir(action: ActionMenu) {
     setOuvert(false);
+    // Le choix disparaît avec le menu : sans cela le focus tombe en haut de page,
+    // et un formulaire ouvert d'ici ne saurait pas où le rendre à sa fermeture.
+    declencheur.current?.focus({ preventScroll: true });
     action.onSelect();
   }
 
   function auClavier(e: React.KeyboardEvent) {
     if (!ouvert) return;
+    // Tab quitte le menu : il se referme au lieu de rester ouvert derrière le focus.
+    if (e.key === "Tab") {
+      setOuvert(false);
+      return;
+    }
     if (e.key === "Escape") {
       e.preventDefault();
       setOuvert(false);
@@ -92,6 +109,7 @@ export function MenuActions({ libelle, actions }: { libelle: string; actions: re
         ref={declencheur}
         type="button"
         aria-label={libelle}
+        aria-describedby={decritPar}
         aria-haspopup="menu"
         aria-expanded={ouvert}
         onClick={() => setOuvert((o) => !o)}

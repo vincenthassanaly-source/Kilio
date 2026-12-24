@@ -46,7 +46,17 @@ const cleTerme = (terme: Terme) => terme.terme.toLocaleLowerCase("fr");
  * ouvre sa définition sous le texte, un second tap ou Échap la referme. La définition est
  * placée dans le flux (pas flottante) pour ne jamais déborder de l'écran.
  */
-export function TexteProposition({ texte, termes, theme }: { texte: string; termes: readonly Terme[]; theme: Theme }) {
+export function TexteProposition({
+  id,
+  texte,
+  termes,
+  theme,
+}: {
+  id?: string;
+  texte: string;
+  termes: readonly Terme[];
+  theme: Theme;
+}) {
   const idBulle = useId();
   const [ouvert, setOuvert] = useState<string | null>(null);
   const segments = useMemo(() => decouperTermes(texte, termes), [texte, termes]);
@@ -63,7 +73,7 @@ export function TexteProposition({ texte, termes, theme }: { texte: string; term
         }
       }}
     >
-      <p className="text-body leading-relaxed text-ink">
+      <p id={id} className="text-body leading-relaxed text-ink [overflow-wrap:anywhere]">
         {segments.map((segment, index) => {
           if (segment.terme === null) return <Fragment key={index}>{segment.texte}</Fragment>;
           const cle = cleTerme(segment.terme);

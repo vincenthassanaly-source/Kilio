@@ -45,8 +45,10 @@ export function DemarrerSeance({ catalogueVide }: { catalogueVide: boolean }) {
       await demarrerSeanceVide();
       router.push("/musculation/seance");
     } catch {
-      setDemarrage(false);
       showErrorToast("Impossible de démarrer la séance sur ce téléphone.");
+    } finally {
+      // Aussi après un succès : cet écran reste en vie une fois quitté.
+      setDemarrage(false);
     }
   }
 

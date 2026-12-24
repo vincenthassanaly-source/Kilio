@@ -53,6 +53,8 @@ export function FicheExercice({ exerciceId }: { exerciceId: string }) {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.musculationStatsExercice(exerciceId),
     queryFn: () => getStatsExercice(exerciceId),
+    // Hors ligne, une lecture en pause passerait pour un exercice introuvable.
+    networkMode: "always",
   });
   const [choix, setChoix] = useState<MetriqueProgression | null>(null);
 
@@ -67,7 +69,7 @@ export function FicheExercice({ exerciceId }: { exerciceId: string }) {
       </div>
     );
   }
-  if (isError || !data) {
+  if (!data) {
     return (
       <div className="flex flex-col gap-4">
         {retour}

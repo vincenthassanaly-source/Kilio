@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bilanMois, libelleJourDuMois } from "./CalendrierView";
+import { libelleJourDuMois } from "@/lib/vidage/jours";
+import { bilanMois } from "./CalendrierView";
 
 describe("libellés du calendrier", () => {
   it("nomme une case avec le jour et le mois", () => {

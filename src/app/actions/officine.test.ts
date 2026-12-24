@@ -140,7 +140,7 @@ describe("chargerPartie", () => {
       if (a.table === "officine_parties") return { data: ligne(2) };
       if (a.table === "officine_etats") return { data: { etat: JSON.parse(JSON.stringify(jouees.etat)) } };
       if (a.table === "officine_rapports" && a.terminal === "maybeSingle") return { data: { rapport: rapport(1) } };
-      if (a.table === "officine_rapports") return { data: [{ semaine: 2, rapport: rapport(1) }, { semaine: 1, rapport: rapport(0) }] };
+      if (a.table === "officine_rapports") return { data: [{ ...rapport(1), semaine: 2 }, { ...rapport(0), semaine: 1 }] };
       return undefined;
     });
     const resultat = await chargerPartie(ID);
@@ -160,7 +160,7 @@ describe("chargerPartie", () => {
       if (a.table === "officine_parties") return { data: ligne(8) };
       if (a.table === "officine_etats") return { data: { etat: JSON.parse(JSON.stringify(huitieme.etat)) } };
       if (a.table === "officine_rapports" && a.terminal === "maybeSingle") return { data: { rapport: huitieme.rapports[0] } };
-      if (a.table === "officine_rapports") return { data: [{ semaine: 8, rapport: huitieme.rapports[0] }] };
+      if (a.table === "officine_rapports") return { data: [{ ...huitieme.rapports[0], semaine: 8 }] };
       if (a.table === "officine_ecritures") return { data: lignesPourBase(huitieme.pieces) };
       return undefined;
     });
@@ -272,6 +272,22 @@ describe("avancerPartie", () => {
     );
     expect(await avancerPartie(ID)).toMatchObject({ ok: false });
     expect(rpcs(fake.appels, "officine_avancer_semaine")).toHaveLength(0);
+  });
+});
+
+describe("avancerPartie depuis un écran en retard", () => {
+  it("refuse de rejouer une série dont la réponse s'était perdue, sans rien écrire", async () => {
+    const fake = brancher(partieAZero());
+    expect(await avancerPartie(ID, 13, 4)).toEqual({
+      ok: false,
+      error: "La partie a avancé depuis ton dernier écran : vérifie la semaine affichée, puis rejoue.",
+    });
+    expect(fake.appels.filter((a) => a.table.startsWith("rpc:"))).toHaveLength(0);
+  });
+
+  it("joue quand l'écran est à jour", async () => {
+    brancher(partieAZero());
+    expect(await avancerPartie(ID, 1, 0)).toEqual({ ok: true, data: { semaine: 1 } });
   });
 });
 

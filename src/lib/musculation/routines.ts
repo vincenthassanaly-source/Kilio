@@ -84,6 +84,7 @@ export function exerciceDepuisRoutine(
       mode: exercice.mode,
       reposS: exercice.reposS ?? exercice.reposExerciceS ?? REPOS_PAR_DEFAUT_S,
       nbSeries: Math.max(1, exercice.series.length),
+      types: exercice.series.map((s) => s.type),
       precedent,
       records,
       animation: exercice.animation ?? null,

@@ -49,6 +49,12 @@ describe("VerrouGate", () => {
     expect(screen.getByRole("alert").textContent).toBe("");
   });
 
+  it("dit que le serveur est injoignable plutôt que d'accuser la lecture d'empreinte", async () => {
+    vi.mocked(optionsConnexion).mockRejectedValue(new Error("Failed to fetch"));
+    render(<VerrouGate>contenu du journal</VerrouGate>);
+    expect(await screen.findByText("Impossible de joindre le serveur. Vérifie ta connexion.")).toBeInTheDocument();
+  });
+
   it("enregistre le téléphone avec Entrée depuis le champ du code, nommé par un libellé visible", async () => {
     vi.mocked(etatVerrou).mockResolvedValue({
       ok: true,

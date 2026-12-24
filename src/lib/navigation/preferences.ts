@@ -20,9 +20,10 @@ type PreferencesNavigation = Tables<"preferences_navigation">;
 // Nutrition, Habitudes) en a été délogé par un autre. Toute entrée absente
 // du tableau enregistré (nouveau module ajouté plus tard au registre, ou
 // tableau enregistré avant ce changement) s'affiche en fin de grille.
-function resolveOrdreGrillePlus(saved: string[]): string[] {
+export function resolveOrdreGrillePlus(saved: string[]): string[] {
   const hrefsConnus = new Set(NAV_ITEMS.map((item) => item.href));
-  const sauvegardeFiltree = saved.filter((href) => hrefsConnus.has(href));
+  // Set : un href enregistré deux fois donnerait deux tuiles de même clé.
+  const sauvegardeFiltree = [...new Set(saved)].filter((href) => hrefsConnus.has(href));
   const manquants = NAV_ITEMS.map((item) => item.href).filter((href) => !sauvegardeFiltree.includes(href));
   return [...sauvegardeFiltree, ...manquants];
 }

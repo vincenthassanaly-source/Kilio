@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { addDays, format } from "date-fns";
+import { addDays } from "date-fns";
+import { toISODate } from "@/lib/date/iso";
 import { aujourdhuiISO } from "@/lib/date/recurrence";
 import { getListes, getTachesAvecRelations, getTags, type TacheAvecRelations } from "@/app/actions/taches";
 import { normalizeSearch } from "@/lib/normalize";
@@ -172,7 +173,7 @@ export function TachesView() {
   const filtered = useMemo(() => {
     if (!taches) return [];
     const today = aujourdhui;
-    const dansSeptJours = format(addDays(new Date(`${today}T00:00:00`), 7), "yyyy-MM-dd");
+    const dansSeptJours = toISODate(addDays(new Date(`${today}T00:00:00`), 7));
 
     const visibles = taches.filter((tache) => {
       if (listeId !== "toutes" && tache.liste_id !== listeId) return false;

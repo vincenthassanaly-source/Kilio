@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { titreBlocClasse } from "@/lib/ui";
 import { useReferentielPharmacie } from "@/lib/pharmacie/useReferentielPharmacie";
 import type { PharmaRefSnapshot } from "@/lib/pharmacie/referentiel";
-import { PharmacieSkeleton } from "../EtatSnapshot";
+import { BandeauCopieLocale, PharmacieSkeleton } from "../EtatSnapshot";
 import { ContenuColore } from "../ContenuColore";
 import { ErrorInline } from "@/components/ErrorInline";
 
@@ -17,7 +17,12 @@ export function AvecReferentiel({ children }: { children: (snapshot: PharmaRefSn
   if (isError || !data) {
     return <ErrorInline message="Impossible de charger le référentiel. Vérifie ta connexion." retry={() => refetch()} />;
   }
-  return <>{children(data)}</>;
+  return (
+    <>
+      <BandeauCopieLocale snapshot={data} reessayer={() => void refetch()} />
+      {children(data)}
+    </>
+  );
 }
 
 /** Bloc de texte titré d'une fiche (mécanisme, contre-indications, interactions, conseils…).

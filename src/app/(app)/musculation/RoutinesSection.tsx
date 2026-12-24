@@ -144,7 +144,12 @@ export function RoutinesSection({ catalogueVide = false }: { catalogueVide?: boo
   const [demarrage, setDemarrage] = useState(false);
   // undefined : fermé ; null : nouveau dossier ; sinon dossier à modifier.
   const [dossierOuvert, setDossierOuvert] = useState<DossierRoutines | null | undefined>(undefined);
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: queryKeys.musculationRoutines, queryFn: routinesAvecCache });
+  const { data, isLoading, refetch } = useQuery({
+    queryKey: queryKeys.musculationRoutines,
+    queryFn: routinesAvecCache,
+    // Par défaut TanStack Query met la lecture en pause hors ligne : la copie locale ne serait jamais lue.
+    networkMode: "always",
+  });
   // Routines et dossiers en cours de suppression (toast « Annuler » encore affiché) : cachés.
   const routinesMasquees = useMasques("routine");
   const dossiersMasques = useMasques("dossier-routines");
@@ -155,14 +160,16 @@ export function RoutinesSection({ catalogueVide = false }: { catalogueVide?: boo
       const routine = await routineAvecCache(id);
       if (!routine) {
         showErrorToast("Cette routine n'existe plus.");
-        setDemarrage(false);
         return;
       }
       await demarrerDepuisRoutine(routine);
       router.push("/musculation/seance");
     } catch {
-      setDemarrage(false);
       showErrorToast("Impossible de démarrer la routine. Vérifie ta connexion.");
+    } finally {
+      // Aussi après un succès : cet écran reste en vie une fois quitté, et ses boutons
+      // restaient désactivés au retour, séance terminée ou non.
+      setDemarrage(false);
     }
   }
 
@@ -174,7 +181,7 @@ export function RoutinesSection({ catalogueVide = false }: { catalogueVide?: boo
       </div>
     );
   }
-  if (isError || !data) {
+  if (!data) {
     return <ErrorInline message="Impossible de charger les routines. Vérifie ta connexion." retry={() => refetch()} />;
   }
 

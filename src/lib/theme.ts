@@ -94,7 +94,8 @@ export function choisirTheme(preference: PreferenceTheme) {
 /**
  * En mode « system », suit le changement de thème du système tant que la
  * page est ouverte (themeInitScript ne le lit qu'au chargement). Renvoie la
- * fonction de désabonnement.
+ * fonction de désabonnement. Rattrape aussi, à l'appel, un changement survenu
+ * quand personne n'écoutait.
  */
 export function suivreThemeSysteme(): () => void {
   if (typeof matchMedia !== "function") return () => {};
@@ -102,6 +103,7 @@ export function suivreThemeSysteme(): () => void {
   const onChange = () => {
     if (lirePreferenceTheme() === "system") appliquerClasseEtMeta(media.matches);
   };
+  onChange();
   media.addEventListener("change", onChange);
   return () => media.removeEventListener("change", onChange);
 }

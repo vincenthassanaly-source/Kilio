@@ -107,6 +107,10 @@ describe("glossaire", () => {
     expect(rechercherTermes("fonds de roulement").map((t) => t.id).slice(0, 2)).toEqual(["fonds-de-roulement", "bfr"]);
   });
 
+  it("ne distingue pas « œ » de « oe »", () => {
+    expect(normaliser("Mise en œuvre")).toBe(normaliser("mise en oeuvre"));
+  });
+
   it("formate les taux sans décimale inutile", () => {
     expect(taux(0.4)).toBe("40 %");
     expect(taux(0.055)).toBe("5,5 %");

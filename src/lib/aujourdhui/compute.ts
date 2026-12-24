@@ -1,6 +1,6 @@
 import { differenceInCalendarDays } from "date-fns";
 import { getBlocInterval } from "@/lib/agenda/compute";
-import { heureToMinutes } from "@/app/(app)/agenda/date-utils";
+import { heureToMinutes } from "@/lib/date/heure";
 import { enHeure, enMinutes, plagesLibres, type Plage } from "@/lib/programme/disponibilites";
 import { parseISODate } from "@/lib/date/iso";
 import type { CreneauDuJour } from "@/lib/agenda/planning-travail";

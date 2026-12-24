@@ -18,4 +18,6 @@ export type PharmaSnapshot = {
   cartes: PharmaCarte[];
   /** ISO : moment de la lecture serveur (affiché quand on lit la copie locale). */
   genereLe: string;
+  /** Serveur injoignable : données de la dernière copie gardée sur le téléphone. */
+  copieLocale?: boolean;
 };

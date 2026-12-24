@@ -21,6 +21,7 @@ import {
 } from "@/lib/pharmacie/referentiel";
 import { styleClasse } from "@/lib/pharmacie/couleurClasse";
 import { IntrouvableCarte } from "../EtatSnapshot";
+import { AnnonceResultats } from "../AnnonceResultats";
 import { AvecReferentiel } from "./EtatReferentiel";
 import { GroupeRepliable, SectionRepliable } from "./Repliable";
 import { carteLien } from "../styles";
@@ -80,26 +81,23 @@ const ETIQUETTE_TYPE = { molecule: "Médicament", classe: "Classe", pathologie: 
 function Resultats({ snapshot, requete }: { snapshot: PharmaRefSnapshot; requete: string }) {
   const resultats = rechercherReferentiel(snapshot, requete);
 
-  if (resultats.length === 0) {
-    return (
-      <p className="text-body text-ink-2 [overflow-wrap:anywhere]" role="status">
-        Rien ne correspond à « {requete.trim()} ».
-      </p>
-    );
-  }
-
   return (
-    <ul className="flex flex-col gap-2" aria-label="Résultats de recherche">
-      {resultats.map((r) => (
-        <li key={`${r.type}-${r.id}`}>
-          <TransitionLink href={hrefResultat(r)} className={`${carteLien} flex flex-col gap-0.5`}>
-            <span className="text-micro font-semibold uppercase tracking-wide text-ink-3">{ETIQUETTE_TYPE[r.type]}</span>
-            <span className="text-body font-semibold text-ink [overflow-wrap:anywhere]">{r.titre}</span>
-            {r.detail && <span className="text-small text-ink-2">{r.detail}</span>}
-          </TransitionLink>
-        </li>
-      ))}
-    </ul>
+    <>
+      <AnnonceResultats nombre={resultats.length} vide={`Rien ne correspond à « ${requete.trim()} ».`} />
+      {resultats.length > 0 && (
+        <ul className="flex flex-col gap-2" aria-label="Résultats de recherche">
+          {resultats.map((r) => (
+            <li key={`${r.type}-${r.id}`}>
+              <TransitionLink href={hrefResultat(r)} className={`${carteLien} flex flex-col gap-0.5`}>
+                <span className="text-micro font-semibold uppercase tracking-wide text-ink-3">{ETIQUETTE_TYPE[r.type]}</span>
+                <span className="text-body font-semibold text-ink [overflow-wrap:anywhere]">{r.titre}</span>
+                {r.detail && <span className="text-small text-ink-2">{r.detail}</span>}
+              </TransitionLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { basculerTheme, choisirTheme, lirePreferenceTheme, THEME_COLOR_CLAIR, THEME_COLOR_SOMBRE, themeInitScript } from "./theme";
+import { basculerTheme, choisirTheme, lirePreferenceTheme, suivreThemeSysteme, THEME_COLOR_CLAIR, THEME_COLOR_SOMBRE, themeInitScript } from "./theme";
 
 function metaThemeColor() {
   const meta = document.createElement("meta");
@@ -86,6 +86,29 @@ describe("choisirTheme / lirePreferenceTheme", () => {
     expect(document.cookie).not.toContain("kilio-theme=");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(meta.getAttribute("content")).toBe(THEME_COLOR_SOMBRE);
+  });
+});
+
+describe("suivreThemeSysteme", () => {
+  function avecSystemeSombre(test: () => void) {
+    const original = window.matchMedia;
+    window.matchMedia = (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      test();
+    } finally {
+      window.matchMedia = original;
+    }
+  }
+
+  it("rattrape un changement du système survenu avant l'abonnement", () => {
+    avecSystemeSombre(() => suivreThemeSysteme());
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+  });
+
+  it("ne touche pas à un choix forcé", () => {
+    choisirTheme("light");
+    avecSystemeSombre(() => suivreThemeSysteme());
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 });
 

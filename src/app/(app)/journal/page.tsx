@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { getToday } from "../today";
 import { FeuilleChargement } from "./FeuilleChargement";
-import { FeuilleView } from "./FeuilleView";
+import { FeuilleCourante } from "./FeuilleCourante";
 import { VerrouGate } from "./VerrouGate";
 
 // Les Server Actions de la feuille s'exécutent avec la durée de cette page : la
@@ -14,7 +14,7 @@ async function FeuilleDuJour() {
   const jour = await getToday();
   return (
     <VerrouGate>
-      <FeuilleView key={jour} jour={jour} aujourdhui={jour} retour={{ href: "/plus", libelle: "Plus" }} />
+      <FeuilleCourante aujourdhui={jour} />
     </VerrouGate>
   );
 }

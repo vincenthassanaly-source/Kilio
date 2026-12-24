@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { input, primaryButton } from "@/lib/ui";
-import { ecrireBrouillon, lireBrouillon } from "./brouillonClavier";
+import { libelleJourDuMois } from "@/lib/vidage/jours";
+import { input, linkButton, primaryButton } from "@/lib/ui";
+import { TransitionLink } from "@/components/TransitionLink";
+import { autreJourAvecBrouillon, ecrireBrouillon, lireBrouillon } from "./brouillonClavier";
 
 type Props = {
   /** Jour de la feuille (`AAAA-MM-JJ`) : le brouillon en mémoire est rattaché à ce jour. */
@@ -20,6 +22,7 @@ type Props = {
 export function SaisieClavier({ jour, onAjouter }: Props) {
   const [valeur, setValeur] = useState(() => lireBrouillon(jour));
   const [enCours, setEnCours] = useState(false);
+  const [autreJour] = useState(() => autreJourAvecBrouillon(jour));
   const champ = useRef<HTMLTextAreaElement>(null);
   const bouton = useRef<HTMLButtonElement>(null);
 
@@ -29,9 +32,15 @@ export function SaisieClavier({ jour, onAjouter }: Props) {
   }
 
   async function ajouter() {
+    const envoye = valeur;
     setEnCours(true);
     try {
-      if (await onAjouter(valeur)) modifier("");
+      if (await onAjouter(envoye)) {
+        // Le champ reste modifiable pendant l'envoi : seul le texte parti est retiré, la suite tapée
+        // entre-temps reste. Modifié au milieu : on garde tout plutôt que de perdre la correction.
+        const courant = lireBrouillon(jour);
+        modifier(courant.startsWith(envoye) ? courant.slice(envoye.length).trimStart() : courant);
+      }
     } finally {
       setEnCours(false);
       // « Ajouter » s'est désactivé pendant l'envoi (et le reste, champ vidé) : le focus revient
@@ -71,6 +80,14 @@ export function SaisieClavier({ jour, onAjouter }: Props) {
       <p className="text-small leading-snug text-ink-2">
         Ton texte rejoint celui de la journée, avec l&apos;heure. Il n&apos;est gardé qu&apos;une fois « Ajouter » touché.
       </p>
+      {autreJour && (
+        <p className="text-small leading-snug text-ink-2">
+          Ta note du {libelleJourDuMois(autreJour)} n&apos;a pas encore été ajoutée.{" "}
+          <TransitionLink href={`/journal/${autreJour}`} className={linkButton}>
+            La reprendre
+          </TransitionLink>
+        </p>
+      )}
     </div>
   );
 }
