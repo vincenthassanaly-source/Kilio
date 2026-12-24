@@ -10,6 +10,9 @@ import { getToday } from "../today";
 import { RevueView } from "./RevueView";
 import { BackLink } from "@/components/BackLink";
 
+// Les actions de l'assistant IA attendent Gemini jusqu'à 30 s (même réglage que Documents et Journal).
+export const maxDuration = 60;
+
 // Shell serveur : tâches et événements préchargés puis hydratés côté client,
 // sur les mêmes clés que Aujourd'hui et l'Agenda (cocher ou reporter ici met
 // donc tout le reste à jour).

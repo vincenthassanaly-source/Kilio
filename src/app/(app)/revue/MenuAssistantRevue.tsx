@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
-import { showToast } from "@/components/toast/toast-store";
+import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { EtincelleIcon } from "@/components/EtincelleIcon";
+import { useBackClose } from "@/hooks/useBackClose";
 import { queryKeys } from "@/lib/query/keys";
 import { secondaryButton } from "@/lib/ui";
 import type { ModeAssistantRevue } from "./AssistantRevueModal";
@@ -30,9 +31,32 @@ const ACTIONS: { mode: ModeAssistantRevue; libelle: string; detail: string }[] =
  */
 export function MenuAssistantRevue({ peutReplanifier }: { peutReplanifier: boolean }) {
   const [deplie, setDeplie] = useState(false);
-  const [mode, setMode] = useState<ModeAssistantRevue | null>(null);
+  // `id` distingue chaque ouverture : la fin d'une replanification lancée dans une
+  // fenêtre déjà fermée ne doit pas fermer la suivante.
+  const [fenetre, setFenetre] = useState<{ mode: ModeAssistantRevue; id: number } | null>(null);
+  const ouverteRef = useRef<number | null>(null);
+  const compteurRef = useRef(0);
+  const boutonRef = useRef<HTMLButtonElement>(null);
   const idListe = useId();
   const queryClient = useQueryClient();
+
+  function ouvrir(mode: ModeAssistantRevue) {
+    // La liste se replie : le focus est posé sur le bouton qui reste à l'écran,
+    // c'est là que la fenêtre le rendra en se fermant.
+    boutonRef.current?.focus({ preventScroll: true });
+    setDeplie(false);
+    compteurRef.current += 1;
+    ouverteRef.current = compteurRef.current;
+    setFenetre({ mode, id: compteurRef.current });
+  }
+
+  function fermer() {
+    ouverteRef.current = null;
+    setFenetre(null);
+  }
+
+  // Retour (Android) ferme la fenêtre au lieu de quitter la Revue.
+  useBackClose(fenetre !== null, fermer);
 
   const actions = ACTIONS.filter((a) => a.mode !== "replanifier" || peutReplanifier);
 
@@ -41,6 +65,7 @@ export function MenuAssistantRevue({ peutReplanifier }: { peutReplanifier: boole
       <div className="flex flex-col gap-2">
         {/* Bouton secondaire après les étapes : la revue se lit d'abord, l'IA vient en complément. */}
         <button
+          ref={boutonRef}
           type="button"
           onClick={() => setDeplie((d) => !d)}
           aria-expanded={deplie}
@@ -68,10 +93,7 @@ export function MenuAssistantRevue({ peutReplanifier }: { peutReplanifier: boole
                 <button
                   type="button"
                   aria-haspopup="dialog"
-                  onClick={() => {
-                    setDeplie(false);
-                    setMode(action.mode);
-                  }}
+                  onClick={() => ouvrir(action.mode)}
                   className="flex min-h-11 w-full flex-col items-start gap-0.5 rounded-2xl border border-line bg-surface px-4 py-2.5 text-left transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-alt active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
                 >
                   <span className="text-body font-medium text-ink">{action.libelle}</span>
@@ -84,13 +106,18 @@ export function MenuAssistantRevue({ peutReplanifier }: { peutReplanifier: boole
       </div>
 
       <AnimatePresence>
-        {mode !== null && (
+        {fenetre !== null && (
           <AssistantRevueModal
-            key="assistant-revue"
-            mode={mode}
-            onClose={() => setMode(null)}
+            key={fenetre.id}
+            mode={fenetre.mode}
+            onClose={fermer}
+            onEchecApplication={(message) => {
+              // Une partie des tâches a pu être déplacée (ou la réponse perdue) : on relit.
+              void queryClient.invalidateQueries({ queryKey: queryKeys.taches });
+              if (ouverteRef.current !== fenetre.id) showErrorToast(message);
+            }}
             onApplied={(nb) => {
-              setMode(null);
+              if (ouverteRef.current === fenetre.id) fermer();
               void queryClient.invalidateQueries({ queryKey: queryKeys.taches });
               showToast(nb <= 1 ? "1 tâche replanifiée" : `${nb} tâches replanifiées`);
             }}

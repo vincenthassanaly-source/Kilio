@@ -45,8 +45,8 @@ export type EvenementPourIA = {
 };
 
 export type JourPourIA = JourSemaine<TachePourIA, EvenementPourIA> & {
-  /** Plages de travail du jour, ex. « 08:00-16:00 ». */
-  travail: string[];
+  /** Plages de travail du jour, ex. « 08:00-16:00 » ; `null` si le planning n'a pas pu être lu. */
+  travail: string[] | null;
 };
 
 export type PropositionReplanification = {
@@ -86,6 +86,15 @@ const CONSIGNE_DONNEES =
 
 function coupe(texte: string, max: number): string {
   return texte.length <= max ? texte : `${texte.slice(0, max - 1).trimEnd()}…`;
+}
+
+/**
+ * Retire la puce ou le numéro de liste en tête (« - », « • », « 1. », « 2) »),
+ * jamais un nombre qui fait partie de la phrase (« 12 tâches terminées »,
+ * « -0,6 kg », « 1.5 kg »).
+ */
+export function sansPuce(texte: string): string {
+  return texte.replace(/^(?:[-•*]+(?!\d)\s*)?(?:\d{1,2}[.)]\s+)?/, "");
 }
 
 /** Titre d'une tâche ou d'un événement, nettoyé et borné avant d'entrer dans une consigne. */
@@ -130,7 +139,8 @@ function ligneTache(t: TachePourIA, avecId = false): string {
 /** Une ligne par jour : travail, rendez-vous, tâches, charge. */
 export function ligneJour(jour: JourPourIA, avecIds = false): string {
   const morceaux = [
-    jour.travail.length > 0 ? `travail ${jour.travail.join(" et ")}` : "pas de travail",
+    // Planning illisible : ne rien dire, plutôt qu'affirmer « pas de travail ».
+    jour.travail === null ? null : jour.travail.length > 0 ? `travail ${jour.travail.join(" et ")}` : "pas de travail",
     jour.evenements.length > 0 ? `rendez-vous : ${jour.evenements.map(ligneEvenement).join(" ; ")}` : null,
     jour.taches.length > 0 ? `tâches : ${jour.taches.map((t) => ligneTache(t, avecIds)).join(" ; ")}` : null,
     `charge estimée ${dureeCourte(jour.minutesTaches + jour.minutesEvenements)}${jour.charge ? " (journée chargée)" : ""}`,
@@ -206,7 +216,7 @@ export function lireSynthese(brut: unknown): SyntheseRevue | null {
   const { resume, points } = brut as Record<string, unknown>;
   const resumeNet = coupe(nettoyerTexte(resume), RESUME_MAX);
   const pointsNets = (Array.isArray(points) ? points : [])
-    .map((p) => nettoyerTexte(p).replace(/^[-•*]\s*/, ""))
+    .map((p) => sansPuce(nettoyerTexte(p)))
     .filter((p) => p !== "")
     .slice(0, POINTS_MAX)
     .map((p) => coupe(p, POINT_MAX));

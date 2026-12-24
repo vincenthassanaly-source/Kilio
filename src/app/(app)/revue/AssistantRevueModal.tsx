@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@/app/actions/revue-assistant";
 import { Modal } from "@/components/Modal";
 import { Skeleton } from "@/components/skeletons/Skeleton";
-import { runAction } from "@/lib/actions/runAction";
+import { MESSAGE_HORS_LIGNE, runAction } from "@/lib/actions/runAction";
 import { parseISODate } from "@/lib/date/iso";
 import type { AnalyseSemaine } from "@/lib/revue/analyse";
 import type { PropositionReplanification, SyntheseRevue } from "@/lib/revue/assistant";
@@ -40,6 +40,11 @@ const MESSAGES_CHARGEMENT: Record<ModeAssistantRevue, string> = {
   replanifier: "Gemini cherche de nouvelles dates…",
   semaine: "Gemini croise tes tâches, habitudes, santé et notes…",
 };
+
+/** Le message commun parle d'enregistrement ; ici, rien n'était à enregistrer. */
+function messageLecture(erreur: string): string {
+  return erreur === MESSAGE_HORS_LIGNE ? "Pas de connexion : l'assistant a besoin du réseau. Réessaie une fois en ligne." : erreur;
+}
 
 function Squelette() {
   return (
@@ -138,13 +143,19 @@ export function AssistantRevueModal({
   mode,
   onClose,
   onApplied,
+  onEchecApplication,
 }: {
   mode: ModeAssistantRevue;
   onClose: () => void;
   onApplied: (nb: number) => void;
+  /** L'écriture a échoué, peut-être en partie : à l'appelant de relire les tâches. */
+  onEchecApplication: (message: string) => void;
 }) {
   const [etat, setEtat] = useState<Etat>({ phase: "chargement", regeneration: false });
   const [erreurApplication, setErreurApplication] = useState<string | null>(null);
+  const contenuRef = useRef<HTMLDivElement>(null);
+  // Le bouton touché disparaît ou se désactive : le focus reste dans la fenêtre.
+  const garderFocus = () => contenuRef.current?.focus({ preventScroll: true });
 
   function lire(regenerer: boolean): Promise<Etat> {
     const erreur = "L'assistant n'a pas pu répondre. Réessaie.";
@@ -153,16 +164,16 @@ export function AssistantRevueModal({
         (r): Etat =>
           r.ok
             ? { phase: "replanification", propositions: r.data.propositions }
-            : { phase: "erreur", message: r.error }
+            : { phase: "erreur", message: messageLecture(r.error) }
       );
     }
     if (mode === "semaine") {
       return runAction(() => analyserSemaine(regenerer), { silencieux: true, erreur }).then(
-        (r): Etat => (r.ok ? { phase: "analyse", analyse: r.data } : { phase: "erreur", message: r.error })
+        (r): Etat => (r.ok ? { phase: "analyse", analyse: r.data } : { phase: "erreur", message: messageLecture(r.error) })
       );
     }
     return runAction(() => synthetiserRevue(mode, regenerer), { silencieux: true, erreur }).then(
-      (r): Etat => (r.ok ? { phase: "synthese", synthese: r.data } : { phase: "erreur", message: r.error })
+      (r): Etat => (r.ok ? { phase: "synthese", synthese: r.data } : { phase: "erreur", message: messageLecture(r.error) })
     );
   }
 
@@ -180,14 +191,18 @@ export function AssistantRevueModal({
   }, []);
 
   function relancer() {
+    garderFocus();
     setErreurApplication(null);
     setEtat({ phase: "chargement", regeneration: true });
     void lire(true).then(setEtat);
   }
 
-  function appliquer(choisies: PropositionReplanification[]) {
+  // La liste entière reste affichée pendant l'écriture et après un échec : les
+  // propositions décochées ne sont pas perdues.
+  function appliquer(propositions: PropositionReplanification[], choisies: PropositionReplanification[]) {
+    garderFocus();
     setErreurApplication(null);
-    setEtat({ phase: "application", propositions: choisies });
+    setEtat({ phase: "application", propositions });
     void runAction(() => appliquerReplanification(choisies.map((p) => ({ id: p.id, echeance: p.nouvelle }))), {
       silencieux: true,
       erreur: "La replanification n'a pas pu être appliquée. Réessaie.",
@@ -197,7 +212,8 @@ export function AssistantRevueModal({
         return;
       }
       setErreurApplication(r.error);
-      setEtat({ phase: "replanification", propositions: choisies });
+      setEtat({ phase: "replanification", propositions });
+      onEchecApplication(r.error);
     });
   }
 
@@ -205,7 +221,7 @@ export function AssistantRevueModal({
 
   return (
     <Modal title={TITRES[mode]} onClose={onClose}>
-      <div className="flex flex-col gap-4">
+      <div ref={contenuRef} tabIndex={-1} className="flex flex-col gap-4 outline-none">
         <div aria-live="polite" aria-busy={enCours} className="flex flex-col gap-4">
           {etat.phase === "chargement" && (
             <div className="flex flex-col gap-3">
@@ -264,10 +280,9 @@ export function AssistantRevueModal({
 
           {(etat.phase === "replanification" || etat.phase === "application") && (
             <ListeReplanification
-              key={etat.propositions.map((p) => p.id).join(",")}
               propositions={etat.propositions}
               occupe={etat.phase === "application"}
-              onAppliquer={appliquer}
+              onAppliquer={(choisies) => appliquer(etat.propositions, choisies)}
             />
           )}
 
