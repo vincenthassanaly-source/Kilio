@@ -257,6 +257,13 @@ export async function appliquerReorganisationCollections(
     return true;
   }
 
+  // Lus avant toute écriture : un échec ici ne laisse pas de collection vide derrière lui.
+  const { data: courants, error: elementsError } = await supabase
+    .from("collection_items")
+    .select("id, collection_id, ordre")
+    .in("id", moves.map((m) => m.id));
+  if (elementsError) return fail("La réorganisation n'a pas pu être appliquée. Réessaie.");
+
   // 1. Collections à créer (nouveaux noms), seulement s'il y a des éléments à y mettre.
   const nouvellesParNom = new Map<string, string>();
   let rangCollection = Math.max(-1, ...[...collections.values()].map((c) => c.ordre)) + 1;
@@ -288,11 +295,6 @@ export async function appliquerReorganisationCollections(
   }
 
   // 2. Déplacements d'éléments.
-  const { data: courants, error: elementsError } = await supabase
-    .from("collection_items")
-    .select("id, collection_id, ordre")
-    .in("id", moves.map((m) => m.id));
-  if (elementsError) return fail("La réorganisation n'a pas pu être appliquée. Réessaie.");
   const actuels = new Map((courants ?? []).map((e) => [e.id, e]));
   for (const { id, versId, versNom } of moves) {
     const courant = actuels.get(id);
@@ -333,6 +335,16 @@ export async function appliquerReorganisationCollections(
     }
     if (!tousDeplaces) {
       echoue("des éléments n'ont pas pu être déplacés : la collection est conservée");
+      continue;
+    }
+    // Supprimer la source efface ce qu'elle contient encore (lecture plafonnée à
+    // 1000 lignes, photo ajoutée entre-temps) : on ne le fait que si elle est vide.
+    const { count: restants, error: compteError } = await supabase
+      .from("collection_items")
+      .select("id", { count: "exact", head: true })
+      .eq("collection_id", deId);
+    if (compteError || restants !== 0) {
+      echoue("la collection contient encore des éléments : elle est conservée");
       continue;
     }
     const { error: suppressionError } = await supabase.from("collections").delete().eq("id", deId);
@@ -403,10 +415,14 @@ export async function annulerReorganisationCollections(
   let incomplet = false;
 
   // Collections supprimées par une fusion : recréées avec leur identifiant, avant d'y remettre les éléments.
+  // Nouvel essai après une coupure : celles déjà recréées sont laissées telles quelles.
   if (supprimees.length > 0) {
-    const { error } = await supabase
+    const { data: presentes } = await supabase.from("collections").select("id").in("id", supprimees.map((s) => s.id));
+    const dejaLa = new Set((presentes ?? []).map((c) => c.id));
+    const aRecreer = supprimees.filter((s) => !dejaLa.has(s.id));
+    const { error } = aRecreer.length === 0 ? { error: null } : await supabase
       .from("collections")
-      .insert(supprimees.map((s) => ({ id: s.id, nom: nettoyerTexte(s.nom).slice(0, NOM_COLLECTION_MAX), ordre: s.ordre })));
+      .insert(aRecreer.map((s) => ({ id: s.id, nom: nettoyerTexte(s.nom).slice(0, NOM_COLLECTION_MAX), ordre: s.ordre })));
     if (error) return fail("Les collections fusionnées n'ont pas pu être recréées.");
   }
   for (const { id, deId, ordre } of anciens) {

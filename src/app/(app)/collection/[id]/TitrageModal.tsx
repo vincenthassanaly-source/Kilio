@@ -158,6 +158,8 @@ export function TitrageModal({
       { silencieux: true }
     );
     if (!resultat.ok) {
+      // Fenêtre refermée entre-temps : l'échec s'affiche en bas de l'écran.
+      if (arret.current) showErrorToast(resultat.error);
       setErreurApplication(resultat.error);
       setEtape("apercu");
       return;
@@ -167,7 +169,7 @@ export function TitrageModal({
     queryClient.invalidateQueries({ queryKey: queryKeys.collections });
     if (echecs > 0) showErrorToast(`${pluriel(echecs, "élément")} n'${echecs > 1 ? "ont" : "a"} pas pu être décrit${echecs > 1 ? "s" : ""}.`);
     if (appliques > 0) showToast(`${pluriel(appliques, "élément")} décrit${appliques > 1 ? "s" : ""}`);
-    onClose();
+    if (!arret.current) onClose();
   }
 
   return (

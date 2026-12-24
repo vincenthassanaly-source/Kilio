@@ -9,6 +9,7 @@ import { useMasques } from "@/lib/actions/elementsMasques";
 import { CollectionMosaic, PhotoPlaceholderIcon } from "./CollectionMosaic";
 import { AddCollectionToggle } from "./AddCollectionToggle";
 import { ReorganiserCollectionsModal } from "./ReorganiserCollectionsModal";
+import { AttenteReseau } from "./AttenteReseau";
 import { CollectionsSkeleton } from "./GrilleSkeleton";
 import { EtincelleIcon } from "@/components/EtincelleIcon";
 import { TransitionLink } from "@/components/TransitionLink";
@@ -60,7 +61,7 @@ function CollectionsMosaic({ collections }: { collections: CollectionAvecApercu[
 
 export function CollectionsGrid() {
   const queryClient = useQueryClient();
-  const { data: collections, isLoading, isError, isRefetchError, refetch } = useQuery({
+  const { data: collections, isLoading, isPaused, isError, isRefetchError, refetch } = useQuery({
     queryKey: queryKeys.collections,
     queryFn: getCollectionsAvecApercu,
   });
@@ -77,7 +78,7 @@ export function CollectionsGrid() {
   }, [isRefetchError]);
 
   function invalidate() {
-    queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+    return queryClient.invalidateQueries({ queryKey: queryKeys.collections });
   }
 
   return (
@@ -98,6 +99,8 @@ export function CollectionsGrid() {
         {reorganiser && <ReorganiserCollectionsModal onClose={() => setReorganiser(false)} />}
         {isLoading ? (
           <CollectionsSkeleton />
+        ) : isPaused && !collections ? (
+          <AttenteReseau />
         ) : isError && !collections ? (
           <ErrorInline message="Impossible de charger les collections." retry={() => refetch()} />
         ) : (

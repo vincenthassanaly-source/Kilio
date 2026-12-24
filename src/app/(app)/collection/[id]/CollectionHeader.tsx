@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { deleteCollection, renameCollection } from "@/app/actions/collections";
+import { deleteCollection, renameCollection, type CollectionAvecApercu, type CollectionAvecPhotos } from "@/app/actions/collections";
 import { queryKeys } from "@/lib/query/keys";
 import { runAction } from "@/lib/actions/runAction";
 import { useBackClose } from "@/hooks/useBackClose";
@@ -24,6 +24,14 @@ export function CollectionHeader({ collection }: { collection: Tables<"collectio
   // silencieusement la saisie en cours (CLICK-PATH-604).
   useBackClose(editing, () => setEditing(false));
 
+  // Le formulaire refermé emporte le focus : il revient sur « Renommer ».
+  const renommerRef = useRef<HTMLButtonElement>(null);
+  const etaitEnEdition = useRef(false);
+  useEffect(() => {
+    if (etaitEnEdition.current && !editing) renommerRef.current?.focus();
+    etaitEnEdition.current = editing;
+  }, [editing]);
+
   function handleRename(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = nom.trim();
@@ -39,6 +47,11 @@ export function CollectionHeader({ collection }: { collection: Tables<"collectio
         onError: setError,
       });
       if (!res.ok) return;
+      // Le nouveau nom s'affiche tout de suite, sans repasser par l'ancien pendant la relecture.
+      queryClient.setQueryData<CollectionAvecPhotos | null>(queryKeys.collection(collection.id), (c) => c && { ...c, nom: trimmed });
+      queryClient.setQueryData<CollectionAvecApercu[]>(queryKeys.collections, (liste) =>
+        liste?.map((c) => (c.id === collection.id ? { ...c, nom: trimmed } : c))
+      );
       queryClient.invalidateQueries({ queryKey: queryKeys.collection(collection.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.collections });
       setEditing(false);
@@ -99,6 +112,7 @@ export function CollectionHeader({ collection }: { collection: Tables<"collectio
           </h1>
           <div className="flex gap-2">
             <button
+              ref={renommerRef}
               type="button"
               onClick={() => {
                 // Repart du nom actuel, pas d'un brouillon abandonné ou périmé.

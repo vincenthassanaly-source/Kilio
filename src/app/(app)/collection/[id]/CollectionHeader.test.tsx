@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CollectionHeader } from "./CollectionHeader";
 import { deleteCollection, renameCollection } from "@/app/actions/collections";
 import { dismissToast, getToasts } from "@/components/toast/toast-store";
+import { queryKeys } from "@/lib/query/keys";
 import { reafficherElement } from "@/lib/actions/elementsMasques";
 import type { Tables } from "@/lib/supabase/types";
 import type { ComponentProps } from "react";
@@ -85,6 +86,27 @@ describe("CollectionHeader - renommage et suppression", () => {
 
     expect(await screen.findByText("Le renommage a échoué. Réessaie.")).toBeInTheDocument();
     expect(screen.queryByText(/Server Components/)).not.toBeInTheDocument();
+  });
+
+  it("affiche le nouveau nom dans la liste et le détail sans attendre la relecture, et rend le focus", async () => {
+    vi.mocked(renameCollection).mockResolvedValueOnce({ ok: true, data: undefined });
+    const client = new QueryClient();
+    client.setQueryData(queryKeys.collections, [{ ...makeCollection(), photos_apercu: [], nb_photos: 0 }]);
+    client.setQueryData(queryKeys.collection("col-1"), { ...makeCollection(), photos: [] });
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={client}>
+        <CollectionHeader collection={makeCollection()} />
+      </QueryClientProvider>
+    );
+
+    await user.click(screen.getByRole("button", { name: "Renommer" }));
+    await user.type(screen.getByLabelText("Nom de la collection"), " 2");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Renommer" })).toHaveFocus());
+    expect(client.getQueryData(queryKeys.collections)).toMatchObject([{ nom: "Vacances 2" }]);
+    expect(client.getQueryData(queryKeys.collection("col-1"))).toMatchObject({ nom: "Vacances 2" });
   });
 
   it("repart du nom actuel quand on rouvre le renommage", async () => {
