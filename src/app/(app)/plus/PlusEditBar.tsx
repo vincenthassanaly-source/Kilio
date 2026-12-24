@@ -20,13 +20,20 @@ export function PlusEditBar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule lecture, à l'arrivée sur Plus
   }, []);
 
+  // Le bouton disparaît avec le focus : au clavier, on repart de la première
+  // tuile plutôt que du haut de la page (sans anneau visible après un toucher).
+  function terminer() {
+    exitEditing();
+    document.querySelector<HTMLElement>("a[data-nav-edit-tile]")?.focus({ preventScroll: true });
+  }
+
   return (
     <AnimatePresence>
       {isEditing ? (
         <motion.button
           type="button"
           data-nav-edit-exit
-          onClick={exitEditing}
+          onClick={terminer}
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.9 }}
