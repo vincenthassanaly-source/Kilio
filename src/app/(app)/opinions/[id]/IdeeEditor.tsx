@@ -2,8 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { format } from "date-fns";
-import { fr } from "date-fns/locale";
+import { formatFr } from "@/lib/date/format-fr";
 import {
   changerStatutIdee,
   modifierIdee,
@@ -54,7 +53,7 @@ function resumeScores(version: VersionIdee): string {
 }
 
 function dateVersion(iso: string): string {
-  return format(new Date(iso), "d MMMM yyyy 'à' HH'h'mm", { locale: fr });
+  return formatFr(new Date(iso), "d MMMM yyyy 'à' HH'h'mm");
 }
 
 function champsDe(idee: IdeeAvecVersions): ChampsIdee {

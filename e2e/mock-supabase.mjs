@@ -366,6 +366,13 @@ function withRelations(table, rows, select) {
   });
 }
 
+// Champs JSON extraits par la requête (`alias:colonne->cle`), comme PostgREST.
+function withCheminsJson(rows, select) {
+  const chemins = [...(select ?? "").matchAll(/(\w+):(\w+)->(\w+)/g)];
+  if (chemins.length === 0) return rows;
+  return rows.map((row) => ({ ...row, ...Object.fromEntries(chemins.map(([, alias, col, cle]) => [alias, row[col]?.[cle] ?? null])) }));
+}
+
 const initialFixtures = JSON.parse(JSON.stringify(fixtures));
 
 // « Aujourd'hui » à Paris, comme aujourdhuiParis() (src/lib/date/paris.ts) côté
@@ -694,7 +701,7 @@ const server = http.createServer(async (req, res) => {
     // Comme PostgREST, 1000 lignes au plus par réponse, sans erreur au-delà.
     result = rows.slice(offset, offset + Math.min(Number.isFinite(limit) ? limit : MAX_LIGNES, MAX_LIGNES));
     // Les lignes jointes portent aussi des jetons de date : withToday s'applique après la jointure.
-    result = withToday(withRelations(table, result, params.get("select")));
+    result = withToday(withCheminsJson(withRelations(table, result, params.get("select")), params.get("select")));
   } else {
     writes.push({ method: req.method, table, query: url.search, body });
     const rows = materialize(table);

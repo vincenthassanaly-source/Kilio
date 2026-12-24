@@ -52,15 +52,12 @@ export async function getIdee(id: string): Promise<IdeeAvecVersions | null> {
   if (!estUuid(id)) return null;
   const supabase = createAdminClient();
 
-  const { data: ligne, error } = await supabase.from("opinions_idees").select("*").eq("id", id).maybeSingle();
+  const [{ data: ligne, error }, { data: versions, error: erreurVersions }] = await Promise.all([
+    supabase.from("opinions_idees").select("*").eq("id", id).maybeSingle(),
+    supabase.from("opinions_versions").select("*").eq("idee_id", id).order("created_at", { ascending: false }),
+  ]);
   if (error) throw new Error(error.message);
   if (!ligne) return null;
-
-  const { data: versions, error: erreurVersions } = await supabase
-    .from("opinions_versions")
-    .select("*")
-    .eq("idee_id", id)
-    .order("created_at", { ascending: false });
   if (erreurVersions) throw new Error(erreurVersions.message);
 
   let origine: OrigineIdee | null = null;

@@ -221,12 +221,14 @@ const ORDRE_SECTIONS: readonly IdSection[] = ["populaires", "recents"];
  * l'année. Les films déjà vus ne sont jamais proposés, et un film n'apparaît que dans une seule rangée. */
 export async function getSuggestions(media: Media): Promise<ActionResult<ResultatSuggestions>> {
   if (!estMedia(media)) return fail(MEDIA_INVALIDE);
-  const plateformes = await lirePlateformes();
+  const [plateformes, vus] = await Promise.all([
+    lirePlateformes(),
+    createAdminClient().from("films_watchlist").select("tmdb_id").eq("media", media).eq("statut", "vu"),
+  ]);
   if (!plateformes.ok) return fail(plateformes.error);
   const ids = plateformes.data.map((p) => p.id);
   if (ids.length === 0) return ok({ sections: [], plateformesChoisies: false });
 
-  const vus = await createAdminClient().from("films_watchlist").select("tmdb_id").eq("media", media).eq("statut", "vu");
   if (vus.error) return fail(messageBase(vus.error));
   const exclus = new Set(vus.data.map((l) => l.tmdb_id));
 
