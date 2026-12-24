@@ -6,6 +6,7 @@ import { analyserDocumentVrac, appliquerTriVrac } from "@/app/actions/documents-
 import type { DocumentAvecFichiers } from "@/app/actions/documents";
 import { Modal } from "@/components/Modal";
 import { showErrorToast, showToast } from "@/components/toast/toast-store";
+import { estHorsLigne, messageLecture } from "@/lib/documents/messages";
 import { runAction } from "@/lib/actions/runAction";
 import { CATEGORIE_MAX, NOM_MAX, cleTitre, type DoublonDetecte } from "@/lib/documents/tri";
 import { errorText, input, primaryButton, secondaryButton } from "@/lib/ui";
@@ -21,6 +22,8 @@ type Ligne = {
   coche: boolean;
   /** Analyse impossible : le document reste en vrac. */
   erreur: string | null;
+  /** Analyse interrompue (réseau, quota) et non refusée : le prochain tri reprend ce document. */
+  aReprendre?: boolean;
   /** Même fichier ou même titre qu'un document existant : décoché par défaut. */
   doublon: DoublonDetecte | null;
 };
@@ -102,9 +105,14 @@ export function TriVracModal({
           });
           if (annule || arret.current) return;
           if (!resultat.ok) {
-            resultats.push(echec(document, resultat.error));
+            const coupure = estHorsLigne(resultat.error);
+            resultats.push({ ...echec(document, messageLecture(resultat.error)), aReprendre: coupure });
+            if (coupure) {
+              setAvertissement("Connexion perdue : les documents restants n'ont pas été analysés. Relance le tri une fois en ligne.");
+              stop = true;
+            }
           } else if (resultat.data.statut === "echec") {
-            resultats.push(echec(document, resultat.data.erreur));
+            resultats.push({ ...echec(document, resultat.data.erreur), aReprendre: resultat.data.quota });
             if (resultat.data.quota) {
               setAvertissement("Quota Gemini atteint : les documents restants n'ont pas été analysés. Relance le tri plus tard.");
               stop = true;
@@ -167,10 +175,15 @@ export function TriVracModal({
   const aAppliquer = lignes.filter((l) => l.coche && !l.erreur);
   const nomsVides = aAppliquer.some((l) => l.nom.trim() === "");
 
+  /** Restés en vrac par choix ou par refus : le prochain tri passe aux suivants. */
+  function signalerRestes() {
+    const restes = lignes.filter((l) => (!l.coche || l.erreur) && !l.aReprendre).map((l) => l.id);
+    if (restes.length > 0) onIgnores(restes);
+  }
+
   function fermer() {
     arret.current = true;
-    const restes = lignes.filter((l) => !l.coche || l.erreur).map((l) => l.id);
-    if (restes.length > 0) onIgnores(restes);
+    signalerRestes();
     onClose();
   }
 
@@ -187,8 +200,7 @@ export function TriVracModal({
       return;
     }
     const { appliques, echecs, raison } = resultat.data;
-    const restes = lignes.filter((l) => !l.coche || l.erreur).map((l) => l.id);
-    if (restes.length > 0) onIgnores(restes);
+    signalerRestes();
     if (echecs > 0) {
       showErrorToast(
         `${pluriel(echecs, "document")} n'${echecs > 1 ? "ont" : "a"} pas pu être trié${echecs > 1 ? "s" : ""}${raison ? ` (${raison})` : ""}.`

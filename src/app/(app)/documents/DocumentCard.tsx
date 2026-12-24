@@ -7,6 +7,7 @@ import { enregistrerApercuPdf, type DocumentAvecFichiers } from "@/app/actions/d
 import { genererApercuPdf } from "@/lib/pdf/apercuPdf";
 import { TransitionLink } from "@/components/TransitionLink";
 import { nameTextComplet, pillTag } from "@/lib/ui";
+import { useMasques } from "@/lib/actions/elementsMasques";
 import { runAction } from "@/lib/actions/runAction";
 
 // Une tentative par fichier et par chargement de page : un PDF dont le rendu
@@ -52,7 +53,8 @@ export function DocumentCard({
 }) {
   // Rattrapage : un PDF ajouté avant les aperçus (ou dont le rendu avait
   // échoué) reçoit le sien à l'affichage de la liste.
-  const premier = document.fichiers[0] ?? null;
+  const fichiersMasques = useMasques("document-fichier");
+  const premier = document.fichiers.find((f) => !fichiersMasques.has(f.id)) ?? null;
   const rattrapageId = premier?.fichier_type === "pdf" && !premier.apercu_url ? premier.id : null;
   const rattrapageUrl = rattrapageId ? premier!.url : null;
   useEffect(() => {

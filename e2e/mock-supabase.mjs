@@ -341,6 +341,10 @@ const RELATIONS = {
         .filter((p) => p.parti_id === r.id)
         .map((p) => ({ ...p, opinions_propositions: (fixtures.opinions_propositions ?? []).filter((x) => x.programme_id === p.id) })),
   },
+  documents: {
+    document_fichiers: (r) =>
+      (fixtures.document_fichiers ?? []).filter((f) => f.document_id === r.id).sort((a, b) => a.ordre - b.ordre),
+  },
   collections: {
     collection_items: (r) => (fixtures.collection_items ?? []).filter((i) => i.collection_id === r.id),
   },
@@ -498,6 +502,8 @@ const DEFAUTS = {
   habitudes: { actif: true, archivee_le: null },
   courses_items: { coche: false, termine_le: null },
   menus_repas: { mange: false, journal_repas_id: null },
+  documents: { en_vrac: false, categorie: null, notes: null },
+  document_fichiers: { role: null, apercu_url: null, empreinte: null },
 };
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 function applyFilters(rows, params) {
@@ -616,6 +622,11 @@ function officineRpc(nom, a) {
   return null;
 }
 
+const stockage = new Set();
+async function lireOctets(req) {
+  for await (const morceau of req) void morceau;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
 
@@ -624,11 +635,32 @@ const server = http.createServer(async (req, res) => {
     for (const key of Object.keys(fixtures)) delete fixtures[key];
     Object.assign(fixtures, JSON.parse(JSON.stringify(initialFixtures)));
     writes.length = 0;
+    stockage.clear();
     res.writeHead(204).end();
     return;
   }
   if (url.pathname === "/__writes") {
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(writes));
+    return;
+  }
+
+  // Stockage de fichiers (bucket public) : envoi, lecture, suppression, en mémoire.
+  const objet = url.pathname.match(/^\/storage\/v1\/object\/(public\/)?([^/]+)(?:\/(.+))?$/);
+  if (objet) {
+    const [, , bucket, chemin] = objet;
+    if (req.method === "POST") {
+      await lireOctets(req);
+      stockage.add(`${bucket}/${chemin}`);
+      send(res, 200, { Id: randomUUID(), Key: `${bucket}/${chemin}` });
+    } else if (req.method === "DELETE") {
+      const { prefixes = [] } = (await readBody(req)) ?? {};
+      for (const p of prefixes) stockage.delete(`${bucket}/${p}`);
+      send(res, 200, []);
+    } else send(res, 404, { message: "contenu non conservé" });
+    return;
+  }
+  if (url.pathname === "/__stockage") {
+    send(res, 200, [...stockage]);
     return;
   }
 
@@ -687,6 +719,11 @@ const server = http.createServer(async (req, res) => {
       // fusionne sur `id` quand la ligne en fournit un.
       const conflict =
         params.get("on_conflict")?.split(",") ?? (/merge-duplicates/.test(req.headers.prefer ?? "") ? ["id"] : undefined);
+      // Clé primaire déjà prise, hors upsert : 409 / 23505, comme Postgres.
+      if (!conflict && inserted.some((row) => rows.some((r) => r.id === row.id))) {
+        send(res, 409, { code: "23505", details: null, hint: null, message: "duplicate key value violates unique constraint" });
+        return;
+      }
       result = [];
       for (const row of inserted) {
         const existing = conflict ? rows.findIndex((r) => conflict.every((c) => String(r[c]) === String(row[c]))) : -1;

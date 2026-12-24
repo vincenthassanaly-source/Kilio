@@ -39,7 +39,7 @@ describe("BoutonDescription", () => {
     // Même gabarit que « Remettre en vrac » : 36 px avec une zone de toucher de 44 px.
     expect(bouton.className).toContain("h-9");
     expect(bouton.className).toContain("w-9");
-    expect(bouton.className).toContain("after:-inset-1");
+    expect(bouton.className).toContain("after:-inset-[5px]");
   });
 
   it("ouvre une fenêtre avec le résumé et les puces", async () => {
@@ -78,7 +78,28 @@ describe("BoutonDescription", () => {
     fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
 
     expect(await screen.findByText("Enfin.")).toBeInTheDocument();
-    expect(etat.obtenir).toHaveBeenLastCalledWith(ID, true);
+    // Simple nouvelle lecture : une description déjà enregistrée n'est pas réécrite.
+    expect(etat.obtenir).toHaveBeenLastCalledWith(ID, false);
+  });
+
+  it("garde la description affichée quand « Régénérer » échoue", async () => {
+    etat.obtenir.mockResolvedValueOnce({ ok: true, data: { resume: "Première.", points: [], partiel: false } });
+    render(<BoutonDescription document={document(1)} />);
+    fireEvent.click(screen.getByRole("button", { name: /Description de/ }));
+    await screen.findByText("Première.");
+
+    etat.obtenir.mockResolvedValueOnce({ ok: false, error: "Quota atteint." });
+    fireEvent.click(screen.getByRole("button", { name: "Régénérer" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Quota atteint.");
+    expect(screen.getByText("Première.")).toBeInTheDocument();
+  });
+
+  it("sans réseau, ne parle pas d'enregistrement", async () => {
+    etat.obtenir.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<BoutonDescription document={document(1)} />);
+    fireEvent.click(screen.getByRole("button", { name: /Description de/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Pas de connexion. Réessaie une fois en ligne.");
   });
 
   it("régénère à la demande", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   creerCategorie,
@@ -9,11 +9,12 @@ import {
   supprimerCategorie,
   type CategorieAvecCompte,
 } from "@/app/actions/documents-categories";
+import { useBackClose } from "@/hooks/useBackClose";
 import { runAction } from "@/lib/actions/runAction";
 import type { ActionResult } from "@/lib/actions/result";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { useMasques } from "@/lib/actions/elementsMasques";
-import { CATEGORIE_MAX } from "@/lib/documents/tri";
+import { CATEGORIE_MAX, nettoyerTexte } from "@/lib/documents/tri";
 import { MenuActions, type ActionMenu } from "@/components/MenuActions";
 import {
   card,
@@ -50,7 +51,8 @@ function AjoutCategorie() {
     setErreur(null);
     startTransition(async () => {
       const resultat = await runAction(() => creerCategorie(nom), { silencieux: true });
-      if (resultat.ok) setNom("");
+      // Un autre nom tapé pendant l'envoi n'est pas effacé.
+      if (resultat.ok) setNom((courant) => (courant === nom ? "" : courant));
       else setErreur(resultat.error);
     });
   }
@@ -89,7 +91,16 @@ function AjoutCategorie() {
 function LigneCategorie({ categorie, autres }: { categorie: CategorieAvecCompte; autres: CategorieAvecCompte[] }) {
   const [mode, setMode] = useState<"lecture" | "renommer" | "fusionner">("lecture");
   const [nom, setNom] = useState(categorie.nom);
-  const [cible, setCible] = useState(autres[0]?.id ?? "");
+  // Nom changé ailleurs (autre appareil, autre onglet) : la ligne suit.
+  const [nomServeur, setNomServeur] = useState(categorie.nom);
+  if (categorie.nom !== nomServeur) {
+    setNomServeur(categorie.nom);
+    if (mode !== "renommer") setNom(categorie.nom);
+  }
+  // Cible choisie, sinon la première : calculée à chaque affichage, car la liste
+  // change (catégorie ajoutée ou supprimée) pendant que la ligne reste en place.
+  const [cibleChoisie, setCible] = useState<string | null>(null);
+  const cible = autres.some((c) => c.id === cibleChoisie) ? cibleChoisie! : (autres[0]?.id ?? "");
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
 
@@ -101,6 +112,21 @@ function LigneCategorie({ categorie, autres }: { categorie: CategorieAvecCompte;
       else setErreur(resultat.error);
     });
   }
+
+  function fermer() {
+    setNom(categorie.nom);
+    setErreur(null);
+    setMode("lecture");
+  }
+  useBackClose(mode !== "lecture", fermer);
+
+  // Le formulaire disparaît avec son bouton : le focus revient à la ligne.
+  const lienRef = useRef<HTMLAnchorElement>(null);
+  const modePrecedent = useRef(mode);
+  useEffect(() => {
+    if (mode === "lecture" && modePrecedent.current !== "lecture") lienRef.current?.focus();
+    modePrecedent.current = mode;
+  }, [mode]);
 
   // Suppression différée : la catégorie disparaît tout de suite, « Annuler » la
   // ramène pendant le délai du toast. Les documents qui la portent ne sont
@@ -127,7 +153,12 @@ function LigneCategorie({ categorie, autres }: { categorie: CategorieAvecCompte;
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (nom.trim()) executer(() => renommerCategorie(categorie.id, nom), () => setMode("lecture"));
+            if (nom.trim())
+              executer(() => renommerCategorie(categorie.id, nom), () => {
+                // Même nettoyage que le serveur : le lien de la ligne porte ce nom.
+                setNom(nettoyerTexte(nom));
+                setMode("lecture");
+              });
           }}
           className="flex flex-col gap-2"
         >
@@ -145,11 +176,7 @@ function LigneCategorie({ categorie, autres }: { categorie: CategorieAvecCompte;
             </button>
             <button
               type="button"
-              onClick={() => {
-                setNom(categorie.nom);
-                setErreur(null);
-                setMode("lecture");
-              }}
+              onClick={fermer}
               className={textButton}
             >
               Annuler
@@ -181,6 +208,7 @@ function LigneCategorie({ categorie, autres }: { categorie: CategorieAvecCompte;
           <select
             id={`fusion-${categorie.id}`}
             value={cible}
+            autoFocus
             onChange={(e) => setCible(e.target.value)}
             className={`${input} py-1.5`}
           >
@@ -203,10 +231,7 @@ function LigneCategorie({ categorie, autres }: { categorie: CategorieAvecCompte;
             </button>
             <button
               type="button"
-              onClick={() => {
-                setErreur(null);
-                setMode("lecture");
-              }}
+              onClick={fermer}
               className={textButton}
             >
               Annuler
@@ -238,6 +263,7 @@ function LigneCategorie({ categorie, autres }: { categorie: CategorieAvecCompte;
             Documents filtrée). L'état local (déjà enregistré côté serveur), pas la
             prop : un renommage réussi doit s'afficher tout de suite (CLICK-PATH-702). */}
         <Link
+          ref={lienRef}
           href={`/documents?categorie=${encodeURIComponent(nom)}`}
           aria-label={`Voir les documents de la catégorie ${nom} (${libelleNombre(categorie.nb).toLowerCase()})`}
           className="group flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"

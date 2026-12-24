@@ -11,6 +11,7 @@ import { rechercherDocuments } from "@/app/actions/documents-recherche";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { runAction } from "@/lib/actions/runAction";
 import { useMasques } from "@/lib/actions/elementsMasques";
+import { messageLecture } from "@/lib/documents/messages";
 import { TAILLE_LOT_TRI } from "@/lib/documents/tri";
 import { normalizeSearch } from "@/lib/normalize";
 import { card, errorText, input, kcalPillTag, pillTag, primaryButton, screenTitle, secondaryButton, zoneTapPill } from "@/lib/ui";
@@ -112,9 +113,13 @@ export function DocumentsBrowser({
   }
   // Recherche en langage naturel (Gemini) : `ia` est la sélection renvoyée pour
   // `ia.question`. Elle remplace le filtre texte tant que la saisie ne change pas.
-  const [ia, setIa] = useState<{ question: string; ids: ReadonlySet<string>; nonLus: number } | null>(null);
+  const [ia, setIa] = useState<{ question: string; ids: ReadonlySet<string>; nonLus: number; tronque: boolean } | null>(null);
   const [iaEnCours, setIaEnCours] = useState(false);
   const [iaErreur, setIaErreur] = useState<string | null>(null);
+  // Numéro de la dernière recherche lancée ou abandonnée : une réponse en retard
+  // ne remplace pas la liste d'un texte modifié entre-temps.
+  const iaDemande = useRef(0);
+  const champRecherche = useRef<HTMLInputElement>(null);
   const [triOuvert, setTriOuvert] = useState(false);
   const [reorganiserOuvert, setReorganiserOuvert] = useState(false);
   // Documents restés en vrac lors d'un tri précédent (échec, décochés) : le
@@ -171,6 +176,8 @@ export function DocumentsBrowser({
   }, [base, search, categorieFilter, ongletActif, iaActive, ia]);
 
   function modifierRecherche(valeur: string) {
+    iaDemande.current += 1;
+    setIaEnCours(false);
     setSearch(valeur);
     setIa(null);
     setIaErreur(null);
@@ -179,14 +186,18 @@ export function DocumentsBrowser({
   async function chercherAvecIa() {
     const question = search.trim();
     if (!question || iaEnCours) return;
+    const demande = ++iaDemande.current;
     setIaEnCours(true);
     setIaErreur(null);
-    const resultat = await runAction(() => rechercherDocuments(question), {
-      silencieux: true,
-      onError: setIaErreur,
-    });
+    const resultat = await runAction(() => rechercherDocuments(question), { silencieux: true });
+    if (demande !== iaDemande.current) return;
     setIaEnCours(false);
-    if (resultat.ok) setIa({ question, ids: new Set(resultat.data.ids), nonLus: resultat.data.nonLus });
+    if (!resultat.ok) {
+      setIaErreur(messageLecture(resultat.error));
+      return;
+    }
+    const { ids, nonLus, tronque } = resultat.data;
+    setIa({ question, ids: new Set(ids), nonLus, tronque });
   }
 
   const tries = useMemo(() => {
@@ -242,6 +253,7 @@ export function DocumentsBrowser({
           }}
         >
           <input
+            ref={champRecherche}
             type="search"
             enterKeyHint="search"
             placeholder="Rechercher ou poser une question…"
@@ -330,7 +342,7 @@ export function DocumentsBrowser({
           <SegmentedControl<TriCle>
             ariaLabel="Ordre des documents"
             taille="sm"
-            className="self-end [&>button]:px-3"
+            className="max-w-full flex-wrap self-end [&>button]:px-3"
             value={tri}
             onChange={setTri}
             options={(Object.keys(TRI_LABELS) as TriCle[]).map((key) => ({
@@ -375,7 +387,11 @@ export function DocumentsBrowser({
               </p>
               <button
                 type="button"
-                onClick={() => modifierRecherche("")}
+                onClick={() => {
+                  modifierRecherche("");
+                  // Le bandeau disparaît avec son bouton : le focus revient au champ.
+                  champRecherche.current?.focus();
+                }}
                 className="min-h-11 shrink-0 rounded-xl px-2 text-label font-semibold text-kcal transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-kcal/10 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
               >
                 Effacer
@@ -388,6 +404,12 @@ export function DocumentsBrowser({
               {ia.nonLus} {ia.nonLus > 1 ? "documents n’ont" : "document n’a"} pas pu être {ia.nonLus > 1 ? "lus" : "lu"} par
               l’IA : {ia.nonLus > 1 ? "ils sont cherchés" : "il est cherché"} par {ia.nonLus > 1 ? "leur" : "son"} nom et {ia.nonLus > 1 ? "leurs" : "ses"} notes
               seulement. Relance la recherche pour réessayer.
+            </p>
+          )}
+
+          {iaActive && ia.tronque && (
+            <p className="text-caption text-ink-3">
+              Seuls tes documents les plus récents ont été cherchés.
             </p>
           )}
 

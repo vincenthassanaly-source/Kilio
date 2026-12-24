@@ -9,6 +9,7 @@ import {
 } from "@/app/actions/documents-reorganisation";
 import { Modal } from "@/components/Modal";
 import { showActionToast, showErrorToast, showToast } from "@/components/toast/toast-store";
+import { messageLecture } from "@/lib/documents/messages";
 import { runAction } from "@/lib/actions/runAction";
 import {
   INSTRUCTION_MAX,
@@ -55,7 +56,7 @@ export function ReorganiserModal({ categories, onClose }: { categories: string[]
     const resultat = await runAction(() => proposerReorganisation(instruction), { silencieux: true });
     if (arret.current) return;
     if (!resultat.ok) {
-      setErreur(resultat.error);
+      setErreur(messageLecture(resultat.error));
       setEtape("instruction");
       return;
     }

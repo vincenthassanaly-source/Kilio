@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dismissToast, getToasts } from "@/components/toast/toast-store";
-import { reafficherElement } from "@/lib/actions/elementsMasques";
+import { masquerElement, reafficherElement } from "@/lib/actions/elementsMasques";
 import type { DocumentAvecFichiers } from "@/app/actions/documents";
 
 const push = vi.fn();
@@ -63,5 +63,39 @@ describe("DocumentDetail : suppression avec annulation différée", () => {
       await vi.advanceTimersByTimeAsync(6100);
     });
     expect(deleteDocument).toHaveBeenCalledWith("doc-1");
+  });
+});
+
+describe("DocumentDetail : fichiers et modification", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it("ne montre plus un fichier en cours de suppression", () => {
+    const fichier = (id: string) => ({ id, url: `https://x.test/${id}.pdf`, fichier_type: "pdf", role: null, apercu_url: null });
+    render(<DocumentDetail document={{ ...DOCUMENT, fichiers: [fichier("a"), fichier("b")] } as never} categories={[]} />);
+    expect(screen.getAllByRole("link", { name: /Ouvrir le PDF/ })).toHaveLength(2);
+    act(() => masquerElement("document-fichier", "a"));
+    expect(screen.getAllByRole("link", { name: /Ouvrir le PDF/ })).toHaveLength(1);
+    act(() => reafficherElement("document-fichier", "a"));
+  });
+
+  it("rend le focus à « Modifier » en quittant la modification", () => {
+    render(<DocumentDetail document={DOCUMENT} categories={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Modifier" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(screen.getByRole("button", { name: "Modifier" })).toHaveFocus();
+  });
+
+  it("Retour ferme la modification sans quitter la fiche", async () => {
+    render(<DocumentDetail document={DOCUMENT} categories={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Modifier" }));
+    act(() => {
+      window.history.replaceState(null, "");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.getByRole("button", { name: "Modifier" })).toBeInTheDocument();
   });
 });

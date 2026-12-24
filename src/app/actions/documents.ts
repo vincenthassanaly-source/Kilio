@@ -112,33 +112,94 @@ async function uploaderFichier(
   return { url: publicUrl, fichier_type: "pdf", apercu_url: await uploaderApercu(supabase, apercu) };
 }
 
-// Upload un ou plusieurs fichiers et insère une ligne document_fichiers par
-// fichier — même pattern que uploadTacheImages dans
-// src/app/actions/taches.ts. Deux sources possibles dans le formData :
-// - "fichiers" (multiple) : sélecteur générique (étiquette type_champs
-//   "standard" ou "periode_mensuelle").
-// - "fichier_recto" / "fichier_verso" (un seul fichier chacun) : emplacements
-//   dédiés pour une étiquette de type "recto_verso", marqués via la colonne
-//   `role` pour que l'affichage puisse les distinguer.
-// Ne fait rien si aucun fichier n'est fourni (cas normal en édition, la
-// plupart des soumissions n'ajoutent pas de fichier).
-async function uploadDocumentFichiers(documentId: string, formData: FormData) {
-  const fichiers = formData.getAll("fichiers").filter((f): f is File => f instanceof File && f.size > 0);
+type LigneFichier = {
+  id?: string;
+  url: string;
+  fichier_type: "image" | "pdf";
+  apercu_url: string | null;
+  role: "recto" | "verso" | null;
+};
 
-  const rectoVerso: { role: "recto" | "verso"; fichier: File }[] = [];
-  const rectoFichier = formData.get("fichier_recto");
-  if (rectoFichier instanceof File && rectoFichier.size > 0) {
-    rectoVerso.push({ role: "recto", fichier: rectoFichier });
+type FichierRecu = { id: string | null; fichier: File; apercu: File | null; role: LigneFichier["role"] };
+
+const VIOLATION_UNICITE = "23505";
+
+function uuidOuNull(valeur: FormDataEntryValue | null): string | null {
+  return typeof valeur === "string" && estUuid(valeur) ? valeur : null;
+}
+
+// Fichiers d'un envoi, recto et verso d'abord. Deux sources possibles :
+// - "fichiers" (multiple) : sélecteur générique ;
+// - "fichier_recto" / "fichier_verso" : emplacements dédiés, marqués via la
+//   colonne `role` pour que l'affichage puisse les distinguer.
+// `apercu:<champ>` : image de la 1re page d'un PDF, et `id:<champ>` : identifiant
+// tiré sur le téléphone, gardé d'un essai à l'autre (voir envoyerFichiers). Pour
+// le n-ième fichier non vide du sélecteur générique, <champ> vaut `fichiers:<n>`.
+function fichiersRecus(formData: FormData): FichierRecu[] {
+  const recu = (fichier: File, champ: string, role: LigneFichier["role"]): FichierRecu => ({
+    id: uuidOuNull(formData.get(`id:${champ}`)),
+    fichier,
+    apercu: fichierOuNull(formData.get(`apercu:${champ}`)),
+    role,
+  });
+  const recus: FichierRecu[] = [];
+  for (const role of ["recto", "verso"] as const) {
+    const fichier = fichierOuNull(formData.get(`fichier_${role}`));
+    if (fichier) recus.push(recu(fichier, `fichier_${role}`, role));
   }
-  const versoFichier = formData.get("fichier_verso");
-  if (versoFichier instanceof File && versoFichier.size > 0) {
-    rectoVerso.push({ role: "verso", fichier: versoFichier });
+  const libres = formData.getAll("fichiers").filter((f): f is File => f instanceof File && f.size > 0);
+  libres.forEach((fichier, index) => recus.push(recu(fichier, `fichiers:${index}`, null)));
+  return recus;
+}
+
+/** Retire du stockage des fichiers envoyés mais finalement rattachés à aucun document. */
+async function retirerEnvoisOrphelins(supabase: SupabaseClient, envois: Pick<LigneFichier, "url" | "apercu_url">[]) {
+  const chemins = envois
+    .flatMap((e) => [e.url, e.apercu_url])
+    .map((u) => (u ? extraireCheminStorage(u) : null))
+    .filter((c): c is string => c !== null);
+  const erreur = await retirerObjetsStorage(supabase, DOCUMENTS_FICHIERS_BUCKET, chemins);
+  if (erreur) console.error("retirerEnvoisOrphelins:", erreur.message);
+}
+
+/**
+ * Envoie les fichiers reçus vers le stockage : tous, ou aucun. Un fichier déjà
+ * enregistré par un essai précédent (même identifiant : la réponse s'était
+ * perdue en route) n'est pas envoyé une seconde fois.
+ */
+async function envoyerFichiers(supabase: SupabaseClient, recus: FichierRecu[]): Promise<LigneFichier[]> {
+  const ids = recus.map((r) => r.id).filter((id): id is string => id !== null);
+  let deja = new Set<string>();
+  if (ids.length > 0) {
+    const { data, error } = await supabase.from("document_fichiers").select("id").in("id", ids);
+    if (error) {
+      console.error("envoyerFichiers:", error.message);
+      throw new Error("Les fichiers n'ont pas pu être enregistrés. Réessaie.");
+    }
+    deja = new Set((data ?? []).map((f) => f.id));
   }
 
-  if (fichiers.length === 0 && rectoVerso.length === 0) return;
+  const resultats = await Promise.allSettled(
+    recus
+      .filter((r) => r.id === null || !deja.has(r.id))
+      .map(async ({ id, fichier, apercu, role }): Promise<LigneFichier> => ({
+        ...(id ? { id } : {}),
+        ...(await uploaderFichier(supabase, fichier, apercu)),
+        role,
+      }))
+  );
+  const envois = resultats.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const echec = resultats.find((r) => r.status === "rejected");
+  if (echec) {
+    await retirerEnvoisOrphelins(supabase, envois);
+    throw echec.reason;
+  }
+  return envois;
+}
 
-  const supabase = createAdminClient();
-
+/** Rattache les fichiers envoyés au document, à la suite des siens, en une seule écriture. */
+async function rattacherFichiers(supabase: SupabaseClient, documentId: string, envois: LigneFichier[]) {
+  if (envois.length === 0) return;
   const { data: derniere } = await supabase
     .from("document_fichiers")
     .select("ordre")
@@ -146,60 +207,21 @@ async function uploadDocumentFichiers(documentId: string, formData: FormData) {
     .order("ordre", { ascending: false })
     .limit(1)
     .maybeSingle();
-
   const ordreDepart = (derniere?.ordre ?? -1) + 1;
 
-  // Aperçus des PDF, générés côté client (voir DocumentForm) : un champ
-  // `apercu:<champ>` par fichier recto/verso, `apercu:fichiers:<n>` pour le
-  // n-ième fichier (hors fichiers vides) du sélecteur générique.
-  if (rectoVerso.length > 0) {
-    const uploades = await Promise.all(
-      rectoVerso.map(({ role, fichier }) =>
-        uploaderFichier(supabase, fichier, fichierOuNull(formData.get(`apercu:fichier_${role}`)))
-      )
-    );
+  const { error } = await supabase
+    .from("document_fichiers")
+    .insert(envois.map((envoi, index) => ({ ...envoi, document_id: documentId, ordre: ordreDepart + index })));
+  if (!error) return;
+  await retirerEnvoisOrphelins(supabase, envois);
+  // Le même envoi, resté en route, vient d'aboutir : ses lignes sont déjà là.
+  if (error.code === VIOLATION_UNICITE) return;
+  console.error("rattacherFichiers:", error.message);
+  throw new Error("Les fichiers n'ont pas pu être enregistrés. Réessaie.");
+}
 
-    const { error: insertError } = await supabase.from("document_fichiers").insert(
-      uploades.map((uploade, index) => ({
-        document_id: documentId,
-        url: uploade.url,
-        fichier_type: uploade.fichier_type,
-        apercu_url: uploade.apercu_url,
-        ordre: ordreDepart + index,
-        role: rectoVerso[index].role,
-      }))
-    );
-    if (insertError) {
-      console.error("uploadDocumentFichiers:", insertError.message);
-      throw new Error("Les fichiers n'ont pas pu être enregistrés. Réessaie.");
-    }
-  }
-
-  const ordreFichiersDepart = ordreDepart + rectoVerso.length;
-
-  if (fichiers.length > 0) {
-    const uploades = await Promise.all(
-      fichiers.map((fichier, index) =>
-        uploaderFichier(supabase, fichier, fichierOuNull(formData.get(`apercu:fichiers:${index}`)))
-      )
-    );
-
-    const { error: insertError } = await supabase.from("document_fichiers").insert(
-      uploades.map((uploade, index) => ({
-        document_id: documentId,
-        url: uploade.url,
-        fichier_type: uploade.fichier_type,
-        apercu_url: uploade.apercu_url,
-        ordre: ordreFichiersDepart + index,
-      }))
-    );
-    if (insertError) {
-      console.error("uploadDocumentFichiers:", insertError.message);
-      throw new Error("Les fichiers n'ont pas pu être enregistrés. Réessaie.");
-    }
-  }
-
-  revalidateDocumentsPaths(documentId);
+function messageErreurFichiers(err: unknown): string {
+  return err instanceof Error ? err.message : "Erreur lors de l'envoi des fichiers.";
 }
 
 export async function deleteDocumentFichier(fichierId: string) {
@@ -210,8 +232,10 @@ export async function deleteDocumentFichier(fichierId: string) {
     .from("document_fichiers")
     .select("url, apercu_url, document_id")
     .eq("id", fichierId)
-    .single();
+    .maybeSingle();
   if (fetchError) throw new Error(fetchError.message);
+  // Déjà supprimé (autre onglet, réponse perdue) : rien à refaire.
+  if (!fichier) return;
 
   const chemins = [fichier.url, fichier.apercu_url]
     .map((u) => (u ? extraireCheminStorage(u) : null))
@@ -249,11 +273,16 @@ export async function enregistrerApercuPdf(fichierId: string, formData: FormData
   const apercuUrl = await uploaderApercu(supabase, apercu);
   if (!apercuUrl) return fail("Impossible d'enregistrer l'aperçu.");
 
-  const { error } = await supabase
+  const { data: modifiees, error } = await supabase
     .from("document_fichiers")
     .update({ apercu_url: apercuUrl })
     .eq("id", fichierId)
-    .is("apercu_url", null);
+    .is("apercu_url", null)
+    .select("id");
+  // Aperçu refusé, ou un autre onglet a été plus rapide : l'image ne sert à rien.
+  if (error || (modifiees ?? []).length === 0) {
+    await retirerEnvoisOrphelins(supabase, [{ url: apercuUrl, apercu_url: null }]);
+  }
   if (error) {
     console.error("enregistrerApercuPdf:", error.message);
     return fail("Impossible d'enregistrer l'aperçu.");
@@ -318,7 +347,11 @@ async function retirerDocumentEtFichiers(supabase: ReturnType<typeof createAdmin
     .filter((c): c is string => c !== null);
 
   const { error } = await supabase.from("documents").delete().eq("id", id);
-  if (error) console.error("retirerDocumentEtFichiers: document non supprimé", error);
+  if (error) {
+    // Le document reste : ses fichiers aussi, sinon il pointerait dans le vide.
+    console.error("retirerDocumentEtFichiers: document non supprimé", error);
+    return;
+  }
   const removeError = await retirerObjetsStorage(supabase, DOCUMENTS_FICHIERS_BUCKET, chemins);
   if (removeError) console.error("retirerDocumentEtFichiers: fichiers non supprimés", removeError);
   revalidateDocumentsPaths();
@@ -334,35 +367,54 @@ export async function createDocument(
   const supabase = createAdminClient();
   if (await categorieInconnue(supabase, parsed.value.categorie)) return { error: "Catégorie invalide." };
 
-  const fichiers = formData.getAll("fichiers").filter((f): f is File => f instanceof File && f.size > 0);
-  const rectoOuVerso = [formData.get("fichier_recto"), formData.get("fichier_verso")].some(
-    (f) => f instanceof File && f.size > 0
-  );
-  if (fichiers.length === 0 && !rectoOuVerso) {
-    return { error: "Au moins un fichier (photo ou PDF) est requis." };
+  const recus = fichiersRecus(formData);
+  if (recus.length === 0) return { error: "Au moins un fichier (photo ou PDF) est requis." };
+
+  // Les fichiers d'abord : tant qu'ils ne sont pas tous arrivés, aucun document
+  // (sans fichier, ou avec le seul recto) n'apparaît dans la liste.
+  let envois: LigneFichier[];
+  try {
+    envois = await envoyerFichiers(supabase, recus);
+  } catch (err) {
+    return { error: messageErreurFichiers(err) };
   }
 
+  // Identifiant tiré sur le téléphone, gardé d'un essai à l'autre : si la réponse
+  // du premier essai s'est perdue, le second retrouve le document au lieu d'en
+  // créer un double.
+  const brouillonId = uuidOuNull(formData.get("brouillon_id"));
   const { data: document, error } = await supabase
     .from("documents")
-    .insert(parsed.value)
+    .insert({ ...(brouillonId ? { id: brouillonId } : {}), ...parsed.value })
     .select("id")
     .single();
 
-  if (error) {
+  const reprise = brouillonId !== null && error?.code === VIOLATION_UNICITE;
+  if (error && !reprise) {
     console.error("createDocument:", error.message);
+    await retirerEnvoisOrphelins(supabase, envois);
     return { error: "Le document n'a pas pu être enregistré. Réessaie." };
+  }
+  const id = reprise ? brouillonId : document!.id;
+
+  if (reprise) {
+    const { error: majError } = await supabase.from("documents").update(parsed.value).eq("id", id).select("id");
+    if (majError) {
+      console.error("createDocument (reprise):", majError.message);
+      await retirerEnvoisOrphelins(supabase, envois);
+      return { error: "Le document n'a pas pu être enregistré. Réessaie." };
+    }
   }
 
   try {
-    await uploadDocumentFichiers(document.id, formData);
+    await rattacherFichiers(supabase, id, envois);
   } catch (err) {
-    // Le document vient d'être créé : sans nettoyage, un nouvel essai en créerait
-    // un second et celui-ci resterait sans fichier (ou avec le seul recto).
-    await retirerDocumentEtFichiers(supabase, document.id);
-    return { error: err instanceof Error ? err.message : "Erreur lors de l'envoi des fichiers." };
+    // Document créé à l'instant : sans nettoyage, il resterait sans fichier.
+    if (!reprise) await retirerDocumentEtFichiers(supabase, id);
+    return { error: messageErreurFichiers(err) };
   }
 
-  planifierIndexation([document.id]);
+  planifierIndexation([id]);
   revalidateDocumentsPaths();
   return { error: null };
 }
@@ -388,9 +440,11 @@ export async function updateDocument(
   if (!data || data.length === 0) return { error: "Document introuvable." };
 
   try {
-    await uploadDocumentFichiers(id, formData);
+    await rattacherFichiers(supabase, id, await envoyerFichiers(supabase, fichiersRecus(formData)));
   } catch (err) {
-    return { error: err instanceof Error ? err.message : "Erreur lors de l'envoi des fichiers." };
+    // Le nom, la catégorie et les notes, eux, sont déjà enregistrés.
+    revalidateDocumentsPaths(id);
+    return { error: messageErreurFichiers(err) };
   }
 
   // Sans nouveau fichier, la signature n'a pas changé et l'indexation ne fait rien.
@@ -448,7 +502,10 @@ export async function creerDocumentsVrac(fichiers: File[]): Promise<number> {
       .insert({ nom: nomDepuisFichier(fichier.name), en_vrac: true })
       .select("id")
       .single();
-    if (error || !document) continue;
+    if (error || !document) {
+      await retirerEnvoisOrphelins(supabase, [uploade]);
+      continue;
+    }
     const { error: fichierError } = await supabase.from("document_fichiers").insert({
       document_id: document.id,
       url: uploade.url,
@@ -458,6 +515,7 @@ export async function creerDocumentsVrac(fichiers: File[]): Promise<number> {
     });
     if (fichierError) {
       await retirerDocumentEtFichiers(supabase, document.id);
+      await retirerEnvoisOrphelins(supabase, [uploade]);
       continue;
     }
     crees += 1;

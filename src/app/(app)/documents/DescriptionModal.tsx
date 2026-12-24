@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import { obtenirDescriptionDocument, type DescriptionAffichee } from "@/app/actions/documents-description";
 import { Modal } from "@/components/Modal";
 import { Skeleton } from "@/components/skeletons/Skeleton";
+import { messageLecture } from "@/lib/documents/messages";
 import { runAction } from "@/lib/actions/runAction";
 import { errorText, secondaryButton } from "@/lib/ui";
 
 type Etat =
   | { phase: "chargement"; regeneration: boolean }
-  | { phase: "ok"; description: DescriptionAffichee }
+  /** `erreur` : la relecture demandée a échoué, la description précédente reste. */
+  | { phase: "ok"; description: DescriptionAffichee; erreur?: string }
   | { phase: "erreur"; message: string };
 
 // Primitif partagé `Skeleton` (même pulsation et même rayon que les autres
@@ -52,7 +54,7 @@ export function DescriptionModal({
       silencieux: true,
       erreur: "La description n'a pas pu être obtenue. Réessaie.",
     }).then((resultat): Etat =>
-      resultat.ok ? { phase: "ok", description: resultat.data } : { phase: "erreur", message: resultat.error }
+      resultat.ok ? { phase: "ok", description: resultat.data } : { phase: "erreur", message: messageLecture(resultat.error) }
     );
   }
 
@@ -70,9 +72,18 @@ export function DescriptionModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function regenerer() {
-    setEtat({ phase: "chargement", regeneration: true });
-    void lire(true).then(setEtat);
+  function relancer() {
+    const precedente = etat.phase === "ok" ? etat.description : null;
+    // Après un échec, simple nouvelle lecture : une description déjà enregistrée
+    // est reprise telle quelle au lieu d'être réécrite (et de consommer du quota).
+    setEtat({ phase: "chargement", regeneration: precedente !== null });
+    void lire(precedente !== null).then((suivant) =>
+      setEtat(
+        suivant.phase === "erreur" && precedente
+          ? { phase: "ok", description: precedente, erreur: suivant.message }
+          : suivant
+      )
+    );
   }
 
   const enCours = etat.phase === "chargement";
@@ -111,6 +122,11 @@ export function DescriptionModal({
                   Description basée sur les premiers fichiers du document seulement.
                 </p>
               )}
+              {etat.erreur && (
+                <p role="alert" className={errorText}>
+                  {etat.erreur}
+                </p>
+              )}
               <p className="text-xs text-ink-3">Résumé généré par IA : vérifie sur le document si c&apos;est important.</p>
             </div>
           )}
@@ -123,7 +139,7 @@ export function DescriptionModal({
         </div>
 
         {!enCours && (
-          <button type="button" onClick={regenerer} className={secondaryButton}>
+          <button type="button" onClick={relancer} className={secondaryButton}>
             {etat.phase === "erreur" ? "Réessayer" : "Régénérer"}
           </button>
         )}
