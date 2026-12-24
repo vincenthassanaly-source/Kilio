@@ -18,14 +18,18 @@ import { MarqueursAxes } from "./MarqueursAxes";
 import { PartiCard } from "./PartiCard";
 import { PartiFormModal } from "./PartisForms";
 import { ErrorInline } from "@/components/ErrorInline";
+import { ActualisationKo, AttenteReseau } from "./EtatsChargement";
 
 
 export function PartisView({
   idees,
+  ideesPerimees = false,
   partiOuvert = null,
   onPartiOuvert,
 }: {
   idees: readonly Idee[];
+  /** Le bandeau « Actualisation impossible » est déjà affiché au-dessus : pas de second. */
+  ideesPerimees?: boolean;
   /** Parti déplié (porté par l'URL) : un seul à la fois. */
   partiOuvert?: string | null;
   onPartiOuvert?: (parti: string | null) => void;
@@ -82,7 +86,8 @@ export function PartisView({
   }, [profil, classement]);
 
   if (partis.isLoading) return <ListItemSkeletonGroup withSubtitle />;
-  if (partis.isError || !donnees) {
+  if (partis.isPaused && !donnees) return <AttenteReseau quoi="Les partis s'afficheront" />;
+  if (!donnees) {
     return (
       <ErrorInline message="Impossible de charger les partis." retry={() => partis.refetch()} />
     );
@@ -92,6 +97,7 @@ export function PartisView({
 
   return (
     <div className="flex flex-col gap-4">
+      {partis.isError && !ideesPerimees && <ActualisationKo onReessayer={() => partis.refetch()} />}
       {aDesPropositions && (
         <>
           <section className={`${card} flex flex-col gap-4`} aria-labelledby="partis-axes">
@@ -111,6 +117,12 @@ export function PartisView({
             <h2 id="partis-proximite" className={sectionTitle}>
               Qui te ressemble
             </h2>
+            {/* Sans les priorités, les pourcentages seraient calculés autrement, sans le dire. */}
+            {priorites.data === undefined && !priorites.isLoading && aDesIdees && (
+              <p role="status" className="text-caption text-ink-2">
+                Tes priorités n&apos;ont pas pu être lues : tous les thèmes pèsent pareil ici.
+              </p>
+            )}
             <ClassementProximite classement={classement} aDesIdees={aDesIdees} />
           </section>
         </>

@@ -12,7 +12,7 @@ import {
   supprimerProgramme,
   supprimerProposition,
 } from "@/app/actions/opinions-partis";
-import { showActionToast, showToast } from "@/components/toast/toast-store";
+import { dismissToast, showActionToast, showToast } from "@/components/toast/toast-store";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransitionNavigate";
 import { runAction } from "@/lib/actions/runAction";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
@@ -41,6 +41,7 @@ import { PartiFormModal, ProgrammeFormModal, PropositionFormModal } from "./Part
 import { AxeBarre } from "./AxeBarre";
 import { Chevron } from "./Chevron";
 import { anneau } from "./styles";
+import { useEcritureOptimiste } from "./useEcritureOptimiste";
 
 type Formulaire = "parti" | "programme-nouveau" | "programme-modifier" | null;
 
@@ -64,9 +65,11 @@ export function PartiCard({
 }) {
   const queryClient = useQueryClient();
   const navigate = useViewTransitionNavigate();
+  const ecrire = useEcritureOptimiste(queryKeys.opinionsPartis);
   const idPanneau = useId();
   const panneauRef = useRef<HTMLDivElement>(null);
   const barreRef = useRef<HTMLDivElement>(null);
+  const toastFiltre = useRef<number | null>(null);
   const [ouvertLocal, setOuvertLocal] = useState(false);
   const ouvert = ouvertControle ?? ouvertLocal;
   function basculerOuvert() {
@@ -143,27 +146,42 @@ export function PartiCard({
     defiler(`${idPanneau}-prop-${(apresPosition ?? nonLues[0]).id}`);
   }
 
-  // Mise à jour optimiste du cache : la case réagit tout de suite, l'écriture suit.
+  // La case réagit tout de suite, l'écriture suit ; un échec la remet comme avant.
   function basculerSuivi(proposition: PropositionParti, champ: "lu" | "favori") {
     const valeur = !proposition[champ];
-    // Une lecture déjà partie ramènerait l'état d'avant la coche : on relira après.
-    const lectureEnCours = queryClient.isFetching({ queryKey: queryKeys.opinionsPartis }) > 0;
-    queryClient.setQueryData<PartiComplet[]>(queryKeys.opinionsPartis, (anciens) =>
-      anciens?.map((p) =>
-        p.id !== parti.id
-          ? p
-          : {
-              ...p,
-              programmes: p.programmes.map((pr) => ({
-                ...pr,
-                propositions: pr.propositions.map((x) => (x.id === proposition.id ? { ...x, [champ]: valeur } : x)),
-              })),
-            }
-      )
-    );
-    void runAction(() => definirSuiviProposition(proposition.id, champ, valeur)).then((resultat) => {
-      if (!resultat.ok || lectureEnCours) invalidatePartis();
+    const appliquer = (v: boolean) =>
+      queryClient.setQueryData<PartiComplet[]>(queryKeys.opinionsPartis, (anciens) =>
+        anciens?.map((p) =>
+          p.id !== parti.id
+            ? p
+            : {
+                ...p,
+                programmes: p.programmes.map((pr) => ({
+                  ...pr,
+                  propositions: pr.propositions.map((x) => (x.id === proposition.id ? { ...x, [champ]: v } : x)),
+                })),
+              }
+        )
+      );
+    void ecrire({
+      cible: `${proposition.id}|${champ}`,
+      avant: proposition[champ],
+      valeur,
+      appliquer,
+      action: () => definirSuiviProposition(proposition.id, champ, valeur),
     });
+    // Sous « Non lues » ou « Favoris », la proposition quitte la liste dès le tap :
+    // sans « Annuler », un tap de trop obligeait à la rechercher sans le filtre.
+    const apres = { ...proposition, [champ]: valeur };
+    if (filtrerSuivi([apres], filtre).length === 0) {
+      const texte = champ === "lu" ? "Marquée comme lue" : "Retirée des favoris";
+      // Un seul message à la fois quand on coche à la chaîne.
+      if (toastFiltre.current !== null) dismissToast(toastFiltre.current);
+      toastFiltre.current = showActionToast(`${texte}, masquée par le filtre`, {
+        ariaLabel: `Annuler : ${texte.toLowerCase()}`,
+        onAction: () => basculerSuivi(apres, champ),
+      });
+    }
   }
 
   function apresEcriture() {
@@ -213,6 +231,7 @@ export function PartiCard({
       ariaLabel: `Annuler la suppression du programme « ${cible.echeance} »`,
       masque: { type: "programme", id: cible.id },
       masquer: () => setChoix(null),
+      restaurer: () => setChoix(cible.id),
       supprimer: () => supprimerProgramme(cible.id),
       erreur: "La suppression du programme a échoué. Réessaie.",
       onSupprime: invalidatePartis,
@@ -241,9 +260,10 @@ export function PartiCard({
         aria-expanded={ouvert}
         aria-controls={idPanneau}
         onClick={basculerOuvert}
-        className={`flex min-h-14 w-full items-center gap-3 p-4 text-left transition-colors duration-150 ease-[var(--ease-out)] hover:bg-surface-alt/60 active:bg-surface-alt ${ouvert ? "rounded-t-card" : "rounded-card"} ${anneau}`}
+        className={`flex min-h-14 w-full flex-wrap items-center gap-3 p-4 text-left transition-colors duration-150 ease-[var(--ease-out)] hover:bg-surface-alt/60 active:bg-surface-alt ${ouvert ? "rounded-t-card" : "rounded-card"} ${anneau}`}
       >
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {/* Largeur plancher : en texte agrandi, la proximité passe dessous au lieu de couper le nom lettre par lettre. */}
+        <span className="flex min-w-[min(7rem,100%)] flex-1 flex-col gap-0.5">
           <span className="flex items-center gap-2 text-body font-semibold text-ink">
             <PastilleParti couleur={parti.couleur} />
             <span className="min-w-0 [overflow-wrap:anywhere]">{libelleParti(parti)}</span>
@@ -265,13 +285,13 @@ export function PartiCard({
 
       {ouvert && (
         <div ref={panneauRef} id={idPanneau} className="flex flex-col gap-4 border-t border-line p-4">
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             {programme === null ? (
               <p className="min-w-0 flex-1 text-small text-ink-2">
                 Aucun programme pour l&apos;instant. Ajoute-en un, puis demande à Claude d&apos;importer ses propositions.
               </p>
             ) : (
-              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <div className="flex min-w-[min(8rem,100%)] flex-1 flex-col gap-1.5">
                 <label htmlFor={`${idPanneau}-programme`} className={label}>
                   Programme
                 </label>
@@ -358,7 +378,7 @@ export function PartiCard({
                         id={`${idPanneau}-prop-${proposition.id}`}
                         className={`flex flex-col gap-2 border-t border-line pt-3 first:border-t-0 first:pt-0 ${MARGE_DEFILEMENT}`}
                       >
-                        <TexteProposition texte={proposition.position} termes={proposition.termes} theme={proposition.theme} />
+                        <TexteProposition id={`${idPanneau}-texte-${proposition.id}`} texte={proposition.position} termes={proposition.termes} theme={proposition.theme} />
                         <ul className="flex flex-wrap gap-1.5">
                           {AXES.flatMap((axe) => {
                             const score = proposition.scores[axe.id];
@@ -374,10 +394,15 @@ export function PartiCard({
                         <ExplicationProposition explication={proposition.explication} />
                         <div className="flex items-center gap-1">
                           <div className="min-w-0 flex-1">
-                            <SuiviProposition proposition={proposition} onBasculer={(champ) => basculerSuivi(proposition, champ)} />
+                            <SuiviProposition
+                              proposition={proposition}
+                              decritPar={`${idPanneau}-texte-${proposition.id}`}
+                              onBasculer={(champ) => basculerSuivi(proposition, champ)}
+                            />
                           </div>
                           <MenuActions
                             libelle="Actions de la proposition"
+                            decritPar={`${idPanneau}-texte-${proposition.id}`}
                             actions={[
                               { libelle: "Reprendre dans mes idées", onSelect: () => reprendre(proposition), disabled: enCours },
                               { libelle: "Modifier la proposition", onSelect: () => setPropositionEditee(proposition) },
@@ -399,7 +424,15 @@ export function PartiCard({
           <PartiFormModal key="parti" parti={parti} onClose={() => setFormulaire(null)} onSaved={apresEcriture} />
         )}
         {formulaire === "programme-nouveau" && (
-          <ProgrammeFormModal key="programme-nouveau" partiId={parti.id} onClose={() => setFormulaire(null)} onSaved={apresEcriture} />
+          <ProgrammeFormModal
+            key="programme-nouveau"
+            partiId={parti.id}
+            // Sans date, le nouveau programme se range après les autres : on l'affiche,
+            // sinon la proposition suivante irait dans l'ancien.
+            onCree={setChoix}
+            onClose={() => setFormulaire(null)}
+            onSaved={apresEcriture}
+          />
         )}
         {formulaire === "programme-modifier" && programme && (
           <ProgrammeFormModal

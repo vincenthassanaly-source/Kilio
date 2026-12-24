@@ -270,6 +270,11 @@ export function classerPartis(
     );
 }
 
+/** Rang affiché : deux partis au même pourcentage partagent le même rang (1, 1, 3). */
+export function rangProximite(classement: readonly PartiClasse[], pourcentage: number): number {
+  return 1 + classement.filter((c) => (c.proximite?.pourcentage ?? -1) > pourcentage).length;
+}
+
 // --- Marqueurs sur une piste d'axe ------------------------------------------------
 
 export type Marqueur = { id: string; libelle: string; valeur: number; moi?: boolean; couleur?: CouleurParti };

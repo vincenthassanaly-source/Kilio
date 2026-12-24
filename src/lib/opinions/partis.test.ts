@@ -13,6 +13,7 @@ import {
   nettoyerProposition,
   placerMarqueurs,
   programmeRecent,
+  rangProximite,
   scoresDepuisColonnes,
   type PartiComplet,
   type ProgrammeParti,
@@ -218,5 +219,13 @@ describe("suivi de lecture", () => {
     expect(filtrerSuivi(toutes, { nonLues: true, favoris: false }).map((p) => p.id)).toEqual(["c", "d"]);
     expect(filtrerSuivi(toutes, { nonLues: false, favoris: true }).map((p) => p.id)).toEqual(["b", "d"]);
     expect(filtrerSuivi(toutes, { nonLues: true, favoris: true }).map((p) => p.id)).toEqual(["d"]);
+  });
+});
+
+describe("rangProximite", () => {
+  it("donne le même rang à deux partis au même pourcentage", () => {
+    const classe = (pourcentage: number) => ({ parti: {}, programme: null, proximite: { pourcentage, comparees: 1, miennes: 1 } }) as never;
+    const classement = [classe(80), classe(80), classe(60)];
+    expect([80, 80, 60].map((p) => rangProximite(classement, p))).toEqual([1, 1, 3]);
   });
 });

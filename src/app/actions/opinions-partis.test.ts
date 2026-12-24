@@ -68,8 +68,8 @@ describe("creerParti", () => {
 
 describe("programmes et propositions", () => {
   it("crée un programme daté, et refuse une date invalide ou un parti inconnu", async () => {
-    const fake = brancher();
-    expect((await creerProgramme(ID, " Présidentielle 2027 ", "2027-01-15")).ok).toBe(true);
+    const fake = brancher((appel) => (appel.table === "opinions_programmes" ? { data: { id: ID2 } } : undefined));
+    expect(await creerProgramme(ID, " Présidentielle 2027 ", "2027-01-15")).toEqual({ ok: true, data: { id: ID2 } });
     expect(ecritures(fake.appels, "opinions_programmes", "insert")[0].payload).toEqual({
       parti_id: ID,
       echeance: "Présidentielle 2027",
