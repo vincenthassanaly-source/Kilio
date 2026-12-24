@@ -37,12 +37,12 @@ export function formaterScore(score: number): string {
   return "0";
 }
 
-/** Libellé en toutes lettres, pour les lecteurs d'écran et les pastilles. */
+/** « Plutôt marché », « Fortement État » (l'institution garde sa majuscule), pour les lecteurs d'écran et les pastilles. */
 export function libelleScore(axe: Axe, score: number | null): string {
   if (score === null) return "Non concerné";
   if (score === 0) return "Neutre";
   const pole = score < 0 ? axe.gauche : axe.droite;
-  return `${Math.abs(score) === 2 ? "Fortement" : "Plutôt"} ${pole.toLowerCase()}`;
+  return `${Math.abs(score) === 2 ? "Fortement" : "Plutôt"} ${pole === "État" ? pole : pole.toLowerCase()}`;
 }
 
 // --- Thèmes -----------------------------------------------------------------
@@ -90,6 +90,13 @@ export type Conviction = (typeof CONVICTIONS)[number];
 export const LIBELLE_CONVICTION: Record<Conviction, string> = {
   hesitant: "Hésitant",
   plutot: "Plutôt",
+  certain: "Certain",
+};
+
+/** Hors du sélecteur, « Plutôt » seul ne dit pas de quoi l'on parle. */
+export const PHRASE_CONVICTION: Record<Conviction, string> = {
+  hesitant: "Hésitant",
+  plutot: "Plutôt convaincu",
   certain: "Certain",
 };
 

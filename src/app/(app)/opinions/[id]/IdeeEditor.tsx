@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatFr } from "@/lib/date/format-fr";
 import {
   changerStatutIdee,
   modifierIdee,
   supprimerIdee,
+  type Idee,
   type IdeeAvecVersions,
   type VersionIdee,
 } from "@/app/actions/opinions";
@@ -23,6 +24,7 @@ import {
   LIBELLE_CONVICTION,
   LIBELLE_STATUT,
   LIBELLE_THEME,
+  PHRASE_CONVICTION,
   POSITION_MAX,
   SOURCE_MAX,
   THEMES,
@@ -34,8 +36,10 @@ import {
   type ChampsIdee,
   type Statut,
 } from "@/lib/opinions/types";
+import { fusionnerSaisie, garderBrouillonIdee, lireBrouillonIdee, oublierBrouillonIdee } from "@/lib/opinions/brouillon";
+import { nettoyerChamps } from "@/lib/opinions/validation";
 import { queryKeys } from "@/lib/query/keys";
-import { card, dangerButton, errorText, input, label, pillTag, primaryButton, screenTitle, secondaryButton, sectionTitle } from "@/lib/ui";
+import { card, dangerButton, errorText, input, label, pillTag, primaryButton, screenTitle, secondaryButton, sectionTitle, textButton } from "@/lib/ui";
 import { Champ, LigneScore } from "../ChampsFormulaire";
 import { StatutPill } from "../StatutPill";
 import { Chevron } from "../Chevron";
@@ -65,7 +69,13 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
   const queryClient = useQueryClient();
   const navigate = useViewTransitionNavigate();
   const [initiale, setInitiale] = useState(() => champsDe(idee));
-  const [saisie, setSaisie] = useState(initiale);
+  // Saisie laissée en quittant l'écran par la barre du bas, si Next n'a pas gardé
+  // l'écran en mémoire (il n'en garde que quelques-uns) : reprise, reportée sur la version actuelle de l'idée.
+  const [saisie, setSaisie] = useState(() => {
+    const garde = lireBrouillonIdee(idee.id);
+    return garde ? fusionnerSaisie(garde.base, garde.saisie, initiale) : initiale;
+  });
+  const [reprise, setReprise] = useState(() => !champsIdentiques(saisie, initiale));
   const [erreur, setErreur] = useState<string | null>(null);
   // Erreur d'un changement de statut : affichée dans la section Statut, là où l'on a tapé.
   const [erreurStatut, setErreurStatut] = useState<string | null>(null);
@@ -77,6 +87,23 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
   const statut = idee.statut;
   const modifie = !champsIdentiques(saisie, initiale);
 
+  useEffect(() => {
+    if (modifie) garderBrouillonIdee(idee.id, { base: initiale, saisie });
+    else oublierBrouillonIdee(idee.id);
+  }, [idee.id, modifie, initiale, saisie]);
+
+  // L'écran quitté reste monté, caché (Activity de Next) : sans remise à zéro, la
+  // saisie abandonnée réapparaissait en rouvrant l'idée. Elle a lieu une fois
+  // l'écran parti, pour ne pas toucher à l'historique pendant la navigation.
+  const abandon = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      abandon.current?.();
+      abandon.current = null;
+    },
+    []
+  );
+
   // Saisie en cours : le bouton Retour demande avant de la perdre, comme le lien « Opinions ».
   useBackClose(modifie && !retourTel, () => {
     setRetourTel(true);
@@ -84,16 +111,14 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
   });
 
   // L'écran s'ouvre sur la copie en cache puis reçoit la version du serveur (idée
-  // retouchée depuis le chat, par exemple) : sans saisie en cours, elle remplace
-  // l'ancienne au lieu d'être écrasée au prochain enregistrement.
+  // retouchée depuis le chat, par exemple) : elle remplace l'ancienne, sauf dans
+  // les champs modifiés ici, au lieu d'être écrasée au prochain enregistrement.
   const [recue, setRecue] = useState(idee);
   if (recue !== idee) {
     setRecue(idee);
-    if (!modifie) {
-      const fraiche = champsDe(idee);
-      setInitiale(fraiche);
-      setSaisie(fraiche);
-    }
+    const fraiche = champsDe(idee);
+    setInitiale(fraiche);
+    setSaisie(fusionnerSaisie(initiale, saisie, fraiche));
   }
 
   function maj<K extends keyof ChampsIdee>(cle: K, valeur: ChampsIdee[K]) {
@@ -108,18 +133,31 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
     queryClient.invalidateQueries({ queryKey: queryKeys.opinions });
   }
 
-  async function enregistrer(): Promise<boolean> {
+  // Ce qui vient d'être écrit va aussi dans le cache : si la relecture échoue
+  // (réseau faible), rouvrir l'idée ne montre pas l'ancienne version.
+  function reporter(partiel: Partial<ChampsIdee & { statut: Statut }>) {
+    queryClient.setQueryData<IdeeAvecVersions | null>(queryKeys.opinionsIdee(idee.id), (i) => (i ? { ...i, ...partiel } : i));
+    queryClient.setQueryData<Idee[]>(queryKeys.opinions, (liste) =>
+      liste?.map((i) => (i.id === idee.id ? { ...i, ...partiel } : i))
+    );
+  }
+
+  /** `signaler` : où afficher l'échec (près du bouton touché). */
+  async function enregistrer(signaler: (message: string) => void): Promise<boolean> {
     if (!saisie.position.trim()) {
-      setErreur("La position est requise.");
+      signaler("La position est requise.");
       return false;
     }
     setErreur(null);
     const resultat = await runAction(() => modifierIdee(idee.id, saisie), { silencieux: true });
     if (!resultat.ok) {
-      setErreur(resultat.error);
+      signaler(resultat.error);
       return false;
     }
     setInitiale(saisie);
+    setReprise(false);
+    const propres = nettoyerChamps(saisie);
+    if (typeof propres !== "string") reporter(propres);
     invalidate();
     return true;
   }
@@ -127,7 +165,7 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     startTransition(async () => {
-      if (await enregistrer()) showToast("Idée enregistrée", 1800);
+      if (await enregistrer(setErreur)) showToast("Idée enregistrée", 1800);
     });
   }
 
@@ -138,12 +176,17 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
     }
     setErreurStatut(null);
     startTransition(async () => {
-      if (modifie && !(await enregistrer())) return;
+      // Une idée validée ne peut pas perdre son thème : quand on la sort de
+      // « validée », le statut change d'abord, les champs ensuite.
+      const champsDAbord = nouveau === "validee";
+      if (champsDAbord && modifie && !(await enregistrer(setErreurStatut))) return;
       const resultat = await runAction(() => changerStatutIdee(idee.id, nouveau), { silencieux: true });
       if (!resultat.ok) {
         setErreurStatut(resultat.error);
         return;
       }
+      reporter({ statut: nouveau });
+      if (!champsDAbord && modifie && !(await enregistrer(setErreurStatut))) return;
       setErreurStatut(null);
       invalidate();
       showToast(`Statut : ${LIBELLE_STATUT[nouveau]}`, 1800);
@@ -162,7 +205,10 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
       masquer: () => navigate(lienRetourOpinions()),
       supprimer: () => supprimerIdee(idee.id),
       erreur: "La suppression de l'idée a échoué. Réessaie.",
-      onSupprime: invalidate,
+      onSupprime: () => {
+        oublierBrouillonIdee(idee.id);
+        invalidate();
+      },
     });
   }
 
@@ -195,6 +241,17 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
             {idee.origine.parti} · {idee.origine.echeance}
           </p>
         </section>
+      )}
+
+      {reprise && modifie && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <p role="status" className="text-label text-ink-2">
+            Tes modifications non enregistrées ont été reprises.
+          </p>
+          <button type="button" className={textButton} onClick={() => setSaisie(initiale)}>
+            Les abandonner
+          </button>
+        </div>
       )}
 
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
@@ -357,6 +414,12 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
         }}
         onConfirm={() => {
           setQuitter(false);
+          oublierBrouillonIdee(idee.id);
+          abandon.current = () => {
+            setSaisie(initiale);
+            setReprise(false);
+            setRetourTel(false);
+          };
           navigate(lienRetourOpinions(), "recule");
         }}
       >
@@ -378,7 +441,7 @@ export function IdeeEditor({ idee }: { idee: IdeeAvecVersions }) {
                 <p className="text-caption font-semibold tabular-nums text-ink-3">Remplacée le {dateVersion(version.created_at)}</p>
                 <p className="text-body leading-snug text-ink [overflow-wrap:anywhere]">« {version.position} »</p>
                 <p className="text-caption text-ink-2">
-                  {version.theme ? LIBELLE_THEME[version.theme] : "Sans thème"} · {LIBELLE_CONVICTION[version.conviction]} ·{" "}
+                  {version.theme ? LIBELLE_THEME[version.theme] : "Sans thème"} · {PHRASE_CONVICTION[version.conviction]} ·{" "}
                   {resumeScores(version)}
                 </p>
               </li>

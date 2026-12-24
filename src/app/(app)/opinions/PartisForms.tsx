@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import {
   creerParti,
   creerProgramme,
@@ -10,7 +10,7 @@ import {
   modifierProposition,
 } from "@/app/actions/opinions-partis";
 import { Modal } from "@/components/Modal";
-import { showToast } from "@/components/toast/toast-store";
+import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { useBackClose } from "@/hooks/useBackClose";
 import { runAction } from "@/lib/actions/runAction";
 import {
@@ -36,6 +36,14 @@ function useEnregistrement({ onSaved, onClose }: Props, message: string) {
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
   useBackClose(true, onClose);
+  // Feuille fermée pendant l'envoi : un échec s'annonce en toast, sinon il passerait inaperçu.
+  const affichee = useRef(true);
+  useEffect(() => {
+    affichee.current = true;
+    return () => {
+      affichee.current = false;
+    };
+  }, []);
 
   function enregistrer(action: () => Promise<{ ok: boolean; error?: string }>) {
     startTransition(async () => {
@@ -47,7 +55,8 @@ function useEnregistrement({ onSaved, onClose }: Props, message: string) {
         { silencieux: true }
       );
       if (!resultat.ok) {
-        setErreur(resultat.error);
+        if (affichee.current) setErreur(resultat.error);
+        else showErrorToast(resultat.error);
         return;
       }
       showToast(message, 1800);
@@ -129,7 +138,13 @@ export function ProgrammeFormModal({
   programme,
   onClose,
   onSaved,
-}: { partiId: string; programme?: Pick<ProgrammeParti, "id" | "echeance" | "date_programme"> } & Props) {
+  onCree,
+}: {
+  partiId: string;
+  programme?: Pick<ProgrammeParti, "id" | "echeance" | "date_programme">;
+  /** Reçoit l'identifiant du programme ajouté, avant `onSaved`. */
+  onCree?: (id: string) => void;
+} & Props) {
   const [echeance, setEcheance] = useState(programme?.echeance ?? "");
   const [date, setDate] = useState(programme?.date_programme ?? "");
   const { erreur, enCours, enregistrer } = useEnregistrement({ onSaved, onClose }, programme ? "Programme modifié" : "Programme ajouté");
@@ -137,9 +152,12 @@ export function ProgrammeFormModal({
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     const dateOuNull = date || null;
-    enregistrer(() =>
-      programme ? modifierProgramme(programme.id, echeance, dateOuNull) : creerProgramme(partiId, echeance, dateOuNull)
-    );
+    enregistrer(async () => {
+      if (programme) return modifierProgramme(programme.id, echeance, dateOuNull);
+      const resultat = await creerProgramme(partiId, echeance, dateOuNull);
+      if (resultat.ok) onCree?.(resultat.data.id);
+      return resultat;
+    });
   }
 
   return (

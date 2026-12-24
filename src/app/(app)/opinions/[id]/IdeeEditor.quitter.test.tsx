@@ -20,6 +20,7 @@ vi.mock("@/components/BackLink", () => ({
   ),
 }));
 
+import { oublierBrouillonIdee } from "@/lib/opinions/brouillon";
 import { IdeeEditor } from "./IdeeEditor";
 
 const IDEE = {
@@ -48,6 +49,7 @@ function rendre() {
 
 afterEach(() => {
   cleanup();
+  oublierBrouillonIdee("idee-1");
   vi.clearAllMocks();
 });
 
