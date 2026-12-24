@@ -11,6 +11,17 @@ import { errorText, input, label as labelClass, primaryButton } from "@/lib/ui";
 
 const initialState: RattacherPhotoFormState = { error: null };
 
+// Une coupure réseau remplaçait l'écran par la page d'erreur, et les photos
+// partagées, déjà retirées de l'attente, étaient perdues : elle devient un
+// message, avec le choix toujours à l'écran. `redirect()` continue de remonter.
+async function rattacher(prevState: RattacherPhotoFormState, formData: FormData): Promise<RattacherPhotoFormState> {
+  const resultat = await runAction(() => rattacherPhotoACollection(prevState, formData), {
+    silencieux: true,
+    erreur: "L'ajout a échoué. Réessaie.",
+  });
+  return resultat.ok ? resultat.data : { error: resultat.error };
+}
+
 export function ChoisirCollectionForm({
   collections,
   photos,
@@ -22,9 +33,12 @@ export function ChoisirCollectionForm({
 }) {
   // Ids uniques par instance (T11) : formulaire rendu en ajout et en édition.
   const uid = useId();
-  const [state, formAction, pending] = useActionState(rattacherPhotoACollection, initialState);
+  const [state, formAction, pending] = useActionState(rattacher, initialState);
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [nouvelleCollection, setNouvelleCollection] = useState("");
+  // Identifiant de la collection à créer, gardé tant que le nom ne change pas :
+  // un nouvel essai après une réponse perdue ne la crée pas deux fois.
+  const [nouvelleId, setNouvelleId] = useState("");
   // Suggestion de Gemini : « attente » pendant l'appel, puis la collection
   // proposée (ou null si aucune ne convient / l'appel a échoué).
   const [suggestion, setSuggestion] = useState<{ etat: "attente" } | { etat: "fini"; collectionId: string | null }>(
@@ -81,6 +95,7 @@ export function ChoisirCollectionForm({
         </>
       )}
       <input type="hidden" name="collection_id" value={collectionId ?? ""} />
+      <input type="hidden" name="nouvelle_collection_id" value={nouvelleId} />
 
       {collections.length > 0 && (
         <div className="flex flex-col gap-1.5">
@@ -127,6 +142,7 @@ export function ChoisirCollectionForm({
           onChange={(e) => {
             choixManuel.current = true;
             setNouvelleCollection(e.target.value);
+            setNouvelleId(crypto.randomUUID());
             setCollectionId(null);
           }}
           placeholder="Nom de la collection"

@@ -14,11 +14,14 @@ const DUREE_RETOUR_MS = 2000;
 export function CopierLienVideoButton({
   url,
   variante = "tuile",
+  precision = "",
 }: {
   url: string;
   /** « tuile » : pastille en haut à gauche d'une vignette (positionnée en absolu).
    * « lecteur » : bouton rond de 44 px, à placer dans la colonne d'actions du lecteur. */
   variante?: "tuile" | "lecteur";
+  /** Suite du nom accessible, pour distinguer les boutons d'une grille. */
+  precision?: string;
 }) {
   const estLecteur = variante === "lecteur";
   const [etat, setEtat] = useState<Etat>("repos");
@@ -52,7 +55,7 @@ export function CopierLienVideoButton({
       <button
         type="button"
         onClick={copier}
-        aria-label="Copier le lien de la vidéo"
+        aria-label={`Copier le lien de la vidéo${precision}`}
         className={
           estLecteur
             ? "flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"

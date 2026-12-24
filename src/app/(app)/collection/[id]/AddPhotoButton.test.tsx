@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { getToasts } from "@/components/toast/toast-store";
 import { AddPhotoButton } from "./AddPhotoButton";
 
 const { ajouterLienVideo, uploadCollectionPhotos, compresserImages } = vi.hoisted(() => ({
@@ -26,7 +27,8 @@ function rendre() {
 
 describe("AddPhotoButton - erreurs d'ajout", () => {
   it("l'erreur du lien vidéo remplace une erreur de photo périmée", async () => {
-    compresserImages.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    compresserImages.mockImplementationOnce(async (f: File[]) => f);
+    uploadCollectionPhotos.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     ajouterLienVideo.mockResolvedValueOnce({ ok: false, error: "Lien TikTok ou YouTube invalide" });
     const user = userEvent.setup({ applyAccept: false });
     rendre();
@@ -90,6 +92,61 @@ describe("AddPhotoButton - erreurs d'ajout", () => {
     rendre();
     expect(screen.getByLabelText("Galerie")).not.toHaveClass("hidden");
     expect(screen.getByRole("button", { name: "Lien vidéo" })).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+describe("AddPhotoButton - envoi de photos interrompu", () => {
+  beforeEach(() => {
+    uploadCollectionPhotos.mockReset();
+    compresserImages.mockReset().mockImplementation(async (f: File[]) => f);
+  });
+  const photo = (nom: string) => new File([nom], nom, { type: "image/jpeg" });
+  const idsEnvoyes = (appel: number) => (uploadCollectionPhotos.mock.calls[appel][1] as FormData).getAll("ids");
+
+  it("garde les photos non envoyées et les renvoie sous les mêmes identifiants", async () => {
+    uploadCollectionPhotos.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce({ ok: true, data: [] });
+    const user = userEvent.setup({ applyAccept: false });
+    rendre();
+
+    await user.upload(screen.getByLabelText("Galerie"), [photo("a.jpg"), photo("b.jpg")]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Pas de connexion : 2 photos n'ont pas été envoyées.");
+
+    await user.click(screen.getByRole("button", { name: "Réessayer l'envoi (2)" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /Réessayer/ })).not.toBeInTheDocument();
+    expect(idsEnvoyes(1)).toEqual(idsEnvoyes(0));
+  });
+
+  it("ne garde que la photo refusée, et « Abandonner » l'oublie", async () => {
+    uploadCollectionPhotos.mockImplementationOnce(async (_c: string, f: FormData) => ({ ok: true, data: [f.getAll("ids")[1]] }));
+    const user = userEvent.setup({ applyAccept: false });
+    rendre();
+
+    await user.upload(screen.getByLabelText("Galerie"), [photo("a.jpg"), photo("b.heic")]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("1 photo n'a pas été envoyée.");
+    await user.click(screen.getByRole("button", { name: "Abandonner" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Réessayer/ })).not.toBeInTheDocument();
+  });
+
+  it("écran quitté pendant l'envoi : l'échec passe par un message en bas de l'écran", async () => {
+    let echouer!: (e: Error) => void;
+    uploadCollectionPhotos.mockReturnValueOnce(new Promise((_, rejeter) => (echouer = rejeter)));
+    const user = userEvent.setup({ applyAccept: false });
+    rendre();
+    await user.upload(screen.getByLabelText("Galerie"), photo("a.jpg"));
+    await waitFor(() => expect(uploadCollectionPhotos).toHaveBeenCalled());
+    cleanup();
+    echouer(new TypeError("Failed to fetch"));
+    await waitFor(() => expect(getToasts().some((t) => t.text.includes("1 photo n'a pas été envoyée"))).toBe(true));
+  });
+
+  it("« Annuler » le lien vidéo rend le focus au bouton", async () => {
+    const user = userEvent.setup();
+    rendre();
+    await user.click(screen.getByRole("button", { name: "Lien vidéo" }));
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(screen.getByRole("button", { name: "Lien vidéo" })).toHaveFocus();
   });
 });
 
