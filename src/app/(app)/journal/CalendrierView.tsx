@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/skeletons/Skeleton";
 import { TransitionLink } from "@/components/TransitionLink";
 import { queryKeys } from "@/lib/query/keys";
 import { errorText, eyebrow, linkButton, navArrowButton, screenTitle } from "@/lib/ui";
-import { premierEtDernierJour } from "@/lib/vidage/jours";
+import { libelleJourDuMois, premierEtDernierJour } from "@/lib/vidage/jours";
 import { BackLink } from "@/components/BackLink";
 import { ChevronIcon } from "@/components/icons";
 
@@ -17,11 +17,6 @@ function decaler(mois: string, delta: number): string {
   const [annee, m] = mois.split("-").map(Number);
   const d = new Date(Date.UTC(annee, m - 1 + delta, 1));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-/** « 12 novembre » : nom accessible d'une case (le numéro seul ne dit pas de quel mois). */
-export function libelleJourDuMois(jour: string): string {
-  return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${jour}T12:00:00Z`));
 }
 
 /** Bilan du mois, toujours en « soirs » (le Journal se remplit le soir). */
@@ -41,7 +36,7 @@ export function CalendrierView({ aujourdhui }: { aujourdhui: string }) {
   const [mois, setMois] = useState(moisCourant);
 
   const precedent = useRef<HTMLButtonElement>(null);
-  const { data, isLoading, isError, isFetching, isPlaceholderData, refetch } = useQuery({
+  const { data, isPending, isError, isFetching, isPaused, isPlaceholderData, refetch } = useQuery({
     queryKey: queryKeys.vidageMois(mois),
     queryFn: async (): Promise<JourEcrit[]> => {
       const resultat = await listerJoursEcrits(mois);
@@ -55,6 +50,10 @@ export function CalendrierView({ aujourdhui }: { aujourdhui: string }) {
     staleTime: 0,
     refetchOnMount: "always",
   });
+
+  // Hors ligne, la requête est suspendue (ni erreur ni chargement) : sans ce message, tout le mois
+  // s'affichait comme s'il n'avait jamais été écrit.
+  const suspendu = isPaused && (isPending || isPlaceholderData);
 
   const ecrits = new Map((data ?? []).map((j) => [j.jour, j]));
   const [premier, dernier] = premierEtDernierJour(mois);
@@ -100,14 +99,18 @@ export function CalendrierView({ aujourdhui }: { aujourdhui: string }) {
         ))}
       </div>
 
-      {isLoading ? (
+      {suspendu ? (
+        <p className={errorText} role="status">
+          Pas de connexion : ce mois s&apos;affichera au retour du réseau.
+        </p>
+      ) : isPending ? (
         <div aria-busy="true">
           <span className="sr-only" role="status">
             Chargement du calendrier…
           </span>
           <Skeleton className="aspect-[7/8] w-full rounded-card" />
         </div>
-      ) : isError ? (
+      ) : isError && !data ? (
         <div className="flex flex-col items-start gap-2">
           <p className={errorText} role="alert">Le calendrier n&apos;a pas pu être chargé.</p>
           {/* Jamais désactivé (le focus resterait en place) : le libellé dit que l'essai est parti. */}
@@ -175,7 +178,12 @@ export function CalendrierView({ aujourdhui }: { aujourdhui: string }) {
       )}
 
       {/* Ligne réservée : le bas de l'écran ne saute pas pendant le changement de mois. */}
-      {!isError && (
+      {isError && data && (
+        <p className={`${errorText} text-center`} role="status">
+          Pas à jour : le calendrier n&apos;a pas pu être rechargé.
+        </p>
+      )}
+      {!suspendu && (data || !isError) && (
         <p className={`${eyebrow} min-h-5 text-center tabular-nums`}>{data && !isPlaceholderData ? bilanMois(data.length) : ""}</p>
       )}
     </div>

@@ -95,18 +95,14 @@ export async function enregistrerFeuille(
 
   if (valide.traits.length === 0) {
     // Le texte du jour survit à la feuille : sans lui la ligne disparaît, avec lui elle reste vide.
-    const { data: existante, error: lectureError } = await supabase
+    // La condition est dans la suppression (pas dans une lecture préalable) : une note ajoutée au
+    // même moment ne part jamais avec la ligne.
+    const { error: vidageError } = await supabase
       .from("feuilles_vidage")
-      .select("transcription")
-      .eq("jour", jour)
-      .maybeSingle();
-    if (lectureError) return fail("La feuille n'a pas pu être enregistrée. Réessaie.");
-    const { error } = existante?.transcription
-      ? await supabase
-          .from("feuilles_vidage")
-          .update({ traits: [], hauteur: HAUTEUR_MIN, apercu_path: null, updated_at: updatedAt })
-          .eq("jour", jour)
-      : await supabase.from("feuilles_vidage").delete().eq("jour", jour);
+      .update({ traits: [], hauteur: HAUTEUR_MIN, apercu_path: null, updated_at: updatedAt })
+      .eq("jour", jour);
+    if (vidageError) return fail("La feuille n'a pas pu être enregistrée. Réessaie.");
+    const { error } = await supabase.from("feuilles_vidage").delete().eq("jour", jour).is("transcription", null);
     if (error) return fail("La feuille n'a pas pu être enregistrée. Réessaie.");
     // Meilleur effort : un aperçu orphelin est inoffensif (bucket privé).
     await supabase.storage.from(BUCKET).remove([cheminApercu(jour)]);
@@ -140,8 +136,16 @@ export async function enregistrerApercu(jour: string, formData: FormData): Promi
     .upload(chemin, fichier, { contentType: "image/png", upsert: true });
   if (uploadError) return fail("L'aperçu n'a pas pu être enregistré.");
 
-  const { error } = await supabase.from("feuilles_vidage").update({ apercu_path: chemin }).eq("jour", jour);
+  // Feuille vidée pendant l'envoi (texte validé, tout effacé) : le manuscrit ne doit pas réapparaître
+  // dans le calendrier, et son image ne doit pas rester dans le stockage.
+  const { data: reliees, error } = await supabase
+    .from("feuilles_vidage")
+    .update({ apercu_path: chemin })
+    .eq("jour", jour)
+    .neq("traits", "[]")
+    .select("jour");
   if (error) return fail("L'aperçu n'a pas pu être enregistré.");
+  if (!reliees?.length) await supabase.storage.from(BUCKET).remove([chemin]);
   return ok();
 }
 
@@ -222,13 +226,22 @@ async function ajouterAuTexteDuJour(jour: string, texte: string, viderFeuille: b
   const transcription = ajouterBloc(precedent, texte, heure);
 
   const vide = { traits: [], hauteur: HAUTEUR_MIN, apercu_path: null, updated_at: new Date().toISOString() };
-  const { error } = existante
-    ? await supabase
-        .from("feuilles_vidage")
-        .update(viderFeuille ? { transcription, ...vide } : { transcription })
-        .eq("jour", jour)
-    : await supabase.from("feuilles_vidage").insert({ jour, transcription, ...vide });
-  if (error) return fail("Le texte n'a pas pu être enregistré. Réessaie.");
+  let modifiees = 0;
+  if (existante) {
+    const { data, error } = await supabase
+      .from("feuilles_vidage")
+      .update(viderFeuille ? { transcription, ...vide } : { transcription })
+      .eq("jour", jour)
+      .select("jour");
+    if (error) return fail("Le texte n'a pas pu être enregistré. Réessaie.");
+    modifiees = data?.length ?? 0;
+  }
+  // Pas de ligne, ou ligne retirée depuis la lecture (feuille effacée au même moment) : une mise à
+  // jour sans ligne « réussit » sans rien écrire, et la note serait perdue.
+  if (modifiees === 0) {
+    const { error } = await supabase.from("feuilles_vidage").insert({ jour, transcription, ...vide });
+    if (error) return fail("Le texte n'a pas pu être enregistré. Réessaie.");
+  }
 
   // Meilleur effort : un aperçu orphelin est inoffensif (bucket privé).
   if (viderFeuille) await supabase.storage.from(BUCKET).remove([cheminApercu(jour)]);
@@ -250,7 +263,13 @@ async function supprimerLigneVide(supabase: Client, jour: string): Promise<boole
   const { data, error } = await supabase.from("feuilles_vidage").select("traits").eq("jour", jour).maybeSingle();
   if (error) return false;
   if (data && Array.isArray(data.traits) && data.traits.length > 0) return true;
-  const { error: suppressionError } = await supabase.from("feuilles_vidage").delete().eq("jour", jour);
+  // Conditions répétées dans la suppression : un trait ou une note arrivés depuis la lecture sont gardés.
+  const { error: suppressionError } = await supabase
+    .from("feuilles_vidage")
+    .delete()
+    .eq("jour", jour)
+    .eq("traits", "[]")
+    .is("transcription", null);
   if (suppressionError) return false;
   await supabase.storage.from(BUCKET).remove([cheminApercu(jour)]);
   return true;
@@ -264,11 +283,17 @@ export async function enregistrerTranscription(jour: string, texte: string): Pro
   if (typeof texte !== "string" || texte.length > LONGUEUR_MAX_TEXTE) return fail("Le texte est trop long.");
   const propre = texte.trim();
   const supabase = createAdminClient();
-  const { error } = await supabase
+  const { data: modifiees, error } = await supabase
     .from("feuilles_vidage")
     .update({ transcription: propre || null })
-    .eq("jour", jour);
+    .eq("jour", jour)
+    .select("jour");
   if (error) return fail("Le texte n'a pas pu être enregistré. Réessaie.");
+  // Ligne disparue entre-temps : sans cette insertion, la correction serait perdue en silence.
+  if (propre && !modifiees?.length) {
+    const { error: insertionError } = await supabase.from("feuilles_vidage").insert({ jour, transcription: propre });
+    if (insertionError) return fail("Le texte n'a pas pu être enregistré. Réessaie.");
+  }
   if (!propre && !(await supprimerLigneVide(supabase, jour))) return fail("Le texte n'a pas pu être enregistré. Réessaie.");
   return ok();
 }

@@ -20,7 +20,7 @@ vi.mock("@/lib/vidage/local", () => ({
   fusionnerTraits: (a: unknown[]) => a,
   lireFeuilleLocale: async () => null,
   memoriserFeuilleServeur: vi.fn(),
-  synchroniserFeuilles: vi.fn(),
+  synchroniserFeuilles: async () => ({ envoyees: 0, restantes: 0, refus: [] }),
 }));
 vi.mock("@/lib/vidage/apercu", () => ({ genererApercu: vi.fn(), genererTranches: vi.fn() }));
 vi.mock("./FeuilleCanvas", () => ({ FeuilleCanvas: () => null }));
@@ -44,6 +44,7 @@ vi.mock("./SaisieClavier", () => ({
 
 import { ajouterTexte, getFeuille, supprimerTranscription } from "@/app/actions/vidage";
 import { FeuilleView } from "./FeuilleView";
+import { annulerSuppressionTexte } from "./suppressionTexte";
 
 const JOUR = "2026-11-12";
 
@@ -54,7 +55,7 @@ async function monter(fauxTemps = false) {
     data: { jour: JOUR, traits: [], hauteur: 600, apercuUrl: null, updatedAt: null, transcription: "Ma journée" },
   } as never);
   vi.mocked(supprimerTranscription).mockResolvedValue({ ok: true, data: undefined });
-  render(<FeuilleView jour={JOUR} aujourdhui={JOUR} retour={{ href: "/plus", libelle: "Plus" }} />);
+  render(<FeuilleView jour={JOUR} retour={{ href: "/plus", libelle: "Plus" }} />);
   fireEvent.click(await screen.findByRole("button", { name: "Voir le texte" }));
   const supprimer = await screen.findByRole("button", { name: "Supprimer le texte" });
   if (fauxTemps) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -63,6 +64,7 @@ async function monter(fauxTemps = false) {
 
 afterEach(() => {
   cleanup();
+  annulerSuppressionTexte(JOUR);
   vi.useRealTimers();
   for (const t of [...getToasts()]) dismissToast(t.id);
   vi.clearAllMocks();

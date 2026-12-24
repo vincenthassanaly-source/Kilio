@@ -179,6 +179,21 @@ describe("enregistrerApercu", () => {
   });
 });
 
+describe("enregistrerApercu : feuille vidée pendant l'envoi", () => {
+  it("retire l'image au lieu de faire réapparaître le manuscrit dans le calendrier", async () => {
+    const fake = brancher((a) => (a.action === "update" ? { data: [] } : undefined));
+    expect((await enregistrerApercu(JOUR, png())).ok).toBe(true);
+    expect(ecritures(fake.appels, "feuilles_vidage", "update")[0].filtres).toContainEqual(["neq", "traits", "[]"]);
+    expect(fake.stockage).toContainEqual({ bucket: "vider-tete", action: "remove", chemins: [`${JOUR}.png`] });
+  });
+
+  it("garde l'image d'une feuille encore écrite", async () => {
+    const fake = brancher((a) => (a.action === "update" ? { data: [{ jour: JOUR }] } : undefined));
+    await enregistrerApercu(JOUR, png());
+    expect(fake.stockage.filter((o) => o.action === "remove")).toHaveLength(0);
+  });
+});
+
 describe("listerJoursEcrits", () => {
   it("refuse un mois invalide", async () => {
     expect((await listerJoursEcrits("2026-13")).ok).toBe(false);
@@ -247,8 +262,13 @@ describe("enregistrerFeuille : le texte du jour survit à la feuille", () => {
     const fake = brancher((a) => (a.action === "select" ? { data: { transcription: "10:00\nBonjour" } } : undefined));
     const r = await enregistrerFeuille(JOUR, [], 2000);
     expect(r.ok).toBe(true);
-    expect(ecritures(fake.appels, "feuilles_vidage", "delete")).toHaveLength(0);
+    // La base ne supprime que si aucun texte n'existe AU MOMENT de la suppression.
+    expect(ecritures(fake.appels, "feuilles_vidage", "delete")[0].filtres).toEqual([
+      ["eq", "jour", JOUR],
+      ["is", "transcription", null],
+    ]);
     expect(ecritures(fake.appels, "feuilles_vidage", "update")[0].payload).toMatchObject({ traits: [], apercu_path: null });
+    expect(ecritures(fake.appels, "feuilles_vidage", "update")[0].payload).not.toHaveProperty("transcription");
     expect(fake.stockage).toContainEqual({ bucket: "vider-tete", action: "remove", chemins: [`${JOUR}.png`] });
   });
 });
@@ -365,6 +385,22 @@ describe("validerTranscription et ajouterTexte", () => {
     });
   });
 
+  it("recrée la ligne si elle a disparu depuis la lecture, au lieu de perdre la note", async () => {
+    const fake = brancher((a) =>
+      a.action === "select" ? { data: { transcription: null } } : a.action === "update" ? { data: [] } : undefined
+    );
+    expect((await ajouterTexte(JOUR, "Une idée")).ok).toBe(true);
+    expect(ecritures(fake.appels, "feuilles_vidage", "insert")[0].payload).toMatchObject({ transcription: "22:00\nUne idée" });
+  });
+
+  it("n'insère rien quand la mise à jour a touché la ligne", async () => {
+    const fake = brancher((a) =>
+      a.action === "select" ? { data: { transcription: null } } : a.action === "update" ? { data: [{ jour: JOUR }] } : undefined
+    );
+    await ajouterTexte(JOUR, "Une idée");
+    expect(ecritures(fake.appels, "feuilles_vidage", "insert")).toHaveLength(0);
+  });
+
   it("signale un échec de base", async () => {
     brancher(() => ({ error: { message: "boom" } }));
     expect((await ajouterTexte(JOUR, "x")).ok).toBe(false);
@@ -377,6 +413,22 @@ describe("enregistrerTranscription et supprimerTranscription", () => {
     const r = await enregistrerTranscription(JOUR, "Texte corrigé");
     expect(r.ok).toBe(true);
     expect(ecritures(fake.appels, "feuilles_vidage", "update")[0].payload).toEqual({ transcription: "Texte corrigé" });
+  });
+
+  it("recrée la ligne disparue plutôt que de perdre la correction", async () => {
+    const fake = brancher((a) => (a.action === "update" ? { data: [] } : undefined));
+    expect((await enregistrerTranscription(JOUR, "Texte corrigé")).ok).toBe(true);
+    expect(ecritures(fake.appels, "feuilles_vidage", "insert")[0].payload).toEqual({ jour: JOUR, transcription: "Texte corrigé" });
+  });
+
+  it("ne supprime la ligne que si elle est encore vide au moment de la suppression", async () => {
+    const fake = brancher((a) => (a.action === "select" ? { data: { traits: [] } } : undefined));
+    await supprimerTranscription(JOUR);
+    expect(ecritures(fake.appels, "feuilles_vidage", "delete")[0].filtres).toEqual([
+      ["eq", "jour", JOUR],
+      ["eq", "traits", "[]"],
+      ["is", "transcription", null],
+    ]);
   });
 
   it("traite un texte vidé comme une suppression, et retire la ligne s'il ne reste pas d'écriture", async () => {

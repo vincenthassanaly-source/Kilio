@@ -105,14 +105,17 @@ export async function ecrireFeuilleLocale(
 export async function memoriserFeuilleServeur(feuille: FeuilleVidage): Promise<void> {
   try {
     const db = await base();
-    const existante = await db.vidage_feuilles.get(feuille.jour);
-    if (existante?.a_envoyer === 1) return;
-    await db.vidage_feuilles.put({
-      jour: feuille.jour,
-      traits: feuille.traits,
-      hauteur: feuille.hauteur,
-      modifie_le: feuille.updatedAt ?? maintenantUnique(),
-      a_envoyer: 0,
+    // Transaction : un trait écrit entre la lecture et l'écriture serait remplacé par la version du serveur.
+    await db.transaction("rw", db.vidage_feuilles, async () => {
+      const existante = await db.vidage_feuilles.get(feuille.jour);
+      if (existante?.a_envoyer === 1) return;
+      await db.vidage_feuilles.put({
+        jour: feuille.jour,
+        traits: feuille.traits,
+        hauteur: feuille.hauteur,
+        modifie_le: feuille.updatedAt ?? maintenantUnique(),
+        a_envoyer: 0,
+      });
     });
   } catch {
     // Le cache est facultatif : sans lui, la feuille reste lisible en ligne.
@@ -190,14 +193,17 @@ async function envoyerEnAttente(): Promise<ResultatEnvoi> {
       }
       const resultat = await enregistrerFeuille(feuille.jour, traits, hauteur);
       if (resultat.ok) {
-        const courante = await db.vidage_feuilles.get(feuille.jour);
-        if (courante && courante.modifie_le === feuille.modifie_le) {
-          await db.vidage_feuilles.update(feuille.jour, {
-            a_envoyer: 0,
-            erreur: undefined,
-            ...(fusion ? { traits, hauteur, base_inconnue: undefined } : {}),
-          });
-        }
+        // Transaction : un trait écrit entre ces deux lignes serait marqué « envoyé » sans l'être.
+        await db.transaction("rw", db.vidage_feuilles, async () => {
+          const courante = await db.vidage_feuilles.get(feuille.jour);
+          if (courante && courante.modifie_le === feuille.modifie_le) {
+            await db.vidage_feuilles.update(feuille.jour, {
+              a_envoyer: 0,
+              erreur: undefined,
+              ...(fusion ? { traits, hauteur, base_inconnue: undefined } : {}),
+            });
+          }
+        });
         if (fusion && typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent(EVENEMENT_FEUILLE_FUSIONNEE, { detail: { jour: feuille.jour, traits } }));
         }
