@@ -98,7 +98,7 @@ function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: 
                 ...appliquerValeurDuJour(h, nouvelleValeur),
                 entreeDuJour: h.entreeDuJour
                   ? { ...h.entreeDuJour, valeur: nouvelleValeur }
-                  : { id: "", habitude_id: h.id, date, valeur: nouvelleValeur, created_at: new Date().toISOString() },
+                  : { habitude_id: h.id, date, valeur: nouvelleValeur },
               }
             : h
         )

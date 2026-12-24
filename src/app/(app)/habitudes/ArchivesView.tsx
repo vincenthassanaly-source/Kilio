@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { format } from "date-fns";
-import { fr } from "date-fns/locale";
+import { formatFr } from "@/lib/date/format-fr";
 import { desarchiverHabitude, getHabitudesArchivees } from "@/app/actions/habitudes";
 import { queryKeys } from "@/lib/query/keys";
 import { parseISODate } from "@/lib/date/iso";
@@ -80,7 +79,7 @@ export function ArchivesView() {
                 <span className="min-w-0 break-words text-body font-semibold text-ink">{habitude.nom}</span>
                 <span className={metaText}>
                   {habitude.archivee_le
-                    ? `Archivée le ${format(parseISODate(habitude.archivee_le), "d MMMM yyyy", { locale: fr })}`
+                    ? `Archivée le ${formatFr(parseISODate(habitude.archivee_le), "d MMMM yyyy")}`
                     : "Archivée"}
                 </span>
               </div>

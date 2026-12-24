@@ -3,8 +3,8 @@
 import { useId, useMemo, useRef, useState, useTransition } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
-import { format, parseISO } from "date-fns";
-import { fr } from "date-fns/locale";
+import { parseISO } from "date-fns";
+import { formatFr } from "@/lib/date/format-fr";
 import {
   definirSuiviProposition,
   reprendreProposition,
@@ -46,7 +46,7 @@ type Formulaire = "parti" | "programme-nouveau" | "programme-modifier" | null;
 
 function libelleProgramme(programme: ProgrammeParti): string {
   return programme.date_programme
-    ? `${programme.echeance} (${format(parseISO(programme.date_programme), "d MMM yyyy", { locale: fr })})`
+    ? `${programme.echeance} (${formatFr(parseISO(programme.date_programme), "d MMM yyyy")})`
     : programme.echeance;
 }
 

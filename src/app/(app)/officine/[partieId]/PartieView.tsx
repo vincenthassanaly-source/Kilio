@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { avancerPartie, chargerPartie, revenirSemaine } from "@/app/actions/officine";
 import { BackLink } from "@/components/BackLink";
@@ -14,13 +15,20 @@ import { lireResultat } from "@/lib/films/lire";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { isNetworkError } from "@/lib/network";
 import { avancementPartie, dateLongue, retourVers } from "@/lib/officine/format";
+import { precharger, quandInactif } from "@/lib/prechargement";
 import { queryKeys } from "@/lib/query/keys";
 import { metaText, screenTitle, secondaryButton } from "@/lib/ui";
-import { Comprendre } from "./Comprendre";
-import { Comptabilite } from "./Comptabilite";
-import { Fournisseurs } from "./Fournisseurs";
 import { attendreEcritures, Reglages, type AvantJeu } from "./Reglages";
 import { TableauDeBord } from "./TableauDeBord";
+
+// Onglets hors du premier écran : sortis du JS initial, puis préchargés dès que le navigateur est inactif.
+const chargerComprendre = () => import("./Comprendre");
+const chargerComptabilite = () => import("./Comptabilite");
+const chargerFournisseurs = () => import("./Fournisseurs");
+const chargement = () => <Skeleton className="h-48 w-full rounded-card" />;
+const Comprendre = dynamic(() => chargerComprendre().then((m) => m.Comprendre), { ssr: false, loading: chargement });
+const Comptabilite = dynamic(() => chargerComptabilite().then((m) => m.Comptabilite), { ssr: false, loading: chargement });
+const Fournisseurs = dynamic(() => chargerFournisseurs().then((m) => m.Fournisseurs), { ssr: false, loading: chargement });
 
 /** Message renvoyé par le serveur pour une partie absente ou un identifiant invalide (`chargerPartie`). */
 const PARTIE_INTROUVABLE = "Partie introuvable.";
@@ -53,6 +61,7 @@ function ongletDeLAdresse(): Onglet {
 /** Écran d'une partie : en-tête, onglets collés en haut au défilement, et barre de jeu fixe sous le pouce. */
 export function PartieView({ partieId }: { partieId: string }) {
   const queryClient = useQueryClient();
+  useEffect(() => quandInactif(() => precharger(chargerFournisseurs, chargerComptabilite, chargerComprendre)), []);
   // `<main>` est le seul conteneur qui défile : on le retrouve depuis la racine de l'écran.
   const racine = useRef<HTMLDivElement>(null);
   const repereOnglets = useRef<HTMLDivElement>(null);

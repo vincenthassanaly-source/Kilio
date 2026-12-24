@@ -37,6 +37,9 @@ const NOMBRE_MAX_SEMAINES = 13;
 const LONGUEUR_MAX_NOM = 60;
 const PIECES_JOURNAL_MAX = 2000;
 const CHAMPS_PARTIE = "id, nom, typologie, semaine, date_debut, parent_id, updated_at";
+// Un an d'historique : seulement les champs tracés, extraits par Postgres (un rapport complet pèse sept fois plus).
+const CHAMPS_HISTORIQUE =
+  "semaine, debut:rapport->debut, chiffreAffaires:rapport->chiffreAffaires, margeBruteGlobale:rapport->margeBruteGlobale, tresorerie:rapport->tresorerie, alertes:rapport->alertes, joursOuvres:rapport->joursOuvres";
 
 type Supabase = ReturnType<typeof createAdminClient>;
 type LignePartie = {
@@ -160,7 +163,7 @@ export async function chargerPartie(partieId: string): Promise<ActionResult<Part
       // Borné à la semaine lue : une série encore en cours d'écriture ne fait pas dépasser les courbes au-delà de l'en-tête.
       supabase
         .from("officine_rapports")
-        .select("semaine, rapport")
+        .select(CHAMPS_HISTORIQUE)
         .eq("partie_id", partieId)
         .lte("semaine", charge.partie.semaine)
         .order("semaine", { ascending: false })
@@ -191,7 +194,7 @@ export async function chargerPartie(partieId: string): Promise<ActionResult<Part
 
     const points: PointHistorique[] = (historique ?? [])
       .map((ligne) => {
-        const r = ligne.rapport as unknown as RapportSemaine;
+        const r = ligne as unknown as Pick<RapportSemaine, Exclude<keyof PointHistorique, "semaine">>;
         return {
           semaine: ligne.semaine,
           debut: r.debut,
@@ -199,7 +202,7 @@ export async function chargerPartie(partieId: string): Promise<ActionResult<Part
           margeBruteGlobale: r.margeBruteGlobale,
           tresorerie: r.tresorerie,
           alertes: r.alertes ?? [],
-          joursOuvres: r.joursOuvres,
+          joursOuvres: r.joursOuvres ?? undefined,
         };
       })
       .reverse();

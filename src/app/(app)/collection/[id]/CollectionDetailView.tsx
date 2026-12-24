@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCollectionAvecPhotos, type CollectionAvecPhotos } from "@/app/actions/collections";
 import { useMasques } from "@/lib/actions/elementsMasques";
+import { precharger, quandInactif } from "@/lib/prechargement";
 import { queryKeys } from "@/lib/query/keys";
 import { TAILLE_LOT_TITRAGE, lotADecrire, peutEtreDecrit, titrageDisponible } from "@/lib/collection/titrage";
 import { EtincelleIcon } from "@/components/EtincelleIcon";
@@ -13,11 +15,13 @@ import { AddPhotoButton } from "./AddPhotoButton";
 import { CollectionHeader } from "./CollectionHeader";
 import { AttenteReseau } from "../AttenteReseau";
 import { PhotosGrid, TYPE_MASQUE_ELEMENT } from "./PhotosGrid";
-import { TitrageModal } from "./TitrageModal";
 import { CollectionDetailSkeleton } from "../GrilleSkeleton";
 import { ErrorInline } from "@/components/ErrorInline";
 import { showErrorToast } from "@/components/toast/toast-store";
 import { BackLink } from "@/components/BackLink";
+
+const chargerTitrage = () => import("./TitrageModal");
+const TitrageModal = dynamic(() => chargerTitrage().then((m) => m.TitrageModal), { ssr: false });
 
 // Vue client : la donnée est préchargée côté serveur (page.tsx) puis relue ici
 // via TanStack Query, pour partager le cache avec les mutations optimistes. `notFound()` n'étant documenté que pour les
@@ -30,6 +34,8 @@ export function CollectionDetailView({ id }: { id: string }) {
   });
   // Lot en cours de titrage par Gemini (null = fenêtre fermée).
   const [lotTitrage, setLotTitrage] = useState<Tables<"collection_items">[] | null>(null);
+
+  useEffect(() => quandInactif(() => precharger(chargerTitrage)), []);
 
   // Un élément en cours de suppression n'est ni compté ni proposé à Gemini.
   const masquees = useMasques(TYPE_MASQUE_ELEMENT);
