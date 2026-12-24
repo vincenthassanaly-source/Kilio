@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AnimatePresence } from "framer-motion";
@@ -182,6 +182,13 @@ export function QuickAddFab({ directTask }: { directTask?: DirectTaskOptions }) 
       })
   );
 
+  // Mode réellement affiché quand une création aboutit : `onSaved` est celui du
+  // moment de l'envoi, la feuille a pu être refermée depuis.
+  const modeAffiche = useRef(mode);
+  useEffect(() => {
+    modeAffiche.current = mode;
+  }, [mode]);
+
   const fermer = useUneFois(() => history.back());
 
   // Échap referme l'éventail (les feuilles ont leur propre Échap, voir Modal).
@@ -352,7 +359,8 @@ export function QuickAddFab({ directTask }: { directTask?: DirectTaskOptions }) 
                 void queryClient.invalidateQueries({ queryKey: queryKeys.evenements });
                 // Les écrans serveur (Agenda) relisent leurs données.
                 router.refresh();
-                goBackSteps(2);
+                // Feuille déjà refermée : reculer de deux quitterait l'écran.
+                if (modeAffiche.current === "evenement") goBackSteps(2);
               }}
             />
           </Modal>

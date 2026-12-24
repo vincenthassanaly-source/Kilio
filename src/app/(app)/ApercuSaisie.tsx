@@ -408,7 +408,9 @@ export function ApercuSaisie({
       if (r.error || !r.id) return { erreur: r.error ?? MESSAGE_ECHEC };
       let sousTachesEnEchec = 0;
       for (const titre of e.sousTaches) {
-        const s = await createSousTache(r.id, titre);
+        // Réseau coupé ici : la tâche, elle, existe déjà. La déclarer en échec
+        // la ferait recréer au « Valider » suivant.
+        const s = await runAction(() => createSousTache(r.id!, titre), { silencieux: true });
         if (!s.ok) sousTachesEnEchec++;
       }
       const avertissements = [

@@ -6,11 +6,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { enregistrerEntreeHabitude, type HabitudeDuJour } from "@/app/actions/habitudes";
 import { queryKeys } from "@/lib/query/keys";
 import { restaurerElement } from "@/lib/query/rollback";
-import { showToast } from "@/components/toast/toast-store";
+import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { ProgressRing } from "@/components/ProgressRing";
 import { vibrate } from "@/lib/haptics";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
 import { oublierActionsPerimees } from "@/lib/offline/perimees";
+import { appliquerValeurDuJour, CLE_ENTREE } from "@/lib/habitudes/compute";
 import { CheckIcon, FlameIcon } from "@/components/icons";
 
 export const DashboardHabitItem = memo(function DashboardHabitItem({
@@ -37,10 +38,12 @@ export const DashboardHabitItem = memo(function DashboardHabitItem({
     // Sans `always`, TanStack met la mutation en pause hors ligne et le
     // repli `enqueueAction` ci-dessous n'est jamais atteint.
     networkMode: "always",
+    mutationKey: [CLE_ENTREE, date, habitude.id],
+    // Envois dans l'ordre des taps : une coche se corrige sans attendre la réponse.
+    scope: { id: `${CLE_ENTREE}-${habitude.id}` },
     // `enfile` : pas de relecture du serveur tant que l'action attend en file, il
     // rendrait l'ancien état (même garde que HabitudeCard).
     mutationFn: async (nouvelleValeur: number): Promise<{ enfile: boolean }> => {
-      vibrate();
       try {
         await enregistrerEntreeHabitude(habitude.id, date, nouvelleValeur);
         void oublierActionsPerimees("habitudes", "enregistrerEntreeHabitude", [habitude.id, date, nouvelleValeur]);
@@ -59,7 +62,7 @@ export const DashboardHabitItem = memo(function DashboardHabitItem({
         old?.map((h) =>
           h.id === habitude.id
             ? {
-                ...h,
+                ...appliquerValeurDuJour(h, nouvelleValeur),
                 entreeDuJour: h.entreeDuJour
                   ? { ...h.entreeDuJour, valeur: nouvelleValeur }
                   : { habitude_id: h.id, date, valeur: nouvelleValeur },
@@ -70,16 +73,23 @@ export const DashboardHabitItem = memo(function DashboardHabitItem({
       return { previous };
     },
     onError: (_err, _vars, context) => {
+      showErrorToast(`« ${habitude.nom} » n'a pas pu être enregistrée. Réessaie.`);
+      // Un tap plus récent attend son envoi : c'est lui qui décide de l'affichage.
+      if (queryClient.isMutating({ mutationKey: [CLE_ENTREE, date, habitude.id] }) > 1) return;
       restaurerElement(queryClient, queryKeys.habitudes(date), context?.previous, habitude.id);
-      showToast("Impossible de mettre à jour l'habitude.");
     },
     onSettled: (resultat) => {
-      if (!resultat?.enfile) queryClient.invalidateQueries({ queryKey: queryKeys.habitudes(date) });
+      if (resultat?.enfile) return;
+      // Relire pendant qu'une autre coche est en vol la décocherait un instant :
+      // la dernière à finir relit.
+      if (queryClient.isMutating({ mutationKey: [CLE_ENTREE, date] }) > 1) return;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.habitudes(date) });
     },
   });
 
   function toggle() {
     if (habitude.type === "quantifiee") return;
+    vibrate();
     toggleMutation.mutate(fait ? 0 : 1);
   }
 
@@ -123,7 +133,6 @@ export const DashboardHabitItem = memo(function DashboardHabitItem({
   return (
     <button
       type="button"
-      disabled={toggleMutation.isPending}
       onClick={toggle}
       aria-pressed={fait}
       className={classeTuile}

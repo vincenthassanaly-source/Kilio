@@ -22,6 +22,8 @@ import {
   WorkHoursBand,
 } from "../agenda/TimeGrid";
 import { TacheBlock } from "../agenda/TacheBlock";
+import { Skeleton } from "@/components/skeletons/Skeleton";
+import { AttenteReseau } from "./AttenteReseau";
 import { EvenementBlock } from "./EvenementBlock";
 import { sectionTitle } from "@/lib/ui";
 
@@ -30,6 +32,10 @@ import { sectionTitle } from "@/lib/ui";
 const ZOOM = 1;
 // Sous cette hauteur (px), un trou libre n'a plus la place d'afficher sa durée.
 const HAUTEUR_MIN_LIBELLE_PX = 26;
+
+/** Lectures dont dépend la frise (événements, tâches, planning de travail) : tant
+ * qu'il en manque une, elle ne peut dire ni « rien de prévu » ni « libre ». */
+export type EtatJournee = "prete" | "chargement" | "hors-ligne" | "erreur";
 
 type Positions = ReturnType<typeof layoutChevauchements>;
 
@@ -72,7 +78,7 @@ function GrilleJournee({
               type="button"
               onClick={() => onSelectEvenement(e)}
               aria-label={`Événement journée entière ${e.titre}. Modifier`}
-              className="relative min-h-9 max-w-[260px] truncate rounded-lg bg-agenda px-3 py-1.5 text-caption font-semibold text-on-agenda after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+              className="relative min-h-9 max-w-[260px] truncate rounded-lg bg-agenda px-3 py-1.5 text-caption font-semibold text-on-agenda transition-transform duration-150 ease-[var(--ease-out)] after:absolute after:inset-x-0 after:-inset-y-1 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
             >
               {e.titre}
             </button>
@@ -157,6 +163,7 @@ export function DayTimeline({
   creneaux,
   libres,
   maintenant,
+  etat = "prete",
   onSelectEvenement,
   onSelectTache,
 }: {
@@ -170,6 +177,7 @@ export function DayTimeline({
   // planification des tâches (`plagesLibresDuJour`, testé).
   libres: Plage[];
   maintenant: string;
+  etat?: EtatJournee;
   onSelectEvenement: (evenement: Evenement) => void;
   onSelectTache: (id: string) => void;
 }) {
@@ -193,6 +201,8 @@ export function DayTimeline({
   );
 
   const resume = useMemo(() => {
+    // Donnée manquante : le « prochain » affiché pourrait ne pas être le bon.
+    if (etat !== "prete") return null;
     // La fenêtre de la frise ne montre que quelques heures : le sous-titre dit
     // donc le prochain élément, événement OU tâche horodatée, même hors fenêtre.
     const prochain = prochainElement([...evenements, ...taches], maintenant);
@@ -202,7 +212,7 @@ export function DayTimeline({
       return `Libre ${premierTrou.debut}–${premierTrou.fin} (${libelleDuree(enMinutes(premierTrou.fin) - enMinutes(premierTrou.debut))})`;
     }
     return null;
-  }, [evenements, taches, libres, maintenant]);
+  }, [evenements, taches, libres, maintenant, etat]);
 
   // Plus rien dans ce qui reste de la journée : la frise ne montrerait que du vide.
   const rienAVenir = useMemo(
@@ -214,6 +224,9 @@ export function DayTimeline({
     [evenements, taches, evenementsJournee, maintenant],
   );
   const replie = rienAVenir && !deployee;
+
+  // En erreur, la carte « indisponible » de l'écran dit quoi relancer.
+  if (rienAVenir && etat === "erreur") return null;
 
   return (
     <section
@@ -227,7 +240,11 @@ export function DayTimeline({
         {resume && <p className="truncate text-small tabular-nums text-ink-2">{resume}</p>}
       </div>
 
-      {replie ? (
+      {rienAVenir && etat === "chargement" ? (
+        <Skeleton className="h-[36vh] w-full rounded-card" />
+      ) : rienAVenir && etat === "hors-ligne" ? (
+        <AttenteReseau quoi="Ta journée se chargera" />
+      ) : replie ? (
         <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-card">
           <p className="min-w-0 text-label text-ink-2">
             {libres[0]

@@ -21,7 +21,7 @@ vi.mock("@/app/actions/evenements", () => ({ createEvenement: vi.fn() }));
 
 vi.mock("@/components/toast/toast-store", () => ({ showToast: vi.fn(), showErrorToast: vi.fn() }));
 
-import { showErrorToast } from "@/components/toast/toast-store";
+import { showErrorToast, showToast } from "@/components/toast/toast-store";
 import { interpreterSaisie } from "@/app/actions/saisie";
 import { createSousTache, createTache } from "@/app/actions/taches";
 import { createEvenement } from "@/app/actions/evenements";
@@ -256,5 +256,49 @@ describe("SaisieNaturelle", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await act(async () => repondre({ error: "Base indisponible." }));
     await waitFor(() => expect(showErrorToast).toHaveBeenCalledWith(expect.stringContaining("Payer le loyer")));
+  });
+
+  it("réseau coupé sur une sous-tâche : la tâche créée n'est pas proposée à nouveau", async () => {
+    vi.mocked(interpreterSaisie).mockResolvedValue({ ok: true, data: elements({ titre: "Voyage", sous_taches: ["valises"] }) });
+    vi.mocked(createTache).mockResolvedValue({ error: null, id: "t1" });
+    vi.mocked(createSousTache).mockRejectedValue(new TypeError("Failed to fetch"));
+    rendre();
+    const user = await saisir("voyage");
+    await user.click(await screen.findByRole("button", { name: "Valider" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(createTache).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining("sous-tâche"), expect.anything());
+  });
+
+  it("aperçu fermé pendant un ajout partiel : la phrase ne garde que le reste", async () => {
+    vi.mocked(interpreterSaisie).mockResolvedValue({ ok: true, data: elements({ titre: "A" }, { titre: "B" }) });
+    let repondre!: (r: { error: string }) => void;
+    vi.mocked(createTache)
+      .mockResolvedValueOnce({ error: null, id: "t1" })
+      .mockReturnValueOnce(new Promise((r) => (repondre = r)) as ReturnType<typeof createTache>);
+    rendre();
+    const user = await saisir("a et b");
+    await user.click(await screen.findByRole("button", { name: "Valider (2)" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await act(async () => repondre({ error: "Base indisponible." }));
+    await waitFor(() => expect(screen.getByLabelText(/Ajouter une tâche ou un événement/)).toHaveValue("B"));
+  });
+
+  it("aperçu fermé pendant l'ajout : une phrase tapée ensuite n'est pas effacée", async () => {
+    vi.mocked(interpreterSaisie).mockResolvedValue({ ok: true, data: elements({ titre: "A" }) });
+    let repondre!: (r: { error: null; id: string }) => void;
+    vi.mocked(createTache).mockReturnValue(new Promise((r) => (repondre = r)) as ReturnType<typeof createTache>);
+    rendre();
+    const user = await saisir("a");
+    await user.click(await screen.findByRole("button", { name: "Valider" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const champ = screen.getByLabelText(/Ajouter une tâche ou un événement/);
+    await user.clear(champ);
+    await user.type(champ, "acheter du pain");
+    await act(async () => repondre({ error: null, id: "t1" }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("1 élément ajouté"));
+    expect(champ).toHaveValue("acheter du pain");
   });
 });

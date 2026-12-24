@@ -10,6 +10,10 @@ export const VALEUR_MAX_ENTREE_HABITUDE = 100_000;
 /** Type des habitudes masquées (archivage annulable) dans le store `elementsMasques`. */
 export const TYPE_MASQUE_HABITUDE = "habitude";
 
+/** Clé des enregistrements du jour, partagée par la carte d'Habitudes et la tuile de
+ * l'accueil : chacune sait ainsi qu'une autre coche est encore en vol. */
+export const CLE_ENTREE = "habitude-entree";
+
 // L'icône vit dans un anneau de 34 px : un seul caractère visible (un emoji
 // composé, drapeau ou famille, compte pour un), ou rien.
 export function iconeValide(icone: string): boolean {

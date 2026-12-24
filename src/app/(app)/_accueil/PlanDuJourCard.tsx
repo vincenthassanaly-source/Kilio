@@ -154,6 +154,14 @@ export function PlanDuJourCard({
             </p>
           )}
 
+          {plan.nbEnsuite > 0 && (
+            <p className="text-small text-ink-2">
+              {plan.nbEnsuite === 1
+                ? "1 autre tâche sera proposée ensuite."
+                : `${plan.nbEnsuite} autres tâches seront proposées ensuite.`}
+            </p>
+          )}
+
           {plan.propositions.length > 1 && (
             <button type="button" disabled={enCours} onClick={() => placer(plan.propositions)} className={primaryButton}>
               {enCours ? "Planification…" : "Tout placer"}

@@ -1,10 +1,11 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createEvenement, updateEvenement, type Evenement } from "@/app/actions/evenements";
 import { FREQUENCE_LABELS } from "@/lib/date/recurrence";
 import type { Enums } from "@/lib/supabase/types";
 import { Switch } from "@/components/Switch";
+import { showErrorToast } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
 import { DUREES_EVENEMENT, dureeEvenement, dureeParDefaut } from "@/lib/evenements/compute";
 import { libelleDuree } from "@/lib/taches/compute";
@@ -24,7 +25,7 @@ const RAPPELS: { valeur: string; label: string; journeeEntiere?: boolean }[] = [
 // Prochaine demi-heure pleine : un rendez-vous se saisit rarement « maintenant ».
 function heureParDefaut(): string {
   const [h, m] = heureParis().split(":").map(Number);
-  const minutes = Math.min(Math.ceil((h * 60 + m + 1) / 30) * 30, 23 * 60);
+  const minutes = Math.min(Math.ceil((h * 60 + m + 1) / 30) * 30, 23 * 60 + 30);
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
@@ -73,6 +74,14 @@ export function EvenementForm({
   // ne porte que l'échec d'enregistrement, affiché près du bouton.
   const [titreManquant, setTitreManquant] = useState(false);
   const [enCours, setEnCours] = useState(false);
+  // Feuille refermée pendant l'envoi : l'échec n'a plus de place dans le formulaire.
+  const affiche = useRef(true);
+  useEffect(() => {
+    affiche.current = true;
+    return () => {
+      affiche.current = false;
+    };
+  }, []);
 
   // Durée existante hors de la liste proposée (saisie ailleurs) : conservée.
   const dureesProposees: number[] = [...DUREES_EVENEMENT];
@@ -108,7 +117,8 @@ export function EvenementForm({
     );
     setEnCours(false);
     if (resultat.ok) onSaved();
-    else setErreur(resultat.error);
+    else if (affiche.current) setErreur(resultat.error);
+    else showErrorToast(`« ${titre.trim()} » : ${resultat.error}`);
   }
 
   return (

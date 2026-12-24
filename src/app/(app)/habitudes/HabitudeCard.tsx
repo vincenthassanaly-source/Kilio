@@ -15,13 +15,12 @@ import { MenuHabitude } from "./MenuHabitude";
 import { useBackClose } from "@/hooks/useBackClose";
 import { vibrate } from "@/lib/haptics";
 import { aujourdhuiParis } from "@/lib/date/paris";
-import { appliquerValeurDuJour, erreurValeurEntree, formaterValeur, TYPE_MASQUE_HABITUDE, VALEUR_MAX_ENTREE_HABITUDE } from "@/lib/habitudes/compute";
+import { appliquerValeurDuJour, erreurValeurEntree, formaterValeur, CLE_ENTREE, TYPE_MASQUE_HABITUDE, VALEUR_MAX_ENTREE_HABITUDE } from "@/lib/habitudes/compute";
 import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
 import { oublierActionsPerimees } from "@/lib/offline/perimees";
 import { CheckIcon, FlameIcon } from "@/components/icons";
 
 // Préfixe des mutations de coche : sert à savoir s'il en reste en vol.
-const CLE_ENTREE = "habitude-entree";
 
 function HabitudeCardBase({ habitude, date }: { habitude: HabitudeDuJour; date: string }) {
   const [editing, setEditing] = useState(false);
