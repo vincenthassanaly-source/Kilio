@@ -5,6 +5,7 @@
 // Sans délai max, un TikTok qui ne répond pas bloquerait l'action serveur
 // jusqu'au timeout de la fonction.
 const DELAI_REQUETE_MS = 5000;
+const REDIRECTIONS_MAX = 5;
 
 const VIDEO_ID_PATTERN = /\/video\/(\d+)/;
 export const TIKTOK_URL_IN_TEXT_PATTERN = /https?:\/\/(?:[\w-]+\.)?tiktok\.com\/\S+/i;
@@ -34,16 +35,28 @@ export async function resoudreUrlCanoniqueTiktok(url: string): Promise<URL | nul
   // Certains liens courts refusent le HEAD : on retente en GET avant d'abandonner.
   for (const method of ["HEAD", "GET"] as const) {
     try {
-      const response = await fetch(url, {
-        method,
-        redirect: "follow",
-        signal: AbortSignal.timeout(DELAI_REQUETE_MS),
-      });
-      const resolue = parserUrlTiktok(response.url);
-      if (resolue && VIDEO_ID_PATTERN.test(resolue.pathname)) return resolue;
+      const resolue = await suivreRedirections(parsed, method);
+      if (resolue) return resolue;
     } catch {
       // essai suivant
     }
+  }
+  return null;
+}
+
+// Les redirections sont suivies une à une : chaque étape doit rester chez TikTok,
+// le serveur n'appelle jamais une autre adresse (réseau interne compris).
+async function suivreRedirections(depart: URL, method: "HEAD" | "GET"): Promise<URL | null> {
+  const signal = AbortSignal.timeout(DELAI_REQUETE_MS);
+  let courante = depart;
+  for (let saut = 0; saut < REDIRECTIONS_MAX; saut++) {
+    const reponse = await fetch(courante.href, { method, redirect: "manual", signal });
+    const cible = reponse.headers.get("location");
+    if (!cible) return null;
+    const suivante = parserUrlTiktok(new URL(cible, courante).href);
+    if (!suivante) return null;
+    if (VIDEO_ID_PATTERN.test(suivante.pathname)) return suivante;
+    courante = suivante;
   }
   return null;
 }

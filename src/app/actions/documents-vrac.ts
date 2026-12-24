@@ -1,5 +1,6 @@
 "use server";
 
+import { telechargerDepuisStockage } from "@/lib/storage/telecharger";
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
@@ -112,7 +113,7 @@ type SupabaseAdmin = ReturnType<typeof createAdminClient>;
 /** Complète l'empreinte d'un fichier déjà stocké ; sans effet (null) au moindre souci. */
 async function calculerEmpreinteExistante(supabase: SupabaseAdmin, ligne: LigneFichier): Promise<string | null> {
   try {
-    const reponse = await fetch(ligne.url, { signal: AbortSignal.timeout(TELECHARGEMENT_TIMEOUT_MS) });
+    const reponse = await telechargerDepuisStockage(ligne.url, TELECHARGEMENT_TIMEOUT_MS);
     if (!reponse.ok) return null;
     if (Number(reponse.headers.get("content-length")) > RATTRAPAGE_TAILLE_MAX_OCTETS) return null;
     const empreinte = empreinteSha256(Buffer.from(await reponse.arrayBuffer()));
@@ -200,7 +201,7 @@ export async function analyserDocumentVrac(id: string, categoriesSupplementaires
   for (const fichier of fichiers) {
     let reponse: Response;
     try {
-      reponse = await fetch(fichier.url, { signal: AbortSignal.timeout(TELECHARGEMENT_TIMEOUT_MS) });
+      reponse = await telechargerDepuisStockage(fichier.url, TELECHARGEMENT_TIMEOUT_MS);
     } catch {
       return echecAnalyse("Le fichier n'a pas pu être téléchargé. Réessaie.");
     }

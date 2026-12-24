@@ -73,7 +73,7 @@ function Contenu({ onChoisir }: { onChoisir: (exercice: ExerciceCatalogue) => vo
         autoComplete="off"
         className={input}
       />
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 -mt-2 -mb-1 py-2 [scrollbar-width:none]">
         <Puce
           actif={muscle === null}
           onClick={() => {

@@ -96,6 +96,24 @@ describe("sw.js notificationclick (CLICK-PATH-605)", () => {
     expect(fenetreAuPremierPlan.focus).toHaveBeenCalled();
     expect(self.clients.openWindow).not.toHaveBeenCalled();
   });
+
+  it.each(["https://ailleurs.test/agenda", "//ailleurs.test/", "javascript:alert(1)"])(
+    "ouvre l'Agenda plutôt qu'une adresse d'un autre site (%s)",
+    async (adresse) => {
+      const { self, listeners } = chargerServiceWorker();
+      self.clients.matchAll.mockResolvedValue([]);
+      let attendu: Promise<unknown> = Promise.resolve();
+      listeners.notificationclick({
+        action: "",
+        notification: creerNotification(adresse, "abc"),
+        waitUntil: (promise: Promise<unknown>) => {
+          attendu = promise;
+        },
+      });
+      await attendu;
+      expect(self.clients.openWindow).toHaveBeenCalledWith("/agenda");
+    }
+  );
 });
 
 async function cliquer(sw: ReturnType<typeof chargerServiceWorker>, action: string) {

@@ -1,5 +1,6 @@
 "use server";
 
+import { TEXTE_LONG_MAX, erreurLongueur, plageDatesValide, premiereErreur } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
@@ -52,6 +53,11 @@ type EvenementEcrit = Omit<Tables<"evenements">, "id" | "created_at" | "updated_
 function valider(input: EvenementInput): { ok: true; value: EvenementEcrit } | { ok: false; error: string } {
   const titre = input.titre.trim();
   if (!titre) return { ok: false, error: "Le titre est requis." };
+  const tropLong = premiereErreur(
+    erreurLongueur(titre, "Le titre"),
+    erreurLongueur(input.notes?.trim() ?? "", "Les notes", TEXTE_LONG_MAX)
+  );
+  if (tropLong) return { ok: false, error: tropLong };
   if (!DATE_REGEX.test(input.date)) return { ok: false, error: "Date invalide." };
   const journeeEntiere = input.toute_la_journee === true;
   let heure = HEURE_DEBUT_JOURNEE_ENTIERE;
@@ -98,7 +104,7 @@ function valider(input: EvenementInput): { ok: true; value: EvenementEcrit } | {
 
 /** Événements entre deux dates incluses (AAAA-MM-JJ), triés par date puis heure. */
 export async function getEvenements(debut: string, fin: string): Promise<Evenement[]> {
-  if (!DATE_REGEX.test(debut) || !DATE_REGEX.test(fin)) return [];
+  if (!plageDatesValide(debut, fin)) return [];
   const supabase = createAdminClient();
   // Événements simples dans la plage + séries commencées avant la fin de la
   // plage (dépliées en occurrences ci-dessous).

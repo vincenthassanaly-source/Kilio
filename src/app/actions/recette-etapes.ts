@@ -1,5 +1,6 @@
 "use server";
 
+import { TEXTE_LONG_MAX, erreurLongueur, premiereErreur } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -10,6 +11,14 @@ export type EtapeFormState = { error: string | null };
 function revalidateRecette(recette_id: string) {
   revalidatePath("/nutrition/recettes");
   revalidatePath(`/nutrition/recettes/${recette_id}`);
+}
+
+function erreurTextes(titre: string, consigne: string, astuce: string): string | null {
+  return premiereErreur(
+    erreurLongueur(titre, "Le titre"),
+    erreurLongueur(consigne, "La consigne", TEXTE_LONG_MAX),
+    erreurLongueur(astuce, "L'astuce", TEXTE_LONG_MAX)
+  );
 }
 
 export async function addEtape(
@@ -25,6 +34,8 @@ export async function addEtape(
   if (!consigne) {
     return { error: "La consigne est requise." };
   }
+  const tropLong = erreurTextes(titre, consigne, astuce);
+  if (tropLong) return { error: tropLong };
 
   const supabase = createAdminClient();
   // `ordre` calculé côté serveur, pas confié au client (voir
@@ -65,6 +76,8 @@ export async function updateEtape(
   if (!trimmedConsigne) {
     return fail("La consigne est requise.");
   }
+  const tropLong = erreurTextes(titre.trim(), trimmedConsigne, astuce.trim());
+  if (tropLong) return fail(tropLong);
 
   const supabase = createAdminClient();
   const { error, count } = await supabase

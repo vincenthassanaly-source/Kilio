@@ -1,5 +1,6 @@
 "use server";
 
+import { plageDatesValide } from "@/lib/validation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   anneesDePlage,
@@ -8,7 +9,6 @@ import {
   type JourFerie,
 } from "@/lib/feries/compute";
 
-const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const URL_ETALAB = "https://calendrier.api.gouv.fr/jours-feries/metropole";
 const TIMEOUT_MS = 5000;
 
@@ -43,7 +43,9 @@ async function importerAnnee(annee: number): Promise<void> {
  * janvier, férié chaque année, sert de témoin d'import.
  */
 export async function getJoursFeries(debut: string, fin: string): Promise<JourFerie[]> {
-  if (!DATE_REGEX.test(debut) || !DATE_REGEX.test(fin)) throw new Error("Date invalide.");
+  // Une requête part chez Etalab par année absente : sans borne, une plage de
+  // plusieurs siècles en lancerait des milliers d'un coup.
+  if (!plageDatesValide(debut, fin)) throw new Error("Date invalide.");
   const annees = anneesDePlage(debut, fin);
   if (annees.length === 0) return [];
 

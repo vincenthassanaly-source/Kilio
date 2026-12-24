@@ -12,7 +12,7 @@ import { lireAffichable } from "@/lib/films/lireAffichable";
 import { basculerTri, CRITERES_TRI, estInversible, trierFilms, type ReglageTri } from "@/lib/films/tri";
 import { CHEMIN_MEDIA, LIBELLE_MEDIA, LIBELLE_STATUT, type FilmWatchlist, type Genre, type Media, type StatutFilm } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
-import { actionTuile, emptyState, metaText, pillTag, sectionTitle, textButton, zoneTapPill } from "@/lib/ui";
+import { actionTuile, emptyState, metaText, pillTag, sectionTitle, textButton, zoneTapPillRangee } from "@/lib/ui";
 import { AfficheFilm } from "./AfficheFilm";
 import { AttenteReseau } from "./AttenteReseau";
 import { lireEtatFilms, memoriserEtatFilms, type VueListe } from "./etatFilms";
@@ -66,7 +66,7 @@ const CHIP_INACTIF = "bg-surface-alt text-ink-2 font-semibold";
 
 function TriListe({ reglage, onChoisir }: { reglage: ReglageTri; onChoisir: (critere: ReglageTri["critere"]) => void }) {
   return (
-    <div role="group" aria-label="Trier la liste" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+    <div role="group" aria-label="Trier la liste" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 -mt-2.5 -mb-1.5 py-2.5 [scrollbar-width:none]">
       <span className="shrink-0 text-small font-medium text-ink-3">Trier</span>
       {CRITERES_TRI.map(({ value, label }) => {
         const actif = reglage.critere === value;
@@ -77,7 +77,7 @@ function TriListe({ reglage, onChoisir }: { reglage: ReglageTri; onChoisir: (cri
             type="button"
             onClick={() => onChoisir(value)}
             aria-pressed={actif}
-            className={`${chipBase} ${zoneTapPill} ${actif ? CHIP_ACTIF : CHIP_INACTIF}`}
+            className={`${chipBase} ${zoneTapPillRangee} ${actif ? CHIP_ACTIF : CHIP_INACTIF}`}
           >
             {label}
             {fleche && <span aria-hidden="true"> {fleche}</span>}
@@ -101,7 +101,7 @@ function PucesGenres({
   onEffacer: () => void;
 }) {
   return (
-    <div role="group" aria-label="Filtrer par catégorie" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+    <div role="group" aria-label="Filtrer par catégorie" className="-mx-4 flex gap-2 overflow-x-auto px-4 -mt-2.5 -mb-1.5 py-2.5 [scrollbar-width:none]">
       {genres.map((g) => {
         const actif = choisis.includes(g.id);
         return (
@@ -110,14 +110,14 @@ function PucesGenres({
             type="button"
             onClick={() => onBasculer(g.id)}
             aria-pressed={actif}
-            className={`${chipBase} ${zoneTapPill} ${actif ? CHIP_ACTIF : CHIP_INACTIF}`}
+            className={`${chipBase} ${zoneTapPillRangee} ${actif ? CHIP_ACTIF : CHIP_INACTIF}`}
           >
             {g.nom} · {g.effectif}
           </button>
         );
       })}
       {choisis.length > 0 && (
-        <button type="button" onClick={onEffacer} className={`${chipBase} ${zoneTapPill} bg-transparent text-ink-2 underline`}>
+        <button type="button" onClick={onEffacer} className={`${chipBase} ${zoneTapPillRangee} bg-transparent text-ink-2 underline`}>
           Tout effacer
         </button>
       )}

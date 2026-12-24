@@ -1,5 +1,6 @@
 "use server";
 
+import { erreurLongueur, premiereErreur } from "@/lib/validation";
 import { revalidatePath, updateTag } from "next/cache";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -26,6 +27,8 @@ export async function addIngredientLibre(
   if (!nom) {
     return { error: "Nom requis." };
   }
+  const tropLong = premiereErreur(erreurLongueur(nom, "Le nom"), erreurLongueur(quantiteRaw, "La quantité"));
+  if (tropLong) return { error: tropLong };
 
   const supabase = createAdminClient();
   // `ordre` calculé côté serveur (pas confié au client, cf.
@@ -63,6 +66,8 @@ export async function updateIngredientLibre(
   if (!trimmedNom) {
     return fail("Le nom est requis.");
   }
+  const tropLong = premiereErreur(erreurLongueur(trimmedNom, "Le nom"), erreurLongueur(quantite.trim(), "La quantité"));
+  if (tropLong) return fail(tropLong);
 
   const supabase = createAdminClient();
   const { error, count } = await supabase

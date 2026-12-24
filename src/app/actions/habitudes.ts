@@ -1,5 +1,6 @@
 "use server";
 
+import { plageDatesValide } from "@/lib/validation";
 import { revalidatePath, updateTag } from "next/cache";
 import {
   calculerStreak,
@@ -341,6 +342,8 @@ export async function getHistoriqueHabitude(
   debutMois: string,
   finMois: string
 ): Promise<Tables<"habitude_entries">[]> {
+  if (!estUuid(habitudeId)) throw new Error("Habitude introuvable.");
+  if (!plageDatesValide(debutMois, finMois)) throw new Error("Date invalide.");
   const supabase = createAdminClient();
 
   const { data, error } = await supabase

@@ -1,5 +1,6 @@
 "use server";
 
+import { erreurLongueur } from "@/lib/validation";
 import { revalidatePath, updateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { COURSES_TAG } from "@/lib/courses/cache";
@@ -223,6 +224,8 @@ export async function restoreCourseItems(items: CourseItemARestaurer[]) {
   const lignes = items.map((item) => {
     const libelle = item.libelle.trim();
     if (!libelle) throw new Error("Le libellé est requis.");
+    const tropLong = erreurLongueur(libelle, "Le libellé");
+    if (tropLong) throw new Error(tropLong);
     if (!estUuid(item.id)) throw new Error("Identifiant d'article invalide.");
     return {
       id: item.id,

@@ -15,7 +15,7 @@ import { useMasques } from "@/lib/actions/elementsMasques";
 import { filtrerContacts, grouperParRole, rolesConnus, type Contact } from "@/lib/carnet-adresses/contacts";
 import { isNetworkError } from "@/lib/network";
 import { queryKeys } from "@/lib/query/keys";
-import { addCard, addCardIcon, addCardSousTitre, addCardTitre, emptyState, errorText, inputAvecIcone, pillTag, sectionTitle, textButton, zoneTapPill } from "@/lib/ui";
+import { addCard, addCardIcon, addCardSousTitre, addCardTitre, emptyState, errorText, inputAvecIcone, pillTag, sectionTitle, textButton, rangeePills, zoneTapPillRangee } from "@/lib/ui";
 import { ContactForm } from "./ContactForm";
 import { ContactLigne } from "./ContactLigne";
 import { RechercheIcon } from "./icones";
@@ -178,12 +178,12 @@ export function CarnetView() {
           </div>
 
           {roles.length > 1 && (
-            <div role="group" aria-label="Filtrer par rôle" className="-mx-4 -my-2 flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div role="group" aria-label="Filtrer par rôle" className={`-mx-4 ${rangeePills} flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
               <button
                 type="button"
                 onClick={() => setRole("")}
                 aria-pressed={roleActif === ""}
-                className={`${chipBase} ${zoneTapPill} ${roleActif === "" ? CHIP_ACTIF : CHIP_INACTIF}`}
+                className={`${chipBase} ${zoneTapPillRangee} ${roleActif === "" ? CHIP_ACTIF : CHIP_INACTIF}`}
               >
                 Tous
               </button>
@@ -193,7 +193,7 @@ export function CarnetView() {
                   type="button"
                   onClick={() => setRole(r === roleActif ? "" : r)}
                   aria-pressed={r === roleActif}
-                  className={`${chipBase} ${zoneTapPill} whitespace-nowrap ${r === roleActif ? CHIP_ACTIF : CHIP_INACTIF}`}
+                  className={`${chipBase} ${zoneTapPillRangee} whitespace-nowrap ${r === roleActif ? CHIP_ACTIF : CHIP_INACTIF}`}
                 >
                   {r}
                 </button>

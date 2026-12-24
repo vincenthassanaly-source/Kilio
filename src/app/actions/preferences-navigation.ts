@@ -1,5 +1,6 @@
 "use server";
 
+import { NAV_ITEMS } from "@/lib/navigation/registry";
 import { revalidatePath, updateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { memeOrdre, type ResultatOrdre } from "@/lib/navigation/ordre";
@@ -21,12 +22,22 @@ import {
 // l'ordre personnalisé au premier déplacement. Facultatif : une page ouverte
 // avant ce changement ne l'envoie pas.
 
+const HREFS_CONNUS: ReadonlySet<string> = new Set(NAV_ITEMS.map((item) => item.href));
+
+/** Seuls les modules du registre sont enregistrés (une seule fois chacun). */
+function verifierModules(hrefs: string[]) {
+  if (!Array.isArray(hrefs) || hrefs.some((h) => !HREFS_CONNUS.has(h)) || new Set(hrefs).size !== hrefs.length) {
+    throw new Error("Module inconnu.");
+  }
+}
+
 async function enregistrer(
   colonne: "ordre_grille_plus" | "modules_barre_basse",
   resoudre: (enregistre: string[]) => string[],
   hrefs: string[],
   base: string[] | undefined
 ): Promise<ResultatOrdre> {
+  verifierModules(hrefs);
   const supabase = createAdminClient();
   // `single()` : une ligne absente est une erreur, pas une écriture sans effet.
   const { data, error: erreurLecture } = await supabase
@@ -59,6 +70,7 @@ export async function updateOrdreGrillePlus(hrefs: string[], base?: string[]): P
 
 export async function updateModulesBarreBasse(hrefs: string[], base?: string[]): Promise<ResultatOrdre> {
   if (hrefs.length !== 4) throw new Error("La barre du bas doit contenir exactement 4 emplacements.");
+  verifierModules(hrefs);
 
   const resultat = await enregistrer("modules_barre_basse", resolveModulesBarreBasse, hrefs, base);
   updateTag(PREFERENCES_NAVIGATION_TAG);

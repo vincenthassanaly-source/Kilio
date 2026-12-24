@@ -1,5 +1,6 @@
 "use server";
 
+import { TEXTE_LONG_MAX, erreurLongueur, premiereErreur } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import sharp from "sharp";
@@ -249,6 +250,8 @@ export async function createCollection(
 ): Promise<CollectionFormState> {
   const nom = String(formData.get("nom") ?? "").trim();
   if (!nom) return { error: "Le nom est requis." };
+  const tropLong = erreurLongueur(nom, "Le nom");
+  if (tropLong) return { error: tropLong };
   const id = formData.get("id");
 
   const supabase = createAdminClient();
@@ -266,8 +269,11 @@ export async function createCollection(
 }
 
 export async function renameCollection(id: string, nom: string): Promise<ActionResult> {
+  if (!estUuid(id)) return fail(COLLECTION_DISPARUE);
   const trimmed = nom.trim();
   if (!trimmed) return fail("Le nom est requis.");
+  const tropLong = erreurLongueur(trimmed, "Le nom");
+  if (tropLong) return fail(tropLong);
 
   const supabase = createAdminClient();
   const { data, error } = await supabase.from("collections").update({ nom: trimmed }).eq("id", id).select("id");
@@ -280,6 +286,7 @@ export async function renameCollection(id: string, nom: string): Promise<ActionR
 }
 
 export async function deleteCollection(id: string) {
+  if (!estUuid(id)) throw new Error("Collection introuvable.");
   const supabase = createAdminClient();
 
   const { data: photos, error: fetchError } = await supabase
@@ -364,6 +371,7 @@ export async function uploadCollectionPhotos(collectionId: string, formData: For
 // (lib/actions/result.ts) : l'échec est retourné, jamais levé — Next masque en
 // production le message d'une exception de Server Action (erreur React #441).
 export async function ajouterLienVideo(collectionId: string, url: string): Promise<ActionResult> {
+  if (!estUuid(collectionId)) return fail(COLLECTION_DISPARUE);
   const lien = url.trim();
   if (!lien) return fail("Le lien est requis.");
 
@@ -402,6 +410,7 @@ export async function ajouterLienVideo(collectionId: string, url: string): Promi
 }
 
 export async function deleteCollectionItem(itemId: string) {
+  if (!estUuid(itemId)) throw new Error("Élément introuvable.");
   const supabase = createAdminClient();
 
   const { data: item, error: fetchError } = await supabase
@@ -428,6 +437,7 @@ export async function deleteCollectionItem(itemId: string) {
 // TikTok, la copie dans le bucket, met la ligne à jour et renvoie la nouvelle
 // URL. Pas de revalidatePath : le client met son cache à jour lui-même.
 export async function rafraichirMiniatureVideo(itemId: string): Promise<ActionResult<string>> {
+  if (!estUuid(itemId)) return fail("Vidéo introuvable.");
   const supabase = createAdminClient();
 
   const { data: item, error: fetchError } = await supabase
@@ -534,6 +544,11 @@ export async function rattacherPhotoACollection(
     return { error: "Choisis une collection ou crée-en une nouvelle." };
   }
   if (collectionIdChoisie && !estUuid(collectionIdChoisie)) return { error: "Collection introuvable." };
+  const tropLong = premiereErreur(
+    erreurLongueur(nouvelleCollectionNom, "Le nom"),
+    erreurLongueur(videoTitre, "Le titre", TEXTE_LONG_MAX)
+  );
+  if (tropLong) return { error: tropLong };
 
   const supabase = createAdminClient();
   let collectionId: string;

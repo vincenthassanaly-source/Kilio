@@ -5,6 +5,7 @@
 //
 // Logique serveur uniquement (clé service Supabase, clé Gemini) : importée par
 // les actions, jamais par un composant client.
+import { telechargerDepuisStockage } from "@/lib/storage/telecharger";
 import { after } from "next/server";
 import { FICHIERS_MAX_ANALYSE, TAILLE_MAX_ANALYSE_OCTETS } from "@/lib/documents/tri";
 import { SCHEMA_FICHE, construirePromptFiche, lireFiche, signatureFichiers } from "@/lib/documents/recherche";
@@ -40,7 +41,7 @@ export async function telechargerPourGemini(
   const images: ImageGemini[] = [];
   let total = 0;
   for (const fichier of fichiers.slice(0, FICHIERS_MAX_ANALYSE)) {
-    const reponse = await fetch(fichier.url, { signal: AbortSignal.timeout(TELECHARGEMENT_TIMEOUT_MS) });
+    const reponse = await telechargerDepuisStockage(fichier.url, TELECHARGEMENT_TIMEOUT_MS);
     if (!reponse.ok) return { ok: false, detail: "Un fichier n'a pas pu être téléchargé." };
     const octets = Buffer.from(await reponse.arrayBuffer());
     total += octets.length;

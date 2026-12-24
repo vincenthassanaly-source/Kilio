@@ -24,19 +24,37 @@ describe("extraireIdVideoTiktok", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("suit la redirection d'un lien court", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ url: canonique });
+  const redirection = (location: string | null) =>
+    new Response(null, { status: location ? 302 : 200, headers: location ? { location } : {} });
+
+  it("suit les redirections d'un lien court, étape par étape", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(redirection("https://www.tiktok.com/t/ZMabc/"))
+      .mockResolvedValueOnce(redirection("/@compte/video/7234567890123456789?x=1"));
     vi.stubGlobal("fetch", fetchMock);
     expect(await extraireIdVideoTiktok("https://vm.tiktok.com/ZMabc/")).toBe("7234567890123456789");
-    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "HEAD", redirect: "follow" });
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(["https://vm.tiktok.com/ZMabc/", "https://www.tiktok.com/t/ZMabc/"]);
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "HEAD", redirect: "manual" });
   });
 
-  it("refuse une redirection qui sort de TikTok ou sans id vidéo", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ url: "https://evil.example/video/123" }));
-    expect(await extraireIdVideoTiktok("https://vm.tiktok.com/ZMabc/")).toBeNull();
+  it("retente en GET quand le HEAD ne redirige pas", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(redirection(null)).mockResolvedValueOnce(redirection(canonique));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await extraireIdVideoTiktok("https://vm.tiktok.com/ZMabc/")).toBe("7234567890123456789");
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: "GET" });
+  });
 
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ url: "https://www.tiktok.com/@compte" }));
+  it("n'appelle jamais une adresse hors de TikTok et s'arrête sur une boucle", async () => {
+    const dehors = vi.fn().mockImplementation(async () => redirection("http://169.254.169.254/video/123"));
+    vi.stubGlobal("fetch", dehors);
     expect(await extraireIdVideoTiktok("https://vm.tiktok.com/ZMabc/")).toBeNull();
+    expect(dehors.mock.calls.every((c) => new URL(c[0]).hostname === "vm.tiktok.com")).toBe(true);
+
+    const boucle = vi.fn().mockImplementation(async () => redirection("https://vm.tiktok.com/ZMabc/"));
+    vi.stubGlobal("fetch", boucle);
+    expect(await extraireIdVideoTiktok("https://vm.tiktok.com/ZMabc/")).toBeNull();
+    expect(boucle.mock.calls.length).toBeLessThanOrEqual(10);
   });
 
   it("renvoie null pour un lien invalide, un autre hôte ou un échec réseau", async () => {

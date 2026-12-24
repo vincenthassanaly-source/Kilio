@@ -21,7 +21,7 @@ export function Switch({
       aria-label={label}
       onClick={onToggle}
       disabled={disabled}
-      className="relative h-[26px] w-11 shrink-0 rounded-full transition-colors after:absolute after:-inset-y-2 after:inset-x-0 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+      className="relative h-[26px] w-11 shrink-0 rounded-full transition-colors after:absolute after:-inset-y-[9px] after:inset-x-0 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
       // Piste éteinte bordée par --control-border (≥ 3:1, T5).
       style={{
         background: checked ? "var(--accent-kcal)" : "var(--surface-alt)",
