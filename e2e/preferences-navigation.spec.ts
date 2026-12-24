@@ -191,19 +191,20 @@ test("au doigt : appui long puis trajet vertical déplace la tuile ou l'épingle
 
 test("un écran périmé n'écrase pas l'ordre enregistré ailleurs", async ({ page, browser }) => {
   const avant = await grillePlus(browser);
+  // Tuiles prises dans l'ordre actuel, jamais par nom : les tests précédents
+  // (état partagé en CI) peuvent avoir laissé n'importe quelle disposition.
+  const [premiere, deuxieme, troisieme, quatrieme] = avant as [string, string, string, string];
   const contexte = await browser.newContext();
   const perimee = await contexte.newPage();
   await perimee.goto("/plus");
   await expect(perimee.locator("a[data-nav-edit-tile]").first()).toBeVisible();
 
-  await deplacerTuile(page, "/collection", "/");
+  await deplacerTuile(page, deuxieme, premiere);
   const ailleurs = await grillePlus(browser);
-  // Pas de position absolue : un test précédent peut avoir laissé un autre ordre.
-  expect(ailleurs).not.toEqual(avant);
-  expect(ailleurs.indexOf("/collection")).toBeLessThan(avant.indexOf("/collection"));
+  expect(ailleurs[0]).toBe(deuxieme);
 
-  const poignee = perimee.locator('a[data-nav-edit-tile][href="/taches"]');
-  const cible = perimee.locator('a[data-nav-edit-tile][href="/agenda"]');
+  const poignee = perimee.locator(`a[data-nav-edit-tile][href="${quatrieme}"]`);
+  const cible = perimee.locator(`a[data-nav-edit-tile][href="${troisieme}"]`);
   const de = await boite(poignee);
   const vers = await boite(cible);
   await perimee.mouse.move(de.x + de.width / 2, de.y + de.height / 2);
@@ -220,7 +221,7 @@ test("un écran périmé n'écrase pas l'ordre enregistré ailleurs", async ({ p
 
   // Remise en état, dans un contexte neuf (cache HTTP du navigateur, voir en tête).
   const neuf = await browser.newContext();
-  await deplacerTuile(await neuf.newPage(), "/collection", avant[avant.indexOf("/collection") - 1]!);
+  await deplacerTuile(await neuf.newPage(), deuxieme, premiere);
   await neuf.close();
   expect(await grillePlus(browser)).toEqual(avant);
 });
