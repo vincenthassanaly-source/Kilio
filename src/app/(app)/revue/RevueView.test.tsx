@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { getTachesAvecRelations } from "@/app/actions/taches";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { RevueView } from "./RevueView";
 import { queryKeys } from "@/lib/query/keys";
 import { makeTache } from "@/test/fixtures";
@@ -18,7 +18,10 @@ vi.mock("@/app/actions/taches", async (importOriginal) => ({
   getTachesAvecRelations: vi.fn().mockResolvedValue([]),
 }));
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  onlineManager.setOnline(true);
+});
 
 const TODAY = "2026-10-11"; // dimanche
 
@@ -39,6 +42,7 @@ function monter(taches = [makeTache({ id: "a" })], evenementsAvenir: unknown[] =
       <RevueView today={TODAY} />
     </QueryClientProvider>
   );
+  return client;
 }
 
 describe("RevueView", () => {
@@ -130,5 +134,55 @@ describe("RevueView", () => {
     expect(await screen.findByText("Impossible de charger la revue.")).toBeTruthy();
     expect(screen.queryByText("Rien en retard. Tout est à jour.")).toBeNull();
     expect(screen.getByRole("button", { name: "Réessayer" })).toBeTruthy();
+  });
+
+  it("garde la revue chargée quand une relecture échoue, et le dit", async () => {
+    const client = monter([makeTache({ id: "t2", titre: "Facture en retard", echeance: "2026-10-07" })]);
+    vi.mocked(getTachesAvecRelations).mockRejectedValueOnce(new Error("réseau"));
+    await act(() => client.invalidateQueries({ queryKey: queryKeys.taches }));
+
+    expect(await screen.findByText("Actualisation impossible : dernières données affichées.")).toBeTruthy();
+    expect(screen.getByText("Facture en retard")).toBeTruthy();
+
+    vi.mocked(getTachesAvecRelations).mockResolvedValueOnce([]);
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(screen.queryByText(/Actualisation impossible/)).toBeNull());
+  });
+
+  it("hors ligne sans données : ni zéros ni « Tout est à jour »", () => {
+    onlineManager.setOnline(false);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    render(
+      <QueryClientProvider client={client}>
+        <RevueView today={TODAY} />
+      </QueryClientProvider>
+    );
+    expect(screen.getByText(/Pas de connexion. La revue se chargera/)).toBeTruthy();
+    expect(screen.queryByText("Rien en retard. Tout est à jour.")).toBeNull();
+  });
+
+  it("n'annonce pas des jours libres tant que l'agenda n'est pas lu", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(queryKeys.taches, []);
+    client.setQueryData(queryKeys.evenementsPlage("2026-10-05", TODAY), []);
+    render(
+      <QueryClientProvider client={client}>
+        <RevueView today={TODAY} />
+      </QueryClientProvider>
+    );
+    expect(screen.queryByText("Libre")).toBeNull();
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+  });
+
+  it("décrit la charge et le contenu du jour à un lecteur d'écran", () => {
+    monter([makeTache({ id: "t1", titre: "Lundi matin", echeance: "2026-10-12", duree_minutes: 400 })]);
+    const lien = screen.getByRole("link", { name: "Ouvrir lundi 12 octobre dans l'agenda" });
+    const description = lien
+      .getAttribute("aria-describedby")!
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(" ");
+    expect(description).toContain("Journée chargée");
+    expect(description).toContain("Lundi matin");
   });
 });

@@ -6,7 +6,7 @@ import { getSyntheseSemaine } from "@/app/actions/sante";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { getCreneauxDuJour } from "@/lib/agenda/planning-travail";
 import { parseISODate, shiftDate } from "@/lib/date/iso";
-import { aujourdhuiParis } from "@/lib/date/paris";
+import { aujourdhuiParis, instantParis } from "@/lib/date/paris";
 import { appelerGemini } from "@/lib/gemini/appel";
 import { messageEchec } from "@/lib/gemini/analyse";
 import { creerCacheCourt, empreinte } from "@/lib/gemini/cache-court";
@@ -97,6 +97,7 @@ async function ajouterTravail(
   ]);
   if (creneaux.error || exceptions.error) {
     console.error("revue-assistant: planning de travail illisible", creneaux.error ?? exceptions.error);
+    return jours.map((jour) => ({ ...jour, travail: null }));
   }
   return jours.map((jour) => ({
     ...jour,
@@ -347,7 +348,8 @@ async function donneesHabitudes(supabase: SupabaseAdmin, today: string): Promise
   const resultat: { nom: string; faits: number; attendus: number }[] = [];
   for (const h of (habitudes.data ?? []).slice(0, NB_HABITUDES_PROMPT)) {
     // Une habitude créée en cours de semaine n'est attendue que depuis sa création.
-    const creee = h.created_at.slice(0, 10);
+    // Jour de Paris : à 0 h 30, l'instant UTC est encore la veille.
+    const creee = dateParisDe(h.created_at);
     const debutHabitude = creee > debut ? creee : debut;
     if (debutHabitude > today) continue;
     const { faits, attendus } = calculerTauxReussite(h, parHabitude.get(h.id) ?? new Map(), debutHabitude, today);
@@ -377,7 +379,7 @@ async function donneesNotes(supabase: SupabaseAdmin, today: string): Promise<Don
   const { data, error } = await supabase
     .from("notes")
     .select("titre, created_at")
-    .gte("created_at", `${shiftDate(today, -6)}T00:00:00Z`)
+    .gte("created_at", instantParis(shiftDate(today, -6), "00:00").toISOString())
     .order("created_at", { ascending: false })
     .limit(NB_NOTES_MAX);
   if (error) throw new Error(error.message);
@@ -448,15 +450,17 @@ export async function appliquerReplanification(
   }
 
   const supabase = createAdminClient();
-  // Seules les tâches encore à faire sont déplacées : une tâche cochée entre-temps reste telle quelle.
+  // Seules les tâches encore à faire et en retard sont déplacées : une tâche cochée ou
+  // déjà redatée depuis la proposition reste telle quelle.
   const { data: actives, error: lectureError } = await supabase
     .from("taches")
     .select("id")
     .in("id", [...parId.keys()])
-    .eq("fait", false);
+    .eq("fait", false)
+    .lt("echeance", today);
   if (lectureError) return fail("Les tâches n'ont pas pu être lues. Réessaie.");
   const aDeplacer = (actives ?? []).map((t) => t.id);
-  if (aDeplacer.length === 0) return fail("Ces tâches ne sont plus à faire.");
+  if (aDeplacer.length === 0) return fail("Ces tâches ne sont plus à faire, ou leur date a déjà changé.");
 
   // Un rappel déjà envoyé est remis à zéro : la tâche doit pouvoir rappeler à sa nouvelle date.
   const resultats = await Promise.all(

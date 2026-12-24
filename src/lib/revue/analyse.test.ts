@@ -89,6 +89,21 @@ describe("lireAnalyse", () => {
     });
   });
 
+  it("garde les nombres qui commencent une phrase", () => {
+    const r = lireAnalyse({
+      resume: "ok",
+      constats: ["12 tâches terminées", "- 3 séances sur 3", "-0,6 kg sur la semaine", "1. 2 retards", "1.5 kg perdus"],
+      pistes: [],
+    });
+    expect(r?.constats).toEqual([
+      "12 tâches terminées",
+      "3 séances sur 3",
+      "-0,6 kg sur la semaine",
+      "2 retards",
+      "1.5 kg perdus",
+    ]);
+  });
+
   it("limite à 5 constats et 3 pistes", () => {
     const r = lireAnalyse({
       resume: "ok",

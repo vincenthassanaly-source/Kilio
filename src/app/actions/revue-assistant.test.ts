@@ -14,7 +14,10 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => etat.client })
 vi.mock("@/lib/gemini/appel", () => ({ appelerGemini: etat.gemini, MESSAGE_QUOTA_GEMINI: "Quota atteint." }));
 vi.mock("@/app/actions/evenements", () => ({ getEvenements: etat.evenements }));
 vi.mock("@/app/actions/sante", () => ({ getSyntheseSemaine: etat.sante }));
-vi.mock("@/lib/date/paris", () => ({ aujourdhuiParis: () => etat.aujourdhui }));
+vi.mock("@/lib/date/paris", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/date/paris")>()),
+  aujourdhuiParis: () => etat.aujourdhui,
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), updateTag: vi.fn() }));
 
 import {
@@ -53,6 +56,7 @@ type Options = {
   erreurUpdate?: boolean;
   erreurNotes?: boolean;
   erreurHabitudes?: boolean;
+  erreurPlanning?: boolean;
 };
 
 // Les requêtes sur `taches` sont distinguées par leurs filtres (comme le code les écrit).
@@ -74,6 +78,7 @@ function brancher(options: Options = {}) {
     if (a.table === "notes") {
       return options.erreurNotes ? { error: { message: "boom" } } : { data: options.notes ?? [] };
     }
+    if (a.table.startsWith("horaires_travail") && options.erreurPlanning) return { error: { message: "boom" } };
     return { data: [] };
   };
   const fake = fauxSupabase(repondre);
@@ -209,6 +214,13 @@ describe("proposerReplanification", () => {
     expect(fake.appels.some((a) => a.action !== "select")).toBe(false);
   });
 
+  it("ne dit pas « pas de travail » quand le planning est illisible", async () => {
+    brancher({ enRetard: [tache(ID_A)], erreurPlanning: true });
+    etat.gemini.mockResolvedValue({ ok: true, brut: { propositions: [] } });
+    await proposerReplanification(true);
+    expect(etat.gemini.mock.calls[0][0].prompt).not.toContain("pas de travail");
+  });
+
   it("explique quand Gemini ne propose rien d'utilisable", async () => {
     brancher({ enRetard: [tache(ID_A)] });
     etat.gemini.mockResolvedValue({ ok: true, brut: { propositions: [] } });
@@ -281,6 +293,27 @@ describe("analyserSemaine", () => {
     expect(prompt).toContain("Idée d'app");
   });
 
+  it("compte les jours et les notes à l'heure de Paris, changement d'heure compris", async () => {
+    // Période du 20 au 26 octobre 2026 ; passage à l'heure d'hiver le 25.
+    etat.aujourdhui = "2026-10-26";
+    const fake = brancher({
+      // Créée le 24 à 0 h 30 à Paris : attendue 3 jours, pas 4.
+      habitudes: [{ ...HABITUDE, created_at: "2026-10-23T22:30:00Z" }],
+      entrees: [{ habitude_id: "h1", date: "2026-10-25", valeur: 1 }],
+    });
+    etat.gemini.mockResolvedValue({ ok: true, brut: { resume: "R", constats: [], pistes: [] } });
+
+    await analyserSemaine(true);
+
+    expect(etat.gemini.mock.calls[0][0].prompt).toContain("Lecture 1/3");
+    // Minuit à Paris le 20 octobre (heure d'été) = 22 h UTC la veille.
+    expect(fake.appels.find((a) => a.table === "notes")?.filtres).toContainEqual([
+      "gte",
+      "created_at",
+      "2026-10-19T22:00:00.000Z",
+    ]);
+  });
+
   it("laisse de côté un module illisible au lieu d'échouer", async () => {
     brancher({ erreurNotes: true, terminees: [tache(ID_A, { fait: true, termine_le: "2026-11-01T10:00:00Z", echeance: null })] });
     etat.sante.mockRejectedValue(new Error("santé indisponible"));
@@ -344,6 +377,12 @@ describe("appliquerReplanification", () => {
       (await appliquerReplanification([{ id: ID_A, echeance: "2026-11-04" }, { id: ID_A, echeance: "2026-11-05" }])).ok
     ).toBe(false);
     expect(fake.appels).toHaveLength(0);
+  });
+
+  it("ne redate que des tâches encore en retard", async () => {
+    const fake = brancher({ actives: [{ id: ID_A }] });
+    await appliquerReplanification([{ id: ID_A, echeance: "2026-11-04" }]);
+    expect(fake.appels.find((a) => a.action === "select")?.filtres).toContainEqual(["lt", "echeance", "2026-11-02"]);
   });
 
   it("signale des tâches qui ne sont plus à faire", async () => {

@@ -5,7 +5,7 @@
 // défensive de la réponse. Chaque section est facultative : un module illisible
 // est simplement absent de l'analyse.
 import { nettoyerTexte } from "@/lib/documents/tri";
-import { libelleJour, titrePourPrompt } from "@/lib/revue/assistant";
+import { libelleJour, sansPuce, titrePourPrompt } from "@/lib/revue/assistant";
 
 const ANALYSE_RESUME_MAX = 500;
 const ANALYSE_CONSTATS_MAX = 5;
@@ -135,7 +135,7 @@ function coupe(texte: string, max: number): string {
 
 function lireListe(valeur: unknown, max: number): string[] {
   return (Array.isArray(valeur) ? valeur : [])
-    .map((v) => nettoyerTexte(v).replace(/^[-•*\d.)\s]+(?=\S)/, ""))
+    .map((v) => sansPuce(nettoyerTexte(v)))
     .filter((v) => v !== "")
     .slice(0, max)
     .map((v) => coupe(v, ANALYSE_LIGNE_MAX));
