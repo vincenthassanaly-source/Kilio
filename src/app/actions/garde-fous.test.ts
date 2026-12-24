@@ -98,7 +98,12 @@ describe("préférences de navigation", () => {
   });
 
   it("enregistre des modules connus", async () => {
+    // Une lecture de l'ordre enregistré, puis l'écriture.
+    fake = fauxSupabase((a) =>
+      a.action === "select" ? { data: { ordre_grille_plus: [], modules_barre_basse: [] } } : undefined
+    );
+    etat.client = fake.client;
     await updateModulesBarreBasse(connus.slice(0, 4));
-    expect(fake.appels).toHaveLength(1);
+    expect(fake.appels.map((a) => a.action)).toEqual(["select", "update"]);
   });
 });
