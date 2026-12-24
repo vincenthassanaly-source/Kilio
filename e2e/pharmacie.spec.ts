@@ -84,3 +84,39 @@ test("huile : création au double clic sans doublon, champs longs sans débordem
   // Un texte trop large est aussi rogné par <main>, sans élargir le document.
   expect(await page.locator("main").evaluate((m) => m.scrollWidth - m.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+test("notion refermée en touchant à côté : la saisie est reprise à la réouverture", async ({ page }) => {
+  await page.goto("/pharmacie/00000000-0000-4000-8000-0000000000a1/00000000-0000-4000-8000-0000000000b2");
+  await page.getByRole("button", { name: /^Modifier la notion/ }).first().click();
+  const feuille = page.getByRole("dialog");
+  await feuille.getByLabel("Contenu").fill("saisie longue pas encore enregistrée");
+  await page.mouse.click(5, 5);
+  await expect(feuille).toBeHidden();
+  await expect(page.getByText("Saisie gardée : rouvre la fiche pour la reprendre.")).toBeVisible();
+  expect(await ecritures("pharma_notions", "PATCH")).toHaveLength(0);
+
+  await page.getByRole("button", { name: /^Modifier la notion/ }).first().click();
+  await expect(feuille.getByLabel("Contenu")).toHaveValue("saisie longue pas encore enregistrée");
+  await expect(feuille.getByText("Ta saisie non enregistrée a été reprise.")).toBeVisible();
+  await feuille.getByRole("button", { name: "Repartir de la notion" }).click();
+  await expect(feuille.getByLabel("Contenu")).not.toHaveValue("saisie longue pas encore enregistrée");
+});
+
+test("réseau coupé en cours d'utilisation : les huiles déjà lues restent consultables, datées", async ({ page }) => {
+  // Première lecture : dépose la copie locale. Rechargement : vide la mémoire de l'app, garde la copie.
+  await page.goto("/pharmacie/huiles-essentielles");
+  const fiches = page.locator('main a[href*="/huiles-essentielles/"]');
+  await expect(fiches.first()).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(async () => (await indexedDB.databases()).length), { timeout: 10_000 })
+    .toBeGreaterThan(0);
+  await page.waitForTimeout(1000);
+  await page.goto("/pharmacie");
+  await expect(page.getByRole("searchbox")).toBeVisible();
+
+  await page.route("**/*", (r) => (r.request().method() === "POST" ? r.abort() : r.continue()));
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await page.getByRole("link", { name: "Huiles essentielles" }).click();
+  await expect(page.getByText(/^Actualisation impossible : données du /)).toBeVisible({ timeout: 15_000 });
+  await expect(fiches.first()).toBeVisible();
+});

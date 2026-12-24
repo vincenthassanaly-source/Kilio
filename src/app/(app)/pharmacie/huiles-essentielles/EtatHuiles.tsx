@@ -4,7 +4,7 @@ import { useMemo, type ReactNode } from "react";
 import { useHuilesPharmacie } from "@/lib/pharmacie/useHuilesPharmacie";
 import { useMasques } from "@/lib/actions/elementsMasques";
 import type { HuilesSnapshot } from "@/lib/pharmacie/huiles";
-import { PharmacieSkeleton } from "../EtatSnapshot";
+import { BandeauCopieLocale, PharmacieSkeleton } from "../EtatSnapshot";
 import { ErrorInline } from "@/components/ErrorInline";
 
 // Coquille commune aux écrans des huiles essentielles : chargement, erreur,
@@ -22,5 +22,10 @@ export function AvecHuiles({ children }: { children: (snapshot: HuilesSnapshot) 
   if (isError || !data) {
     return <ErrorInline message="Impossible de charger les huiles essentielles. Vérifie ta connexion." retry={() => refetch()} />;
   }
-  return <>{children(data)}</>;
+  return (
+    <>
+      <BandeauCopieLocale snapshot={data} reessayer={() => void refetch()} />
+      {children(data)}
+    </>
+  );
 }

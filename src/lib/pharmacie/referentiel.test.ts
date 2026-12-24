@@ -128,3 +128,19 @@ describe("référentiel : recherche", () => {
     expect(rechercherReferentiel(snap, "a")).toEqual([]);
   });
 });
+
+describe("référentiel : recherche par dosage et nom commercial", () => {
+  const premier = (requete: string) => rechercherReferentiel(snap, requete)[0];
+  it("« triatec 5 mg » trouve le médicament", () => {
+    expect(premier("triatec 5 mg")).toMatchObject({ id: "m-ramipril" });
+  });
+  it("un dosage absent de la fiche ne cache pas le médicament", () => {
+    expect(premier("cardensiel 10mg")).toMatchObject({ id: "m-bisoprolol" });
+  });
+  it("nomme la marque trouvée malgré une faute de frappe", () => {
+    expect(JSON.stringify(premier("triatek"))).toContain("Triatec");
+  });
+  it("l'apostrophe droite trouve l'apostrophe courbe", () => {
+    expect(JSON.stringify(rechercherReferentiel(snap, "l'enzyme"))).toContain("c-iec");
+  });
+});

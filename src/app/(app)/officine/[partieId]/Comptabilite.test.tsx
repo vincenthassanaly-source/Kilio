@@ -79,6 +79,22 @@ describe("Comptabilite : changer d'exercice", () => {
   });
 });
 
+describe("Comptabilite : relecture en échec", () => {
+  it("garde les chiffres déjà chargés au lieu de les remplacer par une erreur", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <Comptabilite partieId="p1" semaine={60} />
+      </QueryClientProvider>,
+    );
+    await screen.findByText(/au 31 déc\. 2028, cumul/);
+    lireComptabilite.mockRejectedValue(new TypeError("Failed to fetch"));
+    await client.invalidateQueries();
+    expect(screen.getByText(/au 31 déc\. 2028, cumul/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
+  });
+});
+
 describe("Comptabilite : compte de résultat en cascade", () => {
   it("affiche ventes, coût d'achat, honoraires et valeur ajoutée, qui expliquent le passage à la marge brute globale", async () => {
     afficher();

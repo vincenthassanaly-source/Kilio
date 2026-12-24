@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAllRows } from "@/lib/supabase/pagination";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { failServeur } from "@/lib/actions/erreur-serveur";
+import { estUuid } from "@/lib/uuid";
 import { genererCartesHuile, validerHuile, type CarteHuile, type HuileChamps, type HuilesSnapshot, type PharmaHuile } from "@/lib/pharmacie/huiles";
 
 type Supabase = ReturnType<typeof createAdminClient>;
@@ -84,15 +85,18 @@ export async function creerHuile(champs: HuileChamps): Promise<ActionResult<{ id
 }
 
 export async function modifierHuile(id: string, champs: HuileChamps): Promise<ActionResult> {
+  if (!estUuid(id)) return fail("Huile introuvable.");
   const validation = validerHuile(champs);
   if (!validation.ok) return fail(validation.erreur);
 
   const supabase = createAdminClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("pharma_he_huiles")
     .update({ ...validation.huile, updated_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) return failServeur("modifierHuile", error, "Impossible d'enregistrer la fiche. Réessaie.");
+  if (!data?.length) return fail("Cette huile n'existe plus : rien n'a été enregistré.");
 
   const erreurCartes = await synchroniserCartes(supabase, id, genererCartesHuile(validation.huile));
   rafraichir();
@@ -102,6 +106,7 @@ export async function modifierHuile(id: string, champs: HuileChamps): Promise<Ac
 
 // Les cartes de l'huile partent avec elle (ON DELETE CASCADE).
 export async function supprimerHuile(id: string): Promise<ActionResult> {
+  if (!estUuid(id)) return fail("Huile introuvable.");
   const supabase = createAdminClient();
   const { error } = await supabase.from("pharma_he_huiles").delete().eq("id", id);
   if (error) return failServeur("supprimerHuile", error, "Impossible de supprimer la fiche. Réessaie.");

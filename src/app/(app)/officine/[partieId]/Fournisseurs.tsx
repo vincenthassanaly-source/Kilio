@@ -108,9 +108,10 @@ function CarteLabo({ labo, detail, onOuvrirReglages }: { labo: Laboratoire; deta
     const acceptee = proposition;
     setOccupe(true);
     const r = await runAction(() => negocier(partie.id, labo.id, engagement / 100, true));
+    // La carte relit d'abord la nouvelle remise et le délai avant de renégocier : jamais de confirmation au-dessus de chiffres périmés.
+    // Même après un échec : la réponse a pu se perdre alors que l'accord est enregistré.
+    await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
     if (r.ok && acceptee) {
-      // La carte relit d'abord la nouvelle remise et le délai avant de renégocier : jamais de confirmation au-dessus de chiffres périmés.
-      await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
       setProposition(null);
       setConfirmation(
         `Accord enregistré : remise ${pc(acceptee.remiseProposee)}, engagement ${engagement} %. Tu pourras renégocier avec ce laboratoire dans ${DELAI_ENTRE_NEGOCIATIONS} semaines.`,

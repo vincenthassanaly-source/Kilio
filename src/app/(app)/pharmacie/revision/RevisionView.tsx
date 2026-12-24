@@ -84,9 +84,7 @@ const mettreEnFile = (p: { carteId: string; note: NoteRevision; quand: string })
   enqueueAction("pharmacie", "noterCarte", [p.carteId, p.note, p.quand]);
 
 function cartesDeSeance(cartes: PharmaSnapshot["cartes"]): string[] {
-  return cartesARevoir(cartes, new Date())
-    .slice(0, TAILLE_SEANCE)
-    .map((c) => c.id);
+  return cartes.slice(0, TAILLE_SEANCE).map((c) => c.id);
 }
 
 function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
@@ -94,7 +92,7 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
   // File figée au montage : noter une carte modifie l'instantané (et donc la
   // liste « à réviser ») sans réordonner la séance en cours.
   const [etat, setEtat] = useState<EtatSeance>(() =>
-    seanceInitiale(cartesDeSeance(snapshot.cartes))
+    seanceInitiale(cartesDeSeance(cartesARevoir(snapshot.cartes, new Date())))
   );
   // Carte dont la réponse est affichée : si elle disparaît, la suivante arrive cachée.
   const [reveleeId, setReveleeId] = useState<string | null>(null);
@@ -118,6 +116,7 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
     const c = cartes.get(id);
     return c !== undefined && !(c.notion_id && notionsMasquees.has(c.notion_id));
   });
+  const dues = cartesARevoir(snapshot.cartes, new Date()).filter((c) => !(c.notion_id && notionsMasquees.has(c.notion_id)));
   const carte = file.length > 0 ? cartes.get(file[0]) : undefined;
   const revele = carte !== undefined && reveleeId === carte.id;
   const total = etat.fait + file.length;
@@ -194,6 +193,23 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
     return false;
   }
 
+  // Next garde l'écran quitté en mémoire et relance ses effets au retour : « Commencer » retrouvait
+  // « Séance terminée » de la fois d'avant. Une séance finie repart alors avec les cartes dues.
+  const dejaAffiche = useRef(false);
+  const [deRetour, setDeRetour] = useState(false);
+  useLayoutEffect(() => {
+    if (dejaAffiche.current) setDeRetour(true);
+    dejaAffiche.current = true;
+  }, []);
+  if (deRetour) {
+    setDeRetour(false);
+    if (file.length === 0 && dues.length > 0) setEtat(seanceInitiale(cartesDeSeance(dues)));
+  }
+
+  // Rien n'a encore été noté et des cartes sont dues : elles sont arrivées après l'ouverture
+  // de l'écran (actualisation, ajout par le chat). La séance commence au lieu de « Rien à réviser ».
+  if (total === 0 && dues.length > 0) setEtat(seanceInitiale(cartesDeSeance(dues)));
+
   if (total === 0) {
     return (
       <div className={`${card} flex flex-col gap-1`} role="status">
@@ -205,7 +221,7 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
 
   if (!carte) {
     // Cartes au-delà de la taille d'une séance : on enchaîne sans repasser par l'accueil.
-    const restantes = cartesARevoir(snapshot.cartes, new Date()).length;
+    const restantes = dues.length;
     return (
       <div className={`${card} flex flex-col gap-4`} role="status">
         <div>
@@ -232,7 +248,7 @@ function Seance({ snapshot }: { snapshot: PharmaSnapshot }) {
             onClick={(e) => {
               suivreFocus(e);
               envoyerEnAttente();
-              setEtat(seanceInitiale(cartesDeSeance(snapshot.cartes)));
+              setEtat(seanceInitiale(cartesDeSeance(dues)));
             }}
             className={`${primaryButton} min-h-12 w-full`}
           >

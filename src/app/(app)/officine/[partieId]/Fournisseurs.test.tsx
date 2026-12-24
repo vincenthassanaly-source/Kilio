@@ -125,6 +125,24 @@ describe("Fournisseurs", () => {
     expect(await screen.findByText(/Accord enregistré/)).toBeInTheDocument();
   });
 
+  it("relit la partie même si l'accord échoue : la réponse a pu se perdre alors qu'il est enregistré", async () => {
+    const proposition = proposer(etat, "biopharm", 0.5, "2027-01-04");
+    negocier.mockResolvedValue({ ok: true, data: { proposition, appliquee: false } });
+    const client = new QueryClient();
+    const relire = vi.spyOn(client, "invalidateQueries");
+    render(
+      <QueryClientProvider client={client}>
+        <Fournisseurs detail={detail()} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getAllByRole("button", { name: /^Voir sa proposition/ })[2]);
+    await screen.findByText(proposition.texte);
+    negocier.mockResolvedValue({ ok: false, error: "Pas de connexion" });
+    await userEvent.click(screen.getByRole("button", { name: /^Accepter/ }));
+    await waitFor(() => expect(relire).toHaveBeenCalled());
+    expect(screen.queryByText(/Accord enregistré/)).not.toBeInTheDocument();
+  });
+
   it("n'offre plus d'accepter une proposition restée affichée quand le laboratoire devient bloqué", async () => {
     const proposition = proposer(etat, "biopharm", 0.5, "2027-01-04");
     negocier.mockResolvedValue({ ok: true, data: { proposition, appliquee: false } });
