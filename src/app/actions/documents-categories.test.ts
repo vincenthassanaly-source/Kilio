@@ -125,6 +125,20 @@ describe("supprimerCategorie", () => {
     expect(ecritures(fake.appels, "documents_categories", "delete")).toHaveLength(1);
   });
 
+  it("rend leur catégorie aux documents quand sa suppression échoue", async () => {
+    const fake = brancher((a) => {
+      if (a.table === "documents_categories" && a.action === "select") return { data: SANTE };
+      if (a.table === "documents_categories" && a.action === "delete") return { error: { message: "boom" } };
+      if (a.table === "documents" && a.action === "update") return { data: [{ id: "D1" }, { id: "D2" }] };
+      return undefined;
+    });
+
+    expect(await supprimerCategorie("C1")).toMatchObject({ ok: false });
+    const [, retour] = ecritures(fake.appels, "documents", "update");
+    expect(retour.payload).toEqual({ categorie: "Santé" });
+    expect(retour.filtres).toContainEqual(["in", "id", ["D1", "D2"]]);
+  });
+
   it("garde la catégorie quand les documents n'ont pas pu être mis à jour", async () => {
     const fake = brancher((a) => {
       if (a.table === "documents_categories" && a.action === "select") return { data: SANTE };

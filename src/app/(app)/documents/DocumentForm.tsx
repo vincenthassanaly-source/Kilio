@@ -10,6 +10,9 @@ import {
   type DocumentFormState,
 } from "@/app/actions/documents";
 import { SegmentedControl } from "@/components/SegmentedControl";
+import { showErrorToast, showToast } from "@/components/toast/toast-store";
+import { useMasques } from "@/lib/actions/elementsMasques";
+import { creerIdsEnvoi } from "@/lib/documents/idsEnvoi";
 import type { Tables } from "@/lib/supabase/types";
 import { errorText, input, label as labelClass, primaryButton } from "@/lib/ui";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
@@ -20,7 +23,7 @@ import { ErreurLectureFichier, TAILLE_MAX_REQUETE_OCTETS, compresserFormData, fo
 const initialState: DocumentFormState = { error: null };
 
 // Ajoute au FormData l'aperçu (1re page, JPEG) de chaque PDF, sous les noms
-// lus par uploadDocumentFichiers : `apercu:fichier_recto|verso`, et
+// lus par fichiersRecus (actions/documents.ts) : `apercu:fichier_recto|verso`, et
 // `apercu:fichiers:<n>` pour le n-ième fichier non vide de « fichiers ». Un
 // rendu impossible n'ajoute rien : le PDF part quand même, avec son icône.
 async function ajouterApercusPdf(formData: FormData) {
@@ -117,13 +120,19 @@ function RectoVersoSlot({
   label,
   name,
   existing,
+  inactif,
   onRemoveExisting,
 }: {
   label: string;
   name: "fichier_recto" | "fichier_verso";
   existing: Tables<"document_fichiers"> | null;
+  /** Mode « Document » affiché : la sélection est gardée mais n'est pas envoyée. */
+  inactif: boolean;
   onRemoveExisting: () => void;
 }) {
+  // Id unique par instance : Next garde l'écran quitté dans la page, avec son
+  // formulaire. Un id fixe pouvait envoyer la photo dans le formulaire caché.
+  const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
@@ -136,7 +145,10 @@ function RectoVersoSlot({
 
   function removeSelection() {
     setFile(null);
-    if (inputRef.current) inputRef.current.value = "";
+    if (!inputRef.current) return;
+    inputRef.current.value = "";
+    // La croix disparaît avec la vignette : le focus revient au champ.
+    inputRef.current.focus();
   }
 
   return (
@@ -144,9 +156,15 @@ function RectoVersoSlot({
       <input
         ref={inputRef}
         type="file"
-        id={name}
+        id={id}
         name={name}
         accept="image/*,application/pdf"
+        aria-label={`Ajouter le ${label.toLowerCase()}`}
+        // Emplacement déjà occupé : rien à choisir ni à envoyer. Sans cela, annuler
+        // la suppression du recto après en avoir choisi un autre en envoyait deux.
+        disabled={inactif || existing !== null}
+        // Une photo est choisie : seule la croix de la vignette est utile au clavier.
+        tabIndex={file ? -1 : undefined}
         className="peer sr-only"
         onChange={(e) => setFile(e.target.files?.[0] ?? null)}
       />
@@ -166,9 +184,8 @@ function RectoVersoSlot({
         />
       ) : (
         <label
-          htmlFor={name}
+          htmlFor={id}
           className={`${AJOUT_FICHIER} h-14 w-14`}
-          aria-label={`Ajouter le ${label.toLowerCase()}`}
         >
           <FichierIcon />
         </label>
@@ -176,6 +193,11 @@ function RectoVersoSlot({
       <span className="text-xs text-ink-3">{label}</span>
     </div>
   );
+}
+
+/** Nom accessible distinct quand plusieurs vignettes se suivent. */
+function numeroter(texte: string, index: number, total: number) {
+  return total > 1 ? `${texte} (${index + 1} sur ${total})` : texte;
 }
 
 type ModeFichiers = "document" | "recto_verso";
@@ -197,8 +219,18 @@ export function DocumentForm({
   // « uploads ») : recto + verso bruts dépassaient le plafond de 4 Mo des
   // Server Actions (requête rejetée, error boundary). Contrat T1 : toute
   // exception devient un message dans le formulaire, la saisie reste.
-  const [state, formAction, pending] = useActionState<DocumentFormState, FormData>(async (precedent, formData) => {
+  const monte = useRef(false);
+  useEffect(() => {
+    monte.current = true;
+    return () => {
+      monte.current = false;
+    };
+  }, []);
+  const [idsEnvoi] = useState(() => creerIdsEnvoi());
+
+  async function envoyer(precedent: DocumentFormState, formData: FormData): Promise<DocumentFormState> {
     try {
+      idsEnvoi.ajouter(formData);
       const taille = await compresserFormData(formData, ["fichiers", "fichier_recto", "fichier_verso"]);
       if (taille > TAILLE_MAX_REQUETE_OCTETS) {
         return {
@@ -225,6 +257,19 @@ export function DocumentForm({
             : `L'enregistrement du document a échoué. Réessaie.${detail}`,
       };
     }
+  }
+
+  const [state, formAction, pending] = useActionState<DocumentFormState, FormData>(async (precedent, formData) => {
+    const resultat = await envoyer(precedent, formData);
+    if (!resultat.error) idsEnvoi.renouveler();
+    // Formulaire refermé ou écran quitté pendant l'envoi : il continue, et son
+    // issue s'annonce en bas de l'écran au lieu de se perdre avec le formulaire.
+    if (!monte.current) {
+      const nom = String(formData.get("nom") ?? "").trim();
+      if (resultat.error) showErrorToast(`« ${nom} » n'a pas été enregistré. ${resultat.error}`);
+      else showToast(`« ${nom} » enregistré`);
+    }
+    return resultat;
   }, initialState);
   const prevPending = useRef(pending);
   const erreurRef = useRef<HTMLParagraphElement>(null);
@@ -239,10 +284,9 @@ export function DocumentForm({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const previews = useMemo(() => selectedFiles.map((file) => URL.createObjectURL(file)), [selectedFiles]);
-  const [existingFichiers, setExistingFichiers] = useState<Tables<"document_fichiers">[]>(
-    document?.fichiers ?? []
-  );
-  const [fichiersMasques, setFichiersMasques] = useState<ReadonlySet<string>>(() => new Set());
+  // Fichiers en cours de suppression : liste partagée avec la fiche, qui les
+  // cache aussi. Un état local les faisait réapparaître en refermant le formulaire.
+  const fichiersMasques = useMasques("document-fichier");
 
   useEffect(() => {
     if (prevPending.current && !pending && !state.error) {
@@ -286,7 +330,9 @@ export function DocumentForm({
     // mécanisme standard pour repasser une sélection modifiée à l'input.
     const dataTransfer = new DataTransfer();
     next.forEach((file) => dataTransfer.items.add(file));
-    if (fileInputRef.current) fileInputRef.current.files = dataTransfer.files;
+    if (!fileInputRef.current) return;
+    fileInputRef.current.files = dataTransfer.files;
+    fileInputRef.current.focus();
   }
 
   // Suppression d'un fichier existant : masqué tout de suite, toast
@@ -298,25 +344,19 @@ export function DocumentForm({
     supprimerAvecAnnulation({
       texte: `${libelle} supprimé`,
       ariaLabel: `Annuler la suppression du ${libelle.toLowerCase()}`,
-      masquer: () => setFichiersMasques((m) => new Set(m).add(fichier.id)),
-      restaurer: () =>
-        setFichiersMasques((m) => {
-          const suivant = new Set(m);
-          suivant.delete(fichier.id);
-          return suivant;
-        }),
+      masque: { type: "document-fichier", id: fichier.id },
       supprimer: () => deleteDocumentFichier(fichier.id),
       erreur: `Impossible de supprimer le ${libelle.toLowerCase()}. Réessaie.`,
-      onSupprime: () => setExistingFichiers((fs) => fs.filter((f) => f.id !== fichier.id)),
     });
   }
 
-  const fichiersVisibles = existingFichiers.filter((f) => !fichiersMasques.has(f.id));
+  const fichiersVisibles = (document?.fichiers ?? []).filter((f) => !fichiersMasques.has(f.id));
   const existingRecto = fichiersVisibles.find((f) => f.role === "recto") ?? null;
   const existingVerso = fichiersVisibles.find((f) => f.role === "verso") ?? null;
-  // Fichiers sans rôle recto/verso (ajoutés avant, ou en mode « Document »)
-  // dans un document passé en mode recto/verso : gardés visibles (pas perdus).
-  const existingHorsRectoVerso = fichiersVisibles.filter((f) => f.role !== "recto" && f.role !== "verso");
+  // Fichiers sans emplacement dans un document passé en mode recto/verso (sans
+  // rôle, ou second recto) : gardés visibles, donc supprimables.
+  const existingHorsRectoVerso = fichiersVisibles.filter((f) => f !== existingRecto && f !== existingVerso);
+  const rectoVersoActif = modeFichiers === "recto_verso";
 
   const aucunFichier =
     !document && fichiersVisibles.length === 0 && selectedFiles.length === 0 && !existingRecto && !existingVerso;
@@ -367,12 +407,7 @@ export function DocumentForm({
         <SegmentedControl<ModeFichiers>
           ariaLabel="Type de fichiers"
           value={modeFichiers}
-          onChange={(mode) => {
-            // Les deux modes n'ont pas les mêmes champs de fichier : la sélection
-            // en attente de l'autre mode est abandonnée (son input disparaît).
-            if (mode !== modeFichiers) setSelectedFiles([]);
-            setModeFichiers(mode);
-          }}
+          onChange={setModeFichiers}
           options={[
             { value: "document", label: "Document" },
             { value: "recto_verso", label: "Recto / verso" },
@@ -380,87 +415,90 @@ export function DocumentForm({
         />
       </div>
 
-      {modeFichiers === "recto_verso" ? (
-        <div className="flex flex-col gap-1">
-          <span className={labelClass}>Recto / verso</span>
-          <div className="flex flex-wrap items-start gap-4">
-            <RectoVersoSlot
-              label="Recto"
-              name="fichier_recto"
-              existing={existingRecto}
-              onRemoveExisting={() => removeExistingFichier(existingRecto!)}
-            />
-            <RectoVersoSlot
-              label="Verso"
-              name="fichier_verso"
-              existing={existingVerso}
-              onRemoveExisting={() => removeExistingFichier(existingVerso!)}
-            />
-          </div>
-          {existingHorsRectoVerso.length > 0 && (
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              {existingHorsRectoVerso.map((fichier) => (
-                <FichierThumb
-                  key={fichier.id}
-                  src={fichier.url}
-                  estImage={fichier.fichier_type === "image"}
-                  onRemove={() => removeExistingFichier(fichier)}
-                  removeLabel="Supprimer ce fichier"
-                />
-              ))}
-            </div>
-          )}
+      {/* Les deux modes restent montés, l'autre étant caché et désactivé (donc ni
+          validé ni envoyé) : revenir en arrière retrouve les photos déjà choisies. */}
+      <div className={rectoVersoActif ? "flex flex-col gap-1" : "hidden"}>
+        <span className={labelClass}>Recto / verso</span>
+        <div className="flex flex-wrap items-start gap-4">
+          <RectoVersoSlot
+            label="Recto"
+            name="fichier_recto"
+            existing={existingRecto}
+            inactif={!rectoVersoActif}
+            onRemoveExisting={() => removeExistingFichier(existingRecto!)}
+          />
+          <RectoVersoSlot
+            label="Verso"
+            name="fichier_verso"
+            existing={existingVerso}
+            inactif={!rectoVersoActif}
+            onRemoveExisting={() => removeExistingFichier(existingVerso!)}
+          />
         </div>
-      ) : (
-        <div className="flex flex-col gap-1">
-          <span className={labelClass}>
-            Fichiers (photos ou PDF)
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              id={`${uid}-document-fichiers`}
-              name="fichiers"
-              accept="image/*,application/pdf"
-              multiple
-              required={aucunFichier}
-              className="peer sr-only"
-              onChange={handleFilesChange}
-            />
-            <label
-              htmlFor={`${uid}-document-fichiers`}
-              className={`${AJOUT_FICHIER} h-14 w-14 shrink-0`}
-              aria-label="Ajouter des fichiers"
-            >
-              <FichierIcon />
-            </label>
-
-            {fichiersVisibles.map((fichier) => (
+        {existingHorsRectoVerso.length > 0 && (
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            {existingHorsRectoVerso.map((fichier, index) => (
               <FichierThumb
                 key={fichier.id}
                 src={fichier.url}
                 estImage={fichier.fichier_type === "image"}
                 onRemove={() => removeExistingFichier(fichier)}
-                removeLabel="Supprimer ce fichier"
+                removeLabel={numeroter("Supprimer ce fichier", index, existingHorsRectoVerso.length)}
               />
             ))}
-
-            {selectedFiles.map(
-              (file, index) =>
-                previews[index] && (
-                  <FichierThumb
-                    key={`${file.name}-${index}`}
-                    src={previews[index]}
-                    estImage={file.type.startsWith("image/")}
-                    onRemove={() => removeSelectedFile(index)}
-                    removeLabel="Retirer ce fichier de la sélection"
-                  />
-                )
-            )}
           </div>
+        )}
+      </div>
+
+      <div className={rectoVersoActif ? "hidden" : "flex flex-col gap-1"}>
+        <span className={labelClass}>
+          Fichiers (photos ou PDF)
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            id={`${uid}-document-fichiers`}
+            name="fichiers"
+            accept="image/*,application/pdf"
+            multiple
+            aria-label="Ajouter des fichiers"
+            disabled={rectoVersoActif}
+            required={aucunFichier}
+            className="peer sr-only"
+            onChange={handleFilesChange}
+          />
+          <label
+            htmlFor={`${uid}-document-fichiers`}
+            className={`${AJOUT_FICHIER} h-14 w-14 shrink-0`}
+          >
+            <FichierIcon />
+          </label>
+
+          {fichiersVisibles.map((fichier, index) => (
+            <FichierThumb
+              key={fichier.id}
+              src={fichier.url}
+              estImage={fichier.fichier_type === "image"}
+              onRemove={() => removeExistingFichier(fichier)}
+              removeLabel={numeroter("Supprimer ce fichier", index, fichiersVisibles.length)}
+            />
+          ))}
+
+          {selectedFiles.map(
+            (file, index) =>
+              previews[index] && (
+                <FichierThumb
+                  key={`${file.name}-${index}`}
+                  src={previews[index]}
+                  estImage={file.type.startsWith("image/")}
+                  onRemove={() => removeSelectedFile(index)}
+                  removeLabel={numeroter("Retirer ce fichier de la sélection", index, selectedFiles.length)}
+                />
+              )
+          )}
         </div>
-      )}
+      </div>
 
       <div className="flex flex-col gap-1">
         <label htmlFor={`${uid}-notes`} className={labelClass}>

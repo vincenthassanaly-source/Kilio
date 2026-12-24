@@ -11,6 +11,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
 
 // Les composants lourds (formulaire, cartes, modal de tri) sont remplacés : on teste
 // ici le filtrage par catégorie et le tri de la page Documents, pas leur rendu.
+vi.mock("@/app/actions/documents-recherche", () => ({ rechercherDocuments: vi.fn() }));
 vi.mock("./AddDocumentToggle", () => ({ AddDocumentToggle: () => null }));
 vi.mock("./TriVracModal", () => ({ TriVracModal: () => null }));
 vi.mock("./ReorganiserModal", () => ({
@@ -42,6 +43,7 @@ vi.mock("./DocumentsList", async () => {
   };
 });
 
+import { rechercherDocuments } from "@/app/actions/documents-recherche";
 import { DocumentsBrowser } from "./DocumentsBrowser";
 import { masquerElement, reafficherElement } from "@/lib/actions/elementsMasques";
 import { act } from "@testing-library/react";
@@ -323,5 +325,46 @@ describe("DocumentsBrowser : l'adresse fait foi", () => {
     fireEvent.click(screen.getByRole("button", { name: "Documents" }));
 
     expect(screen.queryByText(/Documents reçus par le partage/)).toBeNull();
+  });
+});
+
+describe("DocumentsBrowser : recherche par l'IA", () => {
+  const champ = () => screen.getByRole("searchbox");
+  const chercher = (question: string) => {
+    fireEvent.change(champ(), { target: { value: question } });
+    fireEvent.click(screen.getByRole("button", { name: "Chercher avec l’IA" }));
+  };
+
+  it("ignore une réponse arrivée après que la question a changé", async () => {
+    let repondre: (v: unknown) => void = () => {};
+    vi.mocked(rechercherDocuments).mockReturnValueOnce(new Promise((ok) => (repondre = ok)) as never);
+    render(<DocumentsBrowser documents={DOCUMENTS} categories={CATEGORIES} />);
+    chercher("électricité");
+    fireEvent.change(champ(), { target: { value: "bail" } });
+
+    await act(async () => repondre({ ok: true, data: { ids: ["2"], nonLus: 0, tronque: false } }));
+
+    expect(screen.queryByText("Sélection de l’IA")).toBeNull();
+    expect(noms()).toEqual(["Bail"]);
+    // Une nouvelle recherche est possible tout de suite.
+    expect(screen.getByRole("button", { name: "Chercher avec l’IA" })).toBeEnabled();
+  });
+
+  it("dit quand seuls les documents récents ont été cherchés, et rend le focus au champ en effaçant", async () => {
+    vi.mocked(rechercherDocuments).mockResolvedValueOnce({ ok: true, data: { ids: ["2"], nonLus: 0, tronque: true } });
+    render(<DocumentsBrowser documents={DOCUMENTS} categories={CATEGORIES} />);
+    chercher("électricité");
+
+    expect(await screen.findByText(/documents les plus récents ont été cherchés/)).toBeInTheDocument();
+    expect(noms()).toEqual(["Facture EDF"]);
+    fireEvent.click(screen.getByRole("button", { name: "Effacer" }));
+    expect(champ()).toHaveFocus();
+  });
+
+  it("sans réseau, ne parle pas d'enregistrement", async () => {
+    vi.mocked(rechercherDocuments).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<DocumentsBrowser documents={DOCUMENTS} categories={CATEGORIES} />);
+    chercher("électricité");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Pas de connexion. Réessaie une fois en ligne.");
   });
 });

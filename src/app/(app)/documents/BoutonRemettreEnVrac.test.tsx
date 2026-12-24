@@ -32,7 +32,7 @@ describe("BoutonRemettreEnVrac", () => {
     const classes = screen.getByRole("button").className;
     expect(classes).toContain("h-9");
     expect(classes).toContain("w-9");
-    expect(classes).toContain("after:-inset-1");
+    expect(classes).toContain("after:-inset-[5px]");
   });
 
   it("remet le document en vrac au toucher", async () => {

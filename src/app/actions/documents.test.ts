@@ -176,8 +176,8 @@ describe("createDocument", () => {
     expect(await createDocument({ error: null }, form({ nom: "Texte", fichiers: texte }))).toEqual({
       error: "Format de fichier non supporté (image ou PDF uniquement).",
     });
-    // Le document créé juste avant est retiré : pas de document sans fichier.
-    expect(ecritures(fake.appels, "documents", "delete")).toHaveLength(1);
+    // Les fichiers passent d'abord : aucun document n'a été créé.
+    expect(ecritures(fake.appels, "documents")).toHaveLength(0);
   });
 
   it("joint l'aperçu d'un PDF quand il est fourni", async () => {
@@ -226,8 +226,9 @@ describe("createDocument", () => {
     );
 
     const insertions = ecritures(fake.appels, "document_fichiers", "insert").map((i) => i.payload as Record<string, unknown>[]);
-    expect(insertions[0].map((l) => [l.role, l.ordre])).toEqual([["recto", 3], ["verso", 4]]);
-    expect(insertions[1].map((l) => [l.role, l.ordre])).toEqual([[undefined, 5]]);
+    // Une seule écriture : tous les fichiers sont rattachés, ou aucun.
+    expect(insertions).toHaveLength(1);
+    expect(insertions[0].map((l) => [l.role, l.ordre])).toEqual([["recto", 3], ["verso", 4], [null, 5]]);
   });
 
   it("accepte un verso seul comme unique fichier", async () => {
@@ -248,6 +249,66 @@ describe("createDocument", () => {
       a.table === "documents" ? { data: { id: ID } } : a.table === "document_fichiers" && a.action === "insert" ? { error: { message: "lignes ko" } } : undefined
     );
     expect(await createDocument({ error: null }, form({ nom: "x", fichiers: fichierPdf() }))).toEqual({ error: "Les fichiers n'ont pas pu être enregistrés. Réessaie." });
+  });
+});
+
+describe("createDocument : envoi interrompu ou rejoué", () => {
+  const BROUILLON = "33333333-3333-4333-8333-333333333333";
+  const ID_FICHIER = "44444444-4444-4444-8444-444444444444";
+  const DOUBLON = { message: "duplicate key", code: "23505" };
+  const envoi = () =>
+    form({ nom: "Bail", brouillon_id: BROUILLON, fichiers: fichierPdf(), "id:fichiers:0": ID_FICHIER });
+
+  it("crée le document et ses fichiers avec les identifiants du téléphone", async () => {
+    const fake = brancher((a) => (a.table === "documents" && a.action === "insert" ? { data: { id: BROUILLON } } : undefined));
+    expect(await createDocument({ error: null }, envoi())).toEqual({ error: null });
+    expect(ecritures(fake.appels, "documents", "insert")[0].payload).toMatchObject({ id: BROUILLON });
+    const [ligne] = ecritures(fake.appels, "document_fichiers", "insert")[0].payload as Record<string, unknown>[];
+    expect(ligne).toMatchObject({ id: ID_FICHIER, document_id: BROUILLON });
+  });
+
+  it("réponse perdue puis nouvel essai : ni second document, ni second fichier", async () => {
+    const fake = brancher((a) => {
+      if (a.table === "documents" && a.action === "insert") return { error: DOUBLON };
+      if (a.table === "document_fichiers" && a.action === "select") return { data: [{ id: ID_FICHIER }] };
+      return undefined;
+    });
+    expect(await createDocument({ error: null }, envoi())).toEqual({ error: null });
+    // La saisie, peut-être corrigée entre les deux essais, est reprise.
+    expect(ecritures(fake.appels, "documents", "update")[0]).toMatchObject({ payload: { nom: "Bail" } });
+    expect(fake.stockage).toHaveLength(0);
+    expect(ecritures(fake.appels, "document_fichiers")).toHaveLength(0);
+  });
+
+  it("premier essai encore en cours : ses lignes font foi, l'envoi en double est retiré du stockage", async () => {
+    const fake = brancher((a) => {
+      if (a.table === "documents" && a.action === "insert") return { error: DOUBLON };
+      if (a.table === "document_fichiers" && a.action === "insert") return { error: DOUBLON };
+      return undefined;
+    });
+    expect(await createDocument({ error: null }, envoi())).toEqual({ error: null });
+    const [recu, retire] = fake.stockage;
+    expect(retire).toMatchObject({ action: "remove", chemins: [recu.chemin] });
+    expect(ecritures(fake.appels, "documents", "delete")).toHaveLength(0);
+  });
+
+  it("un fichier sur deux refusé : l'autre est retiré du stockage et rien n'est créé", async () => {
+    const fake = brancher(reponseCreation);
+    const texte = new File([new TextEncoder().encode("bonjour")], "note.txt", { type: "text/plain" });
+    expect(await createDocument({ error: null }, form({ nom: "x", fichiers: [fichierPdf(), texte] }))).toEqual({
+      error: "Format de fichier non supporté (image ou PDF uniquement).",
+    });
+    const envoye = fake.stockage.find((s) => s.action === "upload")!;
+    expect(fake.stockage.at(-1)).toMatchObject({ action: "remove", chemins: [envoye.chemin] });
+    expect(ecritures(fake.appels, "documents")).toHaveLength(0);
+  });
+
+  it("document refusé par la base : les fichiers envoyés sont retirés du stockage", async () => {
+    const fake = brancher((a) => (a.table === "documents" ? { error: { message: "ko" } } : undefined));
+    expect(await createDocument({ error: null }, form({ nom: "x", fichiers: fichierPdf() }))).toMatchObject({
+      error: expect.any(String),
+    });
+    expect(fake.stockage.map((s) => s.action)).toEqual(["upload", "remove"]);
   });
 });
 
@@ -317,6 +378,16 @@ describe("updateDocument", () => {
     expect(fake.stockage).toHaveLength(1);
   });
 
+  it("réponse perdue puis nouvel essai : le fichier déjà ajouté ne l'est pas deux fois", async () => {
+    const fake = brancher((a) =>
+      a.table === "document_fichiers" && a.action === "select" ? { data: [{ id: FICHIER }] } : trouve(a)
+    );
+    const res = await updateDocument({ error: null }, form({ ...base, fichiers: fichierPdf(), "id:fichiers:0": FICHIER }));
+    expect(res).toEqual({ error: null });
+    expect(fake.stockage).toHaveLength(0);
+    expect(ecritures(fake.appels, "document_fichiers")).toHaveLength(0);
+  });
+
   it("renvoie l'erreur de mise à jour et d'envoi", async () => {
     brancher((a) => (a.action === "update" ? { error: { message: "maj ko" } } : undefined));
     expect(await updateDocument({ error: null }, form(base))).toEqual({ error: "Le document n'a pas pu être enregistré. Réessaie." });
@@ -339,6 +410,12 @@ describe("deleteDocumentFichier", () => {
     expect(fake.stockage).toEqual([{ bucket: BUCKET, action: "remove", chemins: ["aaa.pdf", "bbb.jpg"] }]);
     expect(ecritures(fake.appels, "document_fichiers", "delete")[0].filtres).toContainEqual(["eq", "id", FICHIER]);
     expect(etat.revalidatePath).toHaveBeenCalledWith(`/documents/${ID}`);
+  });
+
+  it("ne signale pas d'échec pour un fichier déjà supprimé", async () => {
+    const fake = brancher();
+    await expect(deleteDocumentFichier(FICHIER)).resolves.toBeUndefined();
+    expect(ecritures(fake.appels, "document_fichiers")).toHaveLength(0);
   });
 
   it("n'appelle pas le stockage quand l'URL n'appartient pas au bucket", async () => {
@@ -413,6 +490,8 @@ describe("enregistrerApercuPdf", () => {
     const [maj] = ecritures(fake.appels, "document_fichiers", "update");
     expect(maj.payload).toEqual({ apercu_url: expect.stringContaining(`${URL_PUBLIQUE}/`) });
     expect(maj.filtres).toContainEqual(["is", "apercu_url", null]);
+    // Aucune ligne modifiée ici : l'autre onglet a gagné, l'image en trop est retirée.
+    expect(fake.stockage.map((s) => s.action)).toEqual(["upload", "remove"]);
   });
 
   it.each([

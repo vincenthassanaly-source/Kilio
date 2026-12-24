@@ -1,12 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { deleteDocument, type DocumentAvecFichiers } from "@/app/actions/documents";
 import { DocumentForm } from "../DocumentForm";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { actionsLigne, card, dangerButton, errorText, ghostButton, pillTag, primaryButton, secondaryButton, textButton } from "@/lib/ui";
+import { useBackClose } from "@/hooks/useBackClose";
+import { useMasques } from "@/lib/actions/elementsMasques";
 import { supprimerAvecAnnulation } from "@/lib/actions/suppressionDifferee";
 import { chargerFichiers, nomDeFichier, partager, peutPartager, telecharger } from "@/lib/documents/partage";
 import { BoutonDescription } from "../BoutonDescription";
@@ -31,13 +33,32 @@ function PdfIcon() {
 }
 
 export function DocumentDetail({
-  document,
+  document: documentComplet,
   categories,
 }: {
   document: DocumentAvecFichiers;
   categories: string[];
 }) {
+  // Un fichier en cours de suppression (toast « Annuler » encore affiché) n'est
+  // ni montré, ni partagé, ni téléchargé.
+  const fichiersMasques = useMasques("document-fichier");
+  const document = useMemo(
+    () => ({ ...documentComplet, fichiers: documentComplet.fichiers.filter((f) => !fichiersMasques.has(f.id)) }),
+    [documentComplet, fichiersMasques]
+  );
   const [editing, setEditing] = useState(false);
+  // Retour ferme la modification au lieu de quitter la fiche avec la saisie.
+  useBackClose(editing, () => setEditing(false));
+  // « Modifier » disparaît pendant l'édition, le formulaire ensuite : sans cela,
+  // le focus clavier repartait du haut de la page à chaque bascule.
+  const titreRef = useRef<HTMLHeadingElement>(null);
+  const modifierRef = useRef<HTMLButtonElement>(null);
+  const etaitEnEdition = useRef(false);
+  useEffect(() => {
+    if (editing === etaitEnEdition.current) return;
+    etaitEnEdition.current = editing;
+    (editing ? titreRef.current : modifierRef.current)?.focus();
+  }, [editing]);
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
@@ -92,10 +113,12 @@ export function DocumentDetail({
     // n'avait plus de titre (ni repère visuel, ni h1 pour les lecteurs d'écran).
     return (
       <div className="flex flex-col gap-4">
-        <h1 className={TITRE}>{document.nom}</h1>
+        <h1 ref={titreRef} tabIndex={-1} className={`${TITRE} focus:outline-none`}>
+          {document.nom}
+        </h1>
         <div className={card}>
           <DocumentForm
-            document={document}
+            document={documentComplet}
             categories={categories}
             onDone={() => setEditing(false)}
           />
@@ -126,7 +149,7 @@ export function DocumentDetail({
         <div className={actionsLigne}>
           <BoutonDescription document={document} />
           {!document.en_vrac && <BoutonRemettreEnVrac document={document} />}
-          <button type="button" onClick={() => setEditing(true)} className={ghostButton}>
+          <button ref={modifierRef} type="button" onClick={() => setEditing(true)} className={ghostButton}>
             Modifier
           </button>
           <button

@@ -114,14 +114,21 @@ export async function supprimerCategorie(id: string): Promise<ActionResult<undef
   if (lectureError) return fail("La catégorie n'a pas pu être supprimée. Réessaie.");
   if (!categorie) return ok();
 
-  const { error: documentsError } = await supabase
+  const { data: detaches, error: documentsError } = await supabase
     .from("documents")
     .update({ categorie: null })
-    .eq("categorie", categorie.nom);
+    .eq("categorie", categorie.nom)
+    .select("id");
   if (documentsError) return fail("La catégorie n'a pas pu être supprimée. Réessaie.");
 
   const { error } = await supabase.from("documents_categories").delete().eq("id", id);
-  if (error) return fail("La catégorie n'a pas pu être supprimée. Réessaie.");
+  if (error) {
+    // La catégorie reste : ses documents la retrouvent, sinon le classement
+    // serait perdu alors que l'écran annonce un échec.
+    const ids = (detaches ?? []).map((d) => d.id);
+    if (ids.length > 0) await supabase.from("documents").update({ categorie: categorie.nom }).in("id", ids);
+    return fail("La catégorie n'a pas pu être supprimée. Réessaie.");
+  }
 
   revalidateCategoriesPaths();
   return ok();
