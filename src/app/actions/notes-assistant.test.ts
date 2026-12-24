@@ -180,6 +180,16 @@ describe("appliquerPropositionNote", () => {
     );
   });
 
+  it("ne remplace pas un texte changé depuis la demande", async () => {
+    const fake = brancher({ note: { contenu: "réécrit ailleurs", type: "texte" } });
+    const r = await appliquerPropositionNote(ID, { mode: "reformuler", contenu: "Nouveau.", contenuLu: "vieux" });
+    expect(r.ok).toBe(false);
+    expect(fake.appels.some((a) => a.action === "update")).toBe(false);
+
+    brancher({ note: { contenu: "a\r\nb", type: "texte" } });
+    expect((await appliquerPropositionNote(ID, { mode: "reformuler", contenu: "Nouveau.", contenuLu: "a\nb" })).ok).toBe(true);
+  });
+
   it("refuse une reformulation vide ou sur une checklist", async () => {
     brancher({ note: { contenu: "x", type: "texte" } });
     expect((await appliquerPropositionNote(ID, { mode: "reformuler", contenu: "  " })).ok).toBe(false);

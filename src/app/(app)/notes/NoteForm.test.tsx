@@ -17,6 +17,8 @@ vi.mock("@/app/actions/notes", () => ({
   updateNote: vi.fn(),
   updateNoteItemLibelle: vi.fn(),
   createNote: vi.fn(),
+  deleteNote: vi.fn(),
+  toggleEpingle: vi.fn(),
 }));
 
 import { toggleNoteItem, updateNote, updateNoteItemLibelle } from "@/app/actions/notes";

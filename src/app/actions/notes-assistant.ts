@@ -25,6 +25,7 @@ import {
   type ModeAssistantNote,
   type PropositionNote,
 } from "@/lib/notes/assistant";
+import { memeTexte } from "@/lib/notes/saisie";
 import { NOTES_TAG } from "@/lib/notes/tags";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estUuid } from "@/lib/uuid";
@@ -138,7 +139,8 @@ export async function proposerPourNote(
 
 export type ApplicationNote =
   | { mode: "resume"; titre?: string; resume?: string }
-  | { mode: "reformuler"; contenu: string }
+  /** `contenuLu` : texte affiché en « Avant » ; s'il a changé depuis, rien n'est remplacé. */
+  | { mode: "reformuler"; contenu: string; contenuLu?: string }
   | { mode: "tags"; tagIds: string[]; nouveaux: string[] };
 
 export async function appliquerPropositionNote(
@@ -177,6 +179,9 @@ export async function appliquerPropositionNote(
 
   if (application.mode === "reformuler") {
     if (note.type !== "texte") return fail("Seules les notes de type texte peuvent être reformulées.");
+    if (typeof application.contenuLu === "string" && !memeTexte(application.contenuLu, note.contenu)) {
+      return fail("Cette note a changé entre-temps : rien n'a été remplacé. Relance la reformulation.");
+    }
     const contenu = nettoyerContenu(application.contenu);
     if (contenu === "") return fail("Le texte reformulé est vide.");
     if (contenu.length > CONTENU_MAX) return fail("Le texte reformulé est trop long.");

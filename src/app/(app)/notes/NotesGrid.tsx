@@ -4,15 +4,16 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getNotesAvecRelations, type NoteAvecRelations } from "@/app/actions/notes";
+import { useMasques } from "@/lib/actions/elementsMasques";
 import { nombreDeColonnes, repartirEnColonnes } from "@/lib/notes/colonnes";
-import type { Tables } from "@/lib/supabase/types";
 import { getTags } from "@/app/actions/taches";
 import { normalizeSearch } from "@/lib/normalize";
 import { queryKeys } from "@/lib/query/keys";
 import { NoteCard } from "./NoteCard";
+import { NoteFeuille } from "./NoteFeuille";
 import { AddNoteToggle } from "./AddNoteToggle";
 import { GridSkeleton } from "@/components/skeletons/GridSkeleton";
-import { input, linkButton, pillTag, sectionTitle, zoneTapPill } from "@/lib/ui";
+import { emptyState, errorText, input, linkButton, pillTag, sectionTitle, textButton, zoneTapPill } from "@/lib/ui";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { ErrorInline } from "@/components/ErrorInline";
 
@@ -28,7 +29,7 @@ const PASTILLE_FILTRE_ACTIVE = "shrink-0 rounded-full bg-kcal-soft px-2.5 py-1 t
 // deuxième note est à droite de la première, plus sous toute la colonne
 // de gauche comme avec `columns-2`. Une seule colonne quand le texte est
 // agrandi et que la grille devient trop étroite (voir nombreDeColonnes).
-function GrilleNotes({ notes, tags }: { notes: NoteAvecRelations[]; tags: Tables<"tags">[] }) {
+function GrilleNotes({ notes, onOuvrir }: { notes: NoteAvecRelations[]; onOuvrir: (note: NoteAvecRelations) => void }) {
   const grilleRef = useRef<HTMLDivElement>(null);
   const [colonnes, setColonnes] = useState<1 | 2>(2);
 
@@ -51,7 +52,7 @@ function GrilleNotes({ notes, tags }: { notes: NoteAvecRelations[]; tags: Tables
         <ul key={index} className="flex min-w-0 flex-col gap-3">
           <AnimatePresence initial={false}>
             {colonne.map((note) => (
-              <NoteCard key={note.id} note={note} tags={tags} />
+              <NoteCard key={note.id} note={note} onOuvrir={onOuvrir} />
             ))}
           </AnimatePresence>
         </ul>
@@ -67,10 +68,16 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
   const [choixTags, setChoixTags] = useState<string[] | null>(null);
   const queryClient = useQueryClient();
 
-  const { data: notes, isLoading, isError, refetch } = useQuery({
+  const { data: toutesNotes, isLoading, isError, isPaused, refetch } = useQuery({
     queryKey: queryKeys.notes,
     queryFn: getNotesAvecRelations,
   });
+  // Notes en cours de suppression (toast « Annuler ») : hors de la liste, des
+  // colonnes et de l'état vide.
+  const masquees = useMasques("note");
+  const notes = useMemo(() => toutesNotes?.filter((n) => !masquees.has(n.id)), [toutesNotes, masquees]);
+  // Note ouverte en feuille : tenue ici et non par la tuile (voir NoteFeuille).
+  const [ouverte, setOuverte] = useState<NoteAvecRelations | null>(null);
   const { data: tags = [] } = useQuery({ queryKey: queryKeys.tags, queryFn: getTags });
 
   // `?tag=idees` : filtre actif dès que les tags sont chargés.
@@ -127,6 +134,7 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
   }
 
   return (
+    <>
     <PullToRefresh onRefresh={handleRefresh}>
     <div className="flex flex-col gap-4">
       <AddNoteToggle
@@ -135,11 +143,28 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
         onSaved={() => queryClient.invalidateQueries({ queryKey: queryKeys.notes })}
       />
 
+      {/* Relecture ratée : les notes déjà là restent affichées. */}
+      {isError && notes && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <p role="status" className={errorText}>
+            Actualisation impossible : dernières données affichées.
+          </p>
+          <button type="button" onClick={() => refetch()} className={textButton}>
+            Réessayer
+          </button>
+        </div>
+      )}
+
       {isLoading ? (
         <GridSkeleton />
-      ) : isError ? (
+      ) : !notes && isPaused ? (
+        // Lecture en pause faute de réseau : « Aucune note » serait faux.
+        <p role="status" className={emptyState}>
+          Pas de connexion. Tes notes se chargeront dès ton retour en ligne.
+        </p>
+      ) : !notes ? (
         <ErrorInline message="Impossible de charger les notes." retry={() => refetch()} />
-      ) : !notes || notes.length === 0 ? (
+      ) : notes.length === 0 ? (
         <div className="flex flex-col items-center gap-1 px-4 py-10 text-center">
           <p className="text-heading-sm font-semibold text-ink">Aucune note pour l&apos;instant</p>
           <p className="text-label text-ink-2">
@@ -198,7 +223,7 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
               {epinglees.length > 0 && (
                 <section aria-labelledby="notes-epinglees" className="flex flex-col gap-2">
                   <h2 id="notes-epinglees" className={sectionTitle}>Épinglées</h2>
-                  <GrilleNotes notes={epinglees} tags={tags} />
+                  <GrilleNotes notes={epinglees} onOuvrir={setOuverte} />
                 </section>
               )}
               {autres.length > 0 && (
@@ -208,7 +233,7 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
                       Autres
                     </h2>
                   )}
-                  <GrilleNotes notes={autres} tags={tags} />
+                  <GrilleNotes notes={autres} onOuvrir={setOuverte} />
                 </section>
               )}
             </>
@@ -217,5 +242,7 @@ export function NotesGrid({ defaultOpen, defaultTag }: { defaultOpen?: boolean; 
       )}
     </div>
     </PullToRefresh>
+    <NoteFeuille ouverte={ouverte} notes={toutesNotes} tags={tags} onFermer={() => setOuverte(null)} />
+    </>
   );
 }
