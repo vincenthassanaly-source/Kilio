@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
+import { DELAI_MAX_JOURS } from "@/lib/nettoyage";
 import type { Tables } from "@/lib/supabase/types";
 
 // Table singleton : une seule ligne, id fixé à 1 (voir
@@ -28,6 +29,8 @@ export async function updateReglagesNettoyage(actif: boolean, delaiJours: number
   if (!Number.isInteger(delaiJours) || delaiJours < 1) {
     return fail("Le délai doit être un nombre entier de jours supérieur ou égal à 1.");
   }
+
+  if (delaiJours > DELAI_MAX_JOURS) return fail(`Le délai ne peut pas dépasser ${DELAI_MAX_JOURS} jours.`);
 
   const supabase = createAdminClient();
   const { error } = await supabase

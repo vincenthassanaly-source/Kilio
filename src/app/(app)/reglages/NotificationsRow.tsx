@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   getExistingSubscription,
   isPushSupported,
@@ -8,13 +8,16 @@ import {
   unsubscribeFromPush,
 } from "@/lib/push/subscribe";
 import { Switch } from "@/components/Switch";
+import { isNetworkError } from "@/lib/network";
 import { errorText } from "@/lib/ui";
 import { useSetNotificationsActives } from "./NotificationsContext";
 import { Pastille, ReglageDetail, ReglageEntete } from "./ReglageUi";
 
 // Les erreurs de subscribeToPush sont techniques (clé VAPID, variables
 // d'environnement…) : le détail reste en console, l'écran dit quoi faire.
-function messageActivation(): string {
+function messageEchec(erreur: unknown, desactivation: boolean): string {
+  if (isNetworkError(erreur)) return "Pas de connexion. Réessaie une fois en ligne.";
+  if (desactivation) return "Impossible de désactiver les notifications pour le moment. Réessaie dans un instant.";
   if (typeof Notification !== "undefined" && Notification.permission === "denied") {
     return "Les notifications sont bloquées pour ce site. Autorise-les dans les réglages de ton navigateur, puis réessaie.";
   }
@@ -40,49 +43,58 @@ export function NotificationsRow() {
   const [supported, setSupported] = useState(true);
   const setActives = useSetNotificationsActives();
 
+  // Numéro de la dernière lecture ou bascule : une lecture dépassée est ignorée.
+  const lecture = useRef(0);
+  const bascule = useRef(false);
+
   // Les réglages qui dépendent des notifications (briefing, revue…) lisent cet état.
   useEffect(() => {
     if (on !== null) setActives(on);
   }, [on, setActives]);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function checkEtatAbonnement() {
-      if (!isPushSupported()) {
-        if (!cancelled) {
-          setSupported(false);
-          setOn(false);
-        }
-        return;
-      }
-
-      if (Notification.permission !== "granted") {
-        if (!cancelled) setOn(false);
-        return;
-      }
-
+    async function lireEtat(): Promise<boolean> {
+      if (Notification.permission !== "granted") return false;
       try {
-        const sub = await getExistingSubscription();
-        if (!cancelled) setOn(sub !== null);
+        return (await getExistingSubscription()) !== null;
       } catch {
-        if (!cancelled) setOn(false);
+        return false;
       }
     }
 
-    checkEtatAbonnement();
+    async function verifier() {
+      const numero = ++lecture.current;
+      const supporte = isPushSupported();
+      const abonne = supporte && (await lireEtat());
+      if (numero !== lecture.current) return;
+      setSupported(supporte);
+      setOn(abonne);
+    }
+
+    // L'autorisation se change hors de l'app (réglages du téléphone) : relue au retour.
+    const auRetour = () => {
+      if (document.visibilityState === "visible" && !bascule.current) void verifier();
+    };
+    const ignorerLecture = () => {
+      lecture.current++;
+    };
+    void verifier();
+    document.addEventListener("visibilitychange", auRetour);
 
     return () => {
-      cancelled = true;
+      ignorerLecture();
+      document.removeEventListener("visibilitychange", auRetour);
     };
   }, []);
 
   async function toggle() {
     if (!supported) {
-      setError("Les notifications ne sont pas supportées par ce navigateur.");
+      setError("Ce navigateur ne permet pas les notifications. Sur iPhone ou iPad, ajoute d'abord Kilio à l'écran d'accueil et ouvre-le depuis son icône.");
       return;
     }
 
+    lecture.current++;
+    bascule.current = true;
     setError(null);
     setPending(true);
 
@@ -96,8 +108,9 @@ export function NotificationsRow() {
       }
     } catch (err) {
       console.error("Notifications push : échec de l'activation ou de la désactivation", err);
-      setError(on ? "Impossible de désactiver les notifications pour le moment. Réessaie dans un instant." : messageActivation());
+      setError(messageEchec(err, on === true));
     } finally {
+      bascule.current = false;
       setPending(false);
     }
   }
