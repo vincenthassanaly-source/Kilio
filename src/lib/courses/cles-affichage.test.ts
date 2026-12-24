@@ -33,6 +33,13 @@ describe("creerAttributeurDeCles", () => {
     expect(cle({ id: "x", libelle: "Pain" })).toBe("temp-1");
   });
 
+  it("garde la clé d'un ajout relu depuis la file sous un autre id temporaire", () => {
+    const cle = creerAttributeurDeCles();
+    cle({ id: "temp-123", libelle: "Beurre" });
+    expect(cle({ id: "temp-file-4-0", libelle: "Beurre" })).toBe("temp-123");
+    expect(cle({ id: "9f2c", libelle: "Beurre" })).toBe("temp-123");
+  });
+
   it("n'associe un libellé qu'à une seule ligne réelle", () => {
     const cle = creerAttributeurDeCles();
     cle({ id: "temp-1", libelle: "Lait" });

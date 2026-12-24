@@ -2,10 +2,23 @@ import type { QueryClient } from "@tanstack/react-query";
 import { restoreCourseItems, toggleCourseItem, type CourseItemARestaurer } from "@/app/actions/courses";
 import { queryKeys } from "@/lib/query/keys";
 import { showToast } from "@/components/toast/toast-store";
-import { enqueueAction, isNetworkError } from "@/lib/offline/queue";
+import { estPannePassagere } from "@/lib/network";
+import { enqueueAction } from "@/lib/offline/queue";
 import { oublierActionsPerimees } from "@/lib/offline/perimees";
 import type { Tables } from "@/lib/supabase/types";
 import { trierCommeServeur } from "@/lib/courses/compute";
+
+/** Met l'action en file si `err` est une panne passagère. `false` : refus du
+ * serveur ou file indisponible, le geste est perdu et il faut le dire. */
+async function mettreEnFile(err: unknown, action: string, payload: unknown[]): Promise<boolean> {
+  if (!estPannePassagere(err)) return false;
+  try {
+    await enqueueAction("courses", action, payload);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // Fonction autonome (pas un hook, pas un `mutate` lié à un composant) :
 // le callback « Annuler » d'un toast d'action doit continuer à fonctionner
@@ -21,6 +34,8 @@ export async function restaurerArticlesCourses(
 ) {
   if (items.length === 0) return;
 
+  // Une relecture lancée par la suppression répondrait sans ces articles.
+  await queryClient.cancelQueries({ queryKey: queryKeys.courses });
   queryClient.setQueryData<Tables<"courses_items">[]>(queryKeys.courses, (old) => {
     const existants = new Set((old ?? []).map((i) => i.id));
     const maintenant = new Date().toISOString();
@@ -40,14 +55,12 @@ export async function restaurerArticlesCourses(
     // La suppression attend peut-être encore en file (connexion faible) : elle
     // partirait après cette restauration et effacerait les articles.
     void oublierActionsPerimees("courses", "restoreCourseItems", [items]);
-
   } catch (err) {
-    if (!isNetworkError(err)) {
+    if (!(await mettreEnFile(err, "restoreCourseItems", [items]))) {
       showToast("Impossible d'annuler la suppression.");
       queryClient.invalidateQueries({ queryKey: queryKeys.courses });
       return;
     }
-    await enqueueAction("courses", "restoreCourseItems", [items]);
     showToast("Enregistré, sera synchronisé à la reconnexion");
   }
 
@@ -68,12 +81,11 @@ export async function annulerCocheCourse(queryClient: QueryClient, id: string) {
     await toggleCourseItem(id, false);
     void oublierActionsPerimees("courses", "toggleCourseItem", [id, false]);
   } catch (err) {
-    if (!isNetworkError(err)) {
+    if (!(await mettreEnFile(err, "toggleCourseItem", [id, false]))) {
       showToast("Impossible d'annuler la coche.");
       queryClient.invalidateQueries({ queryKey: queryKeys.courses });
       return;
     }
-    await enqueueAction("courses", "toggleCourseItem", [id, false]);
     showToast("Enregistré, sera synchronisé à la reconnexion");
     // Pas d'invalidation : un refetch relirait l'état serveur encore coché.
     return;
