@@ -1,14 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
 import { updateReglagesBriefing } from "@/app/actions/briefing";
 import { Switch } from "@/components/Switch";
-import { runAction } from "@/lib/actions/runAction";
 import { errorText, input } from "@/lib/ui";
 import type { Tables } from "@/lib/supabase/types";
 import { showToast } from "@/components/toast/toast-store";
 import { DependsOnNotifications } from "./NotificationsContext";
 import { MESSAGE_HEURE_ENREGISTREE, Pastille, ReglageDetail, ReglageEntete } from "./ReglageUi";
+import { heureValide, useReglage } from "./useReglage";
 
 function BriefingIcon() {
   return (
@@ -20,53 +19,20 @@ function BriefingIcon() {
 }
 
 export function BriefingRow({ reglages }: { reglages: Pick<Tables<"reglages_briefing">, "actif" | "heure"> }) {
-  const [actif, setActif] = useState(reglages.actif);
-  const [heure, setHeure] = useState(reglages.heure.slice(0, 5));
-  // Dernière heure enregistrée : référence pour ignorer un blur sans changement
-  // et pour revenir en arrière après un échec.
-  const [heureEnregistree, setHeureEnregistree] = useState(reglages.heure.slice(0, 5));
-  const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
-
-  // L'échec revient en message lisible et le réglage reprend sa position.
-  function persister(nextActif: boolean, nextHeure: string, precedentActif: boolean, precedentHeure: string) {
-    setError(null);
-    setHeureEnregistree(nextHeure);
-    startTransition(async () => {
-      const resultat = await runAction(() => updateReglagesBriefing(nextActif, nextHeure), {
-        silencieux: true,
-        erreur: "Le réglage n'a pas pu être enregistré. Réessaie.",
-        onError: (message) => {
-          setError(message);
-          setActif(precedentActif);
-          setHeure(precedentHeure);
-          setHeureEnregistree(precedentHeure);
-        },
-      });
-      // Retour de sauvegarde : l'heure s'enregistre au blur, sans bouton,
-      // rien ne confirmait sinon que le changement était pris en compte.
-      if (resultat.ok && nextHeure !== precedentHeure) showToast(MESSAGE_HEURE_ENREGISTREE);
-    });
-  }
-
-  function toggle() {
-    const suivant = !actif;
-    setActif(suivant);
-    persister(suivant, heureEnregistree, actif, heureEnregistree);
-  }
-
-  function validerHeure(valeur: string) {
-    if (valeur === heureEnregistree) return;
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(valeur)) {
-      setHeure(heureEnregistree);
-      return;
-    }
-    persister(actif, valeur, actif, heureEnregistree);
-  }
+  const { valeur, erreur, saisir, demander } = useReglage({
+    serveur: { actif: reglages.actif, heure: reglages.heure.slice(0, 5) },
+    enregistrer: ({ actif, heure }) => updateReglagesBriefing(actif, heure),
+    valide: ({ heure }) => heureValide(heure),
+    // L'heure s'enregistre au blur, sans bouton : rien ne confirmait sinon la prise en compte.
+    onEnregistre: (suivant, precedent) => {
+      if (suivant.heure !== precedent.heure) showToast(MESSAGE_HEURE_ENREGISTREE);
+    },
+  });
+  const { actif, heure } = valeur;
 
   return (
     <DependsOnNotifications>
-      <div className="flex flex-col gap-2 border-t border-line py-3.5">
+      <div role="group" aria-label="Briefing du matin" className="flex flex-col gap-2 border-t border-line py-3.5">
         <ReglageEntete
           icone={
             <Pastille>
@@ -74,7 +40,7 @@ export function BriefingRow({ reglages }: { reglages: Pick<Tables<"reglages_brie
             </Pastille>
           }
           titre="Briefing du matin"
-          action={<Switch checked={actif} onToggle={toggle} label="Briefing du matin" />}
+          action={<Switch checked={actif} onToggle={() => demander({ actif: !actif })} label="Briefing du matin" />}
         />
         <ReglageDetail>
           <p className="text-small leading-snug text-ink-2">
@@ -83,23 +49,23 @@ export function BriefingRow({ reglages }: { reglages: Pick<Tables<"reglages_brie
               : "Désactivé : aucune notification le matin."}
           </p>
           {actif && (
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="heure-briefing" className="text-small text-ink-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="heure-briefing" className="flex-[1_1_min-content] text-small text-ink-2">
                 Heure d&apos;envoi
               </label>
               <input
                 id="heure-briefing"
                 type="time"
                 value={heure}
-                onChange={(e) => setHeure(e.target.value)}
-                onBlur={(e) => validerHeure(e.target.value)}
-                className={`${input} min-h-11 w-28 shrink-0 text-center tabular-nums`}
+                onChange={(e) => saisir({ heure: e.target.value })}
+                onBlur={() => demander()}
+                className={`${input} min-h-11 w-28 max-w-full shrink-0 text-center tabular-nums`}
               />
             </div>
           )}
-          {error && (
+          {erreur && (
             <p role="alert" className={errorText}>
-              {error}
+              {erreur}
             </p>
           )}
         </ReglageDetail>

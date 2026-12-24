@@ -10,7 +10,7 @@ vi.mock("@/lib/push/subscribe", () => ({
   subscribeToPush: vi.fn(),
   unsubscribeFromPush: vi.fn(),
 }));
-import { subscribeToPush } from "@/lib/push/subscribe";
+import { getExistingSubscription, isPushSupported, subscribeToPush, unsubscribeFromPush } from "@/lib/push/subscribe";
 
 function definirPermission(valeur: NotificationPermission) {
   vi.stubGlobal("Notification", { permission: valeur });
@@ -60,5 +60,40 @@ describe("NotificationsRow", () => {
       </NotificationsProvider>
     );
     expect((await screen.findByRole("status")).textContent).toMatch(/Active d'abord les notifications/);
+  });
+
+  it("relit l'autorisation au retour au premier plan (coupée dans les réglages du téléphone)", async () => {
+    definirPermission("granted");
+    vi.mocked(getExistingSubscription).mockResolvedValue({} as PushSubscription);
+    render(<NotificationsRow />);
+    const bascule = screen.getByRole("switch", { name: "Activer les notifications" });
+    await waitFor(() => expect(bascule).toHaveAttribute("aria-checked", "true"));
+    definirPermission("denied");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(bascule).toHaveAttribute("aria-checked", "false"));
+  });
+
+  it("hors ligne : la désactivation dit que la connexion manque et reste activée", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    definirPermission("granted");
+    vi.mocked(getExistingSubscription).mockResolvedValue({} as PushSubscription);
+    vi.mocked(unsubscribeFromPush).mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<NotificationsRow />);
+    const bascule = screen.getByRole("switch", { name: "Activer les notifications" });
+    await waitFor(() => expect(bascule).toHaveAttribute("aria-checked", "true"));
+    await userEvent.click(bascule);
+    expect((await screen.findByRole("alert")).textContent).toBe("Pas de connexion. Réessaie une fois en ligne.");
+    expect(bascule).toHaveAttribute("aria-checked", "true");
+    consoleError.mockRestore();
+  });
+
+  it("navigateur sans notifications : dit quoi faire sur iPhone", async () => {
+    vi.mocked(isPushSupported).mockReturnValue(false);
+    render(<NotificationsRow />);
+    const bascule = screen.getByRole("switch", { name: "Activer les notifications" });
+    await waitFor(() => expect((bascule as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(bascule);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/écran d'accueil/);
+    vi.mocked(isPushSupported).mockReturnValue(true);
   });
 });

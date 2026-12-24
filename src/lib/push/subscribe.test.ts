@@ -50,6 +50,18 @@ describe("isPushSupported / getExistingSubscription", () => {
     expect(isPushSupported()).toBe(true);
     expect(await getExistingSubscription()).toBe(sub);
   });
+
+  it("service worker jamais prêt : échoue au bout de 10 s au lieu d'attendre sans fin", async () => {
+    vi.useFakeTimers();
+    try {
+      Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { ready: new Promise(() => {}) } });
+      const attente = expect(getExistingSubscription()).rejects.toThrow(/Service worker/);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await attente;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("subscribeToPush", () => {

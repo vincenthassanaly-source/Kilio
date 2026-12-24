@@ -1,15 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { updateReglagesNettoyage } from "@/app/actions/nettoyage";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Switch } from "@/components/Switch";
 import { useBackClose } from "@/hooks/useBackClose";
 import { showToast } from "@/components/toast/toast-store";
-import { runAction } from "@/lib/actions/runAction";
 import { errorText, input } from "@/lib/ui";
+import { DELAI_MAX_JOURS } from "@/lib/nettoyage";
 import type { Tables } from "@/lib/supabase/types";
 import { Pastille, ReglageDetail, ReglageEntete } from "./ReglageUi";
+import { useReglage } from "./useReglage";
 
 // Ce que la fonction planifiée supprime (supabase/functions/nettoyage-auto,
 // constante TABLES) : à tenir aligné avec elle.
@@ -18,6 +19,16 @@ const ELEMENTS_NETTOYES = [
   "les articles de courses pris",
   "les items de notes cochés",
 ];
+
+// Même borne que l'action serveur : au-delà, la date limite calculée par la
+// fonction planifiée peut devenir invalide et plus rien ne serait nettoyé.
+const delaiValide = (delai: string) => /^[1-9]\d*$/.test(delai) && Number(delai) <= DELAI_MAX_JOURS;
+
+/** « 07 » devient « 7 » et un délai démesuré le maximum ; 0 ou vide restent invalides (délai précédent rétabli). */
+function normaliserDelai(delai: string): string {
+  const jours = Number(delai);
+  return Number.isInteger(jours) ? String(Math.min(jours, DELAI_MAX_JOURS)) : delai;
+}
 
 function NettoyageIcon() {
   return (
@@ -39,72 +50,33 @@ function formatDerniereExecution(iso: string) {
 }
 
 export function NettoyageAutoRow({ reglages }: { reglages: Tables<"reglages_nettoyage"> }) {
-  const [actif, setActif] = useState(reglages.actif);
-  const [delaiJours, setDelaiJours] = useState(String(reglages.delai_jours));
-  // Dernier délai enregistré (et non celui reçu au chargement) : référence pour
-  // ignorer un blur sans changement, rétablir une saisie invalide et revenir en
-  // arrière après un échec, même après une première modification.
-  const [delaiEnregistre, setDelaiEnregistre] = useState(reglages.delai_jours);
-  const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  const { valeur, erreur, saisir, demander } = useReglage({
+    serveur: { actif: reglages.actif, delai: String(reglages.delai_jours) },
+    enregistrer: ({ actif, delai }) => updateReglagesNettoyage(actif, Number(delai)),
+    valide: ({ delai }) => delaiValide(delai),
+    // Même retour que les heures de rappel : le délai s'enregistre au blur.
+    onEnregistre: (suivant, precedent) => {
+      if (suivant.delai !== precedent.delai) showToast("Délai enregistré");
+    },
+  });
+  const { actif, delai } = valeur;
+  const delaiAffiche = delaiValide(delai) ? Number(delai) : reglages.delai_jours;
   // Confirmation avant activation (constat T2 : le réglage s'activait en un
-  // tap sans dire qu'il supprime des données chaque jour).
+  // tap sans dire qu'il supprime des données chaque jour). La fermeture passe par
+  // l'état et non par `history.back()` : un double tap reculait deux fois et
+  // quittait Réglages.
   const [confirmationOuverte, setConfirmationOuverte] = useState(false);
-  useBackClose(confirmationOuverte, () => setConfirmationOuverte(false));
-  const delaiAffiche = Number(delaiJours) || delaiEnregistre;
-
-  // Contrat T1 : l'échec revient en message lisible et l'interrupteur (et le
-  // délai, CLICK-PATH-704) reprennent leur position précédente.
-  function persister(
-    nextActif: boolean,
-    nextDelaiJours: number,
-    precedentActif: boolean,
-    precedentDelaiJours: number
-  ) {
-    setError(null);
-    setDelaiEnregistre(nextDelaiJours);
-    startTransition(async () => {
-      const resultat = await runAction(() => updateReglagesNettoyage(nextActif, nextDelaiJours), {
-        silencieux: true,
-        erreur: "Le réglage n'a pas pu être enregistré. Réessaie.",
-        onError: (message) => {
-          setError(message);
-          setActif(precedentActif);
-          setDelaiJours(String(precedentDelaiJours));
-          setDelaiEnregistre(precedentDelaiJours);
-        },
-      });
-      // Même retour que les heures de rappel : le délai s'enregistre au blur,
-      // sans bouton, rien ne confirmait sinon la prise en compte.
-      if (resultat.ok && nextDelaiJours !== precedentDelaiJours) showToast("Délai enregistré");
-    });
-  }
+  const fermerConfirmation = () => setConfirmationOuverte(false);
+  useBackClose(confirmationOuverte, fermerConfirmation);
 
   function toggle() {
-    if (!actif) {
-      setConfirmationOuverte(true);
-      return;
-    }
-    setActif(false);
-    persister(false, delaiEnregistre, true, delaiEnregistre);
+    if (actif) demander({ actif: false });
+    else setConfirmationOuverte(true);
   }
 
   function confirmerActivation() {
-    setActif(true);
-    persister(true, delaiEnregistre, false, delaiEnregistre);
-    history.back();
-  }
-
-  function validerDelai() {
-    const parsed = Number(delaiJours);
-    if (!Number.isInteger(parsed) || parsed < 1) {
-      setDelaiJours(String(delaiEnregistre));
-      return;
-    }
-    // « 07 » devient « 7 » ; un blur sans changement n'envoie rien.
-    setDelaiJours(String(parsed));
-    if (parsed === delaiEnregistre) return;
-    persister(actif, parsed, actif, delaiEnregistre);
+    demander({ actif: true });
+    fermerConfirmation();
   }
 
   return (
@@ -125,8 +97,8 @@ export function NettoyageAutoRow({ reglages }: { reglages: Tables<"reglages_nett
             : "Désactivé : rien n'est supprimé automatiquement."}
         </p>
         {actif && (
-          <div className="flex items-center justify-between gap-3">
-            <label htmlFor="delai-nettoyage" className="text-small text-ink-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <label htmlFor="delai-nettoyage" className="flex-[1_1_min-content] text-small text-ink-2">
               Supprimer les items faits après (jours)
             </label>
             <input
@@ -134,10 +106,14 @@ export function NettoyageAutoRow({ reglages }: { reglages: Tables<"reglages_nett
               type="number"
               inputMode="numeric"
               min={1}
+              max={DELAI_MAX_JOURS}
               step={1}
-              value={delaiJours}
-              onChange={(e) => setDelaiJours(e.target.value)}
-              onBlur={validerDelai}
+              value={delai}
+              onChange={(e) => saisir({ delai: e.target.value })}
+              onBlur={() => {
+                saisir({ delai: normaliserDelai(delai) });
+                demander();
+              }}
               className={`${input} min-h-11 w-16 shrink-0 text-center tabular-nums`}
             />
           </div>
@@ -147,9 +123,9 @@ export function NettoyageAutoRow({ reglages }: { reglages: Tables<"reglages_nett
             Dernier nettoyage : {formatDerniereExecution(reglages.derniere_execution)}
           </p>
         )}
-        {error && (
+        {erreur && (
           <p role="alert" className={errorText}>
-            {error}
+            {erreur}
           </p>
         )}
       </ReglageDetail>
@@ -159,7 +135,7 @@ export function NettoyageAutoRow({ reglages }: { reglages: Tables<"reglages_nett
         titre="Activer le nettoyage automatique ?"
         confirmer="Activer le nettoyage"
         onConfirm={confirmerActivation}
-        onClose={() => history.back()}
+        onClose={fermerConfirmation}
       >
         <p>
           Une fois par jour, Kilio supprimera <strong className="text-ink">définitivement</strong> ce qui est terminé
