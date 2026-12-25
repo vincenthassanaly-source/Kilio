@@ -128,7 +128,7 @@ describe("GestionPartie : supprimer la partie", () => {
     await userEvent.click(within(await ouvrir(/^Supprimer/)).getByRole("button", { name: "Supprimer" }));
 
     await waitFor(() => expect(routeur.push).toHaveBeenCalledWith("/officine"));
-    expect(invalider).toHaveBeenCalledWith({ queryKey: queryKeys.officineParties });
+    expect(invalider).toHaveBeenCalledWith({ queryKey: queryKeys.officineAccueil });
     expect(invalider).not.toHaveBeenCalledWith({ queryKey: queryKeys.officine });
   });
 

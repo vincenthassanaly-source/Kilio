@@ -423,8 +423,8 @@ function compare(a, b) {
   if (typeof a === "number" || (!Number.isNaN(na) && !Number.isNaN(nb) && String(a).trim() !== "" && !/^\d{4}-\d{2}/.test(String(a)))) return na - nb;
   return String(a) < String(b) ? -1 : 1;
 }
-// Colonne simple, ou chemin dans une table jointe (« entrainement_exercices.exercice_id »).
-const lireColonne = (row, column) => column.split(".").reduce((v, cle) => v?.[cle], row);
+// Colonne simple, chemin dans une table jointe (« entrainement_exercices.exercice_id ») ou dans un JSON (« etat->mission »).
+const lireColonne = (row, column) => column.split(/\.|->/).reduce((v, cle) => v?.[cle], row);
 
 // Motif LIKE → RegExp : `%` ou `*` (tout), `_` (un caractère), `\` échappe.
 function motifLike(motif, insensible) {

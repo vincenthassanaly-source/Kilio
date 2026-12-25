@@ -6,7 +6,7 @@ import { lundiDeSemaineDeJeu } from "@/lib/officine/calendrier";
 import { balance, bilan, compteDeResultat, ratiosSurCa, tresorerie } from "@/lib/officine/compta/etats";
 import { exercices, piecesDeLExercice, piecesJusquaLaFin } from "@/lib/officine/compta/exercices";
 import { PIECES_JOURNAL, dernieresPieces } from "@/lib/officine/compta/presentation";
-import type { ComptabiliteDto, PartieDetail, PartieResume, PointHistorique } from "@/lib/officine/dto";
+import type { AccueilOfficine, ComptabiliteDto, PartieDetail, PartieResume, PointHistorique } from "@/lib/officine/dto";
 import { GRAINE_MAX, MESSAGE_GRAINE, periodeDeJeu } from "@/lib/officine/format";
 import { creerEtatInitial, LIMITES_DECISIONS, validerDecisions, type Decisions, type EtatOfficine } from "@/lib/officine/moteur/etat";
 import {
@@ -16,6 +16,10 @@ import {
   prochaineNegociation,
   type ResultatNegociation,
 } from "@/lib/officine/moteur/fournisseurs";
+import { missionJouable, MISSIONS, nomDeMission, trouverMission } from "@/lib/officine/missions/definitions";
+import { evaluerMission, pointDuRapport, type PointMission } from "@/lib/officine/missions/evaluation";
+import { lireMarque, progression, type PartieDeMission } from "@/lib/officine/missions/progression";
+import { preparerMission } from "@/lib/officine/missions/scenario";
 import { avancerSemaine, type RapportSemaine } from "@/lib/officine/moteur/semaine";
 import { lignesPourBase, lireEtat, piecesDepuisLignes, type LigneEcritureBase } from "@/lib/officine/persistance";
 import { genererOfficine, pieceOuvertureReprise } from "@/lib/officine/scenarios/reprise";
@@ -39,7 +43,7 @@ const PIECES_JOURNAL_MAX = 2000;
 const CHAMPS_PARTIE = "id, nom, typologie, semaine, date_debut, parent_id, updated_at";
 // Un an d'historique : seulement les champs tracés, extraits par Postgres (un rapport complet pèse sept fois plus).
 const CHAMPS_HISTORIQUE =
-  "semaine, debut:rapport->debut, chiffreAffaires:rapport->chiffreAffaires, margeBruteGlobale:rapport->margeBruteGlobale, tresorerie:rapport->tresorerie, alertes:rapport->alertes, joursOuvres:rapport->joursOuvres";
+  "semaine, debut:rapport->debut, chiffreAffaires:rapport->chiffreAffaires, margeBruteGlobale:rapport->margeBruteGlobale, tresorerie:rapport->tresorerie, alertes:rapport->alertes, joursOuvres:rapport->joursOuvres, tauxDeService:rapport->tauxDeService";
 
 type Supabase = ReturnType<typeof createAdminClient>;
 type LignePartie = {
@@ -109,16 +113,97 @@ async function lirePartieEtEtat(supabase: Supabase, partieId: string): Promise<{
   return { partie, etat };
 }
 
-export async function listerParties(): Promise<ActionResult<PartieResume[]>> {
-  return proteger("listerParties", "Impossible de charger les parties. Réessaie.", async () => {
-    const supabase = createAdminClient();
-    const { data, error } = await supabase.from("officine_parties").select(CHAMPS_PARTIE).order("updated_at", { ascending: false });
-    if (error) {
-      console.error("listerParties:", error.message);
-      return fail("Impossible de charger les parties. Réessaie.");
-    }
-    return ok((data ?? []).map(versResume));
+/**
+ * Parties de mission enregistrées, avec leur verdict. Une partie de mission se reconnaît à la marque de son état de départ
+ * (semaine 0) ; le verdict est dans son état courant. Rien n'est stocké à part : la progression s'en déduit.
+ */
+async function lirePartiesDeMission(supabase: Supabase, parties: readonly LignePartie[]): Promise<PartieDeMission[]> {
+  const { data: marquees, error } = await supabase
+    .from("officine_etats")
+    .select("partie_id, mission:etat->mission")
+    .eq("semaine", 0)
+    .not("etat->mission", "is", null);
+  if (error) throw new Error(error.message);
+  const ids = new Set((marquees ?? []).filter((m) => lireMarque(m.mission)).map((m) => m.partie_id));
+  const deMission = parties.filter((p) => ids.has(p.id));
+  if (deMission.length === 0) return [];
+  // Quelques parties d'une dizaine de semaines : loin de la limite de 1 000 lignes par lecture.
+  const { data: etats, error: erreurEtats } = await supabase
+    .from("officine_etats")
+    .select("partie_id, semaine, mission:etat->mission")
+    .in("partie_id", deMission.map((p) => p.id));
+  if (erreurEtats) throw new Error(erreurEtats.message);
+  return deMission.flatMap((p) => {
+    const siens = (etats ?? []).filter((e) => e.partie_id === p.id);
+    const mission = lireMarque((siens.find((e) => e.semaine === p.semaine) ?? siens.find((e) => e.semaine === 0))?.mission);
+    return mission ? [{ id: p.id, semaine: p.semaine, majLe: p.updated_at, mission }] : [];
   });
+}
+
+/** Lit toutes les parties et sépare celles des missions ; lève si une lecture échoue (sans la marque, une mission passerait pour une partie libre). */
+async function lireToutesLesParties(supabase: Supabase): Promise<{ libres: LignePartie[]; missions: PartieDeMission[] }> {
+  const { data, error } = await supabase.from("officine_parties").select(CHAMPS_PARTIE).order("updated_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  const missions = await lirePartiesDeMission(supabase, data ?? []);
+  const ids = new Set(missions.map((m) => m.id));
+  return { libres: (data ?? []).filter((p) => !ids.has(p.id)), missions };
+}
+
+/** Accueil du module : la progression dans les missions, et les parties libres (celles des missions n'y figurent pas). */
+export async function chargerAccueil(): Promise<ActionResult<AccueilOfficine>> {
+  return proteger("chargerAccueil", "Impossible de charger les parties. Réessaie.", async () => {
+    const { libres, missions } = await lireToutesLesParties(createAdminClient());
+    return ok({ missions: progression(missions), parties: libres.map(versResume) });
+  });
+}
+
+/**
+ * Ouvre une mission : reprend la tentative en cours s'il y en a une, sinon en crée une. `recommencer` repart toujours du
+ * début. Les anciennes tentatives sont supprimées, sauf la dernière réussie : c'est elle qui garde la suite débloquée.
+ */
+export async function demarrerMission(missionId: string, recommencer = false): Promise<ActionResult<{ id: string }>> {
+  return proteger("demarrerMission", "Impossible d'ouvrir la mission. Réessaie.", async () => {
+    const mission = trouverMission(missionId);
+    if (!mission) return fail(MISSIONS.some((m) => m.id === missionId) ? "Cette mission arrive bientôt." : "Mission introuvable.");
+    const supabase = createAdminClient();
+    const { missions: parties } = await lireToutesLesParties(supabase);
+    const etats = progression(parties);
+    const etat = etats.find((m) => m.id === mission.id)!;
+    if (etat.etat === "verrouillee") {
+      const avant = MISSIONS.filter(missionJouable).find((m) => etats.find((e) => e.id === m.id)?.etat === "a_faire")!;
+      return fail(`Réussis d'abord la mission ${avant.numero}.`);
+    }
+    if (etat.enCours && !recommencer) return ok({ id: etat.enCours.id });
+
+    const { officine, etat: depart } = preparerMission(mission);
+    const { data, error } = await supabase.rpc("officine_creer_partie", {
+      p_nom: nomDeMission(mission),
+      p_typologie: officine.typologie,
+      p_graine: officine.graine,
+      p_date_debut: officine.dateOuverture,
+      p_etat: depart as unknown as Json,
+      p_ecritures: lignesPourBase([pieceOuvertureReprise(officine)]) as unknown as Json,
+    });
+    if (error || !data) {
+      console.error("demarrerMission:", error?.message);
+      return fail("Impossible d'ouvrir la mission. Réessaie.");
+    }
+    const anciennes = parties.filter((p) => p.mission.id === mission.id && p.id !== etat.reussie).map((p) => p.id);
+    if (anciennes.length > 0) {
+      // Un échec ici ne gêne pas le joueur : ces tentatives seront retirées la prochaine fois.
+      const { error: erreurMenage } = await supabase.from("officine_parties").delete().in("id", anciennes);
+      if (erreurMenage) console.error("demarrerMission (anciennes tentatives):", erreurMenage.message);
+    }
+    revalider();
+    return ok({ id: data });
+  });
+}
+
+/** Marque de mission d'une partie, lue sur son état de départ ; null pour une partie libre. */
+async function missionDeLaPartie(supabase: Supabase, partieId: string): Promise<string | null> {
+  const { data, error } = await supabase.from("officine_etats").select("mission:etat->mission").eq("partie_id", partieId).eq("semaine", 0).maybeSingle();
+  if (error) throw new Error(error.message);
+  return lireMarque(data?.mission)?.id ?? null;
 }
 
 export async function creerPartie(entree: { nom: string; typologie: string; graine?: number }): Promise<ActionResult<{ id: string }>> {
@@ -203,6 +288,7 @@ export async function chargerPartie(partieId: string): Promise<ActionResult<Part
           tresorerie: r.tresorerie,
           alertes: r.alertes ?? [],
           joursOuvres: r.joursOuvres ?? undefined,
+          tauxDeService: r.tauxDeService ?? undefined,
         };
       })
       .reverse();
@@ -241,8 +327,22 @@ export async function avancerPartie(partieId: string, nombre = 1, semaineVue?: n
     }
 
     let etat = charge.etat;
-    for (let i = 0; i < nombre; i++) {
+    // Mission : les semaines déjà jouées servent à juger chaque nouvelle semaine ; elle s'arrête d'elle-même à son verdict.
+    const mission = trouverMission(etat.mission?.id);
+    if (mission && etat.mission?.issue) return fail("Cette mission est terminée. Rejoue-la pour essayer autre chose.");
+    const points: PointMission[] = [];
+    if (mission && etat.semaine > 0) {
+      const { data: jouees, error } = await supabase.from("officine_rapports").select("rapport").eq("partie_id", partieId).lte("semaine", etat.semaine).order("semaine");
+      if (error || jouees?.length !== etat.semaine) return fail("Impossible de lire les semaines déjà jouées. Réessaie.");
+      points.push(...jouees.map((l) => pointDuRapport(l.rapport as unknown as RapportSemaine)));
+    }
+    for (let i = 0; i < nombre && !(mission && etat.mission?.issue); i++) {
       const resultat = avancerSemaine(etat);
+      if (mission) {
+        points.push(pointDuRapport(resultat.rapport));
+        const { statut } = evaluerMission(mission, points);
+        if (statut !== "enCours") resultat.etat.mission = { id: mission.id, issue: statut };
+      }
       const { error } = await supabase.rpc("officine_avancer_semaine", {
         p_partie: partieId,
         p_semaine_attendue: etat.semaine,
@@ -315,6 +415,15 @@ export async function changerDecisions(partieId: string, modifications: Partial<
     const charge = await lirePartieEtEtat(supabase, partieId);
     if (typeof charge === "string") return fail(charge);
 
+    // Mission : seuls ses réglages sont ouverts, et plus rien ne change une fois le verdict rendu.
+    const mission = trouverMission(charge.etat.mission?.id);
+    if (mission) {
+      if (charge.etat.mission?.issue) return fail("Cette mission est terminée. Rejoue-la pour essayer autre chose.");
+      const { leviers } = mission.definition;
+      const fermee = CLES_DECISIONS.find((cle) => retenues[cle] !== undefined && retenues[cle] !== charge.etat.decisions[cle] && !leviers.includes(cle));
+      if (fermee) return fail(`${REGLAGES_MODIFIABLES[fermee].libelle} : ce réglage n'est pas ouvert dans cette mission.`);
+    }
+
     let decisions: Decisions;
     try {
       decisions = validerDecisions(charge.etat.decisions, retenues);
@@ -360,6 +469,8 @@ export async function negocier(
     if (typeof charge === "string") return fail(charge);
 
     const { etat } = charge;
+    const mission = trouverMission(etat.mission?.id);
+    if (mission && (etat.mission?.issue || !mission.definition.leviers.includes("labos"))) return fail("On ne négocie pas dans cette mission.");
     const prochaine = prochaineNegociation(etat, laboId);
     if (accepter && prochaine !== null) {
       return fail(`Ce laboratoire ne renégociera qu'à partir de « ${periodeDeJeu(prochaine)} ».`);
@@ -427,6 +538,7 @@ export async function revenirSemaine(partieId: string, semaine: number): Promise
   if (!Number.isInteger(semaine) || semaine < 0) return fail("Semaine invalide.");
   return proteger("revenirSemaine", "Impossible de revenir en arrière. Réessaie.", async () => {
     const supabase = createAdminClient();
+    if (await missionDeLaPartie(supabase, partieId)) return fail("Une mission ne revient pas en arrière : recommence-la.");
     const { error } = await supabase.rpc("officine_revenir_semaine", { p_partie: partieId, p_semaine: semaine });
     if (error) {
       console.error("revenirSemaine:", error.message);
@@ -445,6 +557,7 @@ export async function forkerPartie(partieId: string, options: { nom?: string; se
     const supabase = createAdminClient();
     const { data: partie, error: erreurPartie } = await supabase.from("officine_parties").select("nom, semaine").eq("id", partieId).maybeSingle();
     if (erreurPartie || !partie) return fail("Partie introuvable.");
+    if (await missionDeLaPartie(supabase, partieId)) return fail("Une mission ne se copie pas.");
     const nom = nomValide(options.nom ?? `${partie.nom} (copie)`) ?? `${partie.nom.slice(0, LONGUEUR_MAX_NOM - 9)} (copie)`;
     const { data, error } = await supabase.rpc("officine_forker_partie", {
       p_source: partieId,
@@ -480,6 +593,8 @@ export async function supprimerPartie(partieId: string): Promise<ActionResult> {
   if (!estUuid(partieId)) return fail("Partie introuvable.");
   return proteger("supprimerPartie", "Impossible de supprimer la partie. Réessaie.", async () => {
     const supabase = createAdminClient();
+    // La partie réussie d'une mission garde la suivante débloquée : elle ne se supprime pas à la main.
+    if (await missionDeLaPartie(supabase, partieId)) return fail("Une partie de mission ne se supprime pas : recommence la mission.");
     const { error } = await supabase.from("officine_parties").delete().eq("id", partieId);
     if (error) {
       console.error("supprimerPartie:", error.message);

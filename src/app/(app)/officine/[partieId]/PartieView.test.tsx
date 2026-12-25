@@ -5,12 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fail, ok } from "@/lib/actions/result";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { creerEtatInitial } from "@/lib/officine/moteur/etat";
+import { simulerSemaines } from "@/lib/officine/moteur/semaine";
 import { genererOfficine } from "@/lib/officine/scenarios/reprise";
+import { trouverMission } from "@/lib/officine/missions/definitions";
+import { preparerMission } from "@/lib/officine/missions/scenario";
 
 const avancerPartie = vi.hoisted(() => vi.fn());
 const chargerPartie = vi.hoisted(() => vi.fn());
 const revenirSemaine = vi.hoisted(() => vi.fn());
-vi.mock("@/app/actions/officine", () => ({ avancerPartie, chargerPartie, revenirSemaine, forkerPartie: vi.fn(), renommerPartie: vi.fn(), supprimerPartie: vi.fn(), lireComptabilite: vi.fn() }));
+const demarrerMission = vi.hoisted(() => vi.fn());
+const routeur = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("@/app/actions/officine", () => ({ avancerPartie, chargerPartie, demarrerMission, revenirSemaine, forkerPartie: vi.fn(), renommerPartie: vi.fn(), supprimerPartie: vi.fn(), lireComptabilite: vi.fn() }));
 vi.mock("@/lib/actions/runAction", () => ({
   MESSAGE_HORS_LIGNE: "hors ligne",
   runAction: async (action: () => Promise<unknown>) => action(),
@@ -24,13 +29,16 @@ vi.mock("./MaSemaine", () => ({
     onDecider,
     onExpliquer,
     onAnnulerPeriode,
+    objectif,
   }: {
+    objectif?: React.ReactNode;
     periodeJouee?: { depuis: number };
     onDecider: (vers: string) => void;
     onExpliquer: (cible: { cle: string }) => void;
     onAnnulerPeriode?: (semaine: number) => void;
   }) => (
     <>
+      {objectif}
       {periodeJouee ? (
         <button type="button" onClick={() => onAnnulerPeriode?.(periodeJouee.depuis)}>
           Annuler la série
@@ -46,7 +54,7 @@ vi.mock("./MaSemaine", () => ({
     </>
   ),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/officine/p1" }));
+vi.mock("next/navigation", () => ({ useRouter: () => routeur, usePathname: () => "/officine/p1" }));
 // Les Livres gardent un état local (recherche, notions ouvertes) : on compte leurs montées.
 const montagesLivres = vi.hoisted(() => ({ n: 0 }));
 const viderReglages = vi.hoisted(() => vi.fn(async () => {}));
@@ -451,5 +459,85 @@ describe("PartieView : relecture en échec", () => {
     } finally {
       onlineManager.setOnline(true);
     }
+  });
+});
+
+describe("PartieView : mission guidée", () => {
+  /** Mission 1 après `semaines`, avec ce prix ; le verdict est posé comme par le serveur. */
+  function mission(semaines: number, prix: number, issue?: "reussie" | "ratee"): PartieDetail {
+    const { etat: depart } = preparerMission(trouverMission("marge")!);
+    const { etat: fin, rapports } = simulerSemaines({ ...depart, decisions: { ...depart.decisions, coefficientPrixNonRemboursable: prix } }, semaines);
+    return {
+      partie: { ...detail.partie, nom: "Mission 1 : Vendre plus, gagner moins", semaine: semaines },
+      etat: { ...fin, mission: { id: "marge", issue } },
+      dernierRapport: rapports.at(-1) ?? null,
+      historique: rapports.map((r, i) => ({ ...r, semaine: i + 1 })) as PartieDetail["historique"],
+    };
+  }
+  const barre = (nom: string) => within(screen.getByRole("group", { name: nom })).queryAllByRole("button").map((b) => b.textContent);
+
+  beforeEach(() => {
+    demarrerMission.mockReset();
+    routeur.push.mockReset();
+    routeur.replace.mockReset();
+  });
+
+  it("montre l'objectif, deux onglets, et jamais plus de semaines qu'il n'en reste", async () => {
+    chargerPartie.mockResolvedValue(ok(mission(0, 0.88)));
+    const client = afficher();
+    expect(await screen.findByRole("heading", { name: /^Objectif : 95.000.€ de marge en 8 semaines/ })).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Sections de la partie" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Ma semaine", "Décider"]);
+    expect(barre("Jouer des semaines")).toEqual(["Semaine suivante", "+4 semaines"]);
+
+    chargerPartie.mockResolvedValue(ok(mission(5, 0.88)));
+    await client.invalidateQueries();
+    expect(await screen.findByText("Semaine 5 sur 8")).toBeInTheDocument();
+    expect(barre("Jouer des semaines")).toEqual(["Semaine suivante", "+3 semaines"]);
+
+    chargerPartie.mockResolvedValue(ok(mission(7, 0.88)));
+    await client.invalidateQueries();
+    await screen.findByText("Semaine 7 sur 8");
+    expect(barre("Jouer des semaines")).toEqual(["Semaine suivante"]);
+  });
+
+  it("« Décider » ne montre que les réglages de la mission, sans les labos ; l'adresse des Livres ramène à « Ma semaine »", async () => {
+    window.history.replaceState(null, "", "/officine/p1?onglet=livres");
+    chargerPartie.mockResolvedValue(ok(mission(1, 0.88)));
+    afficher();
+    expect(await screen.findByText("Contenu de la semaine")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Revoir mes choix" }));
+    expect(await screen.findByText("Contenu des réglages")).toBeInTheDocument();
+    expect(screen.queryByText("Contenu des laboratoires")).not.toBeInTheDocument();
+  });
+
+  it("à la dernière semaine, le bilan remplace l'écran, l'annonce et reçoit le focus", async () => {
+    chargerPartie.mockResolvedValue(ok(mission(4, 1)));
+    avancerPartie.mockImplementation(async () => {
+      chargerPartie.mockResolvedValue(ok(mission(8, 1, "reussie")));
+      return ok({ semaine: 8 });
+    });
+    afficher();
+    await userEvent.click(await screen.findByRole("button", { name: "+4 semaines" }));
+    const verdict = await screen.findByRole("heading", { name: "Mission réussie" });
+    await waitFor(() => expect(verdict).toHaveFocus());
+    expect(screen.getByRole("status")).toHaveTextContent("Mission réussie.");
+    expect(screen.queryByRole("group", { name: "Sections de la partie" })).not.toBeInTheDocument();
+    expect(barre("Suite de la mission")).toEqual(["Mission suivante", "Rejouer"]);
+
+    demarrerMission.mockResolvedValue(ok({ id: "m2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Mission suivante" }));
+    await waitFor(() => expect(routeur.push).toHaveBeenCalledWith("/officine/m2"));
+    expect(demarrerMission).toHaveBeenCalledWith("stock", false);
+  });
+
+  it("ratée : « Rejouer » d'abord, et la nouvelle tentative prend la place de l'ancienne dans l'historique", async () => {
+    chargerPartie.mockResolvedValue(ok(mission(8, 0.88, "ratee")));
+    demarrerMission.mockResolvedValue(ok({ id: "neuve" }));
+    afficher();
+    expect(await screen.findByRole("heading", { name: "Mission ratée" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Voir les missions" })).toHaveAttribute("href", "/officine");
+    await userEvent.click(screen.getByRole("button", { name: "Rejouer" }));
+    await waitFor(() => expect(routeur.replace).toHaveBeenCalledWith("/officine/neuve"));
+    expect(demarrerMission).toHaveBeenCalledWith("marge", true);
   });
 });

@@ -128,6 +128,16 @@ describe("MaSemaine", () => {
     expect(afficher({ detail }).container.firstElementChild?.firstElementChild).toHaveAttribute("aria-label", "Ce qui compte cette semaine");
   });
 
+  it("en mission : l'objectif, les seuls chiffres utiles et rien du secondaire", () => {
+    const jouees = simulerSemaines(initial, 3);
+    const detail: PartieDetail = { partie: partie(3), etat: jouees.etat, dernierRapport: jouees.rapports[2], historique: [] };
+    afficher({ detail, objectif: <p>Objectif</p>, chiffres: ["joursDeStock", "tresorerie"] });
+    expect(screen.getByText("Objectif")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Semaine 3" })).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByRole("region", { name: "Ce qui compte cette semaine" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /débrief/ })).not.toBeInTheDocument();
+  });
+
   it("raconte la semaine dans le débrief replié, en 3 à 5 phrases, avec un conseil", async () => {
     const jouees = simulerSemaines(initial, 4);
     afficher({ detail: { partie: partie(4), etat: jouees.etat, dernierRapport: jouees.rapports[3], historique: [] } });

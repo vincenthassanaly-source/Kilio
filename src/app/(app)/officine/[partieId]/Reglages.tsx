@@ -17,6 +17,7 @@ import { queryKeys } from "@/lib/query/keys";
 import { Curseur } from "../Curseur";
 import { metaText, textButton } from "@/lib/ui";
 import { Panneau } from "../editorial";
+import { BarreEcart } from "./BarreEcart";
 import type { Expliquer } from "./FeuilleExplication";
 
 // La remise sur les génériques se négocie avec les laboratoires, plus bas : elle n'est pas réglable ici.
@@ -47,6 +48,8 @@ type Reglage = {
   graduation: (valeur: number) => string;
   /** Point de comparaison de l'effet estimé (marqué sur la piste quand il a un libellé). */
   reference: Repere;
+  /** Repère du secteur, marqué sur la piste quand une mission compare au réglage de départ. */
+  secteur?: Repere;
   /** Effets estimés par rapport à la référence. */
   effets: (e: Bilan) => Effet[];
   auNiveauDeLaReference: string;
@@ -120,6 +123,15 @@ const REGLAGES: Reglage[] = [
   },
 ];
 
+/** En mission, on compare au réglage trouvé en arrivant : la question est « qu'est-ce que je change ? », pas « où est le secteur ? ». */
+const compareAuDepart = (reglage: Reglage, depart: Decisions): Reglage => ({
+  ...reglage,
+  secteur: reglage.reference,
+  reference: { valeur: depart[reglage.cle], libelle: "" },
+  auNiveauDeLaReference: "Comme au départ de la mission.",
+  parRapportA: "par rapport au départ",
+});
+
 const effetsDe = (reglage: Reglage, position: PositionPartie, etat: EtatOfficine, decisions: Decisions): Effet[] =>
   Math.abs(decisions[reglage.cle] - reglage.reference.valeur) < 1e-9
     ? []
@@ -157,30 +169,15 @@ function EffetEstime({ id, reglage, valeur, effets, echelle }: { id: string; reg
       <div aria-hidden="true" className="flex flex-col gap-1.5" data-effet={reglage.cle}>
         <p className={metaText}>{titre}</p>
         {effets.map((e) => (
-          <div key={e.nom} className="grid grid-cols-[3.75rem_1fr_6.25rem] items-center gap-2">
-            <span className="text-small text-ink">{e.nom}</span>
-            <span className="relative h-2 rounded-full bg-surface-alt">
-              <span className="absolute inset-y-[-3px] left-1/2 w-px bg-ink-3" />
-              <span
-                className={`absolute inset-y-0 w-1/2 bg-[var(--accent-officine)] transition-transform duration-150 ease-[var(--ease-out)] ${
-                  e.montant > 0 ? "left-1/2 origin-left rounded-r-full" : "right-1/2 origin-right rounded-l-full"
-                }`}
-                style={{ transform: `scaleX(${Math.min(1, Math.abs(e.montant) / echelle)})` }}
-              />
-            </span>
-            <span className="whitespace-nowrap text-right text-label font-semibold tabular-nums text-ink">
-              {signe(e.montant)}
-              {eurosEntiers(Math.abs(e.montant))}
-            </span>
-          </div>
+          <BarreEcart key={e.nom} nom={e.nom} montant={e.montant} echelle={echelle} />
         ))}
       </div>
     </div>
   );
 }
 
-// Largeur estimée d'un libellé de graduation, en % de la piste (≈ 6,5 px par caractère sur ≈ 300 px).
-const largeurLibelle = (texte: string) => (texte.length * 6.5 * 100) / 300;
+// Largeur estimée d'un libellé de graduation, en % de la piste (≈ 6,5 px par caractère sur ≈ 280 px, la piste à 360 px d'écran).
+const largeurLibelle = (texte: string) => (texte.length * 6.5 * 100) / 280;
 
 /** Graduation sous la piste : un trait par repère, son libellé sur la première des deux lignes où il ne chevauche rien.
  * Décorative (`aria-hidden`) : la moyenne et les engagements sont redits dans l'aide, l'effet et l'avertissement. */
@@ -250,10 +247,16 @@ export function Reglages({
   detail,
   enCours = false,
   avantJeu,
+  leviers,
+  departMission,
   onOuvrirLabos,
   onExpliquer,
 }: {
   detail: PartieDetail;
+  /** Réglages ouverts par la mission en cours ; tous sans elle. */
+  leviers?: readonly string[];
+  /** Réglages trouvés au début de la mission : les effets se comparent à eux. */
+  departMission?: Decisions;
   enCours?: boolean;
   avantJeu?: AvantJeu;
   /** Fait défiler jusqu'aux laboratoires, plus bas sur le même écran. */
@@ -261,6 +264,8 @@ export function Reglages({
   onExpliquer: Expliquer;
 }) {
   const { partie, etat } = detail;
+  const ouverts = leviers ? REGLAGES.filter((r) => leviers.includes(r.cle)) : REGLAGES;
+  const reglages = departMission ? ouverts.map((r) => compareAuDepart(r, departMission)) : ouverts;
   const queryClient = useQueryClient();
   const [valeurs, setValeurs] = useState<Decisions>(etat.decisions);
   // Valeurs à l'ouverture de l'onglet (repère « départ »), et valeurs au dernier relâchement : l'avertissement d'engagement,
@@ -269,10 +274,10 @@ export function Reglages({
   const [relachees, setRelachees] = useState<Decisions>(etat.decisions);
   const position: PositionPartie = { id: partie.id, semaine: partie.semaine, majLe: partie.majLe };
   const [effets, setEffets] = useState<Record<Cle, Effet[]>>(
-    () => Object.fromEntries(REGLAGES.map((r) => [r.cle, effetsDe(r, position, etat, etat.decisions)])) as Record<Cle, Effet[]>,
+    () => Object.fromEntries(reglages.map((r) => [r.cle, effetsDe(r, position, etat, etat.decisions)])) as Record<Cle, Effet[]>,
   );
   const [echelles] = useState<Record<Cle, number>>(
-    () => Object.fromEntries(REGLAGES.map((r) => [r.cle, echelleDe(r, position, etat)])) as Record<Cle, number>,
+    () => Object.fromEntries(reglages.map((r) => [r.cle, echelleDe(r, position, etat)])) as Record<Cle, number>,
   );
   const [statuts, setStatuts] = useState<Partial<Record<Cle, Statut>>>({});
 
@@ -282,7 +287,7 @@ export function Reglages({
   function estimerBientot(cle: Cle, decisions: Decisions) {
     cancelAnimationFrame(image.current ?? 0);
     image.current = requestAnimationFrame(() => {
-      const reglage = REGLAGES.find((r) => r.cle === cle)!;
+      const reglage = reglages.find((r) => r.cle === cle)!;
       setEffets((e) => ({ ...e, [cle]: effetsDe(reglage, position, etat, decisions) }));
     });
   }
@@ -412,9 +417,10 @@ export function Reglages({
       if (r.libelle && !reperes.some((x) => Math.abs(x.valeur - r.valeur) < 1e-9)) reperes.push(r);
     };
     // Par ordre d'importance : la ligne de libellés va au premier servi.
-    ajouter(reglage.reference);
+    ajouter(reglage.secteur ?? reglage.reference);
     if (reglage.cle === "partDirectGeneriques") for (const e of engagements) ajouter({ valeur: e.f.engagement, libelle: `engagé : ${pourcentage(e.f.engagement, 0)}` });
-    ajouter({ valeur: depart[reglage.cle], libelle: `départ ${reglage.graduation(depart[reglage.cle])}` });
+    const initial = (departMission ?? depart)[reglage.cle];
+    ajouter({ valeur: initial, libelle: `départ ${reglage.graduation(initial)}` });
     ajouter({ valeur: min, libelle: reglage.graduation(min) });
     ajouter({ valeur: max, libelle: reglage.graduation(max) });
     return reperes;
@@ -422,7 +428,7 @@ export function Reglages({
 
   return (
     <Panneau titre="Tes choix" className="gap-6">
-      {REGLAGES.map((reglage) => {
+      {reglages.map((reglage) => {
         const { min, max } = LIMITES_DECISIONS[reglage.cle];
         const id = `reglage-${reglage.cle}`;
         const statut = statuts[reglage.cle] ?? "";
@@ -456,7 +462,11 @@ export function Reglages({
                 {/* Statut propre au curseur, à côté de sa valeur : visible là où l'on vient d'agir. */}
                 <span role="status" className={`text-caption ${statut === "echec" ? "font-medium text-alert" : "text-ink-2"}`}>
                   {statut === "enregistrement" ? (
-                    "Enregistrement…"
+                    // Trois points à l'écran : le mot entier écrasait le titre à côté de « prix de référence ».
+                    <>
+                      <span aria-hidden="true">…</span>
+                      <span className="sr-only">Enregistrement…</span>
+                    </>
                   ) : statut === "enregistre" ? (
                     <>
                       <CheckIcon size={14} className="self-center" />

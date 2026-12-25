@@ -3,16 +3,21 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fail, ok } from "@/lib/actions/result";
+import { progression, type PartieDeMission } from "@/lib/officine/missions/progression";
 
 const creerPartie = vi.hoisted(() => vi.fn());
-const listerParties = vi.hoisted(() => vi.fn());
+const chargerAccueil = vi.hoisted(() => vi.fn());
+const demarrerMission = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
-vi.mock("@/app/actions/officine", () => ({ creerPartie, listerParties }));
+vi.mock("@/app/actions/officine", () => ({ creerPartie, chargerAccueil, demarrerMission }));
 vi.mock("@/lib/actions/runAction", () => ({ runAction: async (action: () => Promise<unknown>) => action() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...reste }: { href: string; children: React.ReactNode }) => <a href={href} {...reste}>{children}</a> }));
 
 import { OfficineAccueil } from "./OfficineAccueil";
+
+/** Réponse de l'accueil : ces parties libres, et les missions à partir des parties de mission enregistrées. */
+const accueil = (parties: unknown[], missions: PartieDeMission[] = []) => ok({ parties, missions: progression(missions) });
 
 function afficher() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -32,8 +37,8 @@ async function ouvrirEtRemplir(nom: string) {
 beforeEach(() => {
   creerPartie.mockReset();
   push.mockReset();
-  listerParties.mockReset();
-  listerParties.mockResolvedValue(ok([]));
+  chargerAccueil.mockReset();
+  chargerAccueil.mockResolvedValue(accueil([]));
 });
 afterEach(cleanup);
 
@@ -112,7 +117,7 @@ describe("OfficineAccueil : liste des parties", () => {
   });
 
   it("dit « Pas encore commencée » pour une partie neuve (et non « semaine 0 »)", async () => {
-    listerParties.mockResolvedValue(ok([resume(0), resume(3)]));
+    chargerAccueil.mockResolvedValue(accueil([resume(0), resume(3)]));
     afficher();
     expect(await screen.findByText(/Pas encore commencée/)).toBeInTheDocument();
     expect(screen.queryByText(/semaine 0/)).not.toBeInTheDocument();
@@ -120,7 +125,7 @@ describe("OfficineAccueil : liste des parties", () => {
   });
 
   it("donne aux cartes de partie un retour au toucher et l'anneau de focus du système", async () => {
-    listerParties.mockResolvedValue(ok([resume(2)]));
+    chargerAccueil.mockResolvedValue(accueil([resume(2)]));
     afficher();
     const lien = await screen.findByRole("link", { name: /Partie 2/ });
     expect(lien.className).toMatch(/active:/);
@@ -128,7 +133,7 @@ describe("OfficineAccueil : liste des parties", () => {
   });
 
   it("traduit une erreur de transport (réponse inattendue) en message français", async () => {
-    listerParties.mockRejectedValue(new Error("An unexpected response was received from the server."));
+    chargerAccueil.mockRejectedValue(new Error("An unexpected response was received from the server."));
     afficher();
     expect(await screen.findByText(/Impossible de charger les parties/)).toBeInTheDocument();
     expect(screen.queryByText(/unexpected response/)).not.toBeInTheDocument();
@@ -141,10 +146,10 @@ describe("OfficineAccueil : liste des parties", () => {
   });
 
   it("garde la liste quand une relecture échoue, avec « Réessayer »", async () => {
-    listerParties.mockResolvedValue(ok([resume(2)]));
+    chargerAccueil.mockResolvedValue(accueil([resume(2)]));
     const client = afficher();
     await screen.findByText("Partie 2");
-    listerParties.mockRejectedValue(new TypeError("Failed to fetch"));
+    chargerAccueil.mockRejectedValue(new TypeError("Failed to fetch"));
     await client.invalidateQueries();
     expect(await screen.findByText("Actualisation impossible : dernières données affichées.")).toBeInTheDocument();
     expect(screen.getByText("Partie 2")).toBeInTheDocument();
@@ -154,11 +159,26 @@ describe("OfficineAccueil : liste des parties", () => {
   it("hors ligne, dit ce qui se passe au lieu de rester sur des blocs gris", async () => {
     onlineManager.setOnline(false);
     try {
-      listerParties.mockRejectedValue(new TypeError("Failed to fetch"));
+      chargerAccueil.mockRejectedValue(new TypeError("Failed to fetch"));
       afficher();
       expect(await screen.findByRole("button", { name: "Réessayer" })).toBeInTheDocument();
     } finally {
       onlineManager.setOnline(true);
     }
+  });
+});
+
+describe("OfficineAccueil : missions d'abord", () => {
+  it("met la mission du moment avant les parties libres, toutes conservées", async () => {
+    const libre = { id: "p2", nom: "Partie 2", typologie: "urbain", semaine: 2, dateDebut: "2027-01-04", dateJeu: "2027-01-04", parentId: null, majLe: "2027-01-05T10:00:00Z" };
+    chargerAccueil.mockResolvedValue(accueil([libre], [{ id: "m1", semaine: 8, majLe: "2027-01-05", mission: { id: "marge", issue: "reussie" } }]));
+    afficher();
+    await screen.findByRole("heading", { name: /^Mission 2 : / });
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Mission 2 : Des clients repartent les mains vides",
+      "Les missions",
+      "Partie libre",
+    ]);
+    expect(screen.getByRole("link", { name: /Partie 2/ })).toHaveAttribute("href", "/officine/p2");
   });
 });

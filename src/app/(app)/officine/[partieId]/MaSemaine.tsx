@@ -338,6 +338,85 @@ function EcartTresorerie({ flux }: { flux: FluxTresorerie }) {
   );
 }
 
+/** Mouvements de trésorerie de la semaine quand leur écart mérite une explication ; null sinon. */
+function grosEcart({ fluxTresorerie: flux, etat }: PartieDetail): FluxTresorerie | null {
+  return flux && Math.abs(variationTresorerie(flux)) >= (SEUIL_ECART_TRESORERIE * etat.profil.chiffreAffaires) / 52 ? flux : null;
+}
+
+/**
+ * Sous l'objectif d'une mission : les seuls chiffres qui l'aident, d'où vient un gros écart en banque, et une courbe.
+ * Avant la première semaine, les niveaux de départ (stock et banque) quand la mission les suit.
+ */
+function SemaineDeMission({ detail, chiffres, onExpliquer }: { detail: PartieDetail; chiffres: readonly CleIndicateur[]; onExpliquer: Expliquer }) {
+  const { dernierRapport: rapport, etat, historique } = detail;
+  const suitLaBanque = chiffres.includes("tresorerie") || chiffres.includes("joursDeStock");
+  if (!rapport) {
+    const depart: Partial<Record<CleIndicateur, string>> = {
+      joursDeStock: `${etat.decisions.joursStockCible} jours`,
+      tresorerie: eurosEntiers(etat.soldes["512"] ?? 0),
+    };
+    const connus = suitLaBanque ? (["joursDeStock", "tresorerie"] as const) : [];
+    if (connus.length === 0) return null;
+    return (
+      <Panneau titre="Au départ">
+        <Lignes className="mt-1">
+          {connus.map((cle) => (
+            <Chiffre
+              key={cle}
+              libelle={EN_CLAIR[cle].clair}
+              exact={EN_CLAIR[cle].exact}
+              valeur={depart[cle]!}
+              cible={{ cle, valeur: depart[cle], precision: "Au départ de la mission" }}
+              onExpliquer={onExpliquer}
+            />
+          ))}
+        </Lignes>
+      </Panneau>
+    );
+  }
+  const precedente = historique.find((p) => p.semaine === detail.partie.semaine - 1);
+  const depuis = (cle: "chiffreAffaires" | "margeBruteGlobale" | "tresorerie") => (precedente ? `${ecart(precedente[cle], rapport[cle])} en une semaine` : undefined);
+  const valeurs: Partial<Record<CleIndicateur, { valeur: string; aide?: string; alerte?: boolean }>> = {
+    chiffreAffaires: { valeur: eurosEntiers(rapport.chiffreAffaires), aide: depuis("chiffreAffaires") },
+    margeBruteGlobale: { valeur: eurosEntiers(rapport.margeBruteGlobale), aide: depuis("margeBruteGlobale") },
+    tresorerie: { valeur: eurosEntiers(rapport.tresorerie), aide: depuis("tresorerie"), alerte: rapport.tresorerie < 0 },
+    joursDeStock: { valeur: `${Math.round(rapport.joursDeStock)} jours`, aide: `Visé : ${etat.decisions.joursStockCible} jours` },
+    tauxDeService: { valeur: pourcentage(rapport.tauxDeService) },
+  };
+  // Le stock et le découvert se lisent déjà dans les chiffres et l'objectif : seules les autres alertes sont dites.
+  const alertes = rapport.alertes.filter((a) => !/^(Stock|Découvert)/.test(a));
+  const flux = suitLaBanque ? grosEcart(detail) : null;
+  return (
+    <>
+      <Panneau titre={`Semaine ${detail.partie.semaine}`}>
+        <Lignes className="mt-1">
+          {chiffres.map((cle) => (valeurs[cle] ? <ChiffreDuJeu key={cle} cle={cle} {...valeurs[cle]} onExpliquer={onExpliquer} /> : null))}
+        </Lignes>
+      </Panneau>
+      {flux || alertes.length > 0 ? (
+        <Section titre="Ce qui a changé" filet={false}>
+          {flux ? <EcartTresorerie flux={flux} /> : null}
+          {alertes.map((alerte) => (
+            <p key={alerte} className="text-body text-ink">
+              {alerte}
+            </p>
+          ))}
+        </Section>
+      ) : null}
+      {historique.length >= 2 ? (
+        <Section titre={suitLaBanque ? "Argent en banque" : "Marge par semaine"}>
+          <Sparkline
+            valeurs={historique.map((p) => (suitLaBanque ? p.tresorerie : p.margeBruteGlobale))}
+            dates={historique.map((p) => p.debut)}
+            formater={eurosEntiers}
+            ariaLabel={suitLaBanque ? "Évolution de la trésorerie" : "Évolution de la marge brute globale"}
+          />
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
 /** EBE de l'exercice, lu dans la comptabilité : la requête ne part qu'à l'ouverture de la section. */
 function ChiffreEbe({ detail, onExpliquer }: { detail: PartieDetail; onExpliquer: Expliquer }) {
   const compta = useQuery(requeteCompta(detail.partie.id, detail.partie.semaine));
@@ -354,6 +433,7 @@ export function MaSemaine({
   onExpliquer,
   onDecider,
   objectif,
+  chiffres,
   periodeJouee,
   onAnnulerPeriode,
   occupe,
@@ -362,13 +442,23 @@ export function MaSemaine({
   onExpliquer: Expliquer;
   /** Mène à l'endroit de « Décider » où agir. */
   onDecider: (vers: CibleDecision) => void;
-  /** Emplacement de l'objectif d'une mission guidée (étape 2 de la refonte), en tête d'écran. Rien n'est affiché sans lui. */
+  /** Objectif d'une mission guidée, en tête d'écran. Rien n'est affiché sans lui. */
   objectif?: ReactNode;
+  /** Mission guidée : ces chiffres seulement. L'objectif remplace « Ce qui compte », le secondaire disparaît. */
+  chiffres?: readonly CleIndicateur[];
   periodeJouee?: PeriodeJouee;
   onAnnulerPeriode?: (semaine: number) => unknown;
   occupe?: boolean;
 }) {
   const rapport = detail.dernierRapport;
+  if (chiffres) {
+    return (
+      <div className={RYTHME_ONGLET}>
+        {objectif}
+        <SemaineDeMission detail={detail} chiffres={chiffres} onExpliquer={onExpliquer} />
+      </div>
+    );
+  }
   if (!rapport) {
     return (
       <div className={RYTHME_ONGLET}>
@@ -390,9 +480,7 @@ export function MaSemaine({
     const reforme = /^Réforme en vigueur : (.*)\.$/.exec(a);
     return !(reforme && titresReformes.has(reforme[1])) && !alerteDejaDite(detail, a);
   });
-  const flux = detail.fluxTresorerie;
-  const ecartAExpliquer =
-    flux && Math.abs(variationTresorerie(flux)) >= (SEUIL_ECART_TRESORERIE * detail.etat.profil.chiffreAffaires) / 52 ? flux : null;
+  const ecartAExpliquer = grosEcart(detail);
   const debrief = debriefHebdomadaire({ rapport, etat: detail.etat, historique: detail.historique });
   // Le plus gros mouvement, sauf quand c'est la trésorerie et que son détail est déjà affiché.
   const mouvement = debrief.mouvement && !(ecartAExpliquer && debrief.mouvement.cle === "tresorerie") ? debrief.phrases[1] : null;
