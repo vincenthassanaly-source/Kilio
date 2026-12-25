@@ -8,6 +8,14 @@ Application personnelle de Vincent : collection, documents, notes, agenda, tâch
 Ce que Gemini renvoie pour un élément (un titre, un rangement, une réorganisation, un résumé) avant que Vincent la valide. Elle est ensuite appliquée ou rejetée ; tant qu'elle n'est pas validée, rien n'est écrit en base.
 _Avoid_: Proposition seule (ambiguë avec les propositions de partis dans Opinions), brouillon (réservé à la musculation)
 
+**Capture**:
+Une phrase tapée dans la barre « Ajoute… » de l'accueil, gardée telle quelle (sur le téléphone, puis en base) avant d'être rangée. Elle porte une ou plusieurs Suggestions, une par chose trouvée dans la phrase ; sans Gemini, elle reste sans Suggestion et se classe à la main. Une capture n'expire jamais.
+_Avoid_: Inbox, brouillon, note rapide (une note est un élément de Notes)
+
+**À classer**:
+Le bloc de l'accueil, sous la barre « Ajoute… », qui montre les captures pas encore rangées (masqué quand il est vide). « Valider » crée l'élément suggéré, « Changer » choisit une autre destination (Tâche, Événement, Note, Courses) ou corrige les champs. Juste après, « Annuler » retire l'élément créé et remet la capture dans À classer.
+_Avoid_: Vrac (réservé à Documents), Inbox, À trier, « Déplacer » pour un élément déjà classé
+
 **Proposition (de parti)**:
 Une mesure d'un programme de parti, lue puis marquée `lu` ou `favori` dans Opinions → Partis.
 _Avoid_: Suggestion, mesure

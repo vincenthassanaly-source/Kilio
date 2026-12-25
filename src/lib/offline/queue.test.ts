@@ -44,12 +44,15 @@ vi.mock("@/app/actions/courses", () => ({
 }));
 vi.mock("@/app/actions/habitudes", () => ({ enregistrerEntreeHabitude: vi.fn(), supprimerHabitude: vi.fn() }));
 vi.mock("@/app/actions/pharmacie", () => ({ noterCarte: vi.fn() }));
+vi.mock("@/app/actions/captures", () => ({ creerCapture: vi.fn() }));
 
 import { showToast } from "@/components/toast/toast-store";
 import { setTacheFait, deleteTache } from "@/app/actions/taches";
 import { toggleNoteItem, toggleEpingle } from "@/app/actions/notes";
 import { toggleCourseItem } from "@/app/actions/courses";
-import { deposerAvantDepart, enqueueAction, EVENEMENT_FILE_AJOUT, flushQueue, recupererDepots } from "./queue";
+import { deposer, deposerAvantDepart, enqueueAction, EVENEMENT_FILE_AJOUT, flushQueue, lireEnAttente, recupererDepots, retirerDepots } from "./queue";
+import { db } from "./db";
+import { creerCapture } from "@/app/actions/captures";
 import { noterCarte } from "@/app/actions/pharmacie";
 import { oublierActionsPerimees } from "./perimees";
 
@@ -361,5 +364,46 @@ describe("dépôt avant départ (page rechargée ou fermée)", () => {
     expect(await flushQueue()).toMatchObject({ synced: 1, restantes: 0 });
     expect(noterCarte).toHaveBeenCalledTimes(1);
     expect(noterCarte).toHaveBeenCalledWith("k1", "bien", "2026-10-01T10:00:00.000Z");
+  });
+});
+
+describe("captures en attente", () => {
+  const capture = (id: string) => ({ id, texte: `texte ${id}`, creeLe: "2026-12-25T10:00:00.000Z" });
+
+  it("une capture refusée depuis des jours reste en file, et les autres modules passent", async () => {
+    vi.mocked(creerCapture).mockRejectedValue(new Error("table absente"));
+    vi.mocked(noterCarte).mockResolvedValue(undefined as never);
+    ajouter("captures", "creerCapture", [capture("c1")], 50);
+    etat.lignes[0].premier_echec_le = PREMIER_ECHEC_ANCIEN;
+    ajouter("pharmacie", "noterCarte", ["k1"]);
+    expect(await flushQueue()).toMatchObject({ synced: 1, abandoned: 0, restantes: 1 });
+    expect(etat.lignes[0].module).toBe("captures");
+  });
+
+  it("envoyée directement ou supprimée : elle sort de la file, pas les autres", async () => {
+    ajouter("captures", "creerCapture", [capture("c1")]);
+    ajouter("captures", "creerCapture", [capture("c2")]);
+    await oublierActionsPerimees("captures", "creerCapture", [{ id: "c1" }]);
+    expect(etat.lignes.map((l) => (l.payload[0] as { id: string }).id)).toEqual(["c2"]);
+  });
+
+  it("lit ensemble la file et les dépôts, et retire un dépôt précis", async () => {
+    ajouter("captures", "creerCapture", [capture("c1")]);
+    deposer("captures", "creerCapture", [capture("c2")]);
+    deposer("captures", "creerCapture", [capture("c3")]);
+    deposer("taches", "deleteTache", ["t1"]);
+    retirerDepots((d) => (d.payload[0] as { id?: string }).id === "c3");
+    expect((await lireEnAttente("captures", "creerCapture")).map(([c]) => (c as { id: string }).id)).toEqual(["c1", "c2"]);
+    localStorage.clear();
+  });
+
+  it("écriture locale refusée pendant le versement : les dépôts ne sont pas perdus", async () => {
+    deposer("captures", "creerCapture", [capture("c1")]);
+    const ajout = vi.spyOn(db.pending_actions, "add").mockRejectedValueOnce(new Error("quota"));
+    await expect(recupererDepots()).rejects.toThrow("quota");
+    ajout.mockRestore();
+    await recupererDepots();
+    expect(etat.lignes).toHaveLength(1);
+    expect(localStorage.length).toBe(0);
   });
 });
