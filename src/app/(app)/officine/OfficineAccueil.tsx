@@ -21,6 +21,7 @@ import { OPTIONS_LECTURE } from "@/lib/officine/optionsLecture";
 import { queryKeys } from "@/lib/query/keys";
 import { addCard, addCardIcon, addCardSousTitre, addCardTitre, card, emptyState, errorText, input, label, metaText, primaryButton } from "@/lib/ui";
 import { BandeauActualisation } from "./BandeauActualisation";
+import { apresFermeture } from "./apresFermeture";
 import { CompteurNom, compteurVisible, LONGUEUR_MAX_NOM } from "./CompteurNom";
 
 // Ligne d'une partie dans le registre : un seul panneau posé, des filets entre les lignes (pas une carte par partie).
@@ -50,19 +51,7 @@ function NouvellePartie({ onClose }: { onClose: () => void }) {
     // La liste se rafraîchit à l'arrivée sur l'écran : ne pas attendre ce rechargement pour naviguer (il se met en pause hors ligne).
     void queryClient.invalidateQueries({ queryKey: queryKeys.officine });
     const url = `/officine/${resultat.data.id}`;
-    // useBackClose referme la feuille par un history.back() asynchrone ; naviguer avant ferait annuler le push par ce retour
-    // arrière (l'écran revenait sur la liste, feuille ouverte). On attend son popstate, avec un repli si aucun n'arrive.
-    let fait = false;
-    const aller = () => {
-      if (fait) return;
-      fait = true;
-      window.removeEventListener("popstate", aller);
-      clearTimeout(repli);
-      router.push(url);
-    };
-    const repli = setTimeout(aller, 400);
-    window.addEventListener("popstate", aller);
-    onClose();
+    apresFermeture(onClose, () => router.push(url));
   }
 
   return (

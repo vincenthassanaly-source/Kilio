@@ -3,27 +3,19 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ErrorInline } from "@/components/ErrorInline";
-import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
+import { InfoIcon } from "@/components/icons";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import type { Centimes } from "@/lib/officine/argent";
 import { PIECES_JOURNAL, balanceParClasse, cascadeResultat, type LigneCascade } from "@/lib/officine/compta/presentation";
 import type { ComptabiliteDto } from "@/lib/officine/dto";
 import { dateCourte, euros, eurosEntiers, pourcentage } from "@/lib/officine/format";
+import { EN_CLAIR } from "@/lib/officine/pedagogie/enClair";
 import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
-import { card, LIEN_COMPRENDRE, metaText, secondaryButton } from "@/lib/ui";
+import { card, metaText, secondaryButton } from "@/lib/ui";
 import { Panneau, TITRE_SECTION } from "../editorial";
+import { ecrireAdresse, lireAdresse, type VueCompta } from "./adresse";
+import type { CibleExplication, Expliquer } from "./FeuilleExplication";
 import { requeteCompta } from "./requeteCompta";
-
-type Vue = "resultat" | "bilan" | "balance" | "journal";
-
-const VUES: readonly SegmentOption<Vue>[] = [
-  { value: "resultat", label: "Résultat" },
-  { value: "bilan", label: "Bilan" },
-  { value: "balance", label: "Balance" },
-  { value: "journal", label: "Journal" },
-];
-
-type Notions = { onComprendre?: (termeId: string) => void };
 
 // Précision : euros entiers dans les états de synthèse (Résultat, Bilan) ; centimes dans les états de contrôle
 // (Balance, Journal), où débit = crédit doit se vérifier au centime près.
@@ -33,23 +25,6 @@ const typo = (texte: string) => texte.replace("-", "−");
 const entiers = (c: Centimes) => typo(eurosEntiers(c));
 /** Montant d'une ligne de détail : son effet sur le solde suivant, « + » ajouté, « − » retranché. */
 const effet = (c: Centimes) => (c > 0 ? `+ ${eurosEntiers(c)}` : c < 0 ? `− ${eurosEntiers(0 - c)}` : eurosEntiers(0));
-
-/** Adresse de la page : la vue et l'exercice y sont gardés (comme l'onglet), pour survivre au rechargement. */
-function lireAdresse(): { vue: Vue; annee: number | undefined } {
-  if (typeof window === "undefined") return { vue: "resultat", annee: undefined };
-  const params = new URLSearchParams(window.location.search);
-  const vue = VUES.find((v) => v.value === params.get("vue"))?.value ?? "resultat";
-  const annee = Number(params.get("exercice"));
-  return { vue, annee: Number.isInteger(annee) && annee > 0 ? annee : undefined };
-}
-
-function ecrireAdresse(cle: "vue" | "exercice", valeur: string | undefined) {
-  const url = new URL(window.location.href);
-  if (valeur === undefined) url.searchParams.delete(cle);
-  else url.searchParams.set(cle, valeur);
-  // État `null` : voir `setOnglet` dans PartieView.
-  window.history.replaceState(null, "", url);
-}
 
 /**
  * Sens d'un solde ou d'une ligne, en toutes lettres après le montant dans toutes les vues (les lettres D et C obligeaient
@@ -63,56 +38,94 @@ const LARGEUR_SENS = "inline-block w-9";
 /** Retrait d'un montant sans sens (« soldé », total d'une pièce) : largeur du sens plus l'écart, pour rester aligné. */
 const RETRAIT_SANS_SENS = "pr-[2.625rem]";
 
-/** Libellé du lien quand la notion n'est pas la ligne elle-même (le résultat net mène à la CAF). */
-const LIBELLES_LIEN: Record<string, string> = { caf: "Du résultat à la CAF" };
+/** Les soldes du compte de résultat en mots simples ; le terme exact reste écrit dessous. */
+const SOLDES_EN_CLAIR: Record<string, string> = {
+  margeCommerciale: "Gagné sur les produits vendus",
+  margeBruteGlobale: EN_CLAIR.margeBruteGlobale.clair,
+  valeurAjoutee: "Après les charges externes",
+  ebe: EN_CLAIR.ebe.clair,
+  resultatExploitation: "Ce que dégage l'activité",
+  resultatAvantImpot: "Ce qui reste avant l'impôt",
+  resultatNet: "Ce qui reste à la fin",
+};
 
-function LiensComprendre({ termeId, onComprendre }: { termeId?: string } & Notions) {
-  const terme = termeId && onComprendre ? trouverTerme(termeId) : undefined;
-  if (!terme) return null;
-  const libelle = LIBELLES_LIEN[terme.id] ?? "Comprendre";
-  return (
-    <button type="button" className={LIEN_COMPRENDRE} aria-label={`${libelle} : ${terme.terme}`} onClick={() => onComprendre?.(terme.id)}>
-      {libelle}
-    </button>
-  );
+/** Ce qu'ouvre un tap sur une ligne ; le montant affiché (cumul de l'exercice) la suit dans la feuille. */
+function cibleDeLaLigne(ligne: LigneCascade, valeur: string, precision: string): CibleExplication | null {
+  const libelle = SOLDES_EN_CLAIR[ligne.cle];
+  if (ligne.cle === "ebe" || ligne.cle === "margeBruteGlobale") return { cle: ligne.cle, valeur, precision };
+  if (!ligne.termeId || !trouverTerme(ligne.termeId)) return null;
+  // Le résultat net mène à la CAF : la feuille dit le lien entre les deux au lieu de donner l'un pour l'autre.
+  if (ligne.cle === "resultatNet")
+    return {
+      termeId: ligne.termeId,
+      libelle,
+      exact: "résultat net",
+      valeur,
+      precision,
+      texte: "Le bénéfice de l'exercice, une fois tout payé. Pour savoir combien d'argent l'activité a vraiment dégagé, on y rajoute les amortissements : c'est la capacité d'autofinancement (CAF), expliquée dessous.",
+    };
+  return { termeId: ligne.termeId, valeur, precision };
 }
 
-/** Une ligne du compte de résultat : détail en retrait (« + »/« − »), solde intermédiaire en gras, repère CGP et lien vers le Savoir. */
-function LigneResultat({ ligne, onComprendre }: { ligne: LigneCascade } & Notions) {
+/**
+ * Une ligne du compte de résultat : détail en retrait (« + »/« − »), solde intermédiaire en mots simples avec son terme
+ * exact dessous, repère CGP. Une ligne qui a une explication se touche en entier.
+ */
+function LigneResultat({ ligne, onExpliquer }: { ligne: LigneCascade; onExpliquer: Expliquer }) {
   const solde = ligne.niveau === "solde" || ligne.niveau === "total";
   const sous = ligne.niveau === "sousDetail";
   const montant = solde ? entiers(ligne.montant) : effet(ligne.montant);
-  // EBE : deux décimales, comme dans Savoir (« 12,77 % » ici et « 12,8 % » là-bas semblaient se contredire).
+  // EBE : deux décimales, comme dans sa feuille (« 12,77 % » ici et « 12,8 % » là-bas semblaient se contredire).
   const part = ligne.part === undefined ? "" : pourcentage(ligne.part, ligne.termeId === "ebe" ? 2 : 1);
-  const aComprendre = Boolean(ligne.termeId && onComprendre && trouverTerme(ligne.termeId));
-  return (
-    <div className={`flex flex-col ${solde ? "border-t border-line pt-1.5" : ""} ${ligne.niveau === "total" ? "border-t-2" : ""}`}>
-      <div
-        className={`flex items-baseline justify-between gap-2 ${
-          solde ? "py-1 text-label font-semibold text-ink" : sous ? "py-0.5 pl-5 text-caption text-ink-3" : "py-1 pl-2.5 text-small text-ink-2"
+  const clair = SOLDES_EN_CLAIR[ligne.cle];
+  const cible = cibleDeLaLigne(ligne, montant, `${part ? `${part} du chiffre d'affaires, ` : ""}cumul de l'exercice`);
+  const contenu = (
+    <>
+      <span
+        className={`flex w-full items-baseline justify-between gap-2 ${
+          solde ? "py-1 text-label font-semibold text-ink" : sous ? "py-0.5 pl-5 text-caption text-ink-2" : "py-1 pl-2.5 text-small text-ink-2"
         }`}
       >
-        <span className="min-w-0">{ligne.libelle}</span>
+        <span className="min-w-0">
+          {clair ?? ligne.libelle}
+          {cible ? <InfoIcon size={14} className="ml-1.5 inline-block align-[-2px] text-ink-3" /> : null}
+        </span>
         <span className="flex shrink-0 items-baseline gap-2 tabular-nums">
           <span className="whitespace-nowrap text-right">{montant}</span>
-          <span className="w-14 text-right text-caption font-normal text-ink-3">
+          <span className="w-14 text-right text-caption font-normal text-ink-2">
             {part}
             {part ? <span className="sr-only"> du chiffre d&apos;affaires</span> : null}
           </span>
         </span>
-      </div>
-      {ligne.reference !== undefined || ligne.note || aComprendre ? (
-        <div className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 pb-1.5 ${solde ? "" : "pl-2"}`}>
-          {ligne.reference !== undefined ? <span className={metaText}>Secteur : {pourcentage(ligne.reference)} du CA (CGP 2024)</span> : null}
-          {ligne.note ? <span className={metaText}>{ligne.note}</span> : null}
-          <LiensComprendre termeId={ligne.termeId} onComprendre={onComprendre} />
-        </div>
+      </span>
+      {clair || ligne.reference !== undefined || ligne.note ? (
+        <span className={`flex flex-col pb-1.5 ${solde ? "" : "pl-2.5"}`}>
+          {clair ? <span className="text-caption text-ink-2">{ligne.libelle}</span> : null}
+          {ligne.reference !== undefined ? <span className="text-caption text-ink-2 tabular-nums">Secteur : {pourcentage(ligne.reference)} du CA</span> : null}
+          {ligne.note ? <span className="text-caption text-ink-2">{ligne.note}</span> : null}
+        </span>
       ) : null}
+    </>
+  );
+  return (
+    <div className={`flex flex-col ${solde ? "border-t border-line" : ""} ${ligne.niveau === "total" ? "border-t-2" : ""}`}>
+      {cible ? (
+        <button
+          type="button"
+          onClick={() => onExpliquer(cible)}
+          className="-mx-2 flex min-h-11 flex-col justify-center rounded-xl px-2 pt-1 text-left transition-colors hover:bg-surface-alt active:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kcal"
+        >
+          {contenu}
+          <span className="sr-only">Voir l&apos;explication</span>
+        </button>
+      ) : (
+        <div className={`flex flex-col ${solde ? "pt-1" : ""}`}>{contenu}</div>
+      )}
     </div>
   );
 }
 
-function Resultat({ compta, onComprendre }: { compta: ComptabiliteDto } & Notions) {
+function Resultat({ compta, onExpliquer }: { compta: ComptabiliteDto; onExpliquer: Expliquer }) {
   const { chiffreAffaires, lignes } = cascadeResultat(compta.compteDeResultat, { cloture: compta.exercice.cloture });
   if (chiffreAffaires === 0) {
     return (
@@ -124,14 +137,17 @@ function Resultat({ compta, onComprendre }: { compta: ComptabiliteDto } & Notion
   return (
     <Panneau titre="Compte de résultat" className="gap-0!">
       <div className="mt-0.5 flex items-baseline justify-between gap-3 border-t border-line pb-1.5 pt-1 text-body font-semibold text-ink">
-        <span>Chiffre d&apos;affaires</span>
+        <span className="flex flex-col">
+          {EN_CLAIR.chiffreAffaires.clair}
+          <span className="text-caption font-normal text-ink-2">Chiffre d&apos;affaires</span>
+        </span>
         <span className="flex items-baseline gap-2 tabular-nums">
           <span className="font-display text-heading-sm text-right">{entiers(chiffreAffaires)}</span>
           <span className="w-14 text-right text-caption font-normal text-ink-3">100 %</span>
         </span>
       </div>
       {lignes.map((l) => (
-        <LigneResultat key={l.cle} ligne={l} onComprendre={onComprendre} />
+        <LigneResultat key={l.cle} ligne={l} onExpliquer={onExpliquer} />
       ))}
       <p className={`${metaText} pt-1.5`}>Montants arrondis à l&apos;euro ligne par ligne : une somme peut différer d&apos;un euro.</p>
     </Panneau>
@@ -152,13 +168,15 @@ function BilanVue({ compta }: { compta: ComptabiliteDto }) {
   const { bilan } = compta;
   return (
     <div className="flex flex-col gap-3">
-      <Panneau titre="Actif">
+      <Panneau titre="Ce que possède l'officine">
+        <p className={metaText}>Actif</p>
         {bilan.actif.map((l) => (
           <LigneBilan key={l.poste} libelle={l.libelle} montant={l.montant} />
         ))}
         <LigneBilan libelle="Total actif" montant={bilan.totalActif} fort />
       </Panneau>
-      <Panneau titre="Passif">
+      <Panneau titre="D'où vient cet argent">
+        <p className={metaText}>Passif : ce qu&apos;elle doit, et ce qui t&apos;appartient</p>
         {bilan.passif.map((l) => (
           <LigneBilan key={l.poste} libelle={l.libelle} montant={l.montant} />
         ))}
@@ -295,7 +313,7 @@ function JournalVue({ compta, onPlus }: { compta: ComptabiliteDto; onPlus: () =>
 }
 
 /** Texte de la période : l'exercice pour le résultat ; une situation à date pour le bilan ; un cumul depuis l'ouverture pour balance et journal. */
-function textePeriode(compta: ComptabiliteDto, vue: Vue, avecExercice: boolean): string {
+function textePeriode(compta: ComptabiliteDto, vue: VueCompta, avecExercice: boolean): string {
   const { exercice, exercices } = compta;
   const premier = exercices[0]?.annee === exercice.annee;
   // L'exercice est l'année civile ; le premier commence à la reprise de l'officine.
@@ -308,16 +326,10 @@ function textePeriode(compta: ComptabiliteDto, vue: Vue, avecExercice: boolean):
   return `${prefixe}du ${dateCourte(debut)} au ${fin}, cumul de l'exercice`;
 }
 
-/** Comptabilité de la partie, par exercice : résultat, bilan, balance et journal. */
-export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: string; semaine: number } & Notions) {
-  const [initial] = useState(lireAdresse);
-  const [vue, setVueLocale] = useState<Vue>(initial.vue);
-  const [annee, setAnneeLocale] = useState<number | undefined>(initial.annee);
+/** Comptabilité de la partie, par exercice : la vue choisie dans les Livres (résultat, bilan, balance ou journal). */
+export function Comptabilite({ partieId, semaine, vue, onExpliquer }: { partieId: string; semaine: number; vue: VueCompta; onExpliquer: Expliquer }) {
+  const [annee, setAnneeLocale] = useState<number | undefined>(() => lireAdresse().annee);
   const [piecesJournal, setPiecesJournal] = useState(PIECES_JOURNAL);
-  const setVue = (v: Vue) => {
-    setVueLocale(v);
-    ecrireAdresse("vue", v === "resultat" ? undefined : v);
-  };
   const setAnnee = (a: number) => {
     setAnneeLocale(a);
     ecrireAdresse("exercice", String(a));
@@ -347,7 +359,6 @@ export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: st
 
   return (
     <div className="flex flex-col gap-2.5">
-      <SegmentedControl options={VUES} value={vue} onChange={setVue} ariaLabel="État comptable" glissant />
       {/* Ligne de période : le choix de l'exercice y tient dans un menu compact, au lieu d'un contrôle de plus au-dessus des chiffres. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {plusieurs && exercicesConnus ? (
@@ -385,7 +396,7 @@ export function Comptabilite({ partieId, semaine, onComprendre }: { partieId: st
       ) : (
         <div aria-busy={isPlaceholderData} className={`flex flex-col gap-3 transition-opacity duration-150 ease-[var(--ease-out)] ${isPlaceholderData ? "opacity-60" : ""}`}>
           {vue === "resultat" ? (
-            <Resultat compta={data} onComprendre={onComprendre} />
+            <Resultat compta={data} onExpliquer={onExpliquer} />
           ) : vue === "bilan" ? (
             <BilanVue compta={data} />
           ) : vue === "balance" ? (

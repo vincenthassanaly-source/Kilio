@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { avancerPartie, chargerPartie, revenirSemaine } from "@/app/actions/officine";
 import { BackLink } from "@/components/BackLink";
@@ -9,6 +10,7 @@ import { ErrorInline } from "@/components/ErrorInline";
 import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
 import { Skeleton } from "@/components/skeletons/Skeleton";
 import { TransitionLink } from "@/components/TransitionLink";
+import { useBackClose } from "@/hooks/useBackClose";
 import { fail } from "@/lib/actions/result";
 import { MESSAGE_HORS_LIGNE, runAction } from "@/lib/actions/runAction";
 import { showErrorToast } from "@/components/toast/toast-store";
@@ -16,35 +18,31 @@ import { lireResultat } from "@/lib/films/lire";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { isNetworkError } from "@/lib/network";
 import { avancementPartie, dateLongue, retourVers } from "@/lib/officine/format";
+import type { CibleDecision } from "@/lib/officine/pedagogie/priorite";
 import { precharger, quandInactif } from "@/lib/prechargement";
 import { queryKeys } from "@/lib/query/keys";
 import { metaText, screenTitle, secondaryButton } from "@/lib/ui";
-import { attendreEcritures, Reglages, type AvantJeu } from "./Reglages";
 import { OPTIONS_LECTURE } from "@/lib/officine/optionsLecture";
 import { BandeauActualisation } from "../BandeauActualisation";
-import { TableauDeBord } from "./TableauDeBord";
+import { adresseDe, lireAdresse, type Onglet } from "./adresse";
+import { Decider } from "./Decider";
+import { FeuilleExplication, type CibleExplication } from "./FeuilleExplication";
+import { GestionPartie } from "./GestionPartie";
+import { MaSemaine } from "./MaSemaine";
+import { attendreEcritures, type AvantJeu } from "./Reglages";
 
-// Onglets hors du premier écran : sortis du JS initial, puis préchargés dès que le navigateur est inactif.
-const chargerComprendre = () => import("./Comprendre");
-const chargerComptabilite = () => import("./Comptabilite");
-const chargerFournisseurs = () => import("./Fournisseurs");
+// Livres (comptabilité et glossaire) : sortis du JS initial, puis préchargés dès que le navigateur est inactif.
+const chargerLivres = () => import("./Livres");
 const chargement = () => <Skeleton className="h-48 w-full rounded-card" />;
-const Comprendre = dynamic(() => chargerComprendre().then((m) => m.Comprendre), { ssr: false, loading: chargement });
-const Comptabilite = dynamic(() => chargerComptabilite().then((m) => m.Comptabilite), { ssr: false, loading: chargement });
-const Fournisseurs = dynamic(() => chargerFournisseurs().then((m) => m.Fournisseurs), { ssr: false, loading: chargement });
+const Livres = dynamic(() => chargerLivres().then((m) => m.Livres), { ssr: false, loading: chargement });
 
 /** Message renvoyé par le serveur pour une partie absente ou un identifiant invalide (`chargerPartie`). */
 const PARTIE_INTROUVABLE = "Partie introuvable.";
 
-type Onglet = "tableau" | "reglages" | "fournisseurs" | "compta" | "comprendre";
-
-// Le nom accessible commence par le mot affiché (WCAG 2.5.3 « étiquette dans le nom ») : « Savoir » et non « Comprendre ».
 const ONGLETS: readonly SegmentOption<Onglet>[] = [
-  { value: "tableau", label: "Bord", ariaLabel: "Bord : tableau de bord" },
-  { value: "reglages", label: "Réglages" },
-  { value: "fournisseurs", label: "Labos", ariaLabel: "Labos : laboratoires" },
-  { value: "compta", label: "Compta" },
-  { value: "comprendre", label: "Savoir", ariaLabel: "Savoir : explications et glossaire" },
+  { value: "semaine", label: "Ma semaine" },
+  { value: "decider", label: "Décider" },
+  { value: "livres", label: "Livres", ariaLabel: "Livres : comptabilité et glossaire" },
 ];
 
 // Boutons de jeu compacts (13 px, marge étroite pour que « +13 semaines » tienne sur une ligne), hauteur tactile de 44 px gardée.
@@ -54,17 +52,10 @@ const BOUTON_JEU_BASE =
 const BOUTON_JEU_PRINCIPAL = `${BOUTON_JEU_BASE} bg-kcal text-on-kcal`;
 const BOUTON_JEU = `${BOUTON_JEU_BASE} border border-line bg-surface text-ink`;
 
-/** Onglet demandé par l'adresse (`?onglet=compta`) : un rechargement ne ramène plus au Bord. */
-function ongletDeLAdresse(): Onglet {
-  if (typeof window === "undefined") return "tableau";
-  const demande = new URLSearchParams(window.location.search).get("onglet");
-  return ONGLETS.find((o) => o.value === demande)?.value ?? "tableau";
-}
-
 /** Écran d'une partie : en-tête, onglets collés en haut au défilement, et barre de jeu fixe sous le pouce. */
 export function PartieView({ partieId }: { partieId: string }) {
   const queryClient = useQueryClient();
-  useEffect(() => quandInactif(() => precharger(chargerFournisseurs, chargerComptabilite, chargerComprendre)), []);
+  useEffect(() => quandInactif(() => precharger(chargerLivres)), []);
   // `<main>` est le seul conteneur qui défile : on le retrouve depuis la racine de l'écran.
   const racine = useRef<HTMLDivElement>(null);
   const repereOnglets = useRef<HTMLDivElement>(null);
@@ -72,35 +63,40 @@ export function PartieView({ partieId }: { partieId: string }) {
   const aReplacer = useRef<{ onglet: Onglet; y: number } | null>(null);
   const zone = () => racine.current?.closest("main") ?? null;
   // État initial lu dans l'adresse : sans risque d'écart d'hydratation, l'écran affiche un squelette tant que la partie n'est pas chargée.
-  const [onglet, setOngletLocal] = useState<Onglet>(ongletDeLAdresse);
+  const [onglet, setOngletLocal] = useState<Onglet>(() => lireAdresse().onglet);
+  /** Endroit de « Décider » à amener à l'écran ; un nouvel objet à chaque demande. */
+  const [vise, setVise] = useState<{ vers: CibleDecision } | null>(() => {
+    const { vers } = lireAdresse();
+    return vers ? { vers } : null;
+  });
+  // Ancienne adresse (`?onglet=compta`…) : récrite à sa forme actuelle, une fois son contenu ouvert.
+  useEffect(() => {
+    const { onglet: lu, vue } = lireAdresse();
+    const actuelle = adresseDe(lu, vue);
+    if (actuelle.href !== window.location.href) window.history.replaceState(null, "", actuelle);
+  }, []);
   /** `etape` : ajoute une étape à l'historique (le retour y ramène) ; sinon l'adresse est seulement mise à jour. */
   function setOnglet(suivant: Onglet, etape = false) {
-    // Saut vers le glossaire : on retient d'où l'on part, pour y revenir au même endroit avec « retour ».
+    // Saut vers « Décider » : on retient d'où l'on part, pour y revenir au même endroit avec « retour ».
     if (etape) depart.current = { onglet, y: zone()?.scrollTop ?? 0 };
     // Un changement d'onglet demandé ici annule une position qui attendait encore d'être rétablie.
     aReplacer.current = null;
     setOngletLocal(suivant);
-    const url = new URL(window.location.href);
-    if (suivant === "tableau") url.searchParams.delete("onglet");
-    else url.searchParams.set("onglet", suivant);
-    // Vue et exercice de la Compta : propres à cet onglet, ils ne suivent pas vers les autres.
-    if (suivant !== "compta") {
-      url.searchParams.delete("vue");
-      url.searchParams.delete("exercice");
-    }
+    const url = adresseDe(suivant);
     // État `null` et non `history.state` : Next ignore un état qui porte ses marqueurs internes, il ne connaîtrait pas
     // l'onglet et remettrait l'ancienne adresse à la revalidation suivante (après avoir joué ou renommé).
     if (etape) window.history.pushState(null, "", url);
     else window.history.replaceState(null, "", url);
   }
-  // Notion du glossaire demandée depuis le tableau de bord (« Comprendre »), ouverte à l'arrivée sur l'onglet.
-  const [notion, setNotion] = useState<string | undefined>(undefined);
-  // Retour système après un « Comprendre » du Bord : l'onglet suit l'adresse au lieu de quitter la partie.
+  // Explication ouverte par un tap sur un chiffre : une feuille par-dessus l'onglet, que le retour système referme.
+  const [explication, setExplication] = useState<CibleExplication | null>(null);
+  useBackClose(explication !== null, () => setExplication(null));
+  // Retour système après un saut vers « Décider » : l'onglet suit l'adresse au lieu de quitter la partie. Une feuille qui se
+  // ferme passe aussi par là, sans changer d'adresse : l'onglet reste le même.
   useEffect(() => {
     const suivreLAdresse = () => {
-      setNotion(undefined);
       aReplacer.current = depart.current;
-      setOngletLocal(ongletDeLAdresse());
+      setOngletLocal(lireAdresse().onglet);
     };
     window.addEventListener("popstate", suivreLAdresse);
     return () => window.removeEventListener("popstate", suivreLAdresse);
@@ -122,13 +118,19 @@ export function PartieView({ partieId }: { partieId: string }) {
     if (ecart < 0) main.scrollTop += ecart;
   }
   function allerA(suivant: Onglet) {
-    setNotion(undefined);
+    setVise(null);
     remonterSousLesOnglets();
     setOnglet(suivant);
   }
-  /** Ce qui vient d'être joué se lit en haut : depuis les écrans de décision (Réglages, Labos), on revient au Bord. */
+  /** Bouton de « Ma semaine » : ouvre « Décider » à l'endroit où agir ; le retour système ramène où l'on était. */
+  function decider(vers: CibleDecision) {
+    setOnglet("decider", true);
+    setVise({ vers });
+    remonterSousLesOnglets();
+  }
+  /** Ce qui vient d'être joué se lit en haut : depuis « Décider », on revient à « Ma semaine ». */
   function montrerLeResultat() {
-    if (onglet === "reglages" || onglet === "fournisseurs") setOnglet("tableau");
+    if (onglet === "decider") setOnglet("semaine");
     const main = zone();
     if (main) main.scrollTop = 0;
   }
@@ -165,13 +167,13 @@ export function PartieView({ partieId }: { partieId: string }) {
     return () => clearTimeout(minuteur);
   }, [enCours, annonce]);
 
-  // Réglage en attente dans l'onglet Réglages : à enregistrer AVANT de jouer, pour que la semaine parte avec les valeurs affichées.
+  // Réglage en attente dans « Décider » : à enregistrer AVANT de jouer, pour que la semaine parte avec les valeurs affichées.
   const viderReglages = useRef<(() => Promise<void>) | null>(null);
   const avantJeu = useCallback<AvantJeu>((vider) => {
     viderReglages.current = vider;
   }, []);
 
-  // Série de semaines jouée d'un coup : le Bord la résume (alertes et évolution des semaines sautées).
+  // Série de semaines jouée d'un coup : « Ma semaine » la résume (alertes et évolution des semaines sautées).
   const [periodeJouee, setPeriodeJouee] = useState<{ depuis: number } | null>(null);
 
   async function jouer(nombre: number) {
@@ -181,7 +183,7 @@ export function PartieView({ partieId }: { partieId: string }) {
     setEnCours(true);
     setAnnonce(nombre === 1 ? "Calcul de la semaine…" : `Calcul de ${nombre} semaines…`);
     await viderReglages.current?.();
-    // Aussi quand l'onglet Réglages vient d'être quitté : son écriture de démontage peut être encore en route.
+    // Aussi quand « Décider » vient d'être quitté : son écriture de démontage peut être encore en route.
     await attendreEcritures();
     const resultat = await runAction(() => avancerPartie(partieId, nombre, avant), { silencieux: true });
     // Relecture AVANT d'annoncer et de rendre la main : on ne rejoue jamais depuis un écran périmé.
@@ -212,20 +214,24 @@ export function PartieView({ partieId }: { partieId: string }) {
     }
   }
 
-  /** « Annuler ces N semaines » : revient au point de départ de la série qui vient d'être jouée. */
-  async function annulerPeriode(cible: number) {
-    if (enCours) return;
+  /** Ramène la partie à cette semaine (« Annuler ces N semaines », ou « Revenir en arrière » du menu) ; vrai si c'est fait. */
+  async function revenirA(cible: number): Promise<boolean> {
+    if (enCours) return false;
     setEnCours(true);
     setAnnonce("Retour en arrière…");
+    // Un réglage en attente s'écrit avant le retour, jamais sur la semaine rétablie.
+    await viderReglages.current?.();
     await attendreEcritures();
     const resultat = await runAction(() => revenirSemaine(partieId, cible));
     await queryClient.invalidateQueries({ queryKey: queryKeys.officine });
     setEnCours(false);
-    if (!resultat.ok) return setAnnonce("");
+    if (!resultat.ok) {
+      setAnnonce("");
+      return false;
+    }
     setPeriodeJouee(null);
     setAnnonce(`Partie ramenée ${retourVers(cible, true)}.`);
-    const main = zone();
-    if (main) main.scrollTop = 0;
+    return true;
   }
 
   if (isPending) {
@@ -263,7 +269,10 @@ export function PartieView({ partieId }: { partieId: string }) {
       <header className="flex flex-col gap-1">
         {/* Retour vers la liste, comme sur les autres écrans de détail (aucun bouton retour en PWA plein écran). */}
         <BackLink href="/officine">Officine</BackLink>
-        <h1 className={screenTitle}>{partie.nom}</h1>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className={`${screenTitle} min-w-0 [overflow-wrap:anywhere]`}>{partie.nom}</h1>
+          <GestionPartie partie={partie} enCours={enCours} onRevenir={revenirA} onRevenue={montrerLeResultat} />
+        </div>
         <p className={metaText}>
           {avancementPartie(partie.semaine)} · prochaine semaine : {dateLongue(partie.dateJeu)}
         </p>
@@ -272,7 +281,7 @@ export function PartieView({ partieId }: { partieId: string }) {
       {/* `-top-4` : la marge haute de `<main>` compte dans le calage ; les onglets se collent tout en haut de l'écran. */}
       <div ref={repereOnglets} aria-hidden="true" className="-mb-4 h-0" />
       <div className="sticky -top-4 z-20 -mx-4 -my-2 bg-background px-4 py-2">
-        <SegmentedControl options={ONGLETS} value={onglet} onChange={allerA} ariaLabel="Sections de la partie" taille="sm" glissant />
+        <SegmentedControl options={ONGLETS} value={onglet} onChange={allerA} ariaLabel="Sections de la partie" glissant />
       </div>
 
       {error ? <BandeauActualisation reessayer={() => void refetch()} /> : null}
@@ -305,49 +314,35 @@ export function PartieView({ partieId }: { partieId: string }) {
 
       {/* Pendant le calcul, le contenu affiché est celui de l'ancienne semaine : on l'atténue et on le déclare occupé. */}
       <div aria-busy={enCours} className={`flex flex-col gap-5 transition-opacity duration-150 ease-[var(--ease-out)] ${enCours ? "opacity-60" : ""}`}>
-        {onglet === "tableau" ? (
-          <TableauDeBord
+        {onglet === "semaine" ? (
+          <MaSemaine
             detail={data}
+            onExpliquer={setExplication}
+            onDecider={decider}
             periodeJouee={periodeJouee ?? undefined}
-            onAnnulerPeriode={annulerPeriode}
-            occupe={enCours}
-            onComprendre={(id) => {
-              setNotion(id);
-              setOnglet("comprendre", true);
+            onAnnulerPeriode={async (cible) => {
+              if (await revenirA(cible)) montrerLeResultat();
             }}
+            occupe={enCours}
           />
-        ) : onglet === "reglages" ? (
-          <Reglages
+        ) : onglet === "decider" ? (
+          <Decider
             key={`${partie.id}-${partie.semaine}`}
             detail={data}
             enCours={enCours}
             avantJeu={avantJeu}
-            onOuvrirLabos={() => allerA("fournisseurs")}
-          />
-        ) : onglet === "fournisseurs" ? (
-          <Fournisseurs
-            key={`${partie.id}-${partie.semaine}`}
-            detail={data}
-            onOuvrirReglages={() => allerA("reglages")}
-            onComprendre={(id) => {
-              setNotion(id);
-              setOnglet("comprendre", true);
-            }}
-          />
-        ) : onglet === "compta" ? (
-          <Comptabilite
-            partieId={partie.id}
-            semaine={partie.semaine}
-            onComprendre={(id) => {
-              setNotion(id);
-              setOnglet("comprendre", true);
-            }}
+            vise={vise}
+            onExpliquer={setExplication}
           />
         ) : (
-          // Clé sans la semaine : jouer depuis Savoir garde la recherche et les notions ouvertes.
-          <Comprendre key={`${partie.id}-${notion ?? ""}`} detail={data} termeInitial={notion} />
+          // Clé sans la semaine : jouer depuis les Livres garde la vue, la recherche et les notions ouvertes.
+          <Livres key={partie.id} partieId={partie.id} semaine={partie.semaine} onExpliquer={setExplication} />
         )}
       </div>
+
+      <AnimatePresence>
+        {explication ? <FeuilleExplication key="explication" cible={explication} detail={data} onClose={() => setExplication(null)} /> : null}
+      </AnimatePresence>
     </div>
   );
 }

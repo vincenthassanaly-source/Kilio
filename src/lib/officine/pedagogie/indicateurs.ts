@@ -9,6 +9,7 @@ import { estJourOuvre, finsDeMoisDansLaSemaine, joursDeLaSemaine, type DateISO }
 import type { ComptabiliteDto, PointHistorique } from "../dto";
 import { dateCourte, euros, eurosEntiers, pourcentage } from "../format";
 import type { EtatOfficine } from "../moteur/etat";
+import { engagementTenu } from "../moteur/fournisseurs";
 import type { RapportSemaine } from "../moteur/semaine";
 import {
   BAREME_MARGE_OFFICINE,
@@ -35,6 +36,8 @@ export type Verdict = "au_dessus" | "proche" | "en_dessous";
 
 export type Comparaison = {
   verdict: Verdict;
+  /** Valeur comparée (même unité que la référence), pour la situer sur une jauge. */
+  valeur: number;
   /** Valeur de référence (même unité que la valeur de l'indicateur). */
   reference: number;
   /** Bornes de la zone « proche » (même unité). */
@@ -118,7 +121,7 @@ export const JOURS_MIN_EBE = 56;
 
 const FENETRE_MARGE = 52;
 
-export const LIBELLES_INDICATEURS: Record<CleIndicateur, string> = {
+const LIBELLES_INDICATEURS: Record<CleIndicateur, string> = {
   chiffreAffaires: "Chiffre d'affaires",
   margeBruteGlobale: "Marge brute globale",
   ebe: "EBE",
@@ -178,6 +181,7 @@ export function comparer(e: EntreeComparaison): Comparaison {
   const valeurTexte = e.formater(e.valeur);
   return {
     verdict,
+    valeur: e.valeur,
     reference: e.reference,
     bas: e.bas,
     haut: e.haut,
@@ -543,25 +547,42 @@ function phraseMouvement(rapport: RapportSemaine, precedent: PointHistorique, mo
   return `Le plus gros mouvement est la trésorerie, qui ${monte ? "monte" : "baisse"} de ${eurosEntiers(ecart)} (${eurosEntiers(precedent.tresorerie)} puis ${eurosEntiers(rapport.tresorerie)}). ${cause}`;
 }
 
-/** Un conseil unique, cohérent avec les alertes du moteur (découvert, stock bas ou élevé, rejet de factures). */
+/** Ce qui demande le plus d'attention, du plus grave au plus bénin. */
+export type Diagnostic = "decouvert" | "stockBas" | "stockEleve" | "rejet" | "promesse" | "remiseBasse" | "rien";
+
+const remiseAppliquee = ({ rapport, etat }: Pick<EntreePedagogie, "rapport" | "etat">) =>
+  Math.min(etat.decisions.remiseGeneriques, resoudre(PLAFONDS_REMISES.generique, rapport.fin).valeur);
+
+/** Diagnostic unique de la semaine, cohérent avec les alertes du moteur : le conseil du débrief et la priorité affichée en viennent. */
+export function diagnostiquer({ rapport, etat }: Pick<EntreePedagogie, "rapport" | "etat">): Diagnostic {
+  if (rapport.tresorerie < 0) return "decouvert";
+  if (rapport.joursDeStock < SEUILS_STOCK.bas) return "stockBas";
+  if (rapport.joursDeStock > SEUILS_STOCK.eleve) return "stockEleve";
+  if (rapport.alertes.some((a) => a.startsWith("Rejet de factures"))) return "rejet";
+  const part = etat.decisions.partDirectGeneriques;
+  if (Object.values(etat.fournisseurs).some((f) => f.engagement > 0 && !engagementTenu(part, f.engagement))) return "promesse";
+  if (remiseAppliquee({ rapport, etat }) < REMISES_NEGOCIEES.bas) return "remiseBasse";
+  return "rien";
+}
+
+/** Un conseil unique, tiré du diagnostic de la semaine. */
 export function conseil({ rapport, etat }: Pick<EntreePedagogie, "rapport" | "etat">): string {
-  if (rapport.tresorerie < 0) {
-    return "Conseil : la trésorerie est négative. Baisse le stock cible dans l'onglet Réglages et garde de la marge avant les prochaines échéances.";
+  switch (diagnostiquer({ rapport, etat })) {
+    case "decouvert":
+      return "Conseil : la trésorerie est négative. Baisse le stock visé dans l'onglet Décider et garde de la marge avant les prochaines échéances.";
+    case "stockBas":
+      return `Conseil : le stock est bas (${Math.round(rapport.joursDeStock)} jours) et le taux de service tombe à ${pourcentage(rapport.tauxDeService)}. Remonte le stock visé dans l'onglet Décider, en surveillant la trésorerie.`;
+    case "stockEleve":
+      return `Conseil : ton stock couvre ${Math.round(rapport.joursDeStock)} jours, bien au-dessus de la moyenne CGP de ${REFERENCE_CGP.joursDeStock} jours. Baisse le stock visé dans l'onglet Décider pour libérer de la trésorerie.`;
+    case "rejet":
+      return "Conseil : des factures rejetées retardent de cinq semaines le paiement des complémentaires. Garde de la trésorerie d'avance pour les prochaines échéances.";
+    case "promesse":
+      return "Conseil : ta part d'achat direct ne tient plus une promesse faite à un laboratoire. Relève-la dans l'onglet Décider avant le bilan annuel, sinon sa remise baissera.";
+    case "remiseBasse":
+      return `Conseil : ta remise sur les génériques (${pourcentage(remiseAppliquee({ rapport, etat }))}) est sous la fourchette observée de ${taux(REMISES_NEGOCIEES.bas)} à ${taux(REMISES_NEGOCIEES.haut)}. Ouvre l'onglet Décider pour renégocier avec un laboratoire.`;
+    case "rien":
+      return "Conseil : rien d'urgent cette semaine. Poursuis en surveillant la trésorerie et les jours de stock.";
   }
-  if (rapport.joursDeStock < SEUILS_STOCK.bas) {
-    return `Conseil : le stock est bas (${Math.round(rapport.joursDeStock)} jours) et le taux de service tombe à ${pourcentage(rapport.tauxDeService)}. Remonte le stock cible dans l'onglet Réglages, en surveillant la trésorerie.`;
-  }
-  if (rapport.joursDeStock > SEUILS_STOCK.eleve) {
-    return `Conseil : ton stock couvre ${Math.round(rapport.joursDeStock)} jours, bien au-dessus de la moyenne CGP de ${REFERENCE_CGP.joursDeStock} jours. Baisse le stock cible dans l'onglet Réglages pour libérer de la trésorerie.`;
-  }
-  if (rapport.alertes.some((a) => a.startsWith("Rejet de factures"))) {
-    return "Conseil : des factures rejetées retardent de cinq semaines le paiement des complémentaires. Garde de la trésorerie d'avance pour les prochaines échéances.";
-  }
-  const remise = Math.min(etat.decisions.remiseGeneriques, resoudre(PLAFONDS_REMISES.generique, rapport.fin).valeur);
-  if (remise < REMISES_NEGOCIEES.bas) {
-    return `Conseil : ta remise sur les génériques (${pourcentage(remise)}) est sous la fourchette observée de ${taux(REMISES_NEGOCIEES.bas)} à ${taux(REMISES_NEGOCIEES.haut)}. Ouvre l'onglet Labos pour renégocier.`;
-  }
-  return "Conseil : rien d'urgent cette semaine. Poursuis en surveillant la trésorerie et les jours de stock.";
 }
 
 /** Débrief court (3 à 5 phrases) de la dernière semaine, écrit par modèles de texte. */

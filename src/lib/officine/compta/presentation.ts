@@ -28,7 +28,7 @@ export type LigneCascade = {
   part?: number;
   /** Repère sectoriel en part du CA (moyenne CGP 2024). */
   reference?: number;
-  /** Notion du glossaire (onglet Savoir) qui explique la ligne. */
+  /** Notion du glossaire qui explique la ligne. */
   termeId?: string;
   note?: string;
 };

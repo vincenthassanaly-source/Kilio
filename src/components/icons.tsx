@@ -84,6 +84,15 @@ export function ChevronIcon({ sens, ...props }: IconeProps & { sens: keyof typeo
   );
 }
 
+export function InfoIcon(props: IconeProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 7.6h.01" />
+    </Svg>
+  );
+}
+
 export function AlerteIcon(props: IconeProps) {
   return (
     <Svg {...props}>
