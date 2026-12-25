@@ -1,11 +1,15 @@
+import { creerContact, supprimerContact } from "@/app/actions/carnet-adresses";
 import { ajouterArticlesCourses, annulerAjoutArticlesCourses } from "@/app/actions/courses";
 import { createEvenement, deleteEvenement } from "@/app/actions/evenements";
+import { ajouterALaListe, retirerDeLaListe } from "@/app/actions/films";
 import { createNote, deleteNote } from "@/app/actions/notes";
 import { createTache, deleteTache } from "@/app/actions/taches";
-import { formDataNote, formDataTache, inputEvenement, type Destination, type ElementSaisie } from "@/lib/saisie/compute";
+import { creerEnvie, supprimerEnvie } from "@/app/actions/wishlist";
+import type { ActionResult } from "@/lib/actions/result";
+import { formDataEnvie, formDataNote, formDataTache, inputEvenement, saisieContact, type Destination, type ElementSaisie } from "@/lib/saisie/compute";
 import { decouperLibellesMultiples } from "@/lib/courses/compute";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { Classement } from "./compute";
+import { identifiantFilm, lireIdentifiantFilm, type Classement } from "./compute";
 
 // Ce que « Valider » écrit dans chaque module, et ce que « Annuler » défait
 // (serveur uniquement). Les règles de chaque module restent dans ses propres actions.
@@ -20,6 +24,14 @@ type Classeur = {
 };
 
 const MESSAGE_ECHEC = "L'ajout a échoué. Réessaie.";
+
+/** Annulation par une action qui renvoie son échec au lieu de le lever. */
+async function retirerTous(ids: string[], retirer: (id: string) => Promise<ActionResult<unknown>>) {
+  for (const id of ids) {
+    const r = await retirer(id);
+    if (!r.ok) throw new Error(r.error);
+  }
+}
 
 function cree(destination: Destination, id: string, avertissement?: string): Creation {
   return { ok: true, classement: { destination, ids: [id], reactives: [] }, ...(avertissement ? { avertissement } : {}) };
@@ -59,12 +71,7 @@ const CLASSEURS: Record<Destination, Classeur> = {
       const r = await createEvenement(inputEvenement(e), id);
       return r.ok ? cree("evenement", r.data.id) : r;
     },
-    defaire: async ({ ids }) => {
-      for (const id of ids) {
-        const r = await deleteEvenement(id);
-        if (!r.ok) throw new Error(r.error);
-      }
-    },
+    defaire: ({ ids }) => retirerTous(ids, deleteEvenement),
   },
   note: {
     creer: async (id, e) => {
@@ -86,6 +93,37 @@ const CLASSEURS: Record<Destination, Classeur> = {
       return { ok: true, classement: { destination: "courses", ids: r.idsCrees, reactives: r.idsReactives } };
     },
     defaire: ({ ids, reactives }) => annulerAjoutArticlesCourses(ids, reactives),
+  },
+  wishlist: {
+    creer: async (id, e) => {
+      const formulaire = formDataEnvie(e);
+      formulaire.set("id_impose", id);
+      const r = await creerEnvie(formulaire);
+      return r.ok ? cree("wishlist", r.data.id) : r;
+    },
+    defaire: ({ ids }) => retirerTous(ids, supprimerEnvie),
+  },
+  film: {
+    // Pas d'id imposé : un titre n'est qu'une fois dans la liste. Déjà là, il n'est
+    // pas noté comme créé : « Annuler » ne doit pas l'en retirer.
+    creer: async (_id, { film }) => {
+      if (!film) return { ok: false, error: MESSAGE_ECHEC };
+      const r = await ajouterALaListe(film);
+      if (!r.ok) return r;
+      return { ok: true, classement: { destination: "film", ids: r.data.ajoute ? [identifiantFilm(film.media, film.id)] : [], reactives: [] } };
+    },
+    defaire: ({ ids }) =>
+      retirerTous(ids, async (ref) => {
+        const film = lireIdentifiantFilm(ref);
+        return film ? retirerDeLaListe(film.media, film.id) : { ok: false, error: `film illisible : ${ref}` };
+      }),
+  },
+  contact: {
+    creer: async (id, e) => {
+      const r = await creerContact(saisieContact(e), id);
+      return r.ok ? cree("contact", r.data.id) : r;
+    },
+    defaire: ({ ids }) => retirerTous(ids, supprimerContact),
   },
 };
 

@@ -19,7 +19,7 @@ export const MAX_ETIQUETTES = 6;
 export const PRIX_MAX = 1_000_000;
 
 /** L'étiquette qui ouvre le champ « Pour » (reconnue sans tenir compte de la casse ni des accents). */
-const ETIQUETTE_CADEAUX = "Cadeaux";
+export const ETIQUETTE_CADEAUX = "Cadeaux";
 
 export type Tri = "recents" | "prix";
 

@@ -9,6 +9,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), updateTag: vi.fn(), cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => etat.client }));
 
+vi.mock("@/lib/films/tmdb", () => ({ ficheEnCache: vi.fn(async () => null), ErreurTmdb: class extends Error {}, MESSAGES_TMDB: {} }));
+
 import { annulerClassement, classerCapture, creerCapture, getCaptures, supprimerCapture } from "./captures";
 
 const C = "00000000-0000-4000-8000-000000000001";
@@ -155,7 +157,7 @@ describe("classerCapture", () => {
   it("élément incomplet, destination inconnue ou capture absente : rien n'est créé", async () => {
     poser(proposition(P1, element()));
     expect(await classerCapture(C, P1, element({ titre: " " }))).toMatchObject({ ok: false, error: "Le titre est requis." });
-    expect((await classerCapture(C, P1, { ...element(), type: "film" as never })).ok).toBe(false);
+    expect((await classerCapture(C, P1, { ...element(), type: "recette" as never })).ok).toBe(false);
     expect((await classerCapture(P2, P1, element())).ok).toBe(false);
     expect((await classerCapture("x", P1, element())).ok).toBe(false);
     expect(inserts("taches")).toHaveLength(0);
@@ -178,6 +180,71 @@ describe("annulerClassement", () => {
     await classerCapture(C, P1, element());
     expect((await annulerClassement(C, P1)).ok).toBe(false);
     expect(table.lignes()[0].classee_le).not.toBeNull();
+  });
+});
+
+describe("Wishlist, Films et séries, Carnet d'adresses", () => {
+  const film = { id: 438631, media: "film" as const, titre: "Dune", annee: 2021, affiche: "/dune.jpg" };
+  const cas = {
+    wishlist: { e: element({ type: "wishlist", titre: "Casque", prix: "79,90", etiquettes: ["Tech"] }), table: "wishlist_items", attendu: { id: P1, nom: "Casque", prix_estime: 79.9, etiquettes: ["Tech"], pour: null } },
+    contact: { e: element({ type: "contact", titre: "Dr Martin", role: "Dentiste", telephone: "06 12 34 56 78" }), table: "contacts", attendu: { id: P1, nom: "Dr Martin", role: "Dentiste", telephone: "06 12 34 56 78", email: null } },
+  } as const;
+
+  describe.each(Object.entries(cas))("%s", (destination, { e, table: nom, attendu }) => {
+    const repondre = (deja = false): Repondre => (a) => {
+      if (a.table !== nom) return undefined;
+      if (a.action === "insert") return deja ? { error: { code: "23505", message: "doublon" } } : { data: a.payload };
+      return { data: { id: P1 } };
+    };
+
+    it("créé avec l'id de la proposition, puis retiré par « Annuler »", async () => {
+      installer(repondre());
+      poser(proposition(P1, e));
+      expect(await classerCapture(C, P1, e)).toMatchObject({ ok: true, data: { classement: { destination, ids: [P1] } } });
+      expect(inserts(nom)[0].payload).toMatchObject(attendu);
+      expect(suppressions(nom)).toHaveLength(0);
+      expect((await annulerClassement(C, P1)).ok).toBe(true);
+      expect(suppressions(nom).map((a) => a.filtres)).toEqual([[["eq", "id", P1]]]);
+    });
+
+    it("déjà créé par un essai coupé : classé, sans doublon ni erreur", async () => {
+      installer(repondre(true));
+      poser(proposition(P1, e));
+      expect(await classerCapture(C, P1, e)).toMatchObject({ ok: true, data: { classement: { ids: [P1] } } });
+    });
+
+    it("saisie refusée par le module : rien n'est écrit", async () => {
+      installer(repondre());
+      poser(proposition(P1, e));
+      expect(await classerCapture(C, P1, { ...e, titre: " " })).toMatchObject({ ok: false, error: "Le nom est requis." });
+      expect(inserts(nom)).toHaveLength(0);
+    });
+  });
+
+  const e = element({ type: "film", titre: "Dune", film });
+  const liste = (inserees: unknown[]): Repondre => (a) => (a.table === "films_watchlist" ? { data: a.action === "upsert" ? inserees : [{ created_at: "x", vu_le: null }] } : undefined);
+
+  it("film : ajouté à voir, « Annuler » le retire", async () => {
+    installer(liste([{ tmdb_id: film.id }]));
+    poser(proposition(P1, e));
+    expect(await classerCapture(C, P1, e)).toMatchObject({ ok: true, data: { classement: { destination: "film", ids: ["film:438631"] } } });
+    expect(fake.appels.find((a) => a.action === "upsert" && a.table === "films_watchlist")?.payload).toMatchObject({ tmdb_id: 438631, media: "film", titre: "Dune", annee: 2021 });
+    expect((await annulerClassement(C, P1)).ok).toBe(true);
+    expect(suppressions("films_watchlist").map((a) => a.filtres)).toEqual([[["eq", "media", "film"], ["eq", "tmdb_id", 438631]]]);
+  });
+
+  it("film déjà dans la liste : classé sans doublon, et « Annuler » ne l'en retire pas", async () => {
+    installer(liste([]));
+    poser(proposition(P1, e));
+    expect(await classerCapture(C, P1, e)).toMatchObject({ ok: true, data: { classement: { ids: [] }, capture: { classee: true } } });
+    expect(await annulerClassement(C, P1)).toMatchObject({ ok: true, data: { classee: false } });
+    expect(suppressions("films_watchlist")).toHaveLength(0);
+  });
+
+  it("film pas encore choisi : rien n'est écrit", async () => {
+    poser(proposition(P1, e));
+    expect(await classerCapture(C, P1, { ...e, film: null })).toMatchObject({ ok: false, error: expect.stringContaining("Choisis") });
+    expect(fake.appels.filter((a) => a.table === "films_watchlist")).toHaveLength(0);
   });
 });
 

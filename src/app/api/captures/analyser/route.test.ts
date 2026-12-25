@@ -4,7 +4,8 @@ import type { NextRequest } from "next/server";
 import { fauxSupabase, type Repondre } from "@/test/fake-supabase";
 import { tableCaptures } from "@/test/table-captures";
 
-const faux = vi.hoisted(() => ({ client: null as unknown, appelerGemini: vi.fn() }));
+const faux = vi.hoisted(() => ({ client: null as unknown, appelerGemini: vi.fn(), rechercher: vi.fn() }));
+vi.mock("@/lib/films/tmdb", () => ({ rechercherEnCache: faux.rechercher }));
 vi.mock("@/lib/gemini/appel", () => ({ appelerGemini: faux.appelerGemini }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => faux.client }));
 
@@ -20,7 +21,7 @@ const demander = async (corps: unknown = { id: C }, site = "same-origin") => {
 };
 
 function installer(surcharge: Repondre = () => undefined) {
-  const contexte: Repondre = (a) => (a.table === "listes_taches" || a.table === "tags" ? { data: [] } : undefined);
+  const contexte: Repondre = (a) => (a.table === "captures" ? undefined : { data: [] });
   faux.client = fauxSupabase((a) => surcharge(a) ?? contexte(a) ?? table.repondre(a)).client;
 }
 
@@ -42,6 +43,34 @@ describe("POST /api/captures/analyser", () => {
     expect(json).toMatchObject({ code: "ok", capture: { etat: "analysee", propositions: [{ element: { type: "tache" } }, { element: { type: "note" } }] } });
     expect((await demander()).json.code).toBe("ok");
     expect(faux.appelerGemini).toHaveBeenCalledTimes(1);
+  });
+
+  it("film : le titre trouvé sur TMDB est enregistré avec la suggestion", async () => {
+    faux.appelerGemini.mockResolvedValue({ ok: true, brut: { elements: [{ type: "film", titre: "Dune (1984)", media: "film" }] } });
+    const films = [{ id: 1, titre: "Dune : Deuxième partie", annee: 2024, affiche: "/b.jpg" }, { id: 2, titre: "Dune", annee: 2021, affiche: null }, { id: 3, titre: "Dune", annee: 1984, affiche: "/a.jpg" }];
+    faux.rechercher.mockResolvedValue({ films });
+    expect((await demander()).json.capture.propositions[0].element.film).toEqual({ id: 3, media: "film", titre: "Dune", annee: 1984, affiche: "/a.jpg" });
+    expect(faux.rechercher).toHaveBeenCalledWith("film", "Dune", 1);
+  });
+
+  it("film introuvable : cherché dans les séries ; TMDB en panne : la suggestion reste, titre à choisir", async () => {
+    faux.appelerGemini.mockResolvedValue({ ok: true, brut: { elements: [{ type: "film", titre: "Severance", media: "film" }] } });
+    faux.rechercher.mockImplementation(async (media: string) => ({ films: media === "serie" ? [{ id: 9, titre: "Severance", annee: 2022, affiche: null }] : [] }));
+    expect((await demander()).json.capture.propositions[0].element).toMatchObject({ media: "serie", film: { id: 9 } });
+
+    const autre = "00000000-0000-4000-8000-000000000002";
+    table.poser({ id: autre, texte: "voir Severance" });
+    faux.rechercher.mockRejectedValue(new Error("panne"));
+    expect((await demander({ id: autre })).json.capture).toMatchObject({ etat: "analysee", propositions: [{ element: { type: "film", titre: "Severance", film: null } }] });
+  });
+
+  it("étiquettes et rôles existants sont proposés à Gemini", async () => {
+    installer((a) => (a.table === "wishlist_items" ? { data: [{ etiquettes: ["Tech"] }, { etiquettes: ["tech", "Maison"] }] } : a.table === "contacts" ? { data: [{ role: "Kiné" }] } : undefined));
+    faux.appelerGemini.mockResolvedValue({ ok: true, brut: { elements: [] } });
+    await demander();
+    const { prompt } = faux.appelerGemini.mock.calls[0][0];
+    expect(prompt).toContain("wishlist : Tech, Maison");
+    expect(prompt).toContain("d'adresses : Kiné");
   });
 
   it("« demain » se lit depuis le jour de la saisie, pas de l'envoi", async () => {

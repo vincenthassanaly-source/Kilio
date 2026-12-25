@@ -43,11 +43,15 @@ vi.mock("@/app/actions/courses", () => ({
   restoreCourseItems: vi.fn(),
   ajouterArticlesCourses: vi.fn(),
 }));
+vi.mock("@/app/actions/films", () => ({ chercherFilms: vi.fn() }));
+vi.mock("@/app/actions/wishlist", () => ({ getEnvies: vi.fn(async () => ({ ok: true, data: [{ etiquettes: ["Tech", "Cadeaux"], pour: "Anouk" }] })) }));
+vi.mock("@/app/actions/carnet-adresses", () => ({ getContacts: vi.fn(async () => ({ ok: true, data: [] })) }));
 vi.mock("@/app/actions/habitudes", () => ({ enregistrerEntreeHabitude: vi.fn(), supprimerHabitude: vi.fn() }));
 vi.mock("@/app/actions/pharmacie", () => ({ noterCarte: vi.fn() }));
 vi.mock("@/components/toast/toast-store", () => ({ showToast: vi.fn(), showErrorToast: vi.fn(), showActionToast: vi.fn(() => 1), dismissToast: vi.fn() }));
 
 import { annulerClassement, classerCapture, creerCapture, getCaptures, supprimerCapture } from "@/app/actions/captures";
+import { chercherFilms } from "@/app/actions/films";
 import { showActionToast, showErrorToast } from "@/components/toast/toast-store";
 import { ChampAccueil } from "./ChampAccueil";
 
@@ -279,6 +283,33 @@ describe("« Changer »", () => {
     expect(envoye()).toMatchObject({ type: "courses", articles: ["Pain", "lait"] });
   });
 
+  it("vers la Wishlist : prix, étiquette tapée sans « Ajouter », destinataire d'un cadeau", async () => {
+    const { user, feuille, valider } = await ouvrir(capture("casque", [element({ titre: "Casque" })]));
+    await user.click(feuille.getByRole("button", { name: "Wishlist" }));
+    await user.type(feuille.getByLabelText(/^Prix/), "79,90");
+    expect(feuille.queryByLabelText(/^Pour qui/)).toBeNull();
+    await user.click(await feuille.findByRole("button", { name: "Cadeaux" }));
+    await user.type(feuille.getByLabelText(/^Pour qui/), "Anouk");
+    await user.type(feuille.getByLabelText("Nouvelle étiquette"), "Musique");
+    await valider();
+    await waitFor(() => expect(classerCapture).toHaveBeenCalled());
+    expect(envoye()).toMatchObject({ type: "wishlist", titre: "Casque", prix: "79,90", etiquettes: ["Cadeaux", "Musique"], pour: "Anouk" });
+  });
+
+  it("vers le Carnet d'adresses : un numéro invalide est refusé avant l'envoi", async () => {
+    const { user, feuille, valider } = await ouvrir(capture("Dr Martin", [element({ titre: "Dr Martin" })]));
+    await user.click(feuille.getByRole("button", { name: "Carnet d'adresses" }));
+    await user.type(feuille.getByLabelText(/^Téléphone/), "abc");
+    await valider();
+    expect(await feuille.findByText("Le numéro de téléphone n'est pas valide.")).toBeInTheDocument();
+    expect(classerCapture).not.toHaveBeenCalled();
+    await user.clear(feuille.getByLabelText(/^Téléphone/));
+    await user.type(feuille.getByLabelText(/^Téléphone/), "0612345678");
+    await valider();
+    await waitFor(() => expect(classerCapture).toHaveBeenCalled());
+    expect(envoye()).toMatchObject({ type: "contact", titre: "Dr Martin", telephone: "0612345678" });
+  });
+
   it("échec : la feuille reste ouverte avec la correction et le message", async () => {
     const { user, feuille, valider } = await ouvrir(capture("a", [element({ titre: "A" })]));
     vi.mocked(classerCapture).mockResolvedValue({ ok: false, error: "Base indisponible." });
@@ -308,6 +339,46 @@ describe("« Changer »", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await act(async () => repondre({ ok: false, error: "Base indisponible." }));
     await waitFor(() => expect(showErrorToast).toHaveBeenCalledWith("Base indisponible."));
+  });
+});
+
+describe("films et séries", () => {
+  const dune = { id: 2, media: "film" as const, titre: "Dune", annee: 2021, affiche: "/dune.jpg" };
+  const resultats = (...films: { id: number; titre: string; annee: number }[]) =>
+    vi.mocked(chercherFilms).mockResolvedValue({
+      ok: true,
+      data: { films: films.map((f) => ({ ...f, affiche: null, note: null, genreIds: [], resume: "", dureeMin: null, dispo: null })), page: 1, totalPages: 1, plateformesAppliquees: false },
+    });
+
+  it("la carte montre le titre trouvé ; « Changer » permet d'en prendre un autre", async () => {
+    resultats({ id: 2, titre: "Dune", annee: 2021 }, { id: 3, titre: "Dune", annee: 1984 });
+    const c = capture("voir dune", [element({ type: "film", titre: "dune", film: dune })]);
+    vi.mocked(classerCapture).mockImplementation(async (_c, id, e) => classee(c, id, e));
+    const { user } = rendre([c]);
+    expect(screen.getByText("Film · 2021")).toBeInTheDocument();
+    expect(bouton("Valider « Dune »")).toBeInTheDocument();
+    await user.click(bouton("Changer « Dune »"));
+    const feuille = within(await screen.findByRole("dialog"));
+    expect(await feuille.findByRole("button", { name: "Dune 2021" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(await feuille.findByRole("button", { name: "Dune 1984" }));
+    await user.click(feuille.getByRole("button", { name: "Valider" }));
+    await waitFor(() => expect(classerCapture).toHaveBeenCalled());
+    expect(vi.mocked(classerCapture).mock.calls[0][2].film).toMatchObject({ id: 3, media: "film", annee: 1984 });
+  });
+
+  it("à la main, sans Gemini : cherche sans « voir », et demande de choisir", async () => {
+    resultats({ id: 2, titre: "Dune", annee: 2021 });
+    const { user } = rendre([capture("voir Dune", [], { etat: "quota" })]);
+    await user.click(bouton("Classer « voir Dune »"));
+    const feuille = within(await screen.findByRole("dialog"));
+    await user.click(await feuille.findByRole("button", { name: "Films et séries" }));
+    expect(feuille.getByLabelText("Titre à chercher")).toHaveValue("Dune");
+    const resultat = await feuille.findByRole("button", { name: "Dune 2021" });
+    expect(chercherFilms).toHaveBeenCalledWith("film", expect.objectContaining({ requete: "Dune" }), 1);
+    await user.click(feuille.getByRole("button", { name: "Valider" }));
+    expect(await feuille.findByText(/^Choisis le bon titre/)).toBeInTheDocument();
+    expect(classerCapture).not.toHaveBeenCalled();
+    expect(resultat).toHaveAttribute("aria-pressed", "false");
   });
 });
 

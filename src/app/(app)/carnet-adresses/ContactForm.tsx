@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type HTMLInputTypeAttribute } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { creerContact, interpreterContact, modifierContact } from "@/app/actions/carnet-adresses";
 import { showErrorToast } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
+import { CHAMPS_CONTACT } from "@/lib/carnet-adresses/champs";
 import {
   CONTACT_VIDE,
   LONGUEURS_MAX,
@@ -17,27 +18,7 @@ import { dangerButton, errorText, input, label, primaryButton, secondaryButton, 
 
 type Cle = keyof ContactSaisie;
 
-type ChampTexte = {
-  cle: Exclude<Cle, "note">;
-  libelle: string;
-  type: HTMLInputTypeAttribute;
-  inputMode?: "text" | "tel" | "email";
-  autoCapitalize: "words" | "sentences" | "none";
-};
-
-// Nom, rôle puis les moyens de joindre la personne, du plus au moins utilisé.
-// Pas d'auto-remplissage du navigateur : ce sont les coordonnées d'un tiers,
-// pas celles de Vincent (`autoComplete="off"` sur chaque champ).
-const CHAMPS: readonly ChampTexte[] = [
-  { cle: "nom", libelle: "Nom", type: "text", autoCapitalize: "words" },
-  { cle: "role", libelle: "Rôle", type: "text", autoCapitalize: "sentences" },
-  { cle: "telephone", libelle: "Téléphone", type: "tel", inputMode: "tel", autoCapitalize: "none" },
-  { cle: "email", libelle: "E-mail", type: "email", inputMode: "email", autoCapitalize: "none" },
-  { cle: "adresse", libelle: "Adresse", type: "text", autoCapitalize: "sentences" },
-  { cle: "ville", libelle: "Ville", type: "text", autoCapitalize: "words" },
-];
-
-const ORDRE: readonly Cle[] = [...CHAMPS.map((c) => c.cle), "note"];
+const ORDRE: readonly Cle[] = [...CHAMPS_CONTACT.map((c) => c.cle), "note"];
 
 /**
  * Champ responsable du refus de `nettoyerContact`, pour afficher l'erreur
@@ -257,7 +238,7 @@ export function ContactForm({
           Seul le nom est obligatoire.
         </p>
 
-        {CHAMPS.map((c) => (
+        {CHAMPS_CONTACT.map((c) => (
           <div key={c.cle} className="flex flex-col gap-1.5">
             <label htmlFor={idChamp(c.cle)} className={label}>
               {c.libelle}

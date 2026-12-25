@@ -11,10 +11,11 @@ type Destination = "collection" | "tache" | "documents";
 
 // Carte-bouton (une destination) : retour en teinte au tap et anneau de focus,
 // comme les cartes entièrement cliquables de Documents.
-const choix = `${card} text-left transition-colors hover:bg-surface-alt active:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`;
+export const choix = `${card} text-left transition-colors hover:bg-surface-alt active:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2`;
 
 /**
- * Écran de choix après un partage d'image : « Ajouter à une collection »,
+ * Écran de choix après un partage : « À classer » en tête pour un texte ou un lien
+ * (`aClasser`), et pour des images « Ajouter à une collection »,
  * « Nouvelle tâche » ou, quand `documentsContenu` est fourni, « Documents
  * (vrac) ». Rien n'est envoyé avant le choix : la collection et les documents
  * montent leur contenu (upload + suite) seulement une fois choisis, la tâche
@@ -24,6 +25,7 @@ const choix = `${card} text-left transition-colors hover:bg-surface-alt active:b
  * PDF) ; collection et tâche ne savent pas le traiter, elles sont désactivées.
  */
 export function DestinationPartage({
+  aClasser,
   collectionContenu,
   documentsContenu,
   seulementDocuments = false,
@@ -33,7 +35,9 @@ export function DestinationPartage({
   tags,
   texte,
 }: {
-  collectionContenu: ReactNode;
+  aClasser?: ReactNode;
+  /** Absent pour un texte : une collection ne range que des photos et des vidéos. */
+  collectionContenu?: ReactNode;
   documentsContenu?: ReactNode;
   seulementDocuments?: boolean;
   obtenirFichiers: () => Promise<File[]>;
@@ -69,16 +73,19 @@ export function DestinationPartage({
 
   return (
     <div className="flex flex-col gap-2">
+      {aClasser}
       {documents}
-      <button
-        type="button"
-        onClick={() => setDestination("collection")}
-        disabled={seulementDocuments}
-        className={`${choix} ${seulementDocuments ? indisponible : ""}`}
-      >
-        <span className="text-body font-semibold text-ink">Ajouter à une collection</span>
-        <span className="block text-label text-ink-2">Des photos ou des liens vidéo, rangés par collection</span>
-      </button>
+      {collectionContenu && (
+        <button
+          type="button"
+          onClick={() => setDestination("collection")}
+          disabled={seulementDocuments}
+          className={`${choix} ${seulementDocuments ? indisponible : ""}`}
+        >
+          <span className="text-body font-semibold text-ink">Ajouter à une collection</span>
+          <span className="block text-label text-ink-2">Des photos ou des liens vidéo, rangés par collection</span>
+        </button>
+      )}
       <button
         type="button"
         onClick={() => setDestination("tache")}
@@ -86,7 +93,7 @@ export function DestinationPartage({
         className={`${choix} ${seulementDocuments ? indisponible : ""}`}
       >
         <span className="text-body font-semibold text-ink">Ajouter une tâche</span>
-        <span className="block text-label text-ink-2">L&apos;image est jointe à la tâche</span>
+        <span className="block text-label text-ink-2">{collectionContenu ? "L'image est jointe à la tâche" : "Avec le texte ou le lien partagé"}</span>
       </button>
       {seulementDocuments && (
         <p className="text-label text-ink-2">Un PDF ne peut aller que dans les documents.</p>

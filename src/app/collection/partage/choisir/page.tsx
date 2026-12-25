@@ -2,9 +2,11 @@ import { getCollections } from "@/app/actions/collections";
 import { getListes, getTags } from "@/app/actions/taches";
 import { PhotosDejaEnvoyees } from "./PhotosDejaEnvoyees";
 import { PhotosPartageesEnAttente } from "./PhotosPartageesEnAttente";
+import { TextePartage } from "./TextePartage";
 import { FadeInImage } from "@/components/FadeInImage";
 import { estTypeVideo } from "@/lib/collection/video";
-import { screenTitle } from "@/lib/ui";
+import { screenTitle, sectionTitle } from "@/lib/ui";
+import { estUuid } from "@/lib/uuid";
 
 // La suggestion de collection appelle Gemini (jusqu'à 30 s) : au-delà du
 // plafond par défaut d'une fonction.
@@ -17,6 +19,8 @@ export const maxDuration = 60;
 // `video_thumbnail`/`video_titre`/`video_type`), et laisse choisir entre une
 // collection (existante ou créée à la volée) et une nouvelle tâche avec les
 // images jointes (`tache_titre`/`tache_notes` : texte partagé en valeurs de départ).
+// Un texte ou un lien sans image arrive avec `partage` (id de la future capture,
+// voir TextePartage) : « À classer » est alors le premier choix.
 export default async function ChoisirCollectionPage({
   searchParams,
 }: {
@@ -30,9 +34,10 @@ export default async function ChoisirCollectionPage({
     tache_notes?: string;
     attente?: string;
     nb?: string;
+    partage?: string;
   }>;
 }) {
-  const { photo, video_url, video_thumbnail, video_titre, video_type, tache_titre, tache_notes, attente, nb } = await searchParams;
+  const { photo, video_url, video_thumbnail, video_titre, video_type, tache_titre, tache_notes, attente, nb, partage } = await searchParams;
   // Photos gardées par le service worker, à compresser et envoyer côté client.
   const nbEnAttente = Number(nb);
   const enAttente =
@@ -45,6 +50,7 @@ export default async function ChoisirCollectionPage({
       ? { url: video_url, thumbnailUrl: video_thumbnail ?? "", titre: video_titre ?? "", type: video_type }
       : null;
   const [collections, listes, tags] = await Promise.all([getCollections(), getListes(), getTags()]);
+  const idPartage = estUuid(partage) ? partage : null;
   const texte = { titre: tache_titre ?? "", notes: tache_notes ?? "" };
 
   return (
@@ -56,7 +62,7 @@ export default async function ChoisirCollectionPage({
       }}
     >
       <div className="flex flex-col gap-4">
-        <h1 className={screenTitle}>{video ? "Ajouter à une collection" : "Que faire de ce partage ?"}</h1>
+        <h1 className={screenTitle}>{video && !idPartage ? "Ajouter à une collection" : "Que faire de ce partage ?"}</h1>
 
         {enAttente ? (
           <PhotosPartageesEnAttente
@@ -68,10 +74,12 @@ export default async function ChoisirCollectionPage({
             texte={texte}
             video={video}
           />
+        ) : idPartage && !video ? (
+          <TextePartage id={idPartage} choixTache={{ listes, tags, texte }} />
         ) : photos.length === 0 && !video ? (
           <div className="flex flex-col gap-1 rounded-card border border-dashed border-control-border px-6 py-10 text-center">
             <p className="text-body font-semibold text-ink">Rien reçu</p>
-            <p className="text-small text-ink-2 text-balance">Partage une photo ou un lien vidéo depuis une autre application pour le ranger ici.</p>
+            <p className="text-small text-ink-2 text-balance">Partage un texte, un lien ou une photo depuis une autre application pour le ranger ici.</p>
           </div>
         ) : (
           <>
@@ -106,6 +114,12 @@ export default async function ChoisirCollectionPage({
                 </div>
               )}
             </div>
+            {idPartage && (
+              <>
+                <TextePartage id={idPartage} />
+                <h2 className={sectionTitle}>Ou ajoute-le à une collection</h2>
+              </>
+            )}
             <PhotosDejaEnvoyees
               photos={photos}
               video={video}

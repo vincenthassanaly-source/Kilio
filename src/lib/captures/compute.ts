@@ -2,6 +2,7 @@
 // son analyse donne une ou plusieurs propositions, classées une par une.
 
 import { elementManuel, estDestination, lireElement, type Destination, type ElementSaisie } from "@/lib/saisie/compute";
+import { estMedia, type Media } from "@/lib/films/types";
 import type { Json, Tables, TablesUpdate } from "@/lib/supabase/types";
 import { estUuid } from "@/lib/uuid";
 
@@ -15,14 +16,14 @@ type EtatAnalyse = (typeof ETATS)[number];
 /** Trace de ce qui a été créé : de quoi l'annuler. */
 export type Classement = {
   destination: Destination;
-  /** Éléments créés. */
+  /** Éléments créés : uuid, ou `identifiantFilm` pour les Films et séries. */
   ids: string[];
   /** Courses : articles déjà pris, remis « à prendre ». */
   reactives: string[];
 };
 
 export type Proposition = {
-  /** Aussi l'id de l'élément créé (tâche, événement, note) : un rejeu ne crée pas de doublon. */
+  /** Aussi l'id de l'élément créé (tâche, événement, note, article, fiche) : un rejeu ne crée pas de doublon. */
   id: string;
   element: ElementSaisie;
   /** `null` : encore à classer. */
@@ -42,10 +43,21 @@ export type Capture = {
 /** Capture envoyée par le téléphone. */
 export type NouvelleCapture = { id: string; texte: string; creeLe: string };
 
+/** Un film n'a pas d'uuid : son type et son id TMDB. */
+export function identifiantFilm(media: Media, id: number): string {
+  return `${media}:${id}`;
+}
+
+export function lireIdentifiantFilm(v: string): { media: Media; id: number } | null {
+  const [media, id, reste] = v.split(":");
+  return estMedia(media) && /^[1-9]\d{0,8}$/.test(id ?? "") && reste === undefined ? { media, id: Number(id) } : null;
+}
+
 function lireClassement(v: unknown): Classement | null {
   const c = v as { destination?: unknown; ids?: unknown; reactives?: unknown } | null;
   if (!c || !estDestination(c.destination)) return null;
-  const ids = (x: unknown) => (Array.isArray(x) ? x.filter(estUuid) : []);
+  const estId = (x: unknown): x is string => estUuid(x) || (typeof x === "string" && lireIdentifiantFilm(x) !== null);
+  const ids = (x: unknown) => (Array.isArray(x) ? x.filter(estId) : []);
   return { destination: c.destination, ids: ids(c.ids), reactives: ids(c.reactives) };
 }
 
@@ -80,6 +92,15 @@ export function colonnesPropositions(propositions: Proposition[], maintenant: st
   };
 }
 
+const LIEN_RE = /https?:\/\/\S+/g;
+
+/** Un lien partagé que Gemini aurait oublié de recopier est ajouté aux notes. */
+function garderLiens(e: ElementSaisie, source: string): ElementSaisie {
+  if (e.type !== "tache" && e.type !== "evenement" && e.type !== "contact") return e;
+  const perdus = [...new Set(source.match(LIEN_RE))].filter((lien) => !e.notes.includes(lien));
+  return perdus.length === 0 ? e : { ...e, notes: [e.notes, ...perdus].filter(Boolean).join("\n") };
+}
+
 /** Propositions d'une phrase interprétée. Rien de reconnu : une note, pour ne rien perdre. */
 export function creerPropositions(texte: string, elements: ElementSaisie[], nouvelId: () => string): Proposition[] {
   const retenus = elements.length > 0 ? elements : [elementManuel(texte)];
@@ -88,7 +109,9 @@ export function creerPropositions(texte: string, elements: ElementSaisie[], nouv
     // Une note garde les mots tapés, pas une reformulation.
     element:
       element.type !== "note"
-        ? element
+        ? retenus.length === 1
+          ? garderLiens(element, texte)
+          : element
         : { ...element, notes: retenus.length === 1 ? texte : element.notes || element.titre },
     classement: null,
   }));

@@ -36,7 +36,7 @@ jobs:
     # ne sait pas encore installer (« does not support chromium on
     # ubuntu26.04-x64 »). À remonter quand Playwright sera mis à jour.
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

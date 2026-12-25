@@ -3,7 +3,7 @@ import { elementManuel, type ElementSaisie } from "@/lib/saisie/compute";
 import type { Json, Tables } from "@/lib/supabase/types";
 import { aClasser, colonnesPropositions, creerPropositions, poserClassement, texteSource, versCapture, type Capture, type Classement } from "./compute";
 import { DESTINATIONS } from "./destinations";
-import { resumeElement } from "./resume";
+import { resumeElement, titreElement } from "./resume";
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const element = (patch: Partial<ElementSaisie> = {}): ElementSaisie => ({ ...elementManuel("x"), type: "tache", titre: "Dentiste", notes: "", ...patch });
@@ -41,7 +41,7 @@ describe("versCapture", () => {
   });
 
   it("élément illisible : une note reprend la phrase au lieu de la perdre", () => {
-    const c = versCapture(ligne({ propositions: [{ id: id(2), element: { type: "film" }, classement: null }, "n'importe quoi"] }));
+    const c = versCapture(ligne({ propositions: [{ id: id(2), element: { type: "recette" }, classement: null }, "n'importe quoi"] }));
     expect(c.propositions).toHaveLength(1);
     expect(c.propositions[0].element).toMatchObject({ type: "note", notes: "dentiste jeudi et une idée" });
   });
@@ -65,6 +65,22 @@ describe("creerPropositions", () => {
     expect(new Set(ps.map((p) => p.id)).size).toBe(2);
     expect(ps[1].element.notes).toBe("b");
   });
+});
+
+describe("liens partagés", () => {
+  const lien = "https://exemple.fr/a?b=1";
+  const seule = (e: ElementSaisie) => creerPropositions(`à lire ${lien}`, [e], () => id(2))[0].element;
+
+  it("oublié par Gemini : ajouté aux notes de l'élément, une seule fois", () => {
+    expect(seule(element({ notes: "vite" })).notes).toBe(`vite\n${lien}`);
+    expect(seule(element({ type: "contact", notes: lien })).notes).toBe(lien);
+    expect(seule(element({ type: "note", notes: "" })).notes).toBe(`à lire ${lien}`);
+  });
+});
+
+it("classement d'un film : son type et son id TMDB sont relus, pas n'importe quel texte", () => {
+  const propositions = [{ id: id(2), element: element(), classement: { destination: "film", ids: ["film:438631", "serie:95396", "film:0", "livre:1", "film:1:2", "x"], reactives: [] } }];
+  expect(versCapture(ligne({ propositions })).propositions[0].classement?.ids).toEqual(["film:438631", "serie:95396"]);
 });
 
 describe("poserClassement", () => {
@@ -104,6 +120,19 @@ describe("affichage", () => {
 
   it("événement incomplet : dit ce qui manque", () => {
     expect(resumeElement(element({ type: "evenement" }))).toEqual(expect.arrayContaining(["Date à préciser", "Heure à préciser"]));
+  });
+
+  it("wishlist, film et contact : ce qui sera écrit", () => {
+    expect(resumeElement(element({ type: "wishlist", titre: "Casque", prix: "80", etiquettes: ["Cadeaux"], pour: "Anouk" })).join(" · ")).toMatch(/^80,00\s€ · Cadeaux · Pour Anouk$/);
+    const film = element({ type: "film", titre: "dune", film: { id: 1, media: "serie", titre: "Dune", annee: 2000, affiche: null } });
+    expect([titreElement(film), ...resumeElement(film)]).toEqual(["Dune", "Série", "2000"]);
+    expect(resumeElement({ ...film, film: null })).toEqual(["Titre à choisir"]);
+    expect(resumeElement(element({ type: "contact", role: "Dentiste", telephone: "06", ville: "Martigues" }))).toEqual(["Dentiste", "06", "Martigues"]);
+  });
+
+  it("film : dit s'il a été ajouté ou s'il était déjà là", () => {
+    const c = (ids: string[]) => DESTINATIONS.film.ajoute({ destination: "film", ids, reactives: [] });
+    expect([c([]), c(["film:1"]), c(["serie:1"])]).toEqual(["Déjà dans ta liste", "Ajouté aux films à voir", "Ajouté aux séries à voir"]);
   });
 
   it("courses : nombre d'articles ajoutés", () => {

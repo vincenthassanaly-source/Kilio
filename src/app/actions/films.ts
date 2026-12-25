@@ -39,6 +39,7 @@ import {
   surMesPlateformes,
   type FicheFilm,
   type Film,
+  type FilmChoisi,
   type FilmListe,
   type FilmWatchlist,
   type Fournisseur,
@@ -70,8 +71,6 @@ export type ResultatRecherche = {
 };
 
 export type FicheEtStatut = { fiche: FicheFilm; statut: StatutFilm | null; mesPlateformes: number[] };
-
-export type FilmAAjouter = { id: number; media: Media; titre: string; annee: number | null; affiche: string | null };
 
 function messageErreur(err: unknown): string {
   if (err instanceof ErreurTmdb) return err.message;
@@ -425,7 +424,7 @@ function dateValide(valeur: unknown): valeur is string {
   return typeof valeur === "string" && valeur.length <= 40 && !Number.isNaN(Date.parse(valeur));
 }
 
-async function inserer(film: FilmAAjouter, extra: { statut?: StatutFilm; vu_le?: string; created_at?: string } = {}): Promise<ActionResult> {
+async function inserer(film: FilmChoisi, extra: { statut?: StatutFilm; vu_le?: string; created_at?: string } = {}): Promise<ActionResult<{ ajoute: boolean }>> {
   const titre = typeof film?.titre === "string" ? film.titre.trim().slice(0, TITRE_MAX) : "";
   if (!estMedia(film?.media) || !idValide(film?.id) || !titre) return fail("Titre invalide.");
   const annee = typeof film.annee === "number" && Number.isInteger(film.annee) && film.annee > 1800 && film.annee < 2200 ? film.annee : null;
@@ -447,15 +446,18 @@ async function inserer(film: FilmAAjouter, extra: { statut?: StatutFilm; vu_le?:
   }
 
   // Un film déjà dans la liste garde son statut : on ne remet pas un film « vu » à « à voir ».
-  const { error } = await createAdminClient()
+  const { data, error } = await createAdminClient()
     .from("films_watchlist")
-    .upsert({ tmdb_id: film.id, media: film.media, titre, annee, affiche, genres, note, ...extra }, { onConflict: "tmdb_id,media", ignoreDuplicates: true });
+    .upsert({ tmdb_id: film.id, media: film.media, titre, annee, affiche, genres, note, ...extra }, { onConflict: "tmdb_id,media", ignoreDuplicates: true })
+    .select("tmdb_id");
   if (error) return fail(messageBase(error));
   revalider(film.media, film.id);
-  return ok();
+  // Seules les lignes réellement insérées reviennent.
+  return ok({ ajoute: (data ?? []).length > 0 });
 }
 
-export async function ajouterALaListe(film: FilmAAjouter): Promise<ActionResult> {
+/** `ajoute` : faux si le titre était déjà dans la liste, à voir ou vu (rien n'a changé). */
+export async function ajouterALaListe(film: FilmChoisi): Promise<ActionResult<{ ajoute: boolean }>> {
   return inserer(film);
 }
 
@@ -489,7 +491,7 @@ export async function retirerDeLaListe(media: Media, id: number): Promise<Action
 
 /** Remet un titre retiré dans la liste avec son statut et ses dates d'origine (action « Annuler » du toast),
  * en une seule écriture : il retrouve sa place dans les tris « Recommandé » et « Ajout ». */
-export async function restaurerDansLaListe(film: FilmAAjouter, statut: StatutFilm, origine: LigneRetiree | null = null): Promise<ActionResult> {
+export async function restaurerDansLaListe(film: FilmChoisi, statut: StatutFilm, origine: LigneRetiree | null = null): Promise<ActionResult<{ ajoute: boolean }>> {
   if (!estStatutFilm(statut)) return fail("Titre invalide.");
   return inserer(film, {
     statut,

@@ -47,6 +47,9 @@ export type Film = {
   resume: string;
 };
 
+/** Titre choisi pour la liste « à voir » : ce que `ajouterALaListe` enregistre. */
+export type FilmChoisi = Pick<Film, "id" | "titre" | "annee" | "affiche"> & { media: Media };
+
 /** Où regarder un film en France (données JustWatch via TMDB). */
 export type Disponibilite = {
   abonnement: Fournisseur[];
