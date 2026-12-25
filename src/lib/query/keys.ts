@@ -4,6 +4,8 @@
 // invalide/actualise correctement le cache lu par l'autre.
 export const queryKeys = {
   taches: ["taches"] as const,
+  // Captures de l'accueil pas encore classées (bloc « À classer »).
+  captures: ["captures"] as const,
   listes: ["listes"] as const,
   tags: ["tags"] as const,
   notes: ["notes"] as const,
@@ -29,11 +31,6 @@ export const queryKeys = {
   // modification des objectifs.
   resumeNutrition: (date: string) => ["resume-nutrition", date] as const,
   catalogueJournal: ["catalogue-journal"] as const,
-  opinions: ["opinions"] as const,
-  opinionsIdee: (id: string) => ["opinions", id] as const,
-  // Sous la racine `opinions` : un tirer-pour-rafraîchir invalide aussi partis et priorités.
-  opinionsPartis: ["opinions", "partis"] as const,
-  opinionsPriorites: ["opinions", "priorites"] as const,
   // Racine `films` : un tirer-pour-rafraîchir ou une écriture invalide aussi
   // les statuts, la liste, les plateformes et les fiches.
   films: ["films"] as const,

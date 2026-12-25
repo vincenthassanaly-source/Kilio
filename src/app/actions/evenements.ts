@@ -14,6 +14,7 @@ import {
   type FrequenceEvenement,
 } from "@/lib/evenements/compute";
 import { RAPPEL_MINUTES_VALEURS } from "@/lib/taches/compute";
+import { CODE_DOUBLON, CODES_TABLE_ABSENTE } from "@/lib/supabase/codes";
 import { estUuid } from "@/lib/uuid";
 import type { Tables } from "@/lib/supabase/types";
 
@@ -36,11 +37,6 @@ export type EvenementInput = {
 };
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-
-// Tant que la migration `evenements` n'est pas appliquée, la table n'existe
-// pas : les écrans qui listent des événements s'affichent sans, plutôt que de
-// tomber en erreur (42P01 : Postgres, PGRST205 : PostgREST).
-const CODES_TABLE_ABSENTE = ["42P01", "PGRST205"];
 
 function revalidateEvenements() {
   revalidatePath("/aujourdhui");
@@ -118,6 +114,7 @@ export async function getEvenements(debut: string, fin: string): Promise<Eveneme
     .order("heure", { ascending: true });
 
   if (error) {
+    // Migration pas encore appliquée : les écrans s'affichent sans événements.
     if (error.code && CODES_TABLE_ABSENTE.includes(error.code)) return [];
     throw new Error(error.message);
   }
@@ -126,12 +123,18 @@ export async function getEvenements(debut: string, fin: string): Promise<Eveneme
   );
 }
 
-export async function createEvenement(input: EvenementInput): Promise<ActionResult<{ id: string }>> {
+/** `idImpose` : id choisi par l'appelant (capture classée), pour qu'un rejeu ne crée pas de doublon. */
+export async function createEvenement(input: EvenementInput, idImpose?: string): Promise<ActionResult<{ id: string }>> {
   const parsed = valider(input);
   if (!parsed.ok) return fail(parsed.error);
+  const id = estUuid(idImpose) ? { id: idImpose } : {};
 
   const supabase = createAdminClient();
-  const { data, error } = await supabase.from("evenements").insert(parsed.value).select("id").single();
+  const { data, error } = await supabase.from("evenements").insert({ ...id, ...parsed.value }).select("id").single();
+  if (error?.code === CODE_DOUBLON && id.id) {
+    revalidateEvenements();
+    return ok({ id: id.id });
+  }
   if (error) return failServeur("createEvenement", error, "Impossible de créer l'événement. Réessaie.");
 
   revalidateEvenements();

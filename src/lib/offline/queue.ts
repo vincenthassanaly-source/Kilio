@@ -15,6 +15,7 @@ import {
 } from "@/app/actions/courses";
 import { enregistrerEntreeHabitude, supprimerHabitude } from "@/app/actions/habitudes";
 import { noterCarte } from "@/app/actions/pharmacie";
+import { creerCapture } from "@/app/actions/captures";
 import { estPannePassagere, isNetworkError } from "@/lib/network";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- ActionFn : signatures d'actions hétérogènes
@@ -37,6 +38,7 @@ const ACTIONS: Record<string, Record<string, ActionFn>> = {
   },
   habitudes: { enregistrerEntreeHabitude, supprimerHabitude },
   pharmacie: { noterCarte },
+  captures: { creerCapture },
 };
 
 // Dexie (~100 Ko) est chargé à la demande : `db.ts` ne fait plus partie du JS
@@ -75,14 +77,53 @@ export async function enqueueAction(module: string, actionName: string, payload:
 // est synchrone : l'action y attend la prochaine ouverture, qui la met en file.
 const CLE_DEPOTS = "kilio:actions-au-depart";
 
-export function deposerAvantDepart(module: string, actionName: string, payload: unknown[]) {
+type Depot = { module: string; actionName: string; payload: unknown[] };
+
+function lireDepots(): Depot[] {
+  const depots: unknown = JSON.parse(localStorage.getItem(CLE_DEPOTS) ?? "[]");
+  return Array.isArray(depots) ? depots : [];
+}
+
+/** Dépôt synchrone dans localStorage. Faux si le stockage est indisponible ou plein. */
+export function deposer(module: string, actionName: string, payload: unknown[]): boolean {
   try {
-    const depots = JSON.parse(localStorage.getItem(CLE_DEPOTS) ?? "[]") as unknown[];
-    localStorage.setItem(CLE_DEPOTS, JSON.stringify([...depots, { module, actionName, payload }]));
+    localStorage.setItem(CLE_DEPOTS, JSON.stringify([...lireDepots(), { module, actionName, payload }]));
+    return true;
   } catch {
-    // Stockage indisponible : on tente quand même la file, sans garantie.
-    void enqueueAction(module, actionName, payload).catch(() => {});
+    return false;
   }
+}
+
+/** Retire les dépôts qui répondent au critère (action partie autrement, ou annulée). */
+export function retirerDepots(critere: (d: Depot) => boolean) {
+  try {
+    const depots = lireDepots();
+    const gardes = depots.filter((d) => !critere(d));
+    if (gardes.length === depots.length) return;
+    if (gardes.length === 0) localStorage.removeItem(CLE_DEPOTS);
+    else localStorage.setItem(CLE_DEPOTS, JSON.stringify(gardes));
+  } catch {
+    // Stockage indisponible : il n'y a pas de dépôt non plus.
+  }
+}
+
+export function deposerAvantDepart(module: string, actionName: string, payload: unknown[]) {
+  // Stockage indisponible : on tente quand même la file, sans garantie.
+  if (!deposer(module, actionName, payload)) void enqueueAction(module, actionName, payload).catch(() => {});
+}
+
+/** Arguments des actions `module.actionName` pas encore envoyées (dépôts et file). */
+export async function lireEnAttente(module: string, actionName: string): Promise<unknown[][]> {
+  let depots: Depot[] = [];
+  try {
+    depots = lireDepots();
+  } catch {
+    // Stockage indisponible ou illisible : seule la file compte.
+  }
+  const enDepot = depots.filter((d) => d.module === module && d.actionName === actionName);
+  const db = await preloadOfflineDb();
+  const enFile = (await db.pending_actions.toArray()).filter((a) => a.module === module && a.action_name === actionName);
+  return [...enFile, ...enDepot].map((a) => a.payload);
 }
 
 let recuperation: Promise<void> | null = null;
@@ -96,16 +137,30 @@ export function recupererDepots(): Promise<void> {
 }
 
 async function verserDepots() {
-  let depots: { module: string; actionName: string; payload: unknown[] }[];
   try {
-    const brut = localStorage.getItem(CLE_DEPOTS);
-    if (!brut) return;
-    localStorage.removeItem(CLE_DEPOTS);
-    depots = JSON.parse(brut);
+    if (!localStorage.getItem(CLE_DEPOTS)) return;
   } catch {
     return;
   }
-  for (const d of depots) await enqueueAction(d.module, d.actionName, d.payload);
+  // Base locale prête AVANT de vider localStorage : si son code n'est pas
+  // téléchargeable (hors ligne), les dépôts restent où ils sont.
+  await preloadOfflineDb();
+  let depots: Depot[];
+  try {
+    depots = lireDepots();
+    localStorage.removeItem(CLE_DEPOTS);
+  } catch {
+    return;
+  }
+  for (const [i, d] of depots.entries()) {
+    try {
+      await enqueueAction(d.module, d.actionName, d.payload);
+    } catch (err) {
+      // Écriture refusée (stockage plein…) : le reste attend le prochain essai.
+      for (const reste of depots.slice(i)) deposer(reste.module, reste.actionName, reste.payload);
+      throw err;
+    }
+  }
 }
 
 // Nombre d'actions encore en file (pour l'indicateur de connexion).

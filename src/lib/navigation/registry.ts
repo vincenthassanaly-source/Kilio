@@ -137,15 +137,6 @@ const VIDAGE_ICON = (c: string) =>
     createElement("path", { d: "M14.5 6.5l3 3" })
   );
 
-const OPINIONS_ICON = (c: string) =>
-  createElement(
-    "svg",
-    { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: c, strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
-    createElement("path", { d: "M12 4v15.5M8 19.5h8" }),
-    createElement("path", { d: "M5 7.5h14" }),
-    createElement("path", { d: "M5 7.5 2.8 13a2.9 2.9 0 0 0 4.4 0zM19 7.5 16.8 13a2.9 2.9 0 0 0 4.4 0z" })
-  );
-
 const FILMS_ICON = (c: string) =>
   createElement(
     "svg",
@@ -270,13 +261,6 @@ export const NAV_ITEMS: NavItem[] = [
     description: "Séances, routines et progression",
     accentVar: "var(--accent-musculation)",
     icon: MUSCULATION_ICON,
-  },
-  {
-    href: "/opinions",
-    label: "Opinions",
-    description: "Idées politiques, positions et profil",
-    accentVar: "var(--accent-opinions)",
-    icon: OPINIONS_ICON,
   },
   {
     href: "/films",

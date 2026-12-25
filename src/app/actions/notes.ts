@@ -7,6 +7,7 @@ import { creerTacheRapide } from "@/lib/taches/creation-rapide";
 import { cleNomTag, nettoyerNomTag } from "@/lib/taches/formulaire";
 import { TACHES_TAG } from "@/lib/taches/tags";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
+import { CODE_DOUBLON } from "@/lib/supabase/codes";
 import { estUuid } from "@/lib/uuid";
 import { LONGUEURS_NOTE, fusionnerAvecServeur, parseNoteInput, titreNote, type VersionNote } from "@/lib/notes/saisie";
 import type { Tables } from "@/lib/supabase/types";
@@ -117,13 +118,23 @@ export async function createNote(
   const parsed = parseNoteInput(formData);
   if (!parsed.ok) return { error: parsed.error };
 
+  // Id choisi par l'appelant (capture classée depuis l'accueil) : rejouer la même
+  // création ne donne pas une deuxième note.
+  const idImpose = String(formData.get("id_impose") ?? "");
+  const id = estUuid(idImpose) ? { id: idImpose } : {};
+
   const supabase = createAdminClient();
   const { data: note, error } = await supabase
     .from("notes")
-    .insert(parsed.value)
+    .insert({ ...id, ...parsed.value })
     .select("id")
     .single();
 
+  if (error?.code === CODE_DOUBLON && id.id) {
+    revalidatePath("/notes");
+    updateTag(NOTES_TAG);
+    return { error: null };
+  }
   if (error) {
     console.error("createNote:", error.message);
     return { error: "La note n'a pas pu être enregistrée. Réessaie." };

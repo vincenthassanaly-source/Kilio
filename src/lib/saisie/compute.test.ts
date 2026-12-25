@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import { shiftDate } from "@/lib/date/iso";
 import {
   arrondirRappel,
+  changerDestination,
   construirePrompt,
+  elementManuel,
   erreurElement,
+  formDataNote,
   formDataTache,
   inputEvenement,
   jourSemaine,
+  lireElement,
   normaliserReponse,
   type ContexteSaisie,
 } from "./compute";
@@ -251,5 +255,89 @@ describe("validation et conversion", () => {
       rappelMinutes: 0,
       recurrenceFrequence: null,
     });
+  });
+});
+
+describe("note et courses", () => {
+  it("une note garde son contenu et n'a pas de date inventée", () => {
+    const e = un({ type: "note", titre: "Idée de voyage", notes: "Partir au Japon au printemps" });
+    expect(e).toMatchObject({ type: "note", titre: "Idée de voyage", notes: "Partir au Japon au printemps", date: "", dureeMinutes: null });
+    expect(erreurElement(e)).toBeNull();
+    const f = formDataNote(e);
+    expect([f.get("type"), f.get("titre"), f.get("contenu")]).toEqual(["texte", "Idée de voyage", "Partir au Japon au printemps"]);
+  });
+
+  it("les tags reconnus suivent une note", () => {
+    const f = formDataNote(un({ type: "note", titre: "x", notes: "y", tags: ["Urgent"], nouveaux_tags: ["Voyage"] }));
+    expect(f.getAll("tag_ids")).toEqual(["t-urgent"]);
+    expect(f.get("nouveaux_tags")).toBe("Voyage");
+  });
+
+  it("courses : articles nettoyés et sans doublon", () => {
+    const e = un({ type: "courses", titre: "Courses", articles: ["acheter du lait", "Lait", " pain ", ""] });
+    expect(e.articles).toEqual(["lait", "pain"]);
+    expect(e.titre).toBe("lait, pain");
+  });
+
+  it("courses sans liste d'articles : lus dans le titre", () => {
+    expect(un({ type: "courses", titre: "Acheter du lait, des œufs et de l'huile" }).articles[0]).toBe("lait");
+    expect(un({ type: "courses", titre: "Acheter 2 citrons" }).articles).toEqual(["2 citrons"]);
+  });
+
+  it("un élément sans titre mais avec un détail n'est pas perdu", () => {
+    expect(un({ type: "note", titre: "", notes: "penser au passeport" }).titre).toBe("penser au passeport");
+  });
+
+  it("type inconnu : tâche", () => {
+    expect(un({ type: "film" }).type).toBe("tache");
+  });
+
+  it("erreurs : note vide, courses vides ou trop longues", () => {
+    expect(erreurElement({ ...elementManuel("a"), notes: " " })).toBe("Le contenu est requis.");
+    expect(erreurElement({ ...elementManuel("a"), type: "courses" })).toBe("Écris au moins un article.");
+    expect(erreurElement({ ...elementManuel("a"), type: "courses", articles: ["x".repeat(200)] })).not.toBeNull();
+  });
+});
+
+describe("changerDestination", () => {
+  const phrase = "acheter du lait et du pain";
+
+  it("note → courses → note : aucun texte perdu", () => {
+    const courses = changerDestination(elementManuel(phrase), "courses", phrase);
+    expect(courses.articles.join(" ")).toContain("lait");
+    const retour = changerDestination(courses, "note", phrase);
+    expect(retour.notes).toBe(phrase);
+  });
+
+  it("note → tâche : le contenu qui répète le titre disparaît, un contenu complété reste", () => {
+    const note = elementManuel("appeler Paul");
+    expect(changerDestination(note, "tache", "appeler Paul")).toMatchObject({ type: "tache", titre: "appeler Paul", notes: "" });
+    expect(changerDestination({ ...note, notes: "au 06" }, "tache", "appeler Paul").notes).toBe("au 06");
+  });
+
+  it("texte long : le titre est abrégé, le texte entier reste dans les détails", () => {
+    const long = "une très longue réflexion ".repeat(6).trim();
+    const tache = changerDestination(elementManuel(long), "tache", long);
+    expect(tache.titre.length).toBeLessThanOrEqual(61);
+    expect(tache.notes).toBe(long);
+  });
+
+  it("vers un événement : durée par défaut", () => {
+    expect(changerDestination(elementManuel("dentiste"), "evenement", "dentiste").dureeMinutes).toBeGreaterThan(0);
+  });
+});
+
+describe("lireElement", () => {
+  it("relit un élément enregistré à l'identique", () => {
+    const e = un({ date: "2026-11-05", heure: "10:00", sous_taches: ["a"], liste_id: "l-maison", recurrence: "mensuel", recurrence_fin: "2027-01-01" });
+    expect(lireElement(JSON.parse(JSON.stringify(e)))).toEqual(e);
+  });
+
+  it("champs manquants ou faux : valeurs neutres ; destination inconnue : null", () => {
+    expect(lireElement({ type: "tache", titre: "x", date: "demain", heure: "99:99", rappelMinutes: 7, tagIds: "non" })).toMatchObject({
+      titre: "x", date: "", heure: "", rappelMinutes: null, tagIds: [], articles: [],
+    });
+    expect(lireElement({ type: "film", titre: "x" })).toBeNull();
+    expect(lireElement(null)).toBeNull();
   });
 });

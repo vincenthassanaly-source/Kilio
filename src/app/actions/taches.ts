@@ -10,6 +10,7 @@ import { TACHES_TAG } from "@/lib/taches/tags";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { failServeur } from "@/lib/actions/erreur-serveur";
 import { aujourdhuiISO } from "@/lib/date/recurrence";
+import { CODE_DOUBLON } from "@/lib/supabase/codes";
 import { estUuid } from "@/lib/uuid";
 import type { Tables, TablesUpdate } from "@/lib/supabase/types";
 import {
@@ -144,10 +145,15 @@ export async function createTache(
   // coup.
   const { tagIds, nouveauxNoms } = parseTagFields(formData);
 
+  // Id choisi par l'appelant (capture classée depuis l'accueil) : rejouer la même
+  // création ne donne pas une deuxième tâche.
+  const idImpose = String(formData.get("id_impose") ?? "");
+  const id = estUuid(idImpose) ? { id: idImpose } : {};
+
   const [{ data: tache, error }, tagsResult] = await Promise.all([
     supabase
       .from("taches")
-      .insert({ ...parsed.value, ...champDuree(parsed.duree), ordre: (derniere?.ordre ?? -1) + 1 })
+      .insert({ ...id, ...parsed.value, ...champDuree(parsed.duree), ordre: (derniere?.ordre ?? -1) + 1 })
       .select("id")
       .single(),
     resolveTagIds(supabase, tagIds, nouveauxNoms).then(
@@ -156,6 +162,10 @@ export async function createTache(
     ),
   ]);
 
+  if (error?.code === CODE_DOUBLON && id.id) {
+    revalidateTachesPaths();
+    return { error: null, id: id.id };
+  }
   if (error) {
     return { error: failServeur("createTache", error, "Impossible d'ajouter la tâche. Réessaie.").error };
   }
