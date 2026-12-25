@@ -8,12 +8,11 @@ import {
   restaurerDansLaListe,
   retirerDeLaListe,
   type FicheEtStatut,
-  type FilmAAjouter,
 } from "@/app/actions/films";
 import { showActionToast, dismissInfoToasts } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
 import type { ActionResult } from "@/lib/actions/result";
-import type { FilmWatchlist, Media, StatutFilm } from "@/lib/films/types";
+import type { FilmChoisi, FilmWatchlist, Media, StatutFilm } from "@/lib/films/types";
 import { queryKeys } from "@/lib/query/keys";
 
 type Statuts = Record<number, StatutFilm>;
@@ -100,7 +99,7 @@ export function useActionsFilms(media: Media) {
   );
 
   const ajouter = useCallback(
-    async (film: FilmAAjouter) => {
+    async (film: FilmChoisi) => {
       const avant = photographier(film.id);
       return (await ecrire(film.id, avant.statut ?? "a_voir", avant, () => ajouterALaListe(film))).ok;
     },
@@ -117,7 +116,7 @@ export function useActionsFilms(media: Media) {
   );
 
   const retirer = useCallback(
-    async (film: FilmAAjouter) => {
+    async (film: FilmChoisi) => {
       const avant = photographier(film.id);
       const r = await ecrire(film.id, null, avant, () => retirerDeLaListe(film.media, film.id));
       if (!r.ok) return false;

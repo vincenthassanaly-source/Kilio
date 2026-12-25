@@ -6,12 +6,14 @@ import {
   construirePrompt,
   elementManuel,
   erreurElement,
+  formDataEnvie,
   formDataNote,
   formDataTache,
   inputEvenement,
   jourSemaine,
   lireElement,
   normaliserReponse,
+  saisieContact,
   type ContexteSaisie,
 } from "./compute";
 
@@ -24,6 +26,8 @@ const CTX: ContexteSaisie = {
     { id: "l-maison", nom: "Maison" },
   ],
   tags: [{ id: "t-urgent", nom: "Urgent" }],
+  etiquettes: ["Tech", "cadeaux"],
+  roles: ["Dentiste"],
 };
 
 function brut(partiel: Record<string, unknown>) {
@@ -289,7 +293,7 @@ describe("note et courses", () => {
   });
 
   it("type inconnu : tâche", () => {
-    expect(un({ type: "film" }).type).toBe("tache");
+    expect(un({ type: "recette" }).type).toBe("tache");
   });
 
   it("erreurs : note vide, courses vides ou trop longues", () => {
@@ -337,7 +341,63 @@ describe("lireElement", () => {
     expect(lireElement({ type: "tache", titre: "x", date: "demain", heure: "99:99", rappelMinutes: 7, tagIds: "non" })).toMatchObject({
       titre: "x", date: "", heure: "", rappelMinutes: null, tagIds: [], articles: [],
     });
-    expect(lireElement({ type: "film", titre: "x" })).toBeNull();
+    expect(lireElement({ type: "recette", titre: "x" })).toBeNull();
     expect(lireElement(null)).toBeNull();
+  });
+});
+
+describe("Wishlist, Films et séries, Carnet d'adresses", () => {
+  it("wishlist : nom et prix ; étiquettes existantes seulement, avec leur orthographe", () => {
+    const e = un({ type: "wishlist", titre: "Casque", prix: 79.9, etiquettes: ["tech", "Inventée"] });
+    expect(e).toMatchObject({ titre: "Casque", prix: "79,9", etiquettes: ["Tech"], pour: "" });
+    expect(erreurElement(e)).toBeNull();
+    expect(un({ type: "wishlist", titre: "Casque", prix: 0 }).prix).toBe("");
+  });
+
+  it("wishlist : un destinataire entraîne l'étiquette « Cadeaux »", () => {
+    const e = un({ type: "wishlist", titre: "Livre", pour: "Anouk" });
+    expect(e).toMatchObject({ etiquettes: ["cadeaux"], pour: "Anouk" });
+    const f = formDataEnvie({ ...e, prix: "12,50" });
+    expect([f.get("nom"), f.get("prix"), f.getAll("etiquette"), f.get("pour")]).toEqual(["Livre", "12,50", ["cadeaux"], "Anouk"]);
+  });
+
+  it("wishlist : mêmes refus que le formulaire du module", () => {
+    const e = un({ type: "wishlist", titre: "Casque" });
+    expect(erreurElement({ ...e, titre: " " })).toBe("Le nom est requis.");
+    expect(erreurElement({ ...e, prix: "cher" })).toContain("prix");
+  });
+
+  it("film : rien ne s'ajoute sans titre choisi ; type inconnu = film", () => {
+    const e = un({ type: "film", titre: "Dune", media: "livre" });
+    expect(e).toMatchObject({ titre: "Dune", media: "film", film: null });
+    expect(erreurElement(e)).toContain("Choisis");
+    expect(erreurElement({ ...e, film: { id: 1, media: "film", titre: "Dune", annee: 2021, affiche: null } })).toBeNull();
+    expect(un({ type: "film", titre: "Severance", media: "serie" }).media).toBe("serie");
+  });
+
+  it("contact : le nom est le titre, le reste va dans la fiche", () => {
+    const e = un({ type: "contact", titre: "Dr Martin", role: "Dentiste", telephone: "06 12 34 56 78", ville: "Martigues", notes: "sur rendez-vous" });
+    expect(saisieContact(e)).toEqual({
+      nom: "Dr Martin", role: "Dentiste", telephone: "06 12 34 56 78", email: "", adresse: "", ville: "Martigues", note: "sur rendez-vous",
+    });
+    expect(erreurElement(e)).toBeNull();
+    expect(erreurElement({ ...e, telephone: "abc" })).toContain("téléphone");
+    expect(erreurElement({ ...e, email: "martin" })).toContain("e-mail");
+  });
+
+  it("relit ce qu'il a écrit, et refuse un film mal formé", () => {
+    const e = { ...un({ type: "wishlist", titre: "Casque", prix: 80, pour: "Anouk" }), film: { id: 438631, media: "film" as const, titre: "Dune", annee: 2021, affiche: "/a.jpg" } };
+    expect(lireElement(JSON.parse(JSON.stringify(e)))).toEqual(e);
+    for (const film of [{ id: "1", media: "film", titre: "x" }, { id: 1, media: "livre", titre: "x" }, { id: 1, media: "film", titre: " " }, "x"]) {
+      expect(lireElement({ type: "film", titre: "Dune", film })?.film).toBeNull();
+    }
+    expect(lireElement({ ...e, film: { ...e.film, affiche: "https://ailleurs.test/a.jpg" } })?.film?.affiche).toBeNull();
+  });
+
+  it("change vers le Carnet d'adresses et en revient sans perdre la phrase", () => {
+    const source = "Dr Martin dentiste";
+    const fiche = changerDestination(elementManuel(source), "contact", source);
+    expect(fiche).toMatchObject({ type: "contact", titre: source, notes: "" });
+    expect(changerDestination(fiche, "note", source)).toMatchObject({ titre: source, notes: source });
   });
 });

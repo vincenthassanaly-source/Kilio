@@ -24,4 +24,12 @@ export const DESTINATIONS: Record<Destination, InfosDestination> = {
     },
     cle: queryKeys.courses,
   },
+  wishlist: { libelle: "Wishlist", ajoute: () => "Ajouté à la Wishlist", cle: queryKeys.wishlist },
+  film: {
+    libelle: "Films et séries",
+    // Rien de créé : le titre était déjà dans la liste, à voir ou vu.
+    ajoute: ({ ids }) => (ids.length === 0 ? "Déjà dans ta liste" : ids[0].startsWith("serie:") ? "Ajouté aux séries à voir" : "Ajouté aux films à voir"),
+    cle: queryKeys.films,
+  },
+  contact: { libelle: "Carnet d'adresses", ajoute: () => "Ajouté au Carnet d'adresses", cle: queryKeys.contacts },
 };

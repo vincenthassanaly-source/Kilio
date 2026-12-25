@@ -12,6 +12,7 @@ import {
 import { construirePromptContact, lireReponseContact, SCHEMA_CONTACT } from "@/lib/carnet-adresses/saisie";
 import { appelerGemini, MESSAGE_QUOTA_GEMINI } from "@/lib/gemini/appel";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { CODE_DOUBLON } from "@/lib/supabase/codes";
 import { estUuid } from "@/lib/uuid";
 
 // Carnet d'adresses (table contacts, créée par
@@ -50,12 +51,21 @@ export async function getContacts(): Promise<ActionResult<Contact[]>> {
   return ok(data ?? []);
 }
 
-export async function creerContact(saisie: ContactSaisie): Promise<ActionResult<Contact>> {
+/** `idImpose` : id choisi par l'appelant (capture classée), pour qu'un rejeu ne crée pas de doublon. */
+export async function creerContact(saisie: ContactSaisie, idImpose?: string): Promise<ActionResult<Contact>> {
   const propre = nettoyerContact(saisie);
   if (!propre.ok) return fail(propre.erreur);
+  const id = estUuid(idImpose) ? { id: idImpose } : {};
 
   const supabase = createAdminClient();
-  const { data, error } = await supabase.from("contacts").insert(propre.valeur).select("*").single();
+  const { data, error } = await supabase.from("contacts").insert({ ...id, ...propre.valeur }).select("*").single();
+  if (error?.code === CODE_DOUBLON && id.id) {
+    const { data: existant } = await supabase.from("contacts").select("*").eq("id", id.id).maybeSingle();
+    if (existant) {
+      revalidateCarnet();
+      return ok(existant);
+    }
+  }
   if (error || !data) {
     console.error("creerContact:", error?.message);
     return fail("Le contact n'a pas pu être ajouté. Réessaie.");

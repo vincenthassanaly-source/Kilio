@@ -1,9 +1,16 @@
 import { FREQUENCE_LABELS } from "@/lib/date/recurrence";
 import { DUREE_EVENEMENT_PAR_DEFAUT } from "@/lib/evenements/compute";
 import { libelleRappel, type ElementSaisie } from "@/lib/saisie/compute";
+import { LIBELLE_MEDIA } from "@/lib/films/types";
 import { libelleDuree } from "@/lib/taches/compute";
+import { estCadeau, formaterPrix, lirePrix } from "@/lib/wishlist/envies";
 
 const formatJour = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** Titre affiché : pour un film ou une série, celui qui sera ajouté, pas celui cherché. */
+export function titreElement(e: ElementSaisie): string {
+  return (e.type === "film" && e.film ? e.film.titre : e.titre).trim();
+}
 
 /**
  * Détails d'une proposition, lus avant de toucher « Valider » : tout ce qui sera
@@ -12,6 +19,23 @@ const formatJour = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "nu
  */
 export function resumeElement(e: ElementSaisie, listes: { id: string; nom: string }[] = []): string[] {
   if (e.type === "courses") return [];
+  if (e.type === "film") {
+    if (!e.film) return ["Titre à choisir"];
+    const { un } = LIBELLE_MEDIA[e.film.media];
+    return [un.charAt(0).toUpperCase() + un.slice(1), ...(e.film.annee ? [String(e.film.annee)] : [])];
+  }
+  if (e.type === "wishlist") {
+    const prix = lirePrix(e.prix);
+    return [
+      ...(prix === null ? [] : [Number.isNaN(prix) ? e.prix : formaterPrix(prix)]),
+      ...e.etiquettes,
+      ...(estCadeau(e.etiquettes) && e.pour.trim() ? [`Pour ${e.pour.trim()}`] : []),
+    ];
+  }
+  if (e.type === "contact") {
+    const lieu = [e.adresse, e.ville].filter(Boolean).join(", ");
+    return [e.role, e.telephone, e.email, lieu, e.notes].map((x) => x.trim()).filter(Boolean);
+  }
   if (e.type === "note") return e.notes.trim() && e.notes.trim() !== e.titre.trim() ? [e.notes.trim()] : [];
 
   const details: string[] = [];

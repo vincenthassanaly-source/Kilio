@@ -69,18 +69,19 @@ async function oublierEnvoi(id: string) {
 /**
  * Garde une phrase : d'abord sur le téléphone (écriture synchrone, elle survit à une
  * fermeture immédiate), puis sur le serveur. Sans réseau, la file l'enverra plus
- * tard ; l'id généré ici évite tout doublon. Faux si rien n'a pu la garder.
+ * tard ; l'id, généré ici ou avec le partage, évite tout doublon. Faux si rien n'a
+ * pu la garder. `queryClient` : `null` hors des écrans de l'app (partage Android).
  */
-export async function capturer(queryClient: QueryClient, texte: string): Promise<boolean> {
-  const capture: NouvelleCapture = { id: crypto.randomUUID(), texte, creeLe: new Date().toISOString() };
-  poser([{ ...capture, enEnvoi: navigator.onLine }, ...locales]);
+export async function capturer(queryClient: QueryClient | null, texte: string, id: string = crypto.randomUUID()): Promise<boolean> {
+  const capture: NouvelleCapture = { id, texte, creeLe: new Date().toISOString() };
+  poser([{ ...capture, enEnvoi: navigator.onLine }, ...locales.filter((c) => c.id !== id)]);
   let gardee = deposer("captures", "creerCapture", [capture]);
 
   try {
     if (!navigator.onLine) throw new Error("hors ligne");
     const recue = await creerCapture(capture);
     await oublierEnvoi(capture.id);
-    await poserCapture(queryClient, recue);
+    if (queryClient) await poserCapture(queryClient, recue);
     retirer(capture.id);
     return true;
   } catch {

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { extraireCheminStorage, compresserEtUploaderImage, retirerObjetsStorage } from "@/lib/storage/objets";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { CODE_DOUBLON } from "@/lib/supabase/codes";
 import { estUuid } from "@/lib/uuid";
 import { nettoyerEnvie, type Envie } from "@/lib/wishlist/envies";
 
@@ -68,6 +69,11 @@ export async function creerEnvie(formData: FormData): Promise<ActionResult<Envie
     if (refus) return fail(refus);
   }
 
+  // Id choisi par l'appelant (capture classée depuis l'accueil) : rejouer la même
+  // création ne donne pas un deuxième article.
+  const idImpose = String(formData.get("id_impose") ?? "");
+  const id = estUuid(idImpose) ? { id: idImpose } : {};
+
   const supabase = createAdminClient();
   let imageUrl: string | null = null;
   if (fichier) {
@@ -81,9 +87,17 @@ export async function creerEnvie(formData: FormData): Promise<ActionResult<Envie
 
   const { data, error } = await supabase
     .from("wishlist_items")
-    .insert({ ...propre.valeur, image_url: imageUrl })
+    .insert({ ...id, ...propre.valeur, image_url: imageUrl })
     .select("*")
     .single();
+  if (error?.code === CODE_DOUBLON && id.id) {
+    await retirerPhotoStockee(supabase, imageUrl);
+    const { data: existant } = await supabase.from("wishlist_items").select("*").eq("id", id.id).maybeSingle();
+    if (existant) {
+      revalidateWishlist();
+      return ok(existant);
+    }
+  }
   if (error || !data) {
     console.error("creerEnvie:", error?.message);
     await retirerPhotoStockee(supabase, imageUrl);

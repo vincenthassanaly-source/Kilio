@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence } from "framer-motion";
 import { annulerClassement, classerCapture, getCaptures, supprimerCapture } from "@/app/actions/captures";
 import { getListes } from "@/app/actions/taches";
+import { AfficheFilm } from "@/app/(app)/films/AfficheFilm";
 import { CrossIcon } from "@/components/icons";
 import { Modal } from "@/components/Modal";
 import { showActionToast, showErrorToast, showToast } from "@/components/toast/toast-store";
@@ -17,7 +18,7 @@ import { poserCapture, retirerCapture } from "@/lib/captures/cache";
 import { aClasser, texteSource, type Capture } from "@/lib/captures/compute";
 import { DESTINATIONS } from "@/lib/captures/destinations";
 import { oublierCaptureLocale, relireLocales, useCapturesLocales, type CaptureLocale } from "@/lib/captures/locales";
-import { resumeElement } from "@/lib/captures/resume";
+import { resumeElement, titreElement } from "@/lib/captures/resume";
 import { demanderSuggestion, useAnalyses } from "@/lib/captures/useAnalyses";
 import { EVENEMENT_FILE_AJOUT } from "@/lib/offline/queue";
 import { precharger } from "@/lib/prechargement";
@@ -125,7 +126,7 @@ export function BlocAClasser() {
     const { classement, avertissement } = r.data;
     await poserCapture(queryClient, r.data.capture);
     rafraichir(classement.destination);
-    const quoi = element.type === "courses" ? "" : ` : « ${tronquer(element.titre.trim())} »`;
+    const quoi = element.type === "courses" ? "" : ` : « ${tronquer(titreElement(element))} »`;
     showActionToast(`${DESTINATIONS[classement.destination].ajoute(classement)}${quoi}`, {
       ariaLabel: "Annuler le classement et revenir à « À classer »",
       onAction: () => void annuler(capture.id, propositionId, classement.destination),
@@ -214,7 +215,7 @@ export function BlocAClasser() {
     ...captures.map(({ capture, restantes }) => (
       <li key={capture.id} className={`${card} flex flex-col gap-3`}>
         {/* Phrase d'origine : seulement si la suggestion ne la répète pas. */}
-        {(restantes.length !== 1 || restantes[0].element.titre.trim() !== capture.texte) && (
+        {(restantes.length !== 1 || titreElement(restantes[0].element) !== capture.texte) && (
           <p className="break-words text-label text-ink-2">« {capture.texte} »</p>
         )}
         {restantes.length === 0 ? (
@@ -234,7 +235,7 @@ export function BlocAClasser() {
                   details={resumeElement(p.element, listes)}
                   onValider={() => void valider(capture, p.id, p.element)}
                   onChanger={() => changer(capture, p.id, p.element)}
-                  onSupprimer={() => supprimer(capture.id, seule ? undefined : p.id, seule ? capture.texte : p.element.titre)}
+                  onSupprimer={() => supprimer(capture.id, seule ? undefined : p.id, seule ? capture.texte : titreElement(p.element))}
                 />
               );
             })}
@@ -289,10 +290,12 @@ function LigneSuggestion({
   onChanger: () => void;
   onSupprimer: () => void;
 }) {
-  const titre = element.titre.trim();
+  const titre = titreElement(element);
   return (
     <li className="flex flex-col gap-2.5 border-t border-line pt-3 first:border-t-0 first:pt-0">
       <div className="flex items-start gap-2">
+        {/* Films et séries : l'affiche confirme d'un coup d'œil que c'est le bon titre. */}
+        {element.type === "film" && <AfficheFilm chemin={element.film?.affiche ?? null} className="mr-1 h-[84px] w-14" />}
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
           <span className={kcalPillTag}>
             <span className="sr-only">Suggestion : </span>
