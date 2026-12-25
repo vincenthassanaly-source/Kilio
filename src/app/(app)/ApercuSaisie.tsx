@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getListes } from "@/app/actions/taches";
 import { CrossIcon } from "@/components/icons";
 import { SegmentedControl, type SegmentOption } from "@/components/SegmentedControl";
+import { ChampsContact, ChampsFilm, ChampsWishlist } from "./ChampsDestination";
 import { DESTINATIONS } from "@/lib/captures/destinations";
 import { queryKeys } from "@/lib/query/keys";
 import {
@@ -20,6 +21,7 @@ import {
 import { FREQUENCE_LABELS } from "@/lib/date/recurrence";
 import { DUREES_EVENEMENT, DUREE_EVENEMENT_PAR_DEFAUT } from "@/lib/evenements/compute";
 import { libelleDuree } from "@/lib/taches/compute";
+import { ajouterEtiquette } from "@/lib/wishlist/envies";
 import { errorText, input, label as labelClass, primaryButton, secondaryButton } from "@/lib/ui";
 
 // Marge basse du contenu de `Modal` (components/Modal.tsx), à garder alignée.
@@ -318,6 +320,8 @@ export function ApercuSaisie({
   const [e, setElement] = useState(initial);
   // Texte brut : une ligne vide ou une virgule en cours de frappe ne doit pas sauter.
   const [articles, setArticles] = useState(initial.articles.join("\n"));
+  // Étiquette tapée mais pas encore ajoutée : elle compte aussi.
+  const [etiquetteEnCours, setEtiquetteEnCours] = useState("");
   const [erreur, setErreur] = useState(erreurInitiale);
   const [enCours, setEnCours] = useState(false);
   const { data: listes = [] } = useQuery({ queryKey: queryKeys.listes, queryFn: getListes });
@@ -338,7 +342,12 @@ export function ApercuSaisie({
   async function valider() {
     if (enCours) return;
     // Une destination changée en tâche n'a pas encore de liste : celle affichée par défaut.
-    const pret = e.type === "tache" && !e.listeId ? { ...e, listeId: listeParDefaut(listes) } : e;
+    const pret =
+      e.type === "tache" && !e.listeId
+        ? { ...e, listeId: listeParDefaut(listes) }
+        : e.type === "wishlist"
+          ? { ...e, etiquettes: ajouterEtiquette(e.etiquettes, etiquetteEnCours, []) }
+          : e;
     const invalide = erreurElement(pret);
     if (invalide) {
       setErreur(invalide);
@@ -352,7 +361,15 @@ export function ApercuSaisie({
 
   return (
     <div className="flex flex-col gap-3.5">
-      <SegmentedControl ariaLabel="Destination" taille="sm" options={TYPES} value={e.type} onChange={changerType} />
+      {/* Sept destinations : le contrôle passe sur deux lignes sur un téléphone. */}
+      <SegmentedControl
+        ariaLabel="Destination"
+        taille="sm"
+        options={TYPES}
+        value={e.type}
+        onChange={changerType}
+        className="flex-wrap [&>button]:whitespace-nowrap [&>button]:px-2.5"
+      />
 
       {e.type === "courses" ? (
         <div className="flex flex-col gap-1">
@@ -370,6 +387,12 @@ export function ApercuSaisie({
             className={input}
           />
         </div>
+      ) : e.type === "wishlist" ? (
+        <ChampsWishlist e={e} onChange={maj} brouillon={etiquetteEnCours} onBrouillon={setEtiquetteEnCours} />
+      ) : e.type === "film" ? (
+        <ChampsFilm e={e} onChange={maj} />
+      ) : e.type === "contact" ? (
+        <ChampsContact e={e} onChange={maj} />
       ) : (
         <div className="flex flex-col gap-1">
           <label htmlFor={`${uid}-titre`} className={labelClass}>

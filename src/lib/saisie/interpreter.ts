@@ -1,10 +1,13 @@
 import { appelerGemini } from "@/lib/gemini/appel";
 import { aujourdhuiParis, heureParis } from "@/lib/date/paris";
 import type { createAdminClient } from "@/lib/supabase/admin";
+import { rolesConnus } from "@/lib/carnet-adresses/contacts";
+import { trouverFilm } from "@/lib/films/trouver-tmdb";
+import { nettoyerEtiquettes } from "@/lib/wishlist/envies";
 import { construirePrompt, normaliserReponse, SCHEMA_SAISIE, type ElementSaisie } from "@/lib/saisie/compute";
 
 // Saisie en langage naturel : une phrase devient des éléments PROPOSÉS (tâche,
-// événement, note, courses). Rien n'est écrit ici (serveur uniquement).
+// événement, note, courses, wishlist, film, contact). Rien n'est écrit ici (serveur uniquement).
 
 const TIMEOUT_MS = 20_000;
 const MAX_ESSAIS = 2;
@@ -25,6 +28,13 @@ export function limiteSaisieAtteinte(maintenant: number = Date.now()): boolean {
 
 export type Interpretation = { ok: true; elements: ElementSaisie[] } | { ok: false; code: "quota" | "echec" };
 
+/** Cherche sur TMDB le titre d'un film ou d'une série, pour que la carte montre lequel sera ajouté. */
+async function completerFilm(e: ElementSaisie): Promise<ElementSaisie> {
+  if (e.type !== "film") return e;
+  const film = await trouverFilm(e.media, e.titre);
+  return film ? { ...e, film, media: film.media } : e;
+}
+
 /**
  * `moment` : quand la phrase a été tapée. « Demain » écrit hors ligne lundi reste
  * mardi, même analysé mercredi.
@@ -34,17 +44,21 @@ export async function interpreterPhrase(
   phrase: string,
   moment: Date
 ): Promise<Interpretation> {
-  const [listesRes, tagsRes] = await Promise.all([
+  const [listesRes, tagsRes, enviesRes, contactsRes] = await Promise.all([
     supabase.from("listes_taches").select("id, nom").order("ordre", { ascending: true }),
     supabase.from("tags").select("id, nom").order("nom", { ascending: true }),
+    supabase.from("wishlist_items").select("etiquettes"),
+    supabase.from("contacts").select("role").not("role", "is", null),
   ]);
   const contexte = {
     aujourdhui: aujourdhuiParis(moment),
     heure: heureParis(moment),
-    // Listes et tags ne sont qu'un confort : une erreur de lecture n'empêche pas la
+    // Listes, tags, étiquettes et rôles ne sont qu'un confort : une erreur de lecture n'empêche pas la
     // suggestion (la liste par défaut est choisie au classement).
     listes: listesRes.error ? [] : (listesRes.data ?? []),
     tags: tagsRes.error ? [] : (tagsRes.data ?? []),
+    etiquettes: enviesRes.error ? [] : nettoyerEtiquettes((enviesRes.data ?? []).flatMap((e) => e.etiquettes)),
+    roles: contactsRes.error ? [] : rolesConnus(contactsRes.data ?? []),
   };
   const prompt = construirePrompt(phrase, contexte);
 
@@ -62,7 +76,7 @@ export async function interpreterPhrase(
       continue;
     }
     const elements = normaliserReponse(resultat.brut, contexte);
-    if (elements !== null) return { ok: true, elements };
+    if (elements !== null) return { ok: true, elements: await Promise.all(elements.map(completerFilm)) };
     console.error("[saisie-naturelle] réponse inattendue");
   }
   return { ok: false, code: "echec" };

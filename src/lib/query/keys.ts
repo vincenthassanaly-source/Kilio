@@ -42,6 +42,8 @@ export const queryKeys = {
   // Films et séries ont chacun leurs recherches, fiches, liste, statuts, suggestions et genres ;
   // les plateformes et leur catalogue sont communs aux deux.
   filmsRecherche: (media: string, filtres: unknown) => ["films", "recherche", media, filtres] as const,
+  // Recherche par titre de la feuille « Classer » (accueil), sans filtres ni pagination.
+  filmsTitre: (media: string, requete: string) => ["films", "titre", media, requete] as const,
   filmsFiche: (media: string, id: number) => ["films", "fiche", media, id] as const,
   filmsListe: (media: string) => ["films", "liste", media] as const,
   filmsStatuts: (media: string) => ["films", "statuts", media] as const,

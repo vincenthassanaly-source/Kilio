@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { recupererLienVideoPartage, uploaderPhotosPartagees } from "@/app/actions/collections";
 import { creerDocumentsVrac } from "@/app/actions/documents";
 import { extraireLienVideoDuTexte } from "@/lib/collection/video";
+import { lienTextePartage, texteCaptureDepuisPartage } from "@/lib/partage/capture";
 import { texteTacheDepuisPartage } from "@/lib/partage/tache";
 
 // Cible du Web Share Target déclaré dans public/manifest.json : reçoit les
@@ -51,15 +52,23 @@ export async function POST(request: NextRequest) {
     url.searchParams.set("nb", String(Math.min(nb, 50)));
   }
 
+  const champ = (nom: string) => {
+    const v = formData.get(nom);
+    return typeof v === "string" ? v : undefined;
+  };
+  // Un partage sans fichier (texte ou lien) peut aller dans « À classer » ; avec
+  // une image, le texte seul perdrait l'image.
+  const sansFichier = recus.length === 0 && !url.searchParams.has("attente");
+  const texteCapture = sansFichier ? texteCaptureDepuisPartage({ title: champ("title"), text: champ("text"), url: champ("url") }) : "";
+  if (texteCapture) url.searchParams.set("partage", crypto.randomUUID());
+
   // Texte et lien partagés avec des images : proposés comme titre et notes si
   // l'utilisateur choisit « Nouvelle tâche » (pas pour un lien vidéo, réservé
   // aux collections).
   if (!lienVideo) {
-    const champ = (nom: string) => {
-      const v = formData.get(nom);
-      return typeof v === "string" ? v : undefined;
-    };
-    const { titre, notes } = texteTacheDepuisPartage({ text: champ("text"), url: champ("url"), title: champ("title") });
+    // Le titre d'une image partagée est souvent un nom de fichier : pas repris.
+    const title = sansFichier ? champ("title") : undefined;
+    const { titre, notes } = texteTacheDepuisPartage({ text: champ("text"), url: champ("url"), title });
     if (titre) url.searchParams.set("tache_titre", titre);
     if (notes) url.searchParams.set("tache_notes", notes);
   }
@@ -82,5 +91,6 @@ export async function POST(request: NextRequest) {
     url.searchParams.set("video_type", metadonnees.type);
   }
 
+  if (texteCapture) url.hash = lienTextePartage(texteCapture);
   return NextResponse.redirect(url, 303);
 }

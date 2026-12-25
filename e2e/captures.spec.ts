@@ -101,3 +101,75 @@ test("hors ligne : gardée sur le téléphone après fermeture, envoyée une seu
   await expect(page.getByRole("heading", { name: "À classer (1)" })).toBeVisible();
   expect(await ecritures("captures", "POST")).toHaveLength(1);
 });
+
+test("Wishlist et Carnet d'adresses : créés après validation, retirés par « Annuler »", async ({ page }) => {
+  await deposer(
+    "un casque à 80 € et Dr Martin dentiste 06 12 34 56 78",
+    [
+      { type: "wishlist", titre: "Casque", prix: "80", etiquettes: ["Tech"] },
+      { type: "contact", titre: "Dr Martin", role: "Dentiste", telephone: "06 12 34 56 78" },
+    ],
+    1
+  );
+  await page.goto("/");
+  await expect(page.getByText(/^80,00.€ · Tech$/)).toBeVisible();
+  for (const [titre, table, attendu] of [
+    ["Casque", "wishlist_items", { nom: "Casque", prix_estime: 80, etiquettes: ["Tech"] }],
+    ["Dr Martin", "contacts", { nom: "Dr Martin", role: "Dentiste", telephone: "06 12 34 56 78" }],
+  ] as const) {
+    expect(await ecritures(table, "POST")).toHaveLength(0);
+    await page.getByRole("button", { name: `Valider « ${titre} »` }).click();
+    await expect(page.getByRole("heading", { name: "À classer (1)" })).toBeVisible();
+    await expect.poll(() => ecritures(table, "POST")).toMatchObject([attendu]);
+    await page.getByRole("button", { name: /^Annuler le classement/ }).click();
+    await expect(page.getByRole("heading", { name: "À classer (2)" })).toBeVisible();
+    await expect.poll(() => ecritures(table, "DELETE")).toHaveLength(1);
+  }
+});
+
+test("film : la carte montre le titre trouvé ; déjà dans la liste, « Annuler » ne l'en retire pas", async ({ page }) => {
+  const dune = { type: "film", titre: "dune", media: "film", film: { id: 438631, media: "film", titre: "Dune", annee: 2021, affiche: null } };
+  await deposer("voir dune", [dune], 1);
+  await deposer("regarder dune", [dune], 3);
+  await page.goto("/");
+  await expect(page.getByText("Film · 2021")).toHaveCount(2);
+  await page.getByRole("button", { name: "Valider « Dune »" }).first().click();
+  await expect(page.getByText("Ajouté aux films à voir : « Dune »")).toBeVisible();
+  await page.getByRole("button", { name: "Valider « Dune »" }).click();
+  await expect(page.getByText("Déjà dans ta liste : « Dune »")).toBeVisible();
+  await page.getByRole("button", { name: /^Annuler le classement/ }).last().click();
+  await expect(page.getByRole("heading", { name: "À classer (1)" })).toBeVisible();
+  expect(await ecritures("films_watchlist", "DELETE")).toHaveLength(0);
+});
+
+test("partage Android d'un lien : « À classer » en tête, une seule capture même en revenant en arrière", async ({ page }) => {
+  await page.goto("/");
+  test.skip(!(await page.evaluate(() => navigator.onLine)), "Chromium se croit hors ligne (pile isolée).");
+  // Ce qu'Android envoie pour le `share_target` du manifeste.
+  const partager = () =>
+    page.evaluate(() => {
+      const f = Object.assign(document.createElement("form"), { method: "POST", action: "/collection/partage", enctype: "multipart/form-data" });
+      for (const [name, value] of [["title", "Un article"], ["text", "https://exemple.fr/article?a=1&b=2"]]) {
+        f.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
+      }
+      document.body.append(f);
+      f.submit();
+    });
+  await partager();
+  const aClasser = page.getByRole("button", { name: /^À classer/ });
+  await expect(aClasser).toBeEnabled();
+  await expect(page.locator("main button").first()).toHaveText(/^À classer/);
+  await expect(page.getByRole("button", { name: /^Ajouter une tâche/ })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("partage.png") });
+  const adresse = page.url();
+  await aClasser.click();
+  await expect(page.getByRole("heading", { name: "À classer (1)" })).toBeVisible();
+  await expect(page.getByText("https://exemple.fr/article?a=1&b=2")).toBeVisible();
+
+  await page.goto(adresse);
+  await aClasser.click();
+  await expect(page.getByRole("heading", { name: "À classer (1)" })).toBeVisible();
+  const envois = (await ecritures("captures", "POST")) as { id: string; texte: string }[];
+  expect(new Set(envois.map((c) => c.id)).size).toBe(1);
+  expect(envois[0].texte).toBe("Un article\nhttps://exemple.fr/article?a=1&b=2");
+});
