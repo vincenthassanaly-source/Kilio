@@ -12,6 +12,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => etat.client })
 import {
   createDocument,
   deleteDocument,
+  creerDocumentVracAvecId,
   deleteDocumentFichier,
   enregistrerApercuPdf,
   getDocument,
@@ -555,5 +556,28 @@ describe("getDocuments et getDocument", () => {
     brancher(() => ({ error: { message: "ko" } }));
     await expect(getDocument(ID)).rejects.toThrow("ko");
     await expect(getDocuments()).rejects.toThrow("ko");
+  });
+});
+
+describe("creerDocumentVracAvecId (photo d'une capture)", () => {
+  it("crée un document en vrac et son fichier, sous l'id donné", async () => {
+    const fake = brancher();
+    expect(await creerDocumentVracAvecId(ID, " Ordonnance ", await fichierImage())).toEqual({ ok: true });
+    expect(ecritures(fake.appels, "documents")[0].payload).toEqual({ id: ID, nom: "Ordonnance", en_vrac: true });
+    expect(ecritures(fake.appels, "document_fichiers")[0].payload).toMatchObject([{ id: ID, document_id: ID, ordre: 0 }]);
+  });
+
+  it("rejouée après une réponse perdue : rien de plus n'est écrit", async () => {
+    const fake = brancher((a) => (a.table === "document_fichiers" && a.action === "select" ? { data: [{ id: ID }] } : undefined));
+    expect(await creerDocumentVracAvecId(ID, "x", await fichierImage())).toEqual({ ok: true });
+    expect(ecritures(fake.appels, "documents")).toHaveLength(0);
+    expect(fake.stockage).toHaveLength(0);
+  });
+
+  it("base en panne : le fichier envoyé est retiré, l'échec est renvoyé", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fake = brancher((a) => (a.table === "documents" && a.action === "insert" ? { error: { message: "ko" } } : undefined));
+    expect((await creerDocumentVracAvecId(ID, "x", await fichierImage())).ok).toBe(false);
+    expect(fake.fichiers.size).toBe(0);
   });
 });

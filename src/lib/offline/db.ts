@@ -46,12 +46,18 @@ type VidageFeuilleLocale = {
   base_inconnue?: 1;
 };
 
+// Photos de l'accueil (« À classer ») que le serveur n'a pas encore reçues. Le
+// contenu en octets, pas en Blob : Safari perd parfois un Blob stocké. `erreur` :
+// refus définitif, la photo reste sur le téléphone.
+type CapturePhotoLocale = { id: string; contenu: ArrayBuffer; type: string; cree_le: string; erreur?: string };
+
 class OfflineDB extends Dexie {
   pending_actions!: Table<PendingAction, number>;
   cache_lecture!: Table<CacheLecture, string>;
   musculation_brouillon!: Table<MusculationBrouillon, string>;
   musculation_a_envoyer!: Table<MusculationAEnvoyer, string>;
   vidage_feuilles!: Table<VidageFeuilleLocale, string>;
+  captures_photos!: Table<CapturePhotoLocale, string>;
 
   constructor() {
     super("kilio-offline");
@@ -106,6 +112,14 @@ class OfflineDB extends Dexie {
       musculation_a_envoyer: "id, cree_le",
       vidage_feuilles: "jour",
       scanner_pages: null,
+    });
+    this.version(9).stores({
+      pending_actions: "++id, created_at",
+      cache_lecture: "cle",
+      musculation_brouillon: "cle",
+      musculation_a_envoyer: "id, cree_le",
+      vidage_feuilles: "jour",
+      captures_photos: "id",
     });
   }
 }

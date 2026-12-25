@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { elementManuel, type ElementSaisie } from "@/lib/saisie/compute";
 import type { Json, Tables } from "@/lib/supabase/types";
-import { aClasser, colonnesPropositions, creerPropositions, poserClassement, texteSource, versCapture, type Capture, type Classement } from "./compute";
+import {
+  aClasser,
+  colonnesPhotoGardee,
+  colonnesPropositions,
+  creerPropositions,
+  creerPropositionsPhoto,
+  elementDeDepart,
+  poserClassement,
+  texteSource,
+  versCapture,
+  type Capture,
+  type Classement,
+} from "./compute";
 import { DESTINATIONS } from "./destinations";
 import { resumeElement, titreElement } from "./resume";
 
@@ -18,6 +30,8 @@ function ligne(patch: Partial<Tables<"captures">> = {}): Tables<"captures"> {
     propositions: [],
     revision: 0,
     classee_le: null,
+    photo_path: null,
+    photo_gardee: null,
     created_at: "2026-12-25T10:00:00+00:00",
     ...patch,
   };
@@ -138,5 +152,48 @@ describe("affichage", () => {
   it("courses : nombre d'articles ajoutés", () => {
     const c = (ids: string[], reactives: string[]) => DESTINATIONS.courses.ajoute({ destination: "courses", ids, reactives });
     expect([c([], []), c(["a"], []), c(["a"], ["b"])]).toEqual(["Déjà dans Courses", "1 article ajouté à Courses", "2 articles ajoutés à Courses"]);
+  });
+});
+
+describe("photos", () => {
+  const photo = { url: null, gardee: null };
+  const gardee = { module: "documents" as const, id: id(1) };
+
+  it("colonnes absentes (migration pas appliquée) : une capture texte", () => {
+    const ancienne: Partial<Tables<"captures">> = ligne();
+    delete ancienne.photo_path;
+    delete ancienne.photo_gardee;
+    expect(versCapture(ancienne as Tables<"captures">)).toMatchObject({ texte: "dentiste jeudi et une idée", photo: null });
+  });
+
+  it("relit où la photo est gardée ; valeur illisible : pas gardée", () => {
+    const lue = (photo_gardee: Json) => versCapture(ligne({ photo_path: "x.jpg", photo_gardee })).photo;
+    expect(lue(gardee)).toEqual({ url: null, gardee });
+    expect(lue({ module: "collection", id: id(1), collectionId: id(2), nom: "Vacances" })?.gardee).toMatchObject({ nom: "Vacances" });
+    expect(lue({ module: "ailleurs", id: id(1) })).toEqual(photo);
+  });
+
+  it("rien à classer dessus : elle reste, sauf si elle est gardée", () => {
+    expect(colonnesPropositions([], "T", photo).classee_le).toBeNull();
+    expect(colonnesPropositions([], "T", { url: null, gardee }).classee_le).toBe("T");
+  });
+
+  it("gardée : close s'il ne reste rien à classer et que la lecture est finie", () => {
+    const c = (patch: Partial<Capture>): Capture => ({ id: id(1), texte: "Photo", creeLe: "", etat: "analysee", propositions: [], classee: false, photo, ...patch });
+    expect(colonnesPhotoGardee(c({}), gardee, "T")).toEqual({ photo_gardee: gardee, classee_le: "T" });
+    expect(colonnesPhotoGardee(c({}), null, "T").classee_le).toBeNull();
+    expect(colonnesPhotoGardee(c({ etat: "a_analyser" }), gardee, "T").classee_le).toBeNull();
+    expect(colonnesPhotoGardee(c({ propositions: [{ id: id(2), element: element(), classement: null }] }), gardee, "T").classee_le).toBeNull();
+  });
+
+  it("propositions : aucune si rien n'est lu, et une note n'est jamais vide", () => {
+    expect(creerPropositionsPhoto([], () => id(2))).toEqual([]);
+    expect(creerPropositionsPhoto([element({ type: "note", titre: "Code 1234" })], () => id(2))[0].element.notes).toBe("Code 1234");
+  });
+
+  it("classer à la main : la légende sert de départ, pas le mot « Photo »", () => {
+    expect(elementDeDepart({ texte: "Photo", photo }).titre).toBe("");
+    expect(elementDeDepart({ texte: "Affiche", photo }).titre).toBe("Affiche");
+    expect(elementDeDepart({ texte: "Photo" }).titre).toBe("Photo");
   });
 });

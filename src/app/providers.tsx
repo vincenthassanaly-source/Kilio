@@ -8,6 +8,7 @@ import { IndicateurConnexion } from "@/components/IndicateurConnexion";
 import { MasquageSaisie } from "@/components/MasquageSaisie";
 import { ToastHost } from "@/components/toast/ToastHost";
 import { MusculationSync } from "@/lib/musculation/MusculationSync";
+import { PhotosSync } from "@/lib/captures/PhotosSync";
 import { VidageSync } from "@/lib/vidage/VidageSync";
 import { useOnlineSync } from "@/lib/offline/useOnlineSync";
 
@@ -78,6 +79,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       {children}
       <MusculationSync />
       <VidageSync />
+      <PhotosSync />
       <ToastHost />
       <IndicateurConnexion />
       <MasquageSaisie />

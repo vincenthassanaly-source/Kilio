@@ -33,8 +33,9 @@ export type Repondre = (appel: Appel) => Reponse | undefined;
 /** Opération de stockage (`supabase.storage.from(bucket)…`). */
 type OperationStockage = {
   bucket: string;
-  action: "upload" | "remove";
-  /** `upload` : chemin du fichier. */
+  /** `download` et `list` passent par `repondreStockage` (pannes) sans être notés dans `stockage`. */
+  action: "upload" | "remove" | "download" | "list";
+  /** `upload`, `download` : chemin du fichier. */
   chemin?: string;
   /** `remove` : chemins supprimés. */
   chemins?: string[];
@@ -51,6 +52,8 @@ const MODIFICATEURS = new Set(["order", "limit", "range", "abortSignal", "return
 export function fauxSupabase(repondre: Repondre = () => undefined, repondreStockage: RepondreStockage = () => undefined) {
   const appels: Appel[] = [];
   const stockage: OperationStockage[] = [];
+  /** Contenu du stockage, clé `bucket/chemin`. */
+  const fichiers = new Map<string, { octets: unknown; modifieLe: string }>();
 
   function resoudre(appel: Appel): Reponse & { error: Reponse["error"] } {
     const r = repondre(appel) ?? {};
@@ -84,15 +87,31 @@ export function fauxSupabase(repondre: Repondre = () => undefined, repondreStock
   const client = {
     storage: {
       from: (bucket: string) => ({
-        upload: (chemin: string, _corps: unknown, options?: { contentType?: string }) => {
+        upload: (chemin: string, octets: unknown, options?: { contentType?: string }) => {
           const op: OperationStockage = { bucket, action: "upload", chemin, contentType: options?.contentType };
           stockage.push(op);
-          return Promise.resolve({ data: null, error: repondreStockage(op)?.error ?? null });
+          const error = repondreStockage(op)?.error ?? null;
+          if (!error) fichiers.set(`${bucket}/${chemin}`, { octets, modifieLe: new Date().toISOString() });
+          return Promise.resolve({ data: null, error });
+        },
+        download: (chemin: string) => {
+          const fichier = fichiers.get(`${bucket}/${chemin}`);
+          const error = repondreStockage({ bucket, action: "download", chemin })?.error ?? (fichier ? null : { message: "Object not found" });
+          return Promise.resolve({ data: error ? null : new Blob([fichier!.octets as BlobPart]), error });
+        },
+        list: () => {
+          const error = repondreStockage({ bucket, action: "list" })?.error ?? null;
+          const data = [...fichiers].flatMap(([cle, f]) =>
+            cle.startsWith(`${bucket}/`) ? [{ name: cle.slice(bucket.length + 1), updated_at: f.modifieLe, created_at: f.modifieLe }] : []
+          );
+          return Promise.resolve({ data: error ? null : data, error });
         },
         remove: (chemins: string[]) => {
           const op: OperationStockage = { bucket, action: "remove", chemins };
           stockage.push(op);
-          return Promise.resolve({ data: null, error: repondreStockage(op)?.error ?? null });
+          const error = repondreStockage(op)?.error ?? null;
+          if (!error) for (const c of chemins) fichiers.delete(`${bucket}/${c}`);
+          return Promise.resolve({ data: null, error });
         },
         createSignedUploadUrl: (chemin: string) =>
           Promise.resolve({
@@ -128,7 +147,7 @@ export function fauxSupabase(repondre: Repondre = () => undefined, repondreStock
     },
   };
 
-  return { client, appels, stockage };
+  return { client, appels, stockage, fichiers };
 }
 
 /** Appels d'écriture d'une table, pour des assertions lisibles. */

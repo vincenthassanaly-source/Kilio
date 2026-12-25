@@ -1,7 +1,7 @@
 import type { Appel, Reponse } from "./fake-supabase";
 import type { Tables, TablesInsert } from "@/lib/supabase/types";
 
-/** Table `captures` en mémoire pour `fauxSupabase` : filtres eq, neq, is ; `or` toujours vrai. */
+/** Table `captures` en mémoire pour `fauxSupabase` : filtres eq, neq, is, in, lt, not is ; `or` toujours vrai. */
 export function tableCaptures() {
   let lignes: Tables<"captures">[] = [];
   const correspond = (l: Tables<"captures">, filtres: unknown[][]) =>
@@ -9,6 +9,9 @@ export function tableCaptures() {
       const v = l[col as keyof Tables<"captures">];
       if (op === "eq" || op === "is") return v === valeur;
       if (op === "neq") return v !== valeur;
+      if (op === "in") return (valeur as unknown[]).includes(v);
+      if (op === "lt") return v !== null && Date.parse(String(v)) < Date.parse(String(valeur));
+      if (op === "not") return v !== null;
       return true;
     });
 
@@ -19,7 +22,7 @@ export function tableCaptures() {
     if (a.action === "upsert") {
       const nouvelle = a.payload as TablesInsert<"captures"> & { id: string; created_at: string };
       if (!lignes.some((l) => l.id === nouvelle.id)) {
-        lignes.push({ etat_analyse: "a_analyser", analyse_demandee_le: null, propositions: [], revision: 0, classee_le: null, ...nouvelle });
+        lignes.push({ etat_analyse: "a_analyser", analyse_demandee_le: null, propositions: [], revision: 0, classee_le: null, photo_path: null, photo_gardee: null, ...nouvelle });
       }
       return { data: null };
     }

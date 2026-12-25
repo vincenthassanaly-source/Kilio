@@ -9,11 +9,11 @@ Ce que Gemini renvoie pour un élément (un titre, un rangement, une réorganisa
 _Avoid_: Proposition, brouillon (réservé à la musculation)
 
 **Capture**:
-Une phrase tapée dans la barre « Ajoute… » de l'accueil, ou un texte ou un lien partagé depuis Android, gardée telle quelle (sur le téléphone, puis en base) avant d'être rangée. Elle porte une ou plusieurs Suggestions, une par chose trouvée dans la phrase ; sans Gemini, elle reste sans Suggestion et se classe à la main. Une capture n'expire jamais.
+Une phrase tapée ou une photo prise dans la barre « Ajoute… » de l'accueil, ou un texte ou un lien partagé depuis Android, gardée telle quelle (sur le téléphone, puis en base) avant d'être rangée. Elle porte une ou plusieurs Suggestions, une par chose trouvée dans la phrase ou sur la photo ; sans Gemini, elle reste sans Suggestion et se classe à la main. Une capture n'expire jamais.
 _Avoid_: Inbox, brouillon, note rapide (une note est un élément de Notes)
 
 **À classer**:
-Le bloc de l'accueil, sous la barre « Ajoute… », qui montre les captures pas encore rangées (masqué quand il est vide). « Valider » crée l'élément suggéré, « Changer » choisit une autre destination (Tâche, Événement, Note, Courses, Wishlist, Films et séries, Carnet d'adresses) ou corrige les champs. Juste après, « Annuler » retire l'élément créé et remet la capture dans À classer.
+Le bloc de l'accueil, sous la barre « Ajoute… », qui montre les captures pas encore rangées (masqué quand il est vide). « Valider » crée l'élément suggéré, « Changer » choisit une autre destination (Tâche, Événement, Note, Courses, Wishlist, Films et séries, Carnet d'adresses) ou corrige les champs. Juste après, « Annuler » retire l'élément créé et remet la capture dans À classer. La photo d'une capture n'est que de passage : « Garder la photo » en met une copie dans Documents (en vrac) ou dans une collection, sinon elle est effacée un jour après le classement.
 _Avoid_: Vrac (réservé à Documents), Inbox, À trier, « Déplacer » pour un élément déjà classé
 
 
