@@ -391,3 +391,26 @@ describe("Reglages : un défilement ne dérègle pas un curseur", () => {
     expect(actions.changerDecisions).toHaveBeenCalledWith("p1", { ...etat.decisions, joursStockCible: 60 });
   });
 });
+
+describe("Reglages : en mission", () => {
+  it("n'ouvre que les réglages prévus et compare l'effet au départ de la mission, pas au secteur", () => {
+    const depart = { ...etat.decisions, coefficientPrixNonRemboursable: 0.88 };
+    const d = { ...detail(0), etat: { ...etat, decisions: depart } };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Reglages detail={d} leviers={["coefficientPrixNonRemboursable"]} departMission={depart} onOuvrirLabos={vi.fn()} onExpliquer={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const curseur = screen.getByRole("slider");
+    const groupe = screen.getByRole("group", { name: "Prix de la vente libre" });
+    expect(within(groupe).getByText("Comme au départ de la mission.")).toBeInTheDocument();
+    expect(within(groupe).getByText("référence")).toBeInTheDocument();
+    expect(within(groupe).getByText(/^départ −12/)).toBeInTheDocument();
+
+    // Revenir au prix de référence : c'est le bon choix, son effet doit se voir (avant : « Au prix de référence. »).
+    fireEvent.change(curseur, { target: { value: "1" } });
+    return waitFor(() =>
+      expect(within(groupe).getByText(/^Sur 13 semaines, par rapport au départ : ≈.* de marge en plus, ≈.* de chiffre d'affaires en moins\.$/)).toBeInTheDocument(),
+    );
+  });
+});

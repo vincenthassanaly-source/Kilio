@@ -1,6 +1,7 @@
 // Formes de données échangées entre les actions serveur et les écrans du module
 // Officine. Module neutre (ni "use server" ni "use client").
 
+import type { EtatMission } from "./missions/progression";
 import type { Centimes } from "./argent";
 import type { Bilan, CompteDeResultat, LigneBalance, RatiosSurCa } from "./compta/etats";
 import type { Exercice } from "./compta/exercices";
@@ -24,6 +25,13 @@ export type PartieResume = {
   majLe: string;
 };
 
+export type AccueilOfficine = {
+  /** Les missions dans l'ordre, avec leur état. */
+  missions: EtatMission[];
+  /** Parties libres seulement, de la plus récente à la plus ancienne. */
+  parties: PartieResume[];
+};
+
 export type PointHistorique = {
   semaine: number;
   debut: string;
@@ -34,6 +42,8 @@ export type PointHistorique = {
   alertes?: string[];
   /** Jours d'ouverture de la semaine (moins de 6 : jour férié), pour signaler les semaines incomplètes. */
   joursOuvres?: number;
+  /** Part des demandes servies : l'objectif ou la condition de certaines missions. */
+  tauxDeService?: number;
 };
 
 export type PartieDetail = {

@@ -4,6 +4,10 @@ import { fauxSupabase, type Appel, type Repondre } from "@/test/fake-supabase";
 import { genererOfficine, pieceOuvertureReprise } from "@/lib/officine/scenarios/reprise";
 import { creerEtatInitial } from "@/lib/officine/moteur/etat";
 import { simulerSemaines } from "@/lib/officine/moteur/semaine";
+import { LABORATOIRES } from "@/lib/officine/moteur/fournisseurs";
+import { trouverMission } from "@/lib/officine/missions/definitions";
+import { preparerMission } from "@/lib/officine/missions/scenario";
+import type { EtatOfficine } from "@/lib/officine/moteur/etat";
 import { lignesPourBase } from "@/lib/officine/persistance";
 import { GRAINE_MAX, MESSAGE_GRAINE } from "@/lib/officine/format";
 
@@ -14,11 +18,12 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => etat.client })
 
 import {
   avancerPartie,
+  chargerAccueil,
   chargerPartie,
   changerDecisions,
   creerPartie,
+  demarrerMission,
   forkerPartie,
-  listerParties,
   lireComptabilite,
   negocier,
   renommerPartie,
@@ -110,11 +115,11 @@ describe("creerPartie", () => {
   });
 });
 
-describe("listerParties", () => {
+describe("chargerAccueil : parties libres", () => {
   it("renvoie les parties avec la date de leur prochaine semaine", async () => {
     brancher((a) => (a.table === "officine_parties" ? { data: [ligne(0), { ...ligne(3), id: ID2, parent_id: ID }] } : undefined));
-    const resultat = await listerParties();
-    expect(resultat.ok && resultat.data).toEqual([
+    const resultat = await chargerAccueil();
+    expect(resultat.ok && resultat.data.parties).toEqual([
       expect.objectContaining({ id: ID, semaine: 0, dateJeu: "2027-01-04", parentId: null, typologie: "urbain" }),
       expect.objectContaining({ id: ID2, semaine: 3, dateJeu: "2027-01-25", parentId: ID }),
     ]);
@@ -122,7 +127,7 @@ describe("listerParties", () => {
 
   it("échoue proprement sur une erreur de base", async () => {
     brancher(() => ({ error: { message: "x" } }));
-    expect(await listerParties()).toEqual({ ok: false, error: "Impossible de charger les parties. Réessaie." });
+    expect(await chargerAccueil()).toEqual({ ok: false, error: "Impossible de charger les parties. Réessaie." });
   });
 });
 
@@ -459,5 +464,189 @@ describe("revenirSemaine, forkerPartie, renommerPartie, supprimerPartie", () => 
     expect(await supprimerPartie(ID)).toEqual({ ok: true, data: undefined });
     expect(fake.appels.find((a) => a.action === "delete")!.filtres).toEqual([["eq", "id", ID]]);
     expect(await supprimerPartie("x")).toEqual({ ok: false, error: "Partie introuvable." });
+  });
+});
+
+/** Petite base en mémoire : parties, états et rapports, avec les fonctions SQL de création et d'avancée. */
+function baseEnMemoire() {
+  type Partie = ReturnType<typeof ligne>;
+  const parties: Partie[] = [];
+  const etats: { partie_id: string; semaine: number; etat: EtatOfficine }[] = [];
+  const rapports: { partie_id: string; semaine: number; rapport: unknown }[] = [];
+  let horloge = 0;
+  const maintenant = () => `2027-02-01T10:00:${String(horloge++).padStart(2, "0")}Z`;
+  const garde = (a: Appel, l: { partie_id?: string; id?: string; semaine: number }) =>
+    a.filtres.every(([op, col, val]) => {
+      const lu = (l as Record<string, unknown>)[col as string];
+      if (op === "eq") return lu === val;
+      if (op === "lte") return (lu as number) <= (val as number);
+      if (op === "in") return (val as unknown[]).includes(lu);
+      return true;
+    });
+  const rendre = (a: Appel, lignes: unknown[]) => ({ data: a.terminal ? (lignes[0] ?? null) : lignes });
+  const fake = brancher((a) => {
+    const args = a.payload as Record<string, never>;
+    if (a.table === "rpc:officine_creer_partie") {
+      const id = `33333333-3333-4333-8333-${String(parties.length + horloge).padStart(12, "0")}`;
+      parties.push({ ...ligne(0), id, nom: args.p_nom, date_debut: args.p_date_debut, updated_at: maintenant() });
+      etats.push({ partie_id: id, semaine: 0, etat: args.p_etat });
+      return { data: id };
+    }
+    if (a.table === "rpc:officine_avancer_semaine") {
+      const partie = parties.find((p) => p.id === args.p_partie)!;
+      partie.semaine++;
+      partie.updated_at = maintenant();
+      etats.push({ partie_id: partie.id, semaine: partie.semaine, etat: args.p_etat });
+      rapports.push({ partie_id: partie.id, semaine: partie.semaine, rapport: args.p_rapport });
+      return { data: partie.semaine };
+    }
+    if (a.table === "officine_parties" && a.action === "delete") {
+      for (const p of parties.filter((l) => garde(a, l))) parties.splice(parties.indexOf(p), 1);
+      return { data: null };
+    }
+    if (a.table === "officine_parties") return rendre(a, parties.filter((l) => garde(a, l)));
+    if (a.table === "officine_etats" && a.action === "update") {
+      for (const e of etats.filter((l) => garde(a, l))) e.etat = (a.payload as { etat: EtatOfficine }).etat;
+      return { data: [{ semaine: 0 }] };
+    }
+    if (a.table === "officine_etats") {
+      const marque = a.filtres.some(([op]) => op === "not");
+      return rendre(a, etats.filter((l) => garde(a, l) && (!marque || l.etat.mission)).map((l) => ({ ...l, mission: l.etat.mission ?? null })));
+    }
+    if (a.table === "officine_rapports") return rendre(a, rapports.filter((l) => garde(a, l)));
+    return undefined;
+  });
+  return { fake, parties, etats };
+}
+
+async function ouvrirMission(id: string, recommencer = false) {
+  const r = await demarrerMission(id, recommencer);
+  if (!r.ok) throw new Error(r.error);
+  return r.data.id;
+}
+async function missions() {
+  const r = await chargerAccueil();
+  if (!r.ok) throw new Error(r.error);
+  return r.data.missions;
+}
+/** Gagne la mission 1 et rend l'identifiant de la partie. */
+async function gagnerMarge(recommencer = false) {
+  const id = await ouvrirMission("marge", recommencer);
+  expect(await changerDecisions(id, { coefficientPrixNonRemboursable: 1 })).toMatchObject({ ok: true });
+  expect(await avancerPartie(id, 13)).toEqual({ ok: true, data: { semaine: 8 } });
+  return id;
+}
+
+describe("missions", () => {
+  it("ouvre la mission 1 sur son scénario, avec un bilan d'ouverture équilibré, sans la mêler aux parties libres", async () => {
+    const { fake } = baseEnMemoire();
+    await creerPartie({ nom: "Libre", typologie: "urbain", graine: 7 });
+    const id = await ouvrirMission("marge");
+    const args = rpcs(fake.appels, "officine_creer_partie")[1].payload as Record<string, unknown>;
+    expect(args).toMatchObject({ p_nom: "Mission 1 : Vendre plus, gagner moins", p_typologie: "urbain", p_date_debut: "2027-02-01" });
+    expect(args.p_etat).toEqual(preparerMission(trouverMission("marge")!).etat);
+    const lignes = args.p_ecritures as { debit_cts: number; credit_cts: number }[];
+    expect(lignes.reduce((s, l) => s + l.debit_cts - l.credit_cts, 0)).toBe(0);
+
+    const accueil = await chargerAccueil();
+    expect(accueil.ok && accueil.data.parties.map((p) => p.nom)).toEqual(["Libre"]);
+    expect((await missions())[0]).toMatchObject({ etat: "a_faire", enCours: { id, semaine: 0 } });
+  });
+
+  it("refuse une mission verrouillée, à venir ou inconnue", async () => {
+    const { parties } = baseEnMemoire();
+    expect(await demarrerMission("stock")).toEqual({ ok: false, error: "Réussis d'abord la mission 1." });
+    expect(await demarrerMission("labos")).toEqual({ ok: false, error: "Cette mission arrive bientôt." });
+    expect(await demarrerMission("x")).toEqual({ ok: false, error: "Mission introuvable." });
+    expect(parties).toHaveLength(0);
+  });
+
+  it("reprend la tentative en cours, et la remplace seulement si on recommence", async () => {
+    const { parties } = baseEnMemoire();
+    const premiere = await ouvrirMission("marge");
+    await avancerPartie(premiere, 2);
+    expect(await ouvrirMission("marge")).toBe(premiere);
+    const seconde = await ouvrirMission("marge", true);
+    expect(seconde).not.toBe(premiere);
+    expect(parties.map((p) => p.id)).toEqual([seconde]);
+  });
+
+  it("s'arrête à sa dernière semaine, enregistre le verdict et débloque la suivante", async () => {
+    const { etats } = baseEnMemoire();
+    const id = await gagnerMarge();
+    expect(etats.filter((e) => e.partie_id === id).at(-1)?.etat.mission).toEqual({ id: "marge", issue: "reussie" });
+    expect(etats.filter((e) => e.partie_id === id).slice(0, -1).every((e) => e.etat.mission?.issue === undefined)).toBe(true);
+    expect((await missions()).slice(0, 3).map((m) => m.etat)).toEqual(["reussie", "a_faire", "verrouillee"]);
+    // Terminée : ni semaine ni réglage de plus.
+    expect(await avancerPartie(id, 1)).toMatchObject({ ok: false, error: expect.stringContaining("terminée") });
+    expect(await changerDecisions(id, { coefficientPrixNonRemboursable: 1.1 })).toMatchObject({ ok: false, error: expect.stringContaining("terminée") });
+  });
+
+  it("jouée en plusieurs fois, la mission donne le même verdict que d'une traite", async () => {
+    baseEnMemoire();
+    const id = await ouvrirMission("marge");
+    await changerDecisions(id, { coefficientPrixNonRemboursable: 1 });
+    for (const n of [1, 4, 2, 4]) await avancerPartie(id, n);
+    expect((await missions())[0]).toMatchObject({ etat: "reussie", reussie: id });
+  });
+
+  it("ne rien faire perd la mission 1 : la suivante reste verrouillée", async () => {
+    baseEnMemoire();
+    await avancerPartie(await ouvrirMission("marge"), 8);
+    expect((await missions()).slice(0, 2)).toMatchObject([{ etat: "a_faire", ratee: true, enCours: null }, { etat: "verrouillee" }]);
+  });
+
+  it("à découvert, la mission 2 s'arrête la semaine même", async () => {
+    baseEnMemoire();
+    await gagnerMarge();
+    const id = await ouvrirMission("stock");
+    await changerDecisions(id, { joursStockCible: 90 });
+    expect(await avancerPartie(id, 10)).toEqual({ ok: true, data: { semaine: 8 } });
+    expect((await missions())[1]).toMatchObject({ etat: "a_faire", ratee: true });
+  });
+
+  it("rejouer puis échouer ne fait pas perdre la progression ; les tentatives s'effacent, sauf la réussite", async () => {
+    const { parties } = baseEnMemoire();
+    const reussie = await gagnerMarge();
+    await avancerPartie(await ouvrirMission("marge", true), 8);
+    const troisieme = await ouvrirMission("marge", true);
+    expect(parties.map((p) => p.id)).toEqual([reussie, troisieme]);
+    expect((await missions())[1].etat).toBe("a_faire");
+    // Une nouvelle réussite remplace l'ancienne à la tentative suivante.
+    await changerDecisions(troisieme, { coefficientPrixNonRemboursable: 1 });
+    await avancerPartie(troisieme, 8);
+    const quatrieme = await ouvrirMission("marge", true);
+    expect(parties.map((p) => p.id)).toEqual([troisieme, quatrieme]);
+    expect((await missions())[0]).toMatchObject({ etat: "reussie", reussie: troisieme });
+  });
+
+  it("n'ouvre que les réglages de la mission ; les autres, inchangés, ne gênent pas", async () => {
+    baseEnMemoire();
+    await gagnerMarge();
+    const id = await ouvrirMission("stock");
+    expect(await changerDecisions(id, { coefficientPrixNonRemboursable: 1.1 })).toMatchObject({ ok: false, error: expect.stringContaining("pas ouvert dans cette mission") });
+    const { decisions } = preparerMission(trouverMission("stock")!).etat;
+    expect(
+      await changerDecisions(id, {
+        joursStockCible: 44,
+        coefficientPrixNonRemboursable: decisions.coefficientPrixNonRemboursable,
+        partDirectGeneriques: decisions.partDirectGeneriques,
+      }),
+    ).toMatchObject({ ok: true, data: { joursStockCible: 44 } });
+    expect(await negocier(id, LABORATOIRES[0].id, 0.5, true)).toEqual({ ok: false, error: "On ne négocie pas dans cette mission." });
+  });
+
+  it("une partie de mission ne se supprime, ne se copie ni ne revient en arrière à la main", async () => {
+    const { parties } = baseEnMemoire();
+    const id = await gagnerMarge();
+    expect(await supprimerPartie(id)).toMatchObject({ ok: false });
+    expect(await forkerPartie(id)).toMatchObject({ ok: false });
+    expect(await revenirSemaine(id, 2)).toMatchObject({ ok: false });
+    expect(parties).toHaveLength(1);
+  });
+
+  it("si la lecture des missions échoue, l'accueil le dit au lieu de les montrer comme parties libres", async () => {
+    brancher((a) => (a.table === "officine_parties" ? { data: [ligne(0)] } : { error: { message: "x" } }));
+    expect(await chargerAccueil()).toEqual({ ok: false, error: "Impossible de charger les parties. Réessaie." });
   });
 });

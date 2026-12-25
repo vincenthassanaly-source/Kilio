@@ -92,7 +92,7 @@ export function GestionPartie({
     const resultat = await runAction(() => forkerPartie(partie.id, { nom: `${partie.nom} (copie)` }));
     // Le bouton reste verrouillé jusqu'à la navigation : un second tap créerait une seconde copie.
     if (!resultat.ok) return setOccupe(false);
-    void queryClient.invalidateQueries({ queryKey: queryKeys.officineParties });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.officineAccueil });
     apresFermeture(fermer, () => {
       setOccupe(false);
       router.push(`/officine/${resultat.data.id}`);
@@ -107,7 +107,7 @@ export function GestionPartie({
     // On quitte d'abord la partie, sans la relire : relue, elle afficherait « Partie introuvable » avant la liste.
     apresFermeture(fermer, () => {
       router.push("/officine");
-      void queryClient.invalidateQueries({ queryKey: queryKeys.officineParties });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.officineAccueil });
     });
   }
 

@@ -598,6 +598,15 @@ html[data-nav-direction="recule"]::view-transition-new(root) {
 .kl-in {
   animation: kl-in 320ms var(--ease-out) both;
 }
+/* Courbe du bilan d'une mission : le tracé du joueur se découvre de gauche à droite, une fois. */
+@keyframes kl-trace {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+.kl-trace {
+  animation: kl-trace 700ms var(--ease-out) both;
+}
 
 @media (prefers-reduced-motion: reduce) {
   /* Mouvement réduit = moins de déplacement, pas moins de retour : tout ce

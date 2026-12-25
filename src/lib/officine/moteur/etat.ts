@@ -49,6 +49,13 @@ export function validerDecisions(actuelles: Decisions, modifications: Partial<De
 /** Somme à encaisser ou à décaisser à partir d'une semaine de jeu. */
 export type Echeance = { semaine: number; compte: string; montant: Centimes };
 
+/** Marque d'une partie de mission guidée. Le moteur ne la lit pas : il la recopie d'une semaine à l'autre. */
+export type MarqueMission = {
+  id: string;
+  /** Verdict, écrit avec la dernière semaine de la mission ; absent tant qu'elle se joue. */
+  issue?: "reussie" | "ratee";
+};
+
 export type EtatOfficine = {
   version: 1;
   graine: number;
@@ -72,6 +79,8 @@ export type EtatOfficine = {
   decisions: Decisions;
   /** Laboratoires génériqueurs : relation, remise négociée, engagement. */
   fournisseurs: Record<string, EtatFournisseur>;
+  /** Présente seulement dans une partie de mission. */
+  mission?: MarqueMission;
 };
 
 /** Reporte une pièce sur les soldes des comptes (modifie `soldes`). */

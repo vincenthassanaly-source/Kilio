@@ -15,5 +15,6 @@ export async function generateMetadata({ params }: { params: Promise<{ partieId:
 // Shell serveur : la partie est chargée côté client via TanStack Query.
 export default async function PartiePage({ params }: { params: Promise<{ partieId: string }> }) {
   const { partieId } = await params;
-  return <PartieView partieId={partieId} />;
+  // Clé : rejouer une mission remplace la partie, l'écran repart de zéro (onglet, annonce).
+  return <PartieView key={partieId} partieId={partieId} />;
 }

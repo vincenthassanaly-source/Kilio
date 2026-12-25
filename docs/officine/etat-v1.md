@@ -16,6 +16,24 @@ Bilan de fin de jalon 8 (2026-11-30). Plan : `plan-v1.md`. Sources et chiffres :
 | 7 | Pédagogie | Débrief, indicateurs expliqués avec règle et source, glossaire, comparaison au secteur |
 | 8 | Durcissement | Audit du module, correctif de la relecture d'un état illisible, `PRODUCT.md`, `GLOSSARY.md`, `DESIGN.md`, ce fichier |
 
+## Refonte (décembre 2026)
+
+- **Étape 1** : trois onglets, chiffres en clair, explications dans une feuille.
+- **Étape 2** : missions guidées et accueil « missions d'abord ». Code dans `src/lib/officine/missions/` (définitions, scénario, évaluation, progression) et `src/app/(app)/officine/missions/`.
+- **Étape 3, à faire** : missions 4 à 6 (tiers payant, prix de la vente libre, remises des labos). Ajouter une mission = compléter son entrée dans `MISSIONS` et ses stratégies dans `missions.test.ts`.
+
+**Où est la progression.** Aucune table à part et aucune migration : l'état d'une partie de mission porte une marque (`etat.mission = { id, issue }`) que le moteur recopie sans la lire. Le verdict est écrit avec la dernière semaine. Une mission est réussie tant qu'une partie porte ce verdict : la dernière partie réussie de chaque mission n'est donc jamais supprimée. **Ne pas changer l'identifiant d'une mission** (`marge`, `stock`, `tresorerie`…) : il est enregistré.
+
+**Calibrage observé** (moteur du 2026-12-25 ; `missions.test.ts` échoue si une modification du moteur rend une mission ingagnable ou imperdable) :
+
+| Mission | But | Sans rien faire | Bon choix | Mauvais choix |
+|---|---|---|---|---|
+| 1 Marge | 95 000 € de marge en 8 semaines | 90 054 € | prix de référence : 99 452 € | −15 % : sous l'objectif ; achat direct seul : 92 300 € environ |
+| 2 Stock | 98 % de demandes servies à la semaine 10, jamais à découvert | 90,9 % | 44 jours : 99,5 %, 44 500 € en banque | 30 jours : 95,2 % ; 60 jours et plus : à découvert |
+| 3 Trésorerie | 100 000 € en banque à la semaine 10, 98 % de demandes servies | −5 000 € | 44 jours : 125 900 € | 60 jours : 69 400 € ; 25 jours : 96,1 % servies ; promotion −15 % : −11 900 € |
+
+**Ce que les missions apprennent et qui repose sur une hypothèse (N)** : l'élasticité de la vente libre (−1,5), sous laquelle monter les prix rapporte toujours, et la perte de 0,4 point de service par jour de stock sous 40. Chaque bilan le dit (« Ce que le jeu simplifie »). La mission 5 (« jusqu'où monter ») n'a pas de plafond naturel dans le moteur actuel : il faudra une élasticité qui se durcit avec l'écart de prix, ou un autre cadrage.
+
 ## Hypothèses non sourcées (niveau N) à faire relire par un expert
 
 - **Plan comptable** : inspiré du PCG, pas validé par un expert-comptable (comptes 609 pour les remises, 644/646 pour le titulaire, répartition 4111/4112 du tiers payant).

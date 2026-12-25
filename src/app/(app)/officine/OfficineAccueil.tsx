@@ -5,10 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { creerPartie, listerParties } from "@/app/actions/officine";
+import { chargerAccueil, creerPartie } from "@/app/actions/officine";
 import { ErrorInline } from "@/components/ErrorInline";
 import { Modal } from "@/components/Modal";
-import { Skeleton } from "@/components/skeletons/Skeleton";
 import { useBackClose } from "@/hooks/useBackClose";
 import { runAction } from "@/lib/actions/runAction";
 import { lireResultat } from "@/lib/films/lire";
@@ -19,10 +18,13 @@ import { isNetworkError } from "@/lib/network";
 import { TYPOLOGIES, TYPOLOGIES_ORDRE, type Typologie } from "@/lib/officine/scenarios/typologies";
 import { OPTIONS_LECTURE } from "@/lib/officine/optionsLecture";
 import { queryKeys } from "@/lib/query/keys";
-import { addCard, addCardIcon, addCardSousTitre, addCardTitre, card, emptyState, errorText, input, label, metaText, primaryButton } from "@/lib/ui";
+import { addCard, addCardIcon, addCardSousTitre, addCardTitre, card, errorText, input, label, metaText, primaryButton } from "@/lib/ui";
 import { BandeauActualisation } from "./BandeauActualisation";
 import { apresFermeture } from "./apresFermeture";
 import { CompteurNom, compteurVisible, LONGUEUR_MAX_NOM } from "./CompteurNom";
+import { Section } from "./editorial";
+import { Missions } from "./missions/Missions";
+import { SqueletteMissions } from "./missions/SqueletteMissions";
 
 // Ligne d'une partie dans le registre : un seul panneau posé, des filets entre les lignes (pas une carte par partie).
 // Retour au toucher en teinte (le panneau groupe plusieurs lignes : pas d'échelle) ; l'anneau de focus se replie à l'intérieur de la ligne.
@@ -152,62 +154,63 @@ function NouvellePartie({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Liste des parties et création d'une nouvelle. */
+/** Accueil du module : les missions d'abord, puis les parties libres et la création d'une nouvelle. */
 export function OfficineAccueil() {
   const [creation, setCreation] = useState(false);
   useBackClose(creation, () => setCreation(false));
   const { data, isPending, error, refetch } = useQuery({
-    queryKey: queryKeys.officineParties,
+    queryKey: queryKeys.officineAccueil,
     // Une erreur levée (réseau, réponse inattendue) devient un message français : seuls ceux de `fail()` s'affichent.
     queryFn: () =>
       lireResultat(
-        listerParties().catch((e: unknown) =>
+        chargerAccueil().catch((e: unknown) =>
           fail(isNetworkError(e) ? "Pas de connexion : les parties n'ont pas pu être chargées." : "Impossible de charger les parties. Réessaie."),
         ),
       ),
     ...OPTIONS_LECTURE,
   });
 
+  const parties = data?.parties ?? [];
   return (
-    <div className="flex flex-col gap-4">
-      <button type="button" className={addCard} onClick={() => setCreation(true)}>
-        <span className={addCardIcon}>
-          <PlusIcon size={18} />
-        </span>
-        <span className="flex flex-col items-start gap-[1px]">
-          <span className={addCardTitre}>Ajouter une partie</span>
-          <span className={addCardSousTitre}>Reprends une officine et pilote-la semaine après semaine</span>
-        </span>
-      </button>
-
+    <div className="flex flex-col gap-6">
       {error && data ? <BandeauActualisation reessayer={() => void refetch()} /> : null}
       {isPending ? (
-        <div className="flex flex-col gap-3" aria-hidden="true">
-          <Skeleton className="h-[100px] w-full rounded-card" />
-          <Skeleton className="h-[100px] w-full rounded-card" />
-        </div>
+        <SqueletteMissions />
       ) : !data ? (
         <ErrorInline niveau={2} message={error?.message ?? "Impossible de charger les parties. Réessaie."} retry={() => void refetch()} />
-      ) : data.length === 0 ? (
-        <p className={emptyState}>Aucune partie pour le moment. Ajoute-en une pour apprendre la gestion d&apos;une pharmacie.</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-card">
-          {data.map((p) => (
-            <li key={p.id}>
-              <Link href={`/officine/${p.id}`} className={LIGNE_PARTIE}>
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-body font-semibold text-ink">{p.nom}</span>
-                  <span className={metaText}>
-                    {TYPOLOGIES[p.typologie].libelle} · {avancementPartie(p.semaine)}
-                  </span>
-                  <span className={metaText}>Prochaine semaine : {dateLongue(p.dateJeu)}</span>
-                </span>
-                <ChevronIcon sens="droite" size={18} className="shrink-0 text-ink-3" />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <Missions etats={data.missions} />
       )}
+
+      <Section titre="Partie libre" filet={false}>
+        <button type="button" className={addCard} onClick={() => setCreation(true)}>
+          <span className={addCardIcon}>
+            <PlusIcon size={18} />
+          </span>
+          <span className="flex flex-col items-start gap-[1px]">
+            <span className={addCardTitre}>Ajouter une partie</span>
+            <span className={addCardSousTitre}>Reprends une officine et pilote-la sans objectif imposé</span>
+          </span>
+        </button>
+        {parties.length > 0 ? (
+          <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-card">
+            {parties.map((p) => (
+              <li key={p.id}>
+                <Link href={`/officine/${p.id}`} className={LIGNE_PARTIE}>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-body font-semibold text-ink">{p.nom}</span>
+                    <span className={metaText}>
+                      {TYPOLOGIES[p.typologie].libelle} · {avancementPartie(p.semaine)}
+                    </span>
+                    <span className={metaText}>Prochaine semaine : {dateLongue(p.dateJeu)}</span>
+                  </span>
+                  <ChevronIcon sens="droite" size={18} className="shrink-0 text-ink-3" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Section>
 
       <AnimatePresence>{creation ? <NouvellePartie onClose={() => setCreation(false)} /> : null}</AnimatePresence>
     </div>

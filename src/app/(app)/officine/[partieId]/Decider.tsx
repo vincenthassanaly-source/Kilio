@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 import type { PartieDetail } from "@/lib/officine/dto";
+import type { LevierMission } from "@/lib/officine/missions/definitions";
+import type { Decisions } from "@/lib/officine/moteur/etat";
 import type { CibleDecision } from "@/lib/officine/pedagogie/priorite";
 import { RYTHME_ONGLET } from "../editorial";
 import type { Expliquer } from "./FeuilleExplication";
@@ -26,6 +28,8 @@ export function Decider({
   enCours,
   avantJeu,
   vise,
+  leviers,
+  departMission,
   onExpliquer,
 }: {
   detail: PartieDetail;
@@ -33,6 +37,10 @@ export function Decider({
   avantJeu: AvantJeu;
   /** Endroit demandé (bouton de « Ma semaine », ancienne adresse des laboratoires) ; un nouvel objet à chaque demande. */
   vise: { vers: CibleDecision } | null;
+  /** Choix ouverts par la mission en cours ; tous sans elle. */
+  leviers?: readonly LevierMission[];
+  /** Réglages au début de la mission. */
+  departMission?: Decisions;
   onExpliquer: Expliquer;
 }) {
   useEffect(() => {
@@ -40,10 +48,12 @@ export function Decider({
   }, [vise]);
   return (
     <div className={RYTHME_ONGLET}>
-      <Reglages detail={detail} enCours={enCours} avantJeu={avantJeu} onOuvrirLabos={() => allerAuChoix("labos")} onExpliquer={onExpliquer} />
-      <div id="labos" tabIndex={-1} className={`${MARGE_SAUT} outline-none`}>
-        <Fournisseurs detail={detail} onVoirAchatDirect={() => allerAuChoix("partDirectGeneriques")} onExpliquer={onExpliquer} />
-      </div>
+      <Reglages detail={detail} enCours={enCours} avantJeu={avantJeu} leviers={leviers} departMission={departMission} onOuvrirLabos={() => allerAuChoix("labos")} onExpliquer={onExpliquer} />
+      {!leviers || leviers.includes("labos") ? (
+        <div id="labos" tabIndex={-1} className={`${MARGE_SAUT} outline-none`}>
+          <Fournisseurs detail={detail} onVoirAchatDirect={() => allerAuChoix("partDirectGeneriques")} onExpliquer={onExpliquer} />
+        </div>
+      ) : null}
     </div>
   );
 }

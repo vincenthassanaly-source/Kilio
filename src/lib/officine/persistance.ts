@@ -3,6 +3,7 @@
 // snake_case, montants en centimes), et lecture contrôlée de l'état JSON
 // relu depuis la base. Module neutre (ni "use server" ni "use client").
 
+import { lireMarque } from "./missions/progression";
 import type { Centimes } from "./argent";
 import type { Journal, Piece } from "./compta/ecritures";
 import type { EtatOfficine } from "./moteur/etat";
@@ -62,6 +63,7 @@ export function lireEtat(brut: unknown): EtatOfficine {
   if (!Array.isArray(brut.coutsRecents) || !brut.coutsRecents.every(estNombre)) throw illisible();
   if (!Array.isArray(brut.encaissements) || !Array.isArray(brut.decaissements)) throw illisible();
   if (!estObjet(brut.marche) || !estObjet(brut.profil) || !estObjet(brut.pret)) throw illisible();
+  if (brut.mission !== undefined && lireMarque(brut.mission) === null) throw illisible();
   // Parties créées avant le jalon 6 : laboratoires aux conditions de départ.
   if (brut.fournisseurs === undefined) {
     return { ...(brut as unknown as EtatOfficine), fournisseurs: fournisseursInitiaux((brut.decisions as { remiseGeneriques: number }).remiseGeneriques) };

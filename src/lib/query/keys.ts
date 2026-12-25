@@ -15,7 +15,7 @@ export const queryKeys = {
   courses: ["courses"] as const,
   // Module Officine : tout sous la racine `officine`, pour tout invalider après avoir joué une semaine.
   officine: ["officine"] as const,
-  officineParties: ["officine", "parties"] as const,
+  officineAccueil: ["officine", "accueil"] as const,
   officinePartie: (id: string) => ["officine", "partie", id] as const,
   officineCompta: (id: string) => ["officine", "compta", id] as const,
   habitudes: (date: string) => ["habitudes", date] as const,

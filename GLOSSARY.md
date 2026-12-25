@@ -25,6 +25,16 @@ Vocabulaire du module Officine. Les définitions complètes, les chiffres du jeu
 Une simulation d'officine : un type d'officine, une graine, une date de départ et l'état de gestion semaine par semaine. Une partie avance par semaine, peut revenir à une semaine passée et être copiée pour comparer deux stratégies. Même graine et mêmes décisions donnent toujours la même année.
 _Avoid_: Session, sauvegarde
 
+**Partie libre (Officine)**:
+Une partie sans objectif imposé, créée par le joueur. S'oppose à la partie de mission, préparée par le jeu.
+
+**Mission (Officine)**:
+Une officine préparée avec un problème déjà en place, un objectif chiffré à atteindre en quelques semaines et une notion de gestion à apprendre. Se réussit ou se rate, se rejoue, et débloque la suivante quand elle est réussie. Définitions dans `src/lib/officine/missions/definitions.ts`.
+_Avoid_: Niveau, défi, quête
+
+**Bilan de mission (Officine)**:
+L'écran de fin d'une mission : objectif atteint ou non, ce que les choix ont produit en euros par rapport à la même officine laissée « sans rien changer », et la règle à retenir. À ne pas confondre avec le bilan comptable (Livres).
+
 **Libellé simple et terme exact (Officine)**:
 Sur les écrans, un chiffre porte d'abord un libellé en mots simples, puis le terme du métier en petit : « Ce que tu as vendu » (chiffre d'affaires), « Ce que tu gagnes sur les ventes » (marge brute globale), « Ce qui reste après les charges courantes » (excédent brut d'exploitation), « Ce que tu as en banque » (trésorerie), « Ton stock d'avance » (couverture du stock), « Les demandes servies tout de suite » (taux de service), « Ce que les labos te remisent » (remise sur les génériques). Paires dans `src/lib/officine/pedagogie/enClair.ts`.
 
