@@ -5,7 +5,7 @@ import { genererOfficine, pieceOuvertureReprise } from "@/lib/officine/scenarios
 import { creerEtatInitial } from "@/lib/officine/moteur/etat";
 import { simulerSemaines } from "@/lib/officine/moteur/semaine";
 import { LABORATOIRES } from "@/lib/officine/moteur/fournisseurs";
-import { trouverMission } from "@/lib/officine/missions/definitions";
+import { MISSIONS, trouverMission } from "@/lib/officine/missions/definitions";
 import { preparerMission } from "@/lib/officine/missions/scenario";
 import type { EtatOfficine } from "@/lib/officine/moteur/etat";
 import { lignesPourBase } from "@/lib/officine/persistance";
@@ -553,10 +553,10 @@ describe("missions", () => {
     expect((await missions())[0]).toMatchObject({ etat: "a_faire", enCours: { id, semaine: 0 } });
   });
 
-  it("refuse une mission verrouillée, à venir ou inconnue", async () => {
+  it("refuse une mission verrouillée ou inconnue", async () => {
     const { parties } = baseEnMemoire();
     expect(await demarrerMission("stock")).toEqual({ ok: false, error: "Réussis d'abord la mission 1." });
-    expect(await demarrerMission("labos")).toEqual({ ok: false, error: "Cette mission arrive bientôt." });
+    expect(await demarrerMission("labos")).toEqual({ ok: false, error: "Réussis d'abord la mission 1." });
     expect(await demarrerMission("x")).toEqual({ ok: false, error: "Mission introuvable." });
     expect(parties).toHaveLength(0);
   });
@@ -634,6 +634,24 @@ describe("missions", () => {
       }),
     ).toMatchObject({ ok: true, data: { joursStockCible: 44 } });
     expect(await negocier(id, LABORATOIRES[0].id, 0.5, true)).toEqual({ ok: false, error: "On ne négocie pas dans cette mission." });
+  });
+
+  it("mission des labos : la négociation est ouverte, et une promesse non tenue fait perdre malgré la remise touchée", async () => {
+    const { parties, etats } = baseEnMemoire();
+    for (const { id, numero } of MISSIONS.slice(0, 5)) {
+      parties.push({ ...ligne(0), id: `reussie-${numero}`, nom: `Mission ${numero}` });
+      etats.push({ partie_id: `reussie-${numero}`, semaine: 0, etat: { mission: { id, issue: "reussie" } } as EtatOfficine });
+    }
+    const jouer = async (partDirectGeneriques: number) => {
+      const id = await ouvrirMission("labos", true);
+      await changerDecisions(id, { partDirectGeneriques });
+      for (const labo of LABORATOIRES) expect(await negocier(id, labo.id, 1, true)).toMatchObject({ ok: true, data: { appliquee: true } });
+      expect(await avancerPartie(id, 13)).toEqual({ ok: true, data: { semaine: 10 } });
+      return etats.filter((e) => e.partie_id === id).at(-1)!.etat.mission!.issue;
+    };
+    expect(await jouer(0.2)).toBe("ratee");
+    expect(await jouer(1)).toBe("reussie");
+    expect((await missions()).every((m) => m.etat === "reussie")).toBe(true);
   });
 
   it("une partie de mission ne se supprime, ne se copie ni ne revient en arrière à la main", async () => {

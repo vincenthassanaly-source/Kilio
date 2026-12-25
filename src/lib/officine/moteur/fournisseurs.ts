@@ -222,6 +222,11 @@ export function cumulerTropPercu(etat: EtatOfficine, assiette: number, date: Dat
   }
 }
 
+/** Remise perçue en trop depuis le dernier bilan, tous laboratoires confondus : elle sera refacturée au prochain. */
+export function remiseARendre(fournisseurs: Record<string, EtatFournisseur>): Centimes {
+  return Math.round(Object.values(fournisseurs).reduce((s, f) => s + (f.tropPercu ?? 0), 0));
+}
+
 export type Regularisation = { laboId: string; nom: string; montant: Centimes };
 
 /**

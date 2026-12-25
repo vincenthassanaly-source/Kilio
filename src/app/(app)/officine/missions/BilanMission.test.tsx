@@ -6,6 +6,7 @@ import { trouverMission } from "@/lib/officine/missions/definitions";
 import { evaluerMission, projeterMission } from "@/lib/officine/missions/evaluation";
 import { preparerMission } from "@/lib/officine/missions/scenario";
 import type { Decisions } from "@/lib/officine/moteur/etat";
+import { accepter, LABORATOIRES, proposer } from "@/lib/officine/moteur/fournisseurs";
 import { simulerSemaines } from "@/lib/officine/moteur/semaine";
 import { BilanMission } from "./BilanMission";
 import { ObjectifMission } from "./ObjectifMission";
@@ -24,7 +25,7 @@ function jouee(id: string, choix: Partial<Decisions>, semaines: number) {
     dernierRapport: rapports.at(-1) ?? null,
     historique,
   } as PartieDetail;
-  return { mission, detail, avancement: evaluerMission(mission, historique), projection: projeterMission(mission, historique, etat) };
+  return { mission, detail, avancement: evaluerMission(mission, historique, etat), projection: projeterMission(mission, historique, etat) };
 }
 const bilan = (...args: Parameters<typeof jouee>) => {
   const { mission, detail, avancement } = jouee(...args);
@@ -60,6 +61,43 @@ describe("BilanMission", () => {
     const { container } = render(<BilanMission {...bilan("stock", { joursStockCible: 90 }, 8)} reussie={false} onExpliquer={vi.fn()} />);
     expect(texte(container)).toContain("Ton compte est passé à découvert en semaine 8.");
     expect(texte(container)).not.toContain("Il manquait");
+  });
+});
+
+describe("factures rejetées (mission du tiers payant)", () => {
+  it("le bilan dit l'argent encore bloqué, plus gros que ce qui manquait", () => {
+    const { mission, detail, avancement } = bilan("tiers-payant", {}, 10);
+    const { container } = render(<BilanMission mission={mission} detail={detail} avancement={avancement} reussie={false} onExpliquer={vi.fn()} />);
+    expect(texte(container)).toMatch(/Il manquait 19 \d{3} €\. Des factures rejetées bloquent encore \d\d \d{3} €\./);
+    expect(avancement.bloque).toBeGreaterThan(mission.definition.objectif.seuil - avancement.valeur!);
+  });
+});
+
+describe("promesse non tenue (mission des labos)", () => {
+  /** Tout promis aux trois laboratoires, sans relever la part d'achat direct. */
+  function promise(semaines: number) {
+    const mission = trouverMission("labos")!;
+    let depart = preparerMission(mission).etat;
+    for (const labo of LABORATOIRES) depart = accepter(depart, proposer(depart, labo.id, 1, depart.dateDebut));
+    const { etat, rapports } = simulerSemaines(depart, semaines);
+    const historique = rapports.map((r, i) => ({ ...r, semaine: i + 1 }));
+    return { mission, detail: { etat, historique } as unknown as PartieDetail, avancement: evaluerMission(mission, historique, etat), projection: projeterMission(mission, historique, etat) };
+  }
+
+  it("en cours, l'objectif dit la remise à rendre ; tenue, il n'en parle pas", () => {
+    const { mission, avancement, projection } = promise(4);
+    const { container, unmount } = render(<ObjectifMission mission={mission} avancement={avancement} projection={projection} onDecider={vi.fn()} />);
+    expect(texte(container)).toMatch(/\d € de remise à rendre, déjà retirés de ta marge/);
+    unmount();
+    const tenue = jouee("labos", { partDirectGeneriques: 1 }, 4);
+    const vue = render(<ObjectifMission mission={tenue.mission} avancement={tenue.avancement} projection={tenue.projection} onDecider={vi.fn()} />);
+    expect(texte(vue.container)).not.toContain("remise à rendre");
+  });
+
+  it("au bilan, elle explique l'échec", () => {
+    const { mission, detail, avancement } = promise(10);
+    const { container } = render(<BilanMission mission={mission} detail={detail} avancement={avancement} reussie={false} onExpliquer={vi.fn()} />);
+    expect(texte(container)).toMatch(/Il manquait 3 ?\d{3} €\. Promesse non tenue : 3 ?\d{3} € de remise à rendre/);
   });
 });
 

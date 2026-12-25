@@ -18,7 +18,7 @@ import { lireResultat } from "@/lib/films/lire";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { isNetworkError } from "@/lib/network";
 import { avancementPartie, dateLongue, retourVers } from "@/lib/officine/format";
-import { MISSIONS, missionJouable, trouverMission } from "@/lib/officine/missions/definitions";
+import { MISSIONS, trouverMission } from "@/lib/officine/missions/definitions";
 import { evaluerMission, projeterMission } from "@/lib/officine/missions/evaluation";
 import { preparerMission } from "@/lib/officine/missions/scenario";
 import type { CibleDecision } from "@/lib/officine/pedagogie/priorite";
@@ -296,9 +296,9 @@ export function PartieView({ partieId }: { partieId: string }) {
   }
 
   const { partie } = data;
-  const avancement = mission && evaluerMission(mission, data.historique);
+  const avancement = mission && evaluerMission(mission, data.historique, data.etat);
   const issue = mission ? data.etat.mission?.issue : undefined;
-  const suivante = mission && issue === "reussie" ? MISSIONS.filter(missionJouable).find((m) => m.numero > mission.numero) : undefined;
+  const suivante = mission && issue === "reussie" ? MISSIONS.find((m) => m.numero > mission.numero) : undefined;
   const restantes = mission ? mission.definition.duree - partie.semaine : Infinity;
   const occupe = enCours || ouverture;
   // Ancienne adresse d'un onglet que la mission n'a pas : « Ma semaine ».

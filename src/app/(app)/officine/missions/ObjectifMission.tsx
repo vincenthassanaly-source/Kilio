@@ -1,8 +1,8 @@
 import { AlerteIcon, CheckIcon } from "@/components/icons";
 import { eurosEntiers, insecables } from "@/lib/officine/format";
-import type { MissionJouable } from "@/lib/officine/missions/definitions";
+import type { Mission } from "@/lib/officine/missions/definitions";
 import type { AvancementMission } from "@/lib/officine/missions/evaluation";
-import { direBut, direCondition, ecrireMesure, NOM_MESURE } from "@/lib/officine/missions/textes";
+import { direBut, direCondition, direRemiseARendre, ecrireMesure, NOM_MESURE } from "@/lib/officine/missions/textes";
 import { metaText, secondaryButton } from "@/lib/ui";
 import { TITRE_SECTION } from "../editorial";
 import { JaugeObjectif } from "./JaugeObjectif";
@@ -14,7 +14,7 @@ export function ObjectifMission({
   projection,
   onDecider,
 }: {
-  mission: MissionJouable;
+  mission: Mission;
   avancement: AvancementMission;
   /** Marge en fin de mission avec les réglages actuels (`projeterMission`) ; null quand la mission ne la donne pas. */
   projection: number | null;
@@ -47,6 +47,12 @@ export function ObjectifMission({
           <p className={metaText}>
             {/* Arrondi vers le bas : jamais « 95 000 € » annoncés quand il en manquera. */}
             Avec tes réglages actuels : environ {eurosEntiers(Math.floor(projection / 100000) * 100000)} en semaine {definition.duree}.
+          </p>
+        ) : null}
+        {avancement.aRendre > 0 ? (
+          <p className="flex items-start gap-1.5 text-small tabular-nums text-warning">
+            <AlerteIcon size={16} className="mt-px shrink-0" />
+            {insecables(direRemiseARendre(avancement.aRendre))}
           </p>
         ) : null}
         {condition ? (

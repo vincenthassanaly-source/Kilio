@@ -8,7 +8,7 @@ import { genererOfficine, pieceOuvertureReprise } from "../scenarios/reprise";
 import { profilEconomique } from "../scenarios/profil";
 import { TYPOLOGIES, TYPOLOGIES_ORDRE } from "../scenarios/typologies";
 import { creerEtatInitial, validerDecisions, type EtatOfficine } from "./etat";
-import { avancerSemaine, simulerSemaines } from "./semaine";
+import { avancerSemaine, simulerSemaines, volumeVenteLibre } from "./semaine";
 
 const DATE = "2027-01-04";
 
@@ -162,6 +162,26 @@ describe("décisions du joueur", () => {
     const taux = (r: typeof base) => r.rapports.reduce((s, x) => s + x.margeCommerciale, 0) / r.rapports.reduce((s, x) => s + x.chiffreAffaires, 0);
     expect(libre(cher)).toBeLessThan(libre(base));
     expect(taux(cher)).toBeGreaterThan(taux(base));
+  });
+
+  it.each(TYPOLOGIES_ORDRE)("le prix de la vente libre a un sommet au-dessus de la référence, puis la marge baisse (%s)", (typologie) => {
+    const etat = creerEtatInitial(genererOfficine({ typologie, graine: 9, dateOuverture: "2027-01-04" }));
+    const marge = (coefficientPrixNonRemboursable: number) =>
+      simulerSemaines({ ...etat, decisions: validerDecisions(etat.decisions, { coefficientPrixNonRemboursable }) }, 13).rapports.reduce((s, r) => s + r.margeBruteGlobale, 0);
+    const prix = Array.from({ length: 41 }, (_, i) => Math.round((0.85 + i / 100) * 100) / 100);
+    const marges = prix.map(marge);
+    const sommet = prix[marges.indexOf(Math.max(...marges))];
+    expect(sommet).toBeGreaterThanOrEqual(1.05);
+    expect(sommet).toBeLessThanOrEqual(1.15);
+    // Un seul sommet : la marge monte jusqu'à lui, puis descend, et le prix le plus haut rapporte moins que la référence.
+    prix.slice(1).forEach((p, i) => expect(Math.sign(marges[i + 1] - marges[i]), `${p}`).toBe(p <= sommet ? 1 : -1));
+    expect(marge(1.25)).toBeLessThan(marge(1));
+  });
+
+  it("les départs de clients : inchangés jusqu'au prix de référence, sans saut au passage, toujours plus nombreux ensuite", () => {
+    for (const c of [0.85, 0.88, 0.95, 1]) expect(volumeVenteLibre(c)).toBeCloseTo(c ** -1.5, 12);
+    expect(volumeVenteLibre(1.0001)).toBeCloseTo(1, 3);
+    for (let c = 0.86; c <= 1.25; c += 0.01) expect(volumeVenteLibre(c)).toBeLessThan(volumeVenteLibre(c - 0.01));
   });
 
   it("acheter plus de génériques en direct augmente la marge, sans changer le chiffre d'affaires", () => {

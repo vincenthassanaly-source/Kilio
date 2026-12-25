@@ -91,7 +91,7 @@ const REGLAGES: Reglage[] = [
     cle: "coefficientPrixNonRemboursable",
     titre: "Prix de la vente libre",
     sousTitre: "Plus cher : plus de marge par boîte, mais moins de boîtes vendues.",
-    aide: "Les médicaments non remboursables et la parapharmacie sont à prix libre : monter augmente la marge, mais fait baisser les volumes. Les prix des médicaments remboursables, eux, sont fixés par l'État.",
+    aide: "Les médicaments non remboursables et la parapharmacie sont à prix libre. Monter rapporte plus par boîte, mais des clients partent. Au-delà d'un certain prix, ceux qui partent coûtent plus que ce que rapporte la hausse : c'est une hypothèse du jeu. Les prix des médicaments remboursables, eux, sont fixés par l'État.",
     notions: ["mbg", "mdl"],
     pas: 0.01,
     affichage: (v) => (ecartPrix(v) === 0 ? "prix de référence" : `${signe(ecartPrix(v))}${Math.abs(ecartPrix(v))}${INSECABLE}%`),

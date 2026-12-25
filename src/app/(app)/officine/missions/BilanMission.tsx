@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { AlerteIcon, CheckIcon } from "@/components/icons";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { eurosEntiers, insecables } from "@/lib/officine/format";
-import type { EcartMission, MissionJouable } from "@/lib/officine/missions/definitions";
+import type { EcartMission, Mission } from "@/lib/officine/missions/definitions";
 import { bilanMission, type AvancementMission } from "@/lib/officine/missions/evaluation";
 import { direBut, direEchec, ecrireMesure, NOM_MESURE } from "@/lib/officine/missions/textes";
 import { trouverTerme } from "@/lib/officine/pedagogie/glossaire";
@@ -31,7 +31,7 @@ export function BilanMission({
   reussie,
   onExpliquer,
 }: {
-  mission: MissionJouable;
+  mission: Mission;
   detail: PartieDetail;
   avancement: AvancementMission;
   /** Verdict enregistré avec la partie : il fait foi, même si un seuil change un jour. */

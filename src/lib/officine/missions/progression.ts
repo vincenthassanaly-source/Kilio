@@ -3,14 +3,14 @@
 // supprimée (`demarrerMission`, `supprimerPartie`). Module neutre (ni "use server" ni "use client").
 
 import type { MarqueMission } from "../moteur/etat";
-import { MISSIONS, missionJouable } from "./definitions";
+import { MISSIONS } from "./definitions";
 
 /** Une partie de mission enregistrée. */
 export type PartieDeMission = { id: string; semaine: number; majLe: string; mission: MarqueMission };
 
 export type EtatMission = {
   id: string;
-  etat: "reussie" | "a_faire" | "verrouillee" | "bientot";
+  etat: "reussie" | "a_faire" | "verrouillee";
   /** Tentative commencée et pas finie. */
   enCours: { id: string; semaine: number } | null;
   /** Partie réussie la plus récente : son bilan se relit. */
@@ -34,7 +34,7 @@ export function progression(parties: readonly PartieDeMission[]): EtatMission[] 
     const siennes = recentes.filter((p) => p.mission.id === m.id);
     const reussie = siennes.find((p) => p.mission.issue === "reussie") ?? null;
     const enCours = siennes.find((p) => p.mission.issue === undefined) ?? null;
-    const etat = !missionJouable(m) ? "bientot" : reussie ? "reussie" : ouverte ? "a_faire" : "verrouillee";
+    const etat = reussie ? "reussie" : ouverte ? "a_faire" : "verrouillee";
     // Déblocage dans l'ordre : la suivante attend que celle-ci soit réussie.
     ouverte = ouverte && reussie !== null;
     return {
@@ -47,5 +47,5 @@ export function progression(parties: readonly PartieDeMission[]): EtatMission[] 
   });
 }
 
-/** Mission à proposer en grand : la première à faire ; null quand toutes les missions jouables sont réussies. */
+/** Mission à proposer en grand : la première à faire ; null quand toutes les missions sont réussies. */
 export const prochaineMission = (missions: readonly EtatMission[]): EtatMission | null => missions.find((m) => m.etat === "a_faire") ?? null;

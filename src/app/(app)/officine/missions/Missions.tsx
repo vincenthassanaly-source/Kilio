@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { CheckIcon, ChevronIcon } from "@/components/icons";
 import { insecables } from "@/lib/officine/format";
-import { MISSIONS, missionJouable, trouverMission } from "@/lib/officine/missions/definitions";
+import { MISSIONS, trouverMission } from "@/lib/officine/missions/definitions";
 import { prochaineMission, type EtatMission } from "@/lib/officine/missions/progression";
 import { ecrireSeuil } from "@/lib/officine/missions/textes";
 import { card, metaText, primaryButton } from "@/lib/ui";
@@ -15,7 +15,7 @@ const LIGNE = "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left";
 // Retour au toucher en teinte, comme le registre des parties (le panneau groupe plusieurs lignes : pas d'échelle).
 const LIGNE_ACTIVE = `${LIGNE} transition-colors duration-150 hover:bg-surface-alt active:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kcal`;
 
-const LIBELLES = { reussie: "Réussie", a_faire: "À faire", verrouillee: "Verrouillée", bientot: "Bientôt" } as const;
+const LIBELLES = { reussie: "Réussie", a_faire: "À faire", verrouillee: "Verrouillée" } as const;
 
 /** La mission à jouer maintenant, en grand. */
 function MissionDuMoment({ etat, occupe, onOuvrir }: { etat: EtatMission; occupe: boolean; onOuvrir: () => void }) {
@@ -59,9 +59,9 @@ export function Missions({ etats }: { etats: readonly EtatMission[] }) {
       ) : (
         <section aria-labelledby="mission-du-moment" className={`${card} flex flex-col gap-1.5`}>
           <h2 id="mission-du-moment" className="text-heading font-semibold tracking-[-0.02em] text-ink text-balance">
-            {reussies} missions réussies
+            Les {reussies} missions sont réussies
           </h2>
-          <p className="text-body text-ink-2 text-pretty">Les suivantes arrivent bientôt. D&apos;ici là, relis un bilan, rejoue une mission, ou pilote une partie libre.</p>
+          <p className="text-body text-ink-2 text-pretty">À toi de jouer sans filet : pilote une partie libre. Tu peux aussi relire un bilan ou rejouer une mission.</p>
         </section>
       )}
 
@@ -85,7 +85,7 @@ export function Missions({ etats }: { etats: readonly EtatMission[] }) {
                   <span className={`text-body font-semibold ${ouverte ? "text-ink" : "text-ink-2"}`}>{mission.titre}</span>
                   <span className={metaText}>{mission.notion}</span>
                 </span>
-                <span className={`${metaText} shrink-0`}>{e.enCours?.semaine ? `Semaine ${e.enCours.semaine} sur ${missionJouable(mission) ? mission.definition.duree : 0}` : LIBELLES[e.etat]}</span>
+                <span className={`${metaText} shrink-0`}>{e.enCours?.semaine ? `Semaine ${e.enCours.semaine} sur ${mission.definition.duree}` : LIBELLES[e.etat]}</span>
                 {ouverte ? <ChevronIcon sens="droite" size={18} className="shrink-0 text-ink-3" /> : null}
               </>
             );

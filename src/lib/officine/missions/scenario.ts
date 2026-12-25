@@ -3,13 +3,14 @@
 // Pur et déterministe. Module neutre (ni "use server" ni "use client").
 
 import { creerEtatInitial, validerDecisions, type EtatOfficine } from "../moteur/etat";
+import { fournisseursInitiaux, remiseMoyenne } from "../moteur/fournisseurs";
 import { genererOfficine, type OfficineReprise } from "../scenarios/reprise";
-import type { MissionJouable } from "./definitions";
+import type { Mission } from "./definitions";
 
 /** Même TVA moyenne que les dettes fournisseurs d'une reprise (`reprise.ts`). */
 const TVA_MOYENNE = 0.03;
 
-export function preparerMission(mission: MissionJouable): { officine: OfficineReprise; etat: EtatOfficine } {
+export function preparerMission(mission: Mission): { officine: OfficineReprise; etat: EtatOfficine } {
   const { scenario } = mission.definition;
   const { typologie, graine, dateOuverture, chiffreAffaires } = scenario;
   const reprise = genererOfficine({ typologie, graine, dateOuverture, chiffreAffaires });
@@ -27,5 +28,9 @@ export function preparerMission(mission: MissionJouable): { officine: OfficineRe
   const officine: OfficineReprise = { ...reprise, acquisition, soldesOuverture: { ...soldes, "101": -sansApport } };
 
   const etat = creerEtatInitial(officine);
+  if (scenario.remiseGeneriques !== undefined) {
+    etat.fournisseurs = fournisseursInitiaux(scenario.remiseGeneriques);
+    etat.decisions.remiseGeneriques = remiseMoyenne(etat.fournisseurs);
+  }
   return { officine, etat: { ...etat, decisions: validerDecisions(etat.decisions, scenario.decisions ?? {}), mission: { id: mission.id } } };
 }
