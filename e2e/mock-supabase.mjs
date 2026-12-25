@@ -234,33 +234,7 @@ fixtures.collection_items = [];
 // Module Musculation : catalogue, routines et neuf semaines de séances (voir sport-fixtures.mjs).
 Object.assign(fixtures, fixturesSport);
 
-// Module Opinions : deux partis (dont un avec programme et propositions) et trois
-// idées, pour rendre les onglets Idées, Partis et Profil. Une huile essentielle
-// pour la fiche et le filtre.
-const sansScores = { score_economique: null, score_societal: null, score_autorite: null, score_ecologie: null, score_identite: null };
-fixtures.opinions_partis = [
-  { id: uuid(1101), nom: "Parti e2e", sigle: "PE", couleur: "bleu", created_at: ts, updated_at: ts },
-  { id: uuid(1102), nom: "Mouvement sans programme", sigle: "", couleur: "rose", created_at: ts, updated_at: ts },
-];
-fixtures.opinions_programmes = [
-  { id: uuid(1111), parti_id: uuid(1101), echeance: "Présidentielle 2027", date_programme: "2026-11-02", created_at: ts },
-];
-const proposition = (n, theme, position, scores) => ({
-  id: uuid(1120 + n), programme_id: uuid(1111), position, theme, termes: [], explication_concret: null, explication_pour: null,
-  explication_contre: null, lu: false, favori: false, ...sansScores, ...scores, created_at: ts, updated_at: ts,
-});
-fixtures.opinions_propositions = [
-  proposition(1, "economie", "Baisser l'impôt sur les sociétés.", { score_economique: 2 }),
-  proposition(2, "economie", "Plafonner les loyers dans les grandes villes.", { score_economique: -1 }),
-];
-const idee = (n, statut, theme, position, scores) => ({
-  id: uuid(1140 + n), statut, theme, position, conviction: "plutot", arguments_pour: "", arguments_contre: "", source: "",
-  proposition_id: null, ...sansScores, ...scores, created_at: ts, updated_at: ts,
-});
-fixtures.opinions_idees = [
-  idee(1, "validee", "economie", "Taxer moins le travail.", { score_economique: 1 }),
-  idee(2, "brouillon", null, "Une idée à compléter.", {}),
-];
+// Une huile essentielle pour la fiche et le filtre.
 fixtures.pharma_he_huiles = [
   {
     id: uuid(1161), nom_fr: "Lavande vraie", nom_latin: "Lavandula angustifolia", famille: "Lamiacées", partie_distillee: null, chemotype: null,
@@ -334,12 +308,6 @@ const RELATIONS = {
     note_items: (r) => (fixtures.note_items ?? []).filter((i) => i.note_id === r.id).sort((a, b) => a.position - b.position),
     notes_tags: (r) =>
       (fixtures.notes_tags ?? []).filter((nt) => nt.note_id === r.id).map((nt) => ({ tag: pick("tags", nt.tag_id) })),
-  },
-  opinions_partis: {
-    opinions_programmes: (r) =>
-      (fixtures.opinions_programmes ?? [])
-        .filter((p) => p.parti_id === r.id)
-        .map((p) => ({ ...p, opinions_propositions: (fixtures.opinions_propositions ?? []).filter((x) => x.programme_id === p.id) })),
   },
   documents: {
     document_fichiers: (r) =>
@@ -506,8 +474,6 @@ function decouperConditions(texte) {
 // Valeurs par défaut des colonnes (DEFAULT en base) que l'app n'envoie pas à la
 // création : sans elles, une ligne créée pendant un test disparaît des lectures filtrées.
 const DEFAUTS = {
-  opinions_idees: { statut: "brouillon", conviction: "plutot", arguments_pour: "", arguments_contre: "", source: "", theme: null, proposition_id: null },
-  opinions_propositions: { termes: [], lu: false, favori: false },
   habitudes: { actif: true, archivee_le: null },
   courses_items: { coche: false, termine_le: null },
   menus_repas: { mange: false, journal_repas_id: null },

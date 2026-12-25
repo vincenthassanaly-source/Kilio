@@ -1,20 +1,12 @@
 # Kilio
 
-Application personnelle de Vincent : collection, documents, notes, agenda, tâches, musculation, opinions. Ce glossaire fixe le vocabulaire partagé entre le produit, le code et les discussions d'architecture.
+Application personnelle de Vincent : collection, documents, notes, agenda, tâches, musculation. Ce glossaire fixe le vocabulaire partagé entre le produit, le code et les discussions d'architecture.
 
 ## Language
 
 **Suggestion**:
 Ce que Gemini renvoie pour un élément (un titre, un rangement, une réorganisation, un résumé) avant que Vincent la valide. Elle est ensuite appliquée ou rejetée ; tant qu'elle n'est pas validée, rien n'est écrit en base.
-_Avoid_: Proposition seule (ambiguë avec les propositions de partis dans Opinions), brouillon (réservé à la musculation)
-
-**Proposition (de parti)**:
-Une mesure d'un programme de parti, lue puis marquée `lu` ou `favori` dans Opinions → Partis.
-_Avoid_: Suggestion, mesure
-
-**Reprendre (une proposition)**:
-Le geste « Reprendre dans mes idées » d'une proposition de parti : il crée un brouillon d'idée à partir d'elle, que Vincent complète puis valide. Ce n'est ni « Ajouter » ni « Suggestion » : la proposition d'origine reste telle quelle.
-_Avoid_: « Copier », « Importer » (pour ce geste)
+_Avoid_: Proposition, brouillon (réservé à la musculation)
 
 ## Officine (simulation de pharmacie)
 

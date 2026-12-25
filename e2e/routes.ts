@@ -36,7 +36,6 @@ export const ROUTES: RouteContract[] = [
   { path: "/revue", title: "Revue de la semaine" },
   { path: "/wishlist", title: "Wishlist" },
   { path: "/officine", title: "Officine" },
-  { path: "/opinions", title: "Opinions" },
   { path: "/films", title: "Films et séries" },
   { path: "/series", title: "Films et séries" },
   { path: "/musculation/historique", title: "Historique" },
