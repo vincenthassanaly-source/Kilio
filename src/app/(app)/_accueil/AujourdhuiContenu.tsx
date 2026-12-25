@@ -1,5 +1,6 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { getJourRevue } from "@/app/actions/briefing";
+import { getCaptures } from "@/app/actions/captures";
 import { getEvenements } from "@/app/actions/evenements";
 import { getResumeNutritionJour } from "@/app/actions/journal";
 import { getPlanningTravail, getPlanningTravailExceptions } from "@/app/actions/planning-travail";
@@ -23,6 +24,8 @@ export async function AujourdhuiContenu() {
   const queryClient = makeServerQueryClient();
   const [jourRevue] = await Promise.all([
     getJourRevue(),
+    // Lu par « À classer », sous la barre de saisie (hors de ce Suspense).
+    queryClient.prefetchQuery({ queryKey: queryKeys.captures, queryFn: getCaptures }),
     queryClient.prefetchQuery({ queryKey: queryKeys.taches, queryFn: getTachesAvecRelationsEnCache }),
     queryClient.prefetchQuery({
       queryKey: queryKeys.evenementsDuJour(today),

@@ -4,6 +4,8 @@
 // invalide/actualise correctement le cache lu par l'autre.
 export const queryKeys = {
   taches: ["taches"] as const,
+  // Captures de l'accueil pas encore classées (bloc « À classer »).
+  captures: ["captures"] as const,
   listes: ["listes"] as const,
   tags: ["tags"] as const,
   notes: ["notes"] as const,

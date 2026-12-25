@@ -101,6 +101,9 @@ export function decisionApresEchec(
   const tentatives = (action.tentatives ?? 0) + 1;
   const premierEchec = action.premier_echec_le ?? new Date(maintenant).toISOString();
   const ecoule = maintenant - Date.parse(premierEchec);
+  // Une capture est un texte tapé une seule fois : jamais jetée, elle reste
+  // visible dans « À classer » où elle peut être supprimée à la main.
+  if (action.module === "captures") return { type: "reessayer_plus_tard", tentatives, premier_echec_le: premierEchec };
   // Date illisible (NaN) : on ne détruit rien, on retentera plus tard.
   if (tentatives >= SEUIL_ABANDON_TENTATIVES && ecoule >= DELAI_MIN_ABANDON_MS) {
     return { type: "abandonner_et_continuer" };
@@ -145,6 +148,8 @@ function cleEtat(action: Pick<ActionEnAttente, "module" | "action_name" | "paylo
     case "courses.toggleCourseItem":
     case "courses.updateCourseItem":
       return `${nom}:${String(action.payload[0])}`;
+    case "captures.creerCapture":
+      return `${nom}:${String(idDe(action.payload[0]))}`;
     case "habitudes.enregistrerEntreeHabitude":
       return `${nom}:${String(action.payload[0])}:${String(action.payload[1])}`;
     default:
