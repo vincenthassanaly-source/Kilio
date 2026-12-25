@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { creerEtatInitial } from "@/lib/officine/moteur/etat";
+import { trouverMission } from "@/lib/officine/missions/definitions";
+import { preparerMission } from "@/lib/officine/missions/scenario";
 import { simulerSemaines } from "@/lib/officine/moteur/semaine";
 import { eurosEntiers } from "@/lib/officine/format";
 import { fluxDeTresorerie } from "@/lib/officine/tresorerie";
@@ -126,6 +128,22 @@ describe("MaSemaine", () => {
     expect(container.firstElementChild?.firstElementChild).toHaveTextContent("Objectif");
     cleanup();
     expect(afficher({ detail }).container.firstElementChild?.firstElementChild).toHaveAttribute("aria-label", "Ce qui compte cette semaine");
+  });
+
+  it("mission du tiers payant : l'argent encore dû et le rejet de la semaine se lisent d'un coup", () => {
+    const { etat, rapports } = simulerSemaines(preparerMission(trouverMission("tiers-payant")!).etat, 7);
+    const detail = { partie: partie(7), etat, dernierRapport: rapports[6], historique: rapports.map((r, i) => ({ ...r, semaine: i + 1 })) };
+    const { container } = afficher({ detail, chiffres: ["creancesTiersPayant", "joursDeStock"] });
+    expect(espaces(container.textContent)).toContain(espaces(`à encaisser, tiers payant) : ${eurosEntiers(rapports[6].creancesTiersPayant)}`));
+    // Deux semaines de rejets : le montant bloqué reste dit, même quand l'alerte de la semaine est passée.
+    expect(espaces(container.textContent)).toMatch(/Dont \d\d \d{3} € bloqués par des factures rejetées/);
+    expect(screen.getByText(/^Rejet de factures par les complémentaires santé/)).toBeInTheDocument();
+  });
+
+  it("mission des labos : la remise moyenne se lit dès le départ", () => {
+    const { etat } = preparerMission(trouverMission("labos")!);
+    afficher({ detail: { partie: partie(0), etat, dernierRapport: null, historique: [] }, chiffres: ["remiseGeneriques", "margeBruteGlobale"] });
+    expect(espaces(screen.getByRole("region", { name: "Au départ" }).textContent)).toContain("20,0 %");
   });
 
   it("en mission : l'objectif, les seuls chiffres utiles et rien du secondaire", () => {

@@ -69,6 +69,35 @@ test("mission 1 ratée sans rien changer : le bilan le dit, « Rejouer » repart
   await expect(page.getByRole("button", { name: "Commencer" })).toBeVisible();
 });
 
+test("mission 6 : acheter en direct, négocier avec les trois laboratoires, réussir", async ({ page, request }) => {
+  test.skip(test.info().project.name !== "mobile", "Un seul projet suffit : même état, même code.");
+  // Dix semaines jouées et trois négociations : plus long que les 30 s par défaut.
+  test.setTimeout(90_000);
+  // Les cinq premières déjà réussies : une partie marquée par mission suffit à débloquer la sixième.
+  for (const id of ["marge", "stock", "tresorerie", "tiers-payant", "prix-libre"]) {
+    const reponse = await request.post(`${BASE_FACTICE}/rest/v1/rpc/officine_creer_partie`, {
+      data: { p_nom: `Mission ${id}`, p_typologie: "urbain", p_graine: 1, p_date_debut: "2027-02-01", p_etat: { semaine: 0, mission: { id, issue: "reussie" } }, p_ecritures: [] },
+    });
+    expect(reponse.ok()).toBe(true);
+  }
+  await page.goto("/officine");
+  await expect(page.getByRole("heading", { name: /^Mission 6 : / })).toBeVisible();
+  await page.getByRole("button", { name: "Commencer" }).click();
+  await page.getByRole("button", { name: "Faire mes choix" }).click({ timeout: 10000 });
+  await page.getByRole("slider", { name: "Génériques achetés en direct" }).fill("1");
+  for (const labo of ["Générika Santé", "Pharmédis Labs", "Biopharm Génériques"]) {
+    await page.getByRole("button", { name: new RegExp(`^${labo}`) }).click();
+    await page.getByRole("button", { name: `Voir sa proposition de ${labo}` }).click();
+    await page.getByRole("button", { name: new RegExp(`^Accepter .* chez ${labo}$`) }).click();
+    await expect(page.getByText(/^Accord enregistré/).last()).toBeVisible({ timeout: 10000 });
+    await page.getByRole("button", { name: new RegExp(`^${labo}`) }).click();
+  }
+  for (const n of [4, 4, 2]) await page.getByRole("button", { name: `+${n} semaines` }).click({ timeout: 15000 });
+  await expect(page.getByRole("heading", { name: "Mission réussie" })).toBeVisible({ timeout: 15000 });
+  await page.getByRole("link", { name: "Voir les missions" }).click();
+  await expect(page.getByRole("heading", { name: "Les 6 missions sont réussies" })).toBeVisible();
+});
+
 test("à 360 px, l'accueil et une mission ne débordent pas", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   const deborde = () => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);

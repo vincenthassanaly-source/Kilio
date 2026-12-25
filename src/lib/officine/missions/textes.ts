@@ -27,14 +27,21 @@ export function direCondition({ condition }: DefinitionMission, { condition: sui
   return condition.mesure === "tresorerie" ? `Jamais à découvert${actuel}` : `Au moins ${ecrireMesure(condition.mesure, condition.seuil, 0)} de demandes servies à la fin${actuel}`;
 }
 
+/** Promesse non tenue : ce qu'elle a déjà coûté à la marge. */
+export const direRemiseARendre = (aRendre: number): string => `Promesse non tenue : ${eurosEntiers(aRendre)} de remise à rendre, déjà retirés de ta marge.`;
+
 /** Pourquoi la mission est ratée : une phrase par cause. */
 export function direEchec({ objectif, condition }: DefinitionMission, a: AvancementMission): string[] {
   return a.causes.map((cause) => {
     if (cause === "objectif") {
       const manque = objectif.seuil - (a.valeur ?? 0);
+      const pourquoi = [
+        ...(a.aRendre > 0 ? [direRemiseARendre(a.aRendre)] : []),
+        ...(objectif.mesure === "tresorerie" && a.bloque > 0 ? [`Des factures rejetées bloquent encore ${eurosEntiers(a.bloque)}.`] : []),
+      ];
       return objectif.mesure === "tauxDeService"
         ? `Il manquait ${(manque * 100).toFixed(1).replace(".", ",")} point${manque >= 0.02 ? "s" : ""} de demandes servies.`
-        : `Il manquait ${eurosEntiers(manque)}.`;
+        : [`Il manquait ${eurosEntiers(manque)}.`, ...pourquoi].join(" ");
     }
     if (condition?.mesure === "tresorerie") return `Ton compte est passé à découvert en semaine ${a.semaine}.`;
     return `Seulement ${pourcentage(a.condition?.valeur ?? 0)} des demandes étaient servies à la fin, pour ${pourcentage(condition?.seuil ?? 0, 0)} demandés.`;

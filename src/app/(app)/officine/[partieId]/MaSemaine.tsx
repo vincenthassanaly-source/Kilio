@@ -6,10 +6,12 @@ import { AlerteIcon, InfoIcon } from "@/components/icons";
 import type { PartieDetail } from "@/lib/officine/dto";
 import { dateCourte, eurosEntiers, insecables, periodeDeJeu, pourcentage, retourVers } from "@/lib/officine/format";
 import { amenerAuDessusDeLaBarre } from "../amenerAuDessusDeLaBarre";
+import type { CleIndicateur } from "@/lib/officine/pedagogie/glossaire";
+import type { ChiffreMission } from "@/lib/officine/missions/definitions";
 import { resumerPeriode } from "@/lib/officine/resume";
 import { variationTresorerie, type FluxTresorerie } from "@/lib/officine/tresorerie";
+import { tiersPayantBloque } from "@/lib/officine/moteur/etat";
 import { EN_CLAIR } from "@/lib/officine/pedagogie/enClair";
-import type { CleIndicateur } from "@/lib/officine/pedagogie/glossaire";
 import { debriefHebdomadaire } from "@/lib/officine/pedagogie/indicateurs";
 import { alerteDejaDite, prioriteDeLaSemaine, type CibleDecision } from "@/lib/officine/pedagogie/priorite";
 import { dangerPleinButton, metaText, secondaryButton, textButton } from "@/lib/ui";
@@ -78,6 +80,13 @@ function Chiffre({
 /** Chiffre du jeu : libellés et cible d'explication viennent de sa clé. */
 function ChiffreDuJeu({ cle, ...reste }: { cle: CleIndicateur; valeur: string; aide?: string; alerte?: boolean; grand?: boolean; onExpliquer: Expliquer }) {
   return <Chiffre cible={{ cle }} libelle={EN_CLAIR[cle].clair} exact={EN_CLAIR[cle].exact} {...reste} />;
+}
+
+/** Ventes au tiers payant que les caisses et les complémentaires n'ont pas encore réglées. */
+function ChiffreAEncaisser({ montant, bloque = 0, onExpliquer }: { montant: number; /** Part retardée par un rejet. */ bloque?: number; onExpliquer: Expliquer }) {
+  const textes = { libelle: "Ce qu'on te doit encore", exact: "à encaisser, tiers payant", valeur: eurosEntiers(montant) };
+  const aide = bloque > 0 ? `Dont ${eurosEntiers(bloque)} bloqués par des factures rejetées` : undefined;
+  return <Chiffre {...textes} aide={aide} cible={{ termeId: "tiers-payant", ...textes, notions: ["bfr"] }} onExpliquer={onExpliquer} />;
 }
 
 /** Une seule chose à regarder ou à faire cette semaine, et le bouton qui mène à l'endroit où agir. */
@@ -347,15 +356,16 @@ function grosEcart({ fluxTresorerie: flux, etat }: PartieDetail): FluxTresorerie
  * Sous l'objectif d'une mission : les seuls chiffres qui l'aident, d'où vient un gros écart en banque, et une courbe.
  * Avant la première semaine, les niveaux de départ (stock et banque) quand la mission les suit.
  */
-function SemaineDeMission({ detail, chiffres, onExpliquer }: { detail: PartieDetail; chiffres: readonly CleIndicateur[]; onExpliquer: Expliquer }) {
+function SemaineDeMission({ detail, chiffres, onExpliquer }: { detail: PartieDetail; chiffres: readonly ChiffreMission[]; onExpliquer: Expliquer }) {
   const { dernierRapport: rapport, etat, historique } = detail;
   const suitLaBanque = chiffres.includes("tresorerie") || chiffres.includes("joursDeStock");
   if (!rapport) {
     const depart: Partial<Record<CleIndicateur, string>> = {
       joursDeStock: `${etat.decisions.joursStockCible} jours`,
       tresorerie: eurosEntiers(etat.soldes["512"] ?? 0),
+      remiseGeneriques: pourcentage(etat.decisions.remiseGeneriques),
     };
-    const connus = suitLaBanque ? (["joursDeStock", "tresorerie"] as const) : [];
+    const connus: CleIndicateur[] = suitLaBanque ? ["joursDeStock", "tresorerie"] : chiffres.includes("remiseGeneriques") ? ["remiseGeneriques"] : [];
     if (connus.length === 0) return null;
     return (
       <Panneau titre="Au départ">
@@ -382,6 +392,7 @@ function SemaineDeMission({ detail, chiffres, onExpliquer }: { detail: PartieDet
     tresorerie: { valeur: eurosEntiers(rapport.tresorerie), aide: depuis("tresorerie"), alerte: rapport.tresorerie < 0 },
     joursDeStock: { valeur: `${Math.round(rapport.joursDeStock)} jours`, aide: `Visé : ${etat.decisions.joursStockCible} jours` },
     tauxDeService: { valeur: pourcentage(rapport.tauxDeService) },
+    remiseGeneriques: { valeur: pourcentage(etat.decisions.remiseGeneriques), aide: "Moyenne de tes trois laboratoires" },
   };
   // Le stock et le découvert se lisent déjà dans les chiffres et l'objectif : seules les autres alertes sont dites.
   const alertes = rapport.alertes.filter((a) => !/^(Stock|Découvert)/.test(a));
@@ -390,7 +401,13 @@ function SemaineDeMission({ detail, chiffres, onExpliquer }: { detail: PartieDet
     <>
       <Panneau titre={`Semaine ${detail.partie.semaine}`}>
         <Lignes className="mt-1">
-          {chiffres.map((cle) => (valeurs[cle] ? <ChiffreDuJeu key={cle} cle={cle} {...valeurs[cle]} onExpliquer={onExpliquer} /> : null))}
+          {chiffres.map((cle) =>
+            cle === "creancesTiersPayant" ? (
+              <ChiffreAEncaisser key={cle} montant={rapport.creancesTiersPayant} bloque={tiersPayantBloque(etat)} onExpliquer={onExpliquer} />
+            ) : valeurs[cle] ? (
+              <ChiffreDuJeu key={cle} cle={cle} {...valeurs[cle]} onExpliquer={onExpliquer} />
+            ) : null,
+          )}
         </Lignes>
       </Panneau>
       {flux || alertes.length > 0 ? (
@@ -445,7 +462,7 @@ export function MaSemaine({
   /** Objectif d'une mission guidée, en tête d'écran. Rien n'est affiché sans lui. */
   objectif?: ReactNode;
   /** Mission guidée : ces chiffres seulement. L'objectif remplace « Ce qui compte », le secondaire disparaît. */
-  chiffres?: readonly CleIndicateur[];
+  chiffres?: readonly ChiffreMission[];
   periodeJouee?: PeriodeJouee;
   onAnnulerPeriode?: (semaine: number) => unknown;
   occupe?: boolean;
@@ -572,13 +589,7 @@ export function MaSemaine({
           <Lignes>
             <ChiffreDuJeu cle="joursDeStock" valeur={`${jours} jours`} aide={`Visé : ${detail.etat.decisions.joursStockCible} jours`} onExpliquer={onExpliquer} />
             <ChiffreDuJeu cle="tauxDeService" valeur={pourcentage(rapport.tauxDeService)} onExpliquer={onExpliquer} />
-            <Chiffre
-              libelle="Ce qu'on te doit encore"
-              exact="à encaisser, tiers payant"
-              valeur={eurosEntiers(rapport.creancesTiersPayant)}
-              cible={{ termeId: "tiers-payant", libelle: "Ce qu'on te doit encore", exact: "à encaisser, tiers payant", valeur: eurosEntiers(rapport.creancesTiersPayant), notions: ["bfr"] }}
-              onExpliquer={onExpliquer}
-            />
+            <ChiffreAEncaisser montant={rapport.creancesTiersPayant} onExpliquer={onExpliquer} />
             <Chiffre
               libelle="Ce que tu dois encore"
               exact="à payer aux fournisseurs"

@@ -83,6 +83,11 @@ export type EtatOfficine = {
   mission?: MarqueMission;
 };
 
+/** Paiements des complémentaires retardés par un rejet : attendus plus tard que la semaine à jouer, où tombe un paiement normal. */
+export function tiersPayantBloque({ encaissements, semaine }: Pick<EtatOfficine, "encaissements" | "semaine">): Centimes {
+  return encaissements.filter((e) => e.compte === "4112" && e.semaine > semaine).reduce((s, e) => s + e.montant, 0);
+}
+
 /** Reporte une pièce sur les soldes des comptes (modifie `soldes`). */
 export function appliquerPiece(soldes: Record<string, Centimes>, piece: Piece): void {
   for (const ligne of piece.lignes) {

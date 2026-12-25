@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fail, ok } from "@/lib/actions/result";
+import { MISSIONS } from "@/lib/officine/missions/definitions";
 import { progression, type PartieDeMission } from "@/lib/officine/missions/progression";
 
 const demarrerMission = vi.hoisted(() => vi.fn());
@@ -34,13 +35,13 @@ describe("Missions", () => {
     afficher([]);
     expect(screen.getByRole("heading", { level: 2, name: "Mission 1 : Vendre plus, gagner moins" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Commencer" })).toBeInTheDocument();
-    expect(lignes().map((l) => /(Réussie|À faire|Verrouillée|Bientôt)$/.exec(l.textContent ?? "")?.[1])).toEqual([
+    expect(lignes().map((l) => /(Réussie|À faire|Verrouillée)$/.exec(l.textContent ?? "")?.[1])).toEqual([
       "À faire",
       "Verrouillée",
       "Verrouillée",
-      "Bientôt",
-      "Bientôt",
-      "Bientôt",
+      "Verrouillée",
+      "Verrouillée",
+      "Verrouillée",
     ]);
     for (const l of lignes().slice(1)) {
       expect(within(l).queryByRole("button")).toBeNull();
@@ -89,8 +90,9 @@ describe("Missions", () => {
   });
 
   it("toutes réussies : le dit, sans mission factice", () => {
-    afficher([partie("marge", "reussie"), partie("stock", "reussie"), partie("tresorerie", "reussie")]);
-    expect(screen.getByRole("heading", { name: "3 missions réussies" })).toBeInTheDocument();
+    afficher(MISSIONS.map((m) => partie(m.id, "reussie")));
+    expect(screen.getByRole("heading", { name: "Les 6 missions sont réussies" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Commencer" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/bientôt/)).not.toBeInTheDocument();
   });
 });

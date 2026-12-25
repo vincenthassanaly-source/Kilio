@@ -47,7 +47,13 @@ const SEMAINES_PAR_AN = 365 / 7;
 const JOURS_OUVRES_MOYENS = 5.81;
 const BRUIT_COMMUN = 0.035;
 const BRUIT_SEGMENT = 0.03;
+/**
+ * Clients de la vente libre selon le prix (hypothèse de jeu N, sans source : `docs/officine/etat-v1.md`). Jusqu'au prix de
+ * référence, l'élasticité est constante. Au-delà, les départs s'accélèrent avec le carré de l'écart : sans cela, monter
+ * rapporterait toujours plus. La marge a donc un sommet, un peu au-dessus de la référence, puis elle baisse.
+ */
 const ELASTICITE_PRIX = 1.5;
+const DEPARTS_AU_DELA_DE_LA_REFERENCE = 6;
 /** Poids des jours de la semaine (lundi à dimanche) dans le chiffre d'affaires. */
 const POIDS_JOURS = [1.12, 1, 1, 0.98, 1.08, 0.9, 0];
 const PART_AMO = 0.62;
@@ -91,6 +97,12 @@ export type ResultatSemaine = { etat: EtatOfficine; pieces: Piece[]; rapport: Ra
 
 const moyenne = (valeurs: readonly number[]) => valeurs.reduce((s, v) => s + v, 0) / valeurs.length;
 const borner = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+
+/** Boîtes de vente libre vendues à ce prix, rapportées à celles vendues au prix de référence (1 = autant). */
+export function volumeVenteLibre(coefficient: number): number {
+  const ecart = Math.max(0, coefficient - 1);
+  return Math.pow(coefficient, -ELASTICITE_PRIX) * Math.exp(-DEPARTS_AU_DELA_DE_LA_REFERENCE * ecart * ecart);
+}
 
 export function avancerSemaine(etatEntree: EtatOfficine): ResultatSemaine {
   const etat = structuredClone(etatEntree);
@@ -170,7 +182,7 @@ export function avancerSemaine(etatEntree: EtatOfficine): ResultatSemaine {
   const coefficient = decisions.coefficientPrixNonRemboursable;
   const margeLibre = 1 - (1 - marche.tauxMargeNonRemboursable) / coefficient;
   const venteLibre = (annuel: Centimes, segment: "otc" | "para") =>
-    arrondir(attendu(annuel, segment) * tauxDeService * Math.pow(coefficient, 1 - ELASTICITE_PRIX));
+    arrondir(attendu(annuel, segment) * tauxDeService * coefficient * volumeVenteLibre(coefficient));
   ventes.otc = venteLibre(marche.otcAnnuel, "otc");
   ventes.para = venteLibre(marche.paraAnnuel, "para");
   const coutOtc = ventes.otc * (1 - margeLibre);

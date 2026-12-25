@@ -16,7 +16,7 @@ import {
   prochaineNegociation,
   type ResultatNegociation,
 } from "@/lib/officine/moteur/fournisseurs";
-import { missionJouable, MISSIONS, nomDeMission, trouverMission } from "@/lib/officine/missions/definitions";
+import { MISSIONS, nomDeMission, trouverMission } from "@/lib/officine/missions/definitions";
 import { evaluerMission, pointDuRapport, type PointMission } from "@/lib/officine/missions/evaluation";
 import { lireMarque, progression, type PartieDeMission } from "@/lib/officine/missions/progression";
 import { preparerMission } from "@/lib/officine/missions/scenario";
@@ -164,13 +164,13 @@ export async function chargerAccueil(): Promise<ActionResult<AccueilOfficine>> {
 export async function demarrerMission(missionId: string, recommencer = false): Promise<ActionResult<{ id: string }>> {
   return proteger("demarrerMission", "Impossible d'ouvrir la mission. Réessaie.", async () => {
     const mission = trouverMission(missionId);
-    if (!mission) return fail(MISSIONS.some((m) => m.id === missionId) ? "Cette mission arrive bientôt." : "Mission introuvable.");
+    if (!mission) return fail("Mission introuvable.");
     const supabase = createAdminClient();
     const { missions: parties } = await lireToutesLesParties(supabase);
     const etats = progression(parties);
     const etat = etats.find((m) => m.id === mission.id)!;
     if (etat.etat === "verrouillee") {
-      const avant = MISSIONS.filter(missionJouable).find((m) => etats.find((e) => e.id === m.id)?.etat === "a_faire")!;
+      const avant = MISSIONS.find((m) => etats.find((e) => e.id === m.id)?.etat === "a_faire")!;
       return fail(`Réussis d'abord la mission ${avant.numero}.`);
     }
     if (etat.enCours && !recommencer) return ok({ id: etat.enCours.id });
@@ -340,7 +340,7 @@ export async function avancerPartie(partieId: string, nombre = 1, semaineVue?: n
       const resultat = avancerSemaine(etat);
       if (mission) {
         points.push(pointDuRapport(resultat.rapport));
-        const { statut } = evaluerMission(mission, points);
+        const { statut } = evaluerMission(mission, points, resultat.etat);
         if (statut !== "enCours") resultat.etat.mission = { id: mission.id, issue: statut };
       }
       const { error } = await supabase.rpc("officine_avancer_semaine", {

@@ -28,6 +28,7 @@ import { metaText, primaryButton, secondaryButton, textButton } from "@/lib/ui";
 import { Curseur } from "../Curseur";
 import { Panneau } from "../editorial";
 import type { Expliquer } from "./FeuilleExplication";
+import { attendreEcritures } from "./Reglages";
 import { Repli } from "./Repli";
 
 /** « 28,0 % » avec une espace insécable : le « % » ne part jamais seul en bout de ligne. */
@@ -116,6 +117,8 @@ function CarteLabo({ labo, detail, onVoirAchatDirect }: { labo: Laboratoire; det
   async function accepter() {
     const acceptee = proposition;
     setOccupe(true);
+    // La part d'achat direct, réglée juste au-dessus, s'enregistre d'abord : l'accord réécrit l'état et garderait l'ancienne.
+    await attendreEcritures();
     const r = await runAction(() => negocier(partie.id, labo.id, engagement / 100, true));
     // L'écran relit d'abord la nouvelle remise et le délai avant de renégocier : jamais de confirmation au-dessus de chiffres périmés.
     // Même après un échec : la réponse a pu se perdre alors que l'accord est enregistré.

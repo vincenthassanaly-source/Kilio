@@ -20,14 +20,19 @@ type ScenarioMission = {
   tresorerie?: Centimes;
   /** Factures fournisseurs en attente, en jours d'achats (par défaut le délai du secteur). */
   joursDeDettes?: number;
-  decisions?: Partial<Decisions>;
+  /** Remise de départ des trois laboratoires (par défaut la remise moyenne du jeu). */
+  remiseGeneriques?: number;
+  decisions?: Partial<Omit<Decisions, "remiseGeneriques">>;
 };
 
-/** Ce qu'une mission mesure : la marge depuis le début, ou la situation de la dernière semaine. */
+/** Ce qu'une mission mesure : la marge depuis le début (moins les remises à rendre aux laboratoires), ou la situation de la dernière semaine. */
 export type MesureMission = "margeCumulee" | "tauxDeService" | "tresorerie";
 
 /** Réglages qu'une mission peut ouvrir (`labos` : les négociations). */
 export type LevierMission = Exclude<keyof Decisions, "remiseGeneriques"> | "labos";
+
+/** Chiffre de la semaine montré pendant une mission : un indicateur du jeu, ou ce que les caisses doivent encore. */
+export type ChiffreMission = CleIndicateur | "creancesTiersPayant";
 
 /** Ce que les choix du joueur ont changé, en euros. */
 export type EcartMission = "marge" | "ventes" | "stock" | "tresorerie";
@@ -43,7 +48,7 @@ export type DefinitionMission = {
   condition?: { mesure: Exclude<MesureMission, "margeCumulee">; seuil: number; quand: "toujours" | "fin" };
   leviers: readonly LevierMission[];
   /** Chiffres de la semaine utiles à cette mission, dans l'ordre d'affichage. */
-  chiffres: readonly CleIndicateur[];
+  chiffres: readonly ChiffreMission[];
   /** Écarts montrés au bilan, du plus parlant au moins parlant. */
   ecarts: readonly EcartMission[];
   /** Bornes de la jauge de l'objectif. */
@@ -65,11 +70,8 @@ export type Mission = {
   numero: number;
   titre: string;
   notion: string;
-  /** Absente : mission annoncée, pas encore jouable. */
-  definition?: DefinitionMission;
+  definition: DefinitionMission;
 };
-
-export type MissionJouable = Mission & { definition: DefinitionMission };
 
 const euros = (montant: number): Centimes => montant * 100;
 
@@ -100,7 +102,7 @@ export const MISSIONS: readonly Mission[] = [
       termeId: "mbg",
       piste: "Dans « Décider », regarde les euros de « Marge » sous chaque réglage : l'un pèse bien plus que l'autre.",
       simplification:
-        "Le jeu suppose que 10 % de hausse font perdre environ 13 % des boîtes, dans tous les quartiers. C'est une hypothèse, sans source : dans le jeu, monter encore les prix rapporte toujours plus ; en vrai, des clients finissent par partir ailleurs.",
+        "Jusqu'au prix de référence, le jeu suppose que 10 % de hausse font perdre environ 13 % des boîtes, dans tous les quartiers. Au-delà, les clients partent de plus en plus vite : monter ne rapporte pas toujours. C'est une hypothèse, sans source.",
     },
   },
   {
@@ -166,17 +168,103 @@ export const MISSIONS: readonly Mission[] = [
         "Le jeu paie les fournisseurs en cinq à six semaines (39 jours en moyenne dans le secteur) et ne propose ni découvert négocié ni délai de paiement. En vrai, tu appellerais aussi ta banque et ton grossiste.",
     },
   },
-  { id: "tiers-payant", numero: 4, titre: "Le tiers payant", notion: "Les paiements qui tardent" },
-  { id: "prix-libre", numero: 5, titre: "Le prix de la vente libre", notion: "Jusqu'où monter" },
-  { id: "labos", numero: 6, titre: "Les remises des labos", notion: "Négocier contre un volume" },
+  {
+    id: "tiers-payant",
+    numero: 4,
+    titre: "Vendu, mais pas encore payé",
+    notion: "Le tiers payant",
+    definition: {
+      duree: 10,
+      probleme: "Tes patients n'avancent pas l'argent : les caisses et les complémentaires te paient plus tard. Des factures vont être rejetées, et leur paiement aura cinq semaines de retard. Si rien ne change, ton compte n'y résistera pas.",
+      but: "en banque à la semaine 10, en servant encore 98 % des demandes",
+      objectif: { mesure: "tresorerie", seuil: euros(20_000) },
+      condition: { mesure: "tauxDeService", seuil: 0.98, quand: "fin" },
+      leviers: ["joursStockCible"],
+      chiffres: ["creancesTiersPayant", "joursDeStock", "tauxDeService"],
+      ecarts: ["tresorerie", "stock", "marge"],
+      jauge: { min: 0, max: euros(35_000) },
+      scenario: {
+        typologie: "petite_ville",
+        // Graine choisie : factures rejetées deux semaines de suite (6 et 7), dont le paiement manque aux semaines 8 à 11.
+        graine: 49,
+        dateOuverture: "2027-02-01",
+        chiffreAffaires: euros(3_000_000),
+        joursDeStock: 50,
+        joursDeDettes: 56,
+        tresorerie: euros(20_000),
+      },
+      regle:
+        "Une vente au tiers payant n'est pas encore de l'argent. Un rejet ne change pas ta marge, mais il vide ton compte pendant des semaines. Garde un coussin en banque avant d'en avoir besoin : le jour du rejet, il est trop tard pour le créer.",
+      termeId: "tiers-payant",
+      piste: "Libère de l'argent dès le début : quelques jours de stock en moins suffisent. L'effet arrive en banque cinq à six semaines plus tard, juste à temps.",
+      simplification:
+        "Le jeu fait payer les caisses la semaine suivante (8 jours en moyenne dans le secteur) et rejette, au hasard, une semaine entière de factures des complémentaires sur vingt-cinq : c'est une hypothèse. Cette mission a été choisie parce que deux rejets s'y suivent. En vrai, un rejet se traite facture par facture : tu la corriges et tu la renvoies.",
+    },
+  },
+  {
+    id: "prix-libre",
+    numero: 5,
+    titre: "Le prix de trop",
+    notion: "Le prix de la vente libre",
+    definition: {
+      duree: 8,
+      probleme: "L'ancien titulaire vendait très cher les produits à prix libre : 25 % au-dessus du prix de référence. Chaque boîte rapporte beaucoup, mais il s'en vend moitié moins.",
+      but: "de marge en 8 semaines",
+      objectif: { mesure: "margeCumulee", seuil: euros(150_000) },
+      leviers: ["coefficientPrixNonRemboursable"],
+      chiffres: ["chiffreAffaires", "margeBruteGlobale"],
+      ecarts: ["marge", "ventes"],
+      jauge: { min: 0, max: euros(170_000) },
+      scenario: {
+        typologie: "centre_commercial",
+        graine: 9,
+        dateOuverture: "2027-02-01",
+        chiffreAffaires: euros(3_245_000),
+        decisions: { coefficientPrixNonRemboursable: 1.25 },
+      },
+      regle:
+        "Un prix trop bas brade ta marge, un prix trop haut fait fuir les clients. Entre les deux, il y a un sommet : au-delà, les clients partis te coûtent plus que ce que rapporte la hausse.",
+      termeId: "mbg",
+      piste: "Déplace le prix petit à petit dans « Décider » et regarde la barre « Marge » : elle monte, puis elle redescend. Arrête-toi au sommet, dès la première semaine.",
+      simplification:
+        "Dans le jeu, vendre 10 % au-dessus du prix de référence fait perdre environ 18 % des boîtes ; 25 % au-dessus, la moitié. C'est une hypothèse, sans source : le sommet du jeu n'est pas un conseil de prix. Le tien dépendrait de tes clients et des pharmacies voisines.",
+    },
+  },
+  {
+    id: "labos",
+    numero: 6,
+    titre: "Donnant, donnant",
+    notion: "Les remises des labos",
+    definition: {
+      duree: 10,
+      probleme: "L'ancien titulaire n'a jamais négocié : les trois laboratoires te font leur remise la plus basse, et presque tous tes génériques passent par le grossiste.",
+      but: "de marge en 10 semaines",
+      objectif: { mesure: "margeCumulee", seuil: euros(182_000) },
+      leviers: ["partDirectGeneriques", "labos"],
+      chiffres: ["remiseGeneriques", "margeBruteGlobale"],
+      ecarts: ["marge"],
+      jauge: { min: 0, max: euros(210_000) },
+      scenario: {
+        typologie: "urbain",
+        graine: 17,
+        dateOuverture: "2027-02-01",
+        chiffreAffaires: euros(3_210_000),
+        remiseGeneriques: 0.2,
+        decisions: { partDirectGeneriques: 0.2 },
+      },
+      regle:
+        "Un laboratoire échange une remise contre un volume promis. Achète d'abord en direct, puis promets ce que tu tiens vraiment : la remise touchée sans tenir ta promesse, tu la rends.",
+      termeId: "engagement-volume",
+      piste: "Commence par monter ta part d'achat direct, puis promets cette part aux trois laboratoires, dès la première semaine.",
+      simplification:
+        "Les trois laboratoires et leurs barèmes sont inventés ; le plafond de 40 % de remise, lui, vient de la loi. Le jeu réclame la remise à rendre une fois par an : la mission la retire tout de suite de ta marge. Il ne compte pas non plus le travail en plus : commander en direct, c'est davantage de commandes à passer.",
+    },
+  },
 ];
 
-export const missionJouable = (m: Mission): m is MissionJouable => m.definition !== undefined;
-
-/** Mission jouable portant cet identifiant, ou null (inconnue ou pas encore disponible). */
-export function trouverMission(id: string | undefined): MissionJouable | null {
-  const mission = MISSIONS.find((m) => m.id === id);
-  return mission && missionJouable(mission) ? mission : null;
+/** Mission portant cet identifiant, ou null. */
+export function trouverMission(id: string | undefined): Mission | null {
+  return MISSIONS.find((m) => m.id === id) ?? null;
 }
 
 /** Nom de la partie enregistrée (titre du document). */
