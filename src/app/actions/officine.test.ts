@@ -411,7 +411,7 @@ describe("lireComptabilite", () => {
     expect(await nb(1e9)).toBe(total);
   });
 
-  it("donne la même trésorerie que le Bord (compte 512), au centime, et une balance équilibrée", async () => {
+  it("donne la même trésorerie que « Ma semaine » (compte 512), au centime, et une balance équilibrée", async () => {
     const jouees = simulerSemaines(creerEtatInitial(officine), 9);
     const lignes = lignesPourBase([pieceOuvertureReprise(officine), ...jouees.pieces]);
     brancher((a) => (a.table === "officine_ecritures" ? { data: lignes } : undefined));

@@ -12,17 +12,9 @@ import { creerEtatInitial } from "@/lib/officine/moteur/etat";
 import { genererOfficine } from "@/lib/officine/scenarios/reprise";
 import { queryKeys } from "@/lib/query/keys";
 
-const actions = vi.hoisted(() => ({
-  changerDecisions: vi.fn(),
-  forkerPartie: vi.fn(),
-  renommerPartie: vi.fn(),
-  revenirSemaine: vi.fn(),
-  supprimerPartie: vi.fn(),
-}));
+const actions = vi.hoisted(() => ({ changerDecisions: vi.fn() }));
 vi.mock("@/app/actions/officine", () => actions);
 vi.mock("@/lib/actions/runAction", () => ({ runAction: async (action: () => Promise<unknown>) => action() }));
-const routeur = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => routeur }));
 
 import { attendreEcritures, DELAI_ENREGISTREMENT_MS, Reglages, type AvantJeu } from "./Reglages";
 
@@ -38,7 +30,7 @@ function afficher(d: PartieDetail, avantJeu?: AvantJeu) {
   const client = new QueryClient();
   return render(
     <QueryClientProvider client={client}>
-      <Reglages detail={d} avantJeu={avantJeu} />
+      <Reglages detail={d} avantJeu={avantJeu} onOuvrirLabos={vi.fn()} onExpliquer={vi.fn()} />
     </QueryClientProvider>,
   );
 }
@@ -46,10 +38,8 @@ const curseurStock = () => screen.getByRole("slider", { name: "Stock visé" });
 const statutStock = () => within(screen.getByRole("group", { name: "Stock visé" })).getByRole("status");
 
 beforeEach(() => {
-  for (const f of Object.values(actions)) f.mockReset();
+  actions.changerDecisions.mockReset();
   actions.changerDecisions.mockResolvedValue(ok(etat.decisions));
-  actions.renommerPartie.mockResolvedValue(ok());
-  actions.revenirSemaine.mockResolvedValue(ok({ semaine: 6 }));
 });
 afterEach(cleanup);
 
@@ -124,7 +114,7 @@ describe("Reglages : enregistrement automatique", () => {
     const monter = () =>
       render(
         <QueryClientProvider client={client}>
-          <Reglages detail={client.getQueryData<PartieDetail>(cle)!} />
+          <Reglages detail={client.getQueryData<PartieDetail>(cle)!} onOuvrirLabos={vi.fn()} onExpliquer={vi.fn()} />
         </QueryClientProvider>,
       );
 
@@ -164,7 +154,7 @@ describe("Reglages : enregistrement automatique", () => {
     actions.changerDecisions.mockReturnValueOnce(new Promise((resolve) => (terminer = resolve)));
     const { unmount } = afficher(detail(0));
     fireEvent.change(curseurStock(), { target: { value: "80" } });
-    unmount(); // on passe sur le Bord
+    unmount(); // on passe sur « Ma semaine »
     let finie = false;
     void attendreEcritures().then(() => (finie = true));
     await new Promise((r) => setTimeout(r, 30));
@@ -209,7 +199,7 @@ describe("Reglages : enregistrement automatique", () => {
     let vider: (() => Promise<void>) | null = null;
     render(
       <QueryClientProvider client={client}>
-        <Reglages detail={detail(0)} avantJeu={(f) => (vider = f)} />
+        <Reglages detail={detail(0)} avantJeu={(f) => (vider = f)} onOuvrirLabos={vi.fn()} onExpliquer={vi.fn()} />
       </QueryClientProvider>,
     );
     fireEvent.change(curseurStock(), { target: { value: "66" } });
@@ -248,40 +238,55 @@ describe("Reglages : statut d'enregistrement visible près du curseur touché", 
 });
 
 describe("Reglages : repères et effet chiffré", () => {
-  it("montre les bornes, la moyenne CGP et la valeur de départ sous la piste du stock", () => {
+  it("montre les bornes, la moyenne du secteur et la valeur de départ sous la piste du stock", () => {
     afficher(detail(0));
     const stock = groupe("Stock visé");
     expect(within(stock).getByText("15 j")).toBeInTheDocument();
     expect(within(stock).getByText("90 j")).toBeInTheDocument();
-    expect(within(stock).getByText(/CGP 44 j/)).toBeInTheDocument();
+    expect(within(stock).getByText(/secteur 44 j/)).toBeInTheDocument();
     expect(within(stock).getByText(`départ ${etat.decisions.joursStockCible} j`)).toBeInTheDocument();
     expect(within(groupe("Prix de la vente libre")).getByText("référence")).toBeInTheDocument();
   });
 
-  it("l'aide du stock parle en jours d'achats, l'unité du curseur, sans la mélanger aux jours de chiffre d'affaires", () => {
-    afficher(detail(0));
-    const aide = within(groupe("Stock visé")).getByText(/trésorerie immobilisée/);
-    expect(aide).toHaveTextContent("jours d'achats");
-    expect(aide).toHaveTextContent("44 jours");
-    expect(aide).not.toHaveTextContent("36 jours de CA");
+  it("l'explication du stock parle en jours d'achats, l'unité du curseur, sans la mélanger aux jours de chiffre d'affaires", async () => {
+    const expliquer = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Reglages detail={detail(0)} onOuvrirLabos={vi.fn()} onExpliquer={expliquer} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Expliquer : Stock visé" }));
+    const { texte, termeId, valeur } = expliquer.mock.calls[0][0];
+    expect(termeId).toBe("rotation-jours-de-stock");
+    expect(valeur).toBe(`${etat.decisions.joursStockCible} jours`);
+    expect(texte).toContain("jours d'achats");
+    expect(texte).toContain("44 jours");
+    expect(texte).toContain("trésorerie immobilisée");
+    expect(texte).not.toContain("36 jours de CA");
   });
 
-  it("chiffre l'effet du stock visé avec le moteur, par rapport à la moyenne CGP", async () => {
+  it("chaque choix a sa ligne d'explication sous le titre et son bouton d'aide", () => {
+    afficher(detail(0));
+    expect(screen.getAllByRole("button", { name: /^Expliquer : / })).toHaveLength(3);
+    expect(within(groupe("Stock visé")).getByText(/^Plus de stock :/)).toBeInTheDocument();
+  });
+
+  it("chiffre l'effet du stock visé avec le moteur, par rapport à la moyenne du secteur", async () => {
     // Attendu calculé à part, en jouant deux fois le moteur (pas avec la fonction testée).
     const stockApres = (jours: number) =>
       simulerSemaines({ ...etat, decisions: { ...etat.decisions, joursStockCible: jours } }, HORIZON_EFFET_SEMAINES).etat.stockCout;
     const enEuros = (c: number) => eurosEntiers(Math.round(c / 10000) * 10000).replace(/\s/g, " "); // jest-dom normalise les espaces insécables
     afficher(detail(0));
-    const effet = () => within(groupe("Stock visé")).getByText(/moyenne CGP :|Au niveau/);
+    const effet = () => within(groupe("Stock visé")).getByText(/moyenne du secteur :|Au niveau/);
 
     fireEvent.change(curseurStock(), { target: { value: "60" } });
     fireEvent.pointerUp(curseurStock());
-    expect(effet()).toHaveTextContent(`≈ ${enEuros(stockApres(60) - stockApres(44))} de stock en plus`);
+    await waitFor(() => expect(effet()).toHaveTextContent(`≈ ${enEuros(stockApres(60) - stockApres(44))} de stock en plus`));
 
     // Un autre réglage change vraiment le résultat : sous la moyenne, moins de stock et des ventes perdues (rupture).
     fireEvent.change(curseurStock(), { target: { value: "20" } });
     fireEvent.pointerUp(curseurStock());
-    expect(effet()).toHaveTextContent(`≈ ${enEuros(stockApres(44) - stockApres(20))} de stock en moins`);
+    await waitFor(() => expect(effet()).toHaveTextContent(`≈ ${enEuros(stockApres(44) - stockApres(20))} de stock en moins`));
     expect(effet()).toHaveTextContent(/de ventes en moins/);
   });
 
@@ -292,18 +297,26 @@ describe("Reglages : repères et effet chiffré", () => {
     await waitFor(() => expect(within(groupe("Prix de la vente libre")).getByText(/de marge en plus/)).toBeInTheDocument());
   });
 
-  it("ne recalcule l'effet qu'au relâchement, et seulement pour le curseur touché", () => {
+  it("met l'effet à jour pendant le geste, avant le relâchement, et seulement pour le curseur touché", async () => {
     afficher(detail(0));
     const effetPrix = () => within(groupe("Prix de la vente libre")).getByText(/^Au prix de référence|par rapport au prix de référence :/);
     const avantPrix = effetPrix().textContent;
     const stock = within(groupe("Stock visé"));
-    const avantStock = stock.getByText(/moyenne CGP :|Au niveau/).textContent;
+    const effetStock = () => stock.getByText(/moyenne du secteur :|Au niveau/).textContent;
+    const avantStock = effetStock();
 
-    fireEvent.change(curseurStock(), { target: { value: "80" } });
-    expect(stock.getByText(/moyenne CGP :|Au niveau/).textContent).toBe(avantStock); // pas à chaque cran du glissement
-    fireEvent.pointerUp(curseurStock());
-    expect(stock.getByText(/moyenne CGP :|Au niveau/).textContent).not.toBe(avantStock);
+    fireEvent.change(curseurStock(), { target: { value: "80" } }); // toujours en cours de glissement
+    await waitFor(() => expect(effetStock()).not.toBe(avantStock));
+    expect(actions.changerDecisions).not.toHaveBeenCalled(); // l'estimation n'attend pas l'enregistrement
     expect(effetPrix().textContent).toBe(avantPrix);
+  });
+
+  it("l'effet est rattaché au curseur pour un lecteur d'écran, et ses barres ne sont que visuelles", () => {
+    afficher(detail(0));
+    const decrit = curseurStock().getAttribute("aria-describedby")!.split(" ");
+    expect(decrit).toContain("reglage-joursStockCible-effet");
+    expect(document.getElementById("reglage-joursStockCible-effet")).toHaveTextContent(/Sur 13 semaines|Au niveau/);
+    expect(document.querySelector("[data-effet]")).toHaveAttribute("aria-hidden", "true");
   });
 });
 
@@ -318,7 +331,7 @@ describe("Reglages : engagements pris chez les laboratoires", () => {
     const client = new QueryClient();
     render(
       <QueryClientProvider client={client}>
-        <Reglages detail={avecEngagement()} onOuvrirLabos={ouvrirLabos} />
+        <Reglages detail={avecEngagement()} onOuvrirLabos={ouvrirLabos} onExpliquer={vi.fn()} />
       </QueryClientProvider>,
     );
     const direct = groupe("Génériques achetés en direct");
@@ -333,7 +346,7 @@ describe("Reglages : engagements pris chez les laboratoires", () => {
     expect(alerte).toHaveTextContent("Générika Santé");
     expect(alerte).toHaveTextContent("50 %");
     expect(alerte).toHaveTextContent("20 points");
-    await userEvent.click(within(direct).getByRole("button", { name: /Labos/ }));
+    await userEvent.click(within(direct).getByRole("button", { name: "Voir mes promesses aux labos" }));
     expect(ouvrirLabos).toHaveBeenCalled();
   });
 
@@ -351,158 +364,6 @@ describe("Reglages : engagements pris chez les laboratoires", () => {
     const alerte = within(groupe("Génériques achetés en direct")).queryByRole("alert");
     if (engagementTenu(Number(String(achete)), promis)) expect(alerte).not.toBeInTheDocument();
     else expect(alerte).toBeInTheDocument();
-  });
-});
-
-describe("Reglages : pendant le calcul d'une semaine", () => {
-  it("désactive aussi la gestion de la partie (copier, supprimer, renommer, revenir en arrière)", async () => {
-    const client = new QueryClient();
-    render(
-      <QueryClientProvider client={client}>
-        <Reglages detail={detail(10)} enCours />
-      </QueryClientProvider>,
-    );
-    await userEvent.type(screen.getByLabelText("Nom de la partie"), " bis");
-    // aria-disabled : les boutons restent focalisables (le focus ne saute pas), mais ne font rien.
-    for (const nom of ["Renommer", /Créer une copie/, "Supprimer la partie", /Revenir en arrière/]) {
-      expect(screen.getByRole("button", { name: nom })).toHaveAttribute("aria-disabled", "true");
-    }
-    await userEvent.click(screen.getByRole("button", { name: /Créer une copie/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Supprimer la partie" }));
-    await userEvent.click(screen.getByRole("button", { name: /Revenir en arrière/ }));
-    expect(actions.forkerPartie).not.toHaveBeenCalled();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
-});
-
-describe("Reglages : supprimer la partie", () => {
-  it("distingue le déclencheur de suppression de « Créer une copie » : texte neutre qui passe au rouge au survol ou au focus", () => {
-    afficher(detail(0));
-    const supprimer = screen.getByRole("button", { name: "Supprimer la partie" });
-    const copier = screen.getByRole("button", { name: /Créer une copie/ });
-    expect(supprimer.className).not.toBe(copier.className);
-    expect(supprimer.className).toMatch(/text-ink-2/);
-    expect(supprimer.className).toMatch(/hover:text-alert/);
-    expect(supprimer.className).toMatch(/focus-visible:text-alert/);
-  });
-
-  it("place le focus sur « Annuler » à l'ouverture de la confirmation, puis le rend au bouton d'origine", async () => {
-    afficher(detail(0));
-    await userEvent.click(screen.getByRole("button", { name: "Supprimer la partie" }));
-    expect(screen.getByRole("button", { name: "Annuler" })).toHaveFocus();
-    expect(screen.getByRole("button", { name: "Supprimer" }).className).toContain("bg-alert"); // action irréversible en rouge plein
-    await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
-    expect(screen.getByRole("button", { name: "Supprimer la partie" })).toHaveFocus();
-  });
-
-  it("quitte la partie sans la relire, pour ne pas afficher « Partie introuvable » avant la liste", async () => {
-    actions.supprimerPartie.mockResolvedValue(ok());
-    const client = new QueryClient();
-    const invalider = vi.spyOn(client, "invalidateQueries");
-    render(
-      <QueryClientProvider client={client}>
-        <Reglages detail={detail(0)} />
-      </QueryClientProvider>,
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Supprimer la partie" }));
-    await userEvent.click(screen.getByRole("button", { name: "Supprimer" }));
-
-    await waitFor(() => expect(routeur.push).toHaveBeenCalledWith("/officine"));
-    expect(invalider).toHaveBeenCalledWith({ queryKey: queryKeys.officineParties });
-    expect(invalider).not.toHaveBeenCalledWith({ queryKey: queryKeys.officine });
-  });
-});
-
-describe("Reglages : renommer la partie", () => {
-  it("renomme avec le nom nettoyé, et le bouton reste inactif tant que le nom est vide ou inchangé", async () => {
-    afficher(detail(0));
-    const renommer = screen.getByRole("button", { name: "Renommer" });
-    expect(renommer).toHaveAttribute("aria-disabled", "true"); // nom inchangé
-
-    const champ = screen.getByLabelText("Nom de la partie");
-    await userEvent.clear(champ);
-    expect(renommer).toHaveAttribute("aria-disabled", "true"); // vide
-    await userEvent.type(champ, "  Pharmacie des Lilas  ");
-    expect(renommer).toHaveAttribute("aria-disabled", "false");
-
-    await userEvent.click(renommer);
-    expect(actions.renommerPartie).toHaveBeenCalledWith("p1", "Pharmacie des Lilas");
-  });
-});
-
-describe("Reglages : revenir en arrière", () => {
-  it("explique qu'il n'y a rien à annuler en début de partie", () => {
-    afficher(detail(0));
-    expect(screen.getByText(/rien à annuler/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Revenir en arrière/ })).not.toBeInTheDocument();
-  });
-
-  it("demande la semaine cible puis une confirmation qui dit ce qui sera effacé, avant toute action", async () => {
-    afficher(detail(10));
-    // 4 semaines en arrière par défaut, nommée comme dans l'en-tête de la partie.
-    expect(screen.getByLabelText("Revenir à")).toHaveDisplayValue("Année 1 · semaine 6");
-
-    await userEvent.click(screen.getByRole("button", { name: /Revenir en arrière/ }));
-    const alerte = screen.getByRole("alert");
-    expect(alerte).toHaveTextContent("efface définitivement 4 semaines jouées");
-    expect(alerte).toHaveTextContent("réglages enregistrés depuis");
-    expect(actions.revenirSemaine).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Annuler" })).toHaveFocus();
-
-    await userEvent.click(screen.getByRole("button", { name: "Revenir à Année 1 · semaine 6" }));
-    expect(actions.revenirSemaine).toHaveBeenCalledWith("p1", 6);
-  });
-
-  it("propose les semaines au format de l'en-tête, même au-delà d'un an", async () => {
-    afficher(detail(60));
-    const champ = screen.getByLabelText("Revenir à");
-    expect(champ).toHaveDisplayValue("Année 2 · semaine 4");
-    expect(within(champ).queryByRole("option", { name: "Année 2 · semaine 8" })).not.toBeInTheDocument(); // semaine en cours : rien à annuler
-    await userEvent.selectOptions(champ, "Année 1 · semaine 50");
-    await userEvent.click(screen.getByRole("button", { name: /Revenir en arrière/ }));
-    expect(screen.getByRole("alert")).toHaveTextContent("efface définitivement 10 semaines jouées");
-    await userEvent.click(screen.getByRole("button", { name: "Revenir à Année 1 · semaine 50" }));
-    expect(actions.revenirSemaine).toHaveBeenCalledWith("p1", 50);
-  });
-
-  it("permet d'annuler la confirmation sans rien effacer, et rend le focus au bouton", async () => {
-    afficher(detail(10));
-    await userEvent.click(screen.getByRole("button", { name: /Revenir en arrière/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
-    expect(actions.revenirSemaine).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /Revenir en arrière/ })).toHaveFocus();
-  });
-
-  it("« Annuler » ne fait rien pendant que le retour arrière s'exécute", async () => {
-    let terminer: (r: unknown) => void = () => {};
-    actions.revenirSemaine.mockReturnValueOnce(new Promise((resolve) => (terminer = resolve)));
-    afficher(detail(10));
-    await userEvent.click(screen.getByRole("button", { name: /Revenir en arrière/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Revenir à Année 1 · semaine 6" }));
-    await waitFor(() => expect(actions.revenirSemaine).toHaveBeenCalled());
-    const annuler = screen.getByRole("button", { name: "Annuler" });
-    expect(annuler).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(annuler);
-    expect(screen.getByRole("alert")).toHaveTextContent("efface définitivement"); // la confirmation reste ouverte
-    terminer(ok({ semaine: 6 }));
-  });
-
-  it("après le retour (onglet remonté sur la semaine rétablie), le focus va sur la phrase qui le confirme", async () => {
-    const client = new QueryClient();
-    const vue = render(
-      <QueryClientProvider client={client}>
-        <Reglages key="p1-10" detail={detail(10)} />
-      </QueryClientProvider>,
-    );
-    await userEvent.click(screen.getByRole("button", { name: /Revenir en arrière/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Revenir à Année 1 · semaine 6" }));
-    await waitFor(() => expect(actions.revenirSemaine).toHaveBeenCalled());
-    vue.rerender(
-      <QueryClientProvider client={client}>
-        <Reglages key="p1-6" detail={detail(6)} />
-      </QueryClientProvider>,
-    );
-    await waitFor(() => expect(screen.getByText("Partie ramenée à « Année 1 · semaine 6 ».")).toHaveFocus());
   });
 });
 

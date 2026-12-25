@@ -24,6 +24,16 @@ Vocabulaire du module Officine. Les définitions complètes, les chiffres du jeu
 Une simulation d'officine : un type d'officine, une graine, une date de départ et l'état de gestion semaine par semaine. Une partie avance par semaine, peut revenir à une semaine passée et être copiée pour comparer deux stratégies. Même graine et mêmes décisions donnent toujours la même année.
 _Avoid_: Session, sauvegarde
 
+**Libellé simple et terme exact (Officine)**:
+Sur les écrans, un chiffre porte d'abord un libellé en mots simples, puis le terme du métier en petit : « Ce que tu as vendu » (chiffre d'affaires), « Ce que tu gagnes sur les ventes » (marge brute globale), « Ce qui reste après les charges courantes » (excédent brut d'exploitation), « Ce que tu as en banque » (trésorerie), « Ton stock d'avance » (couverture du stock), « Les demandes servies tout de suite » (taux de service), « Ce que les labos te remisent » (remise sur les génériques). Paires dans `src/lib/officine/pedagogie/enClair.ts`.
+
+**Stock visé**:
+Stock que l'on veut garder, en jours d'achats ; le stock réel le rejoint semaine après semaine.
+_Avoid_: Jours de stock cibles
+
+**Promesse (engagement de volume)**:
+Part des génériques que l'on promet d'acheter en direct à un laboratoire contre une meilleure remise, vérifiée au bilan annuel.
+
 **Tarif forfaitaire de responsabilité (TFR)**:
 Prix de référence fixé pour un groupe de médicaments équivalents (un princeps et ses génériques) : l'Assurance maladie rembourse sur cette base et le surplus éventuel reste à la charge du patient.
 

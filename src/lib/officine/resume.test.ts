@@ -74,7 +74,7 @@ describe("resumerPeriode", () => {
     expect(r.reference).toEqual({ type: "reprise" });
   });
 
-  it("ne résume rien pour une seule semaine : le Bord la montre déjà", () => {
+  it("ne résume rien pour une seule semaine : « Ma semaine » la montre déjà", () => {
     expect(resumerPeriode(historique, 5, 6)).toBeNull();
     expect(resumerPeriode([], 0, 4)).toBeNull();
   });

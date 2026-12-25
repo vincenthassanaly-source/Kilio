@@ -11,6 +11,7 @@ const negocier = vi.hoisted(() => vi.fn());
 vi.mock("@/app/actions/officine", () => ({ negocier }));
 vi.mock("@/lib/actions/runAction", () => ({ runAction: async (action: () => Promise<unknown>) => action() }));
 
+import type { Expliquer } from "./FeuilleExplication";
 import { Fournisseurs } from "./Fournisseurs";
 
 const etat = creerEtatInitial(genererOfficine({ typologie: "urbain", graine: 4, dateOuverture: "2027-01-04" }));
@@ -21,13 +22,19 @@ const detail = (surcharge: Partial<PartieDetail["etat"]> = {}, historique: Parti
   historique,
 });
 
-function afficher(d: PartieDetail, onOuvrirReglages?: () => void, onComprendre?: (id: string) => void) {
+/** Ouvre chaque laboratoire replié, et la règle. */
+function toutOuvrir() {
+  for (const b of screen.getAllByRole("button", { expanded: false })) fireEvent.click(b);
+}
+
+function afficher(d: PartieDetail, onVoirAchatDirect: () => void = vi.fn(), onExpliquer: Expliquer = vi.fn()) {
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
-      <Fournisseurs detail={d} onOuvrirReglages={onOuvrirReglages} onComprendre={onComprendre} />
+      <Fournisseurs detail={d} onVoirAchatDirect={onVoirAchatDirect} onExpliquer={onExpliquer} />
     </QueryClientProvider>,
   );
+  toutOuvrir();
 }
 
 const point = (semaine: number, alertes: string[]) => ({ semaine, debut: "2027-12-20", chiffreAffaires: 0, margeBruteGlobale: 0, tresorerie: 0, alertes });
@@ -47,9 +54,9 @@ describe("Fournisseurs", () => {
   it("présente les trois laboratoires et la remise moyenne", () => {
     afficher(detail());
     for (const nom of ["Générika Santé", "Pharmédis Labs", "Biopharm Génériques"]) {
-      expect(screen.getByRole("heading", { name: nom })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: new RegExp(`^${nom}`) })).toBeInTheDocument();
     }
-    expect(screen.getByText(/Remise moyenne obtenue/)).toBeInTheDocument();
+    expect(screen.getByText(/^Remise moyenne/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Voir sa proposition/ })).toHaveLength(3);
   });
 
@@ -109,9 +116,10 @@ describe("Fournisseurs", () => {
     vi.spyOn(client, "invalidateQueries").mockReturnValue(new Promise<void>((resolve) => (relue = resolve)));
     render(
       <QueryClientProvider client={client}>
-        <Fournisseurs detail={detail()} />
+        <Fournisseurs detail={detail()} onVoirAchatDirect={vi.fn()} onExpliquer={vi.fn()} />
       </QueryClientProvider>,
     );
+    toutOuvrir();
     await userEvent.click(screen.getAllByRole("button", { name: /^Voir sa proposition/ })[2]);
     await screen.findByText(proposition.texte);
 
@@ -132,9 +140,10 @@ describe("Fournisseurs", () => {
     const relire = vi.spyOn(client, "invalidateQueries");
     render(
       <QueryClientProvider client={client}>
-        <Fournisseurs detail={detail()} />
+        <Fournisseurs detail={detail()} onVoirAchatDirect={vi.fn()} onExpliquer={vi.fn()} />
       </QueryClientProvider>,
     );
+    toutOuvrir();
     await userEvent.click(screen.getAllByRole("button", { name: /^Voir sa proposition/ })[2]);
     await screen.findByText(proposition.texte);
     negocier.mockResolvedValue({ ok: false, error: "Pas de connexion" });
@@ -149,10 +158,11 @@ describe("Fournisseurs", () => {
     const client = new QueryClient();
     const vue = (d: PartieDetail) => (
       <QueryClientProvider client={client}>
-        <Fournisseurs detail={d} />
+        <Fournisseurs detail={d} onVoirAchatDirect={vi.fn()} onExpliquer={vi.fn()} />
       </QueryClientProvider>
     );
     const { rerender } = render(vue(detail()));
+    toutOuvrir();
     await userEvent.click(screen.getAllByRole("button", { name: /^Voir sa proposition/ })[2]);
     await screen.findByRole("button", { name: /^Accepter/ });
 
@@ -169,7 +179,7 @@ describe("Fournisseurs", () => {
 
     fireEvent.change(screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[0], { target: { value: "100" } });
     expect(screen.getAllByText(/100 % promis contre 30 % achetés en direct/).length).toBeGreaterThan(0);
-    await userEvent.click(screen.getByRole("button", { name: "Ouvrir les réglages pour Générika Santé" }));
+    await userEvent.click(screen.getByRole("button", { name: "Relever ma part d'achat direct pour Générika Santé" }));
     expect(ouvrir).toHaveBeenCalled();
   });
 
@@ -187,7 +197,7 @@ describe("Fournisseurs", () => {
     const historique = [point(52, ["Palier perdu chez Pharmédis Labs : tu avais promis 60 % en direct, tu es à 30 %. Sa remise baisse."])];
     afficher(detail(avecPromesse(0.3), historique));
     expect(screen.getByText(/Palier perdu au bilan annuel/)).toBeInTheDocument();
-    // Même date que le Bord pour le même bilan (position après la semaine jouée).
+    // Même date que « Ma semaine » pour le même bilan (position après la semaine jouée).
     expect(screen.getByText(/Année 2 · semaine 0/)).toBeInTheDocument();
   });
 
@@ -199,12 +209,33 @@ describe("Fournisseurs", () => {
     expect(screen.queryByText(/Palier perdu au bilan annuel/)).not.toBeInTheDocument();
   });
 
-  it("explique la relation et propose d'aller régler la part d'achat direct", async () => {
-    const ouvrir = vi.fn();
-    afficher(detail(), ouvrir);
+  it("explique la relation ; la promesse préremplie suit la part d'achat direct réglée au-dessus, jusqu'à ce qu'on y touche", () => {
+    const client = new QueryClient();
+    const vue = (part: number) => (
+      <QueryClientProvider client={client}>
+        <Fournisseurs detail={detail({ decisions: { ...etat.decisions, partDirectGeneriques: part } })} onVoirAchatDirect={vi.fn()} onExpliquer={vi.fn()} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(vue(0.5));
+    toutOuvrir();
     expect(screen.getByText(/La relation \(0 à 100\) mesure la confiance du laboratoire/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Modifier dans Réglages" }));
-    expect(ouvrir).toHaveBeenCalledTimes(1);
+    const promesse = (i: number) => screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[i];
+    fireEvent.change(promesse(1), { target: { value: "55" } });
+    rerender(vue(0.7));
+    expect(promesse(0)).toHaveValue("70");
+    expect(promesse(1)).toHaveValue("55");
+  });
+
+  it("replie les laboratoires sans rien à signaler, et ouvre d'emblée celui dont le palier est en danger", () => {
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <Fournisseurs detail={detail(avecPromesse(0.3))} onVoirAchatDirect={vi.fn()} onExpliquer={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("button", { name: /^Pharmédis Labs\s?\(à surveiller\)/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: /^Générika Santé/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(/tu as promis 60 % en direct et tu es à 30 %/)).toBeVisible();
   });
 
   it("indique quand renégocier si le laboratoire vient d'être négocié", () => {
@@ -266,23 +297,24 @@ describe("Fournisseurs", () => {
     expect(screen.getByLabelText("Part des génériques que tu promets en direct à Pharmédis Labs")).toBeInTheDocument();
   });
 
-  it("affiche le poids de chaque laboratoire et le plafond légal avec un lien « Comprendre »", async () => {
+  it("affiche le poids de chaque laboratoire et le plafond légal et ouvre l'explication de la remise au toucher", async () => {
     const comprendre = vi.fn();
     afficher(detail(), undefined, comprendre);
     expect(screen.getByText(/45 % de tes achats directs de génériques/)).toBeInTheDocument();
     expect(screen.getByText(/22 % de tes achats directs de génériques/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Comprendre : Plafond de remise" }));
-    expect(comprendre).toHaveBeenCalledWith("plafond-remise");
+    expect(screen.getByText(/plafond légal\s:\s40\s%/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Remise moyenne/ }));
+    expect(comprendre).toHaveBeenCalledWith(expect.objectContaining({ cle: "remiseGeneriques", precision: expect.stringContaining("Plafond légal") }));
   });
 
-  it("palier en danger : avertissement en ambre (réparable) avec un lien vers Réglages", async () => {
+  it("palier en danger : avertissement en ambre (réparable) avec un lien vers la part d'achat direct", async () => {
     const ouvrir = vi.fn();
     afficher(detail(avecPromesse(0.3)), ouvrir);
     const alerte = screen.getByText(/tu as promis 60 % en direct/);
     expect(alerte.className).toMatch(/text-warning/);
     expect(alerte.className).not.toMatch(/text-alert/);
-    const carte = alerte.closest("section")!;
-    await userEvent.click(within(carte).getByRole("button", { name: /réglages/i }));
+    const carte = alerte.closest("li")!;
+    await userEvent.click(within(carte).getByRole("button", { name: /achat direct/i }));
     expect(ouvrir).toHaveBeenCalled();
   });
 
@@ -295,8 +327,8 @@ describe("Fournisseurs", () => {
       sanction: { semaine: 51, remiseAvant: 0.351, remiseApres: 0.25, regularisation: 123400 },
     };
     afficher(detail(sanctionne));
-    const carte = screen.getByRole("heading", { name: "Pharmédis Labs" }).closest("section")!;
-    expect(carte.querySelectorAll(".text-alert")).toHaveLength(1);
+    const carte = screen.getByRole("heading", { name: /^Pharmédis Labs/ }).closest("li")!;
+    expect(carte.querySelectorAll("p.text-alert")).toHaveLength(1);
     expect(within(carte).queryByText(/promis contre/)).not.toBeInTheDocument();
     const message = within(carte).getByText(/Palier perdu au bilan annuel/);
     expect(message.textContent).toMatch(/Année 2 · semaine 0/);
@@ -306,10 +338,10 @@ describe("Fournisseurs", () => {
     expect(message.textContent).not.toMatch(/de départ/);
   });
 
-  it("place les liens vers Réglages sur leur propre ligne, hors des phrases", () => {
+  it("place les liens vers la part d'achat direct sur leur propre ligne, hors des phrases", () => {
     afficher(detail({ decisions: { ...etat.decisions, partDirectGeneriques: 0.3 } }), vi.fn());
     fireEvent.change(screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[0], { target: { value: "100" } });
-    for (const lien of [screen.getByRole("button", { name: "Modifier dans Réglages" }), ...screen.getAllByRole("button", { name: /^Ouvrir les réglages/ })]) {
+    for (const lien of screen.getAllByRole("button", { name: /^Relever ma part d'achat direct/ })) {
       expect(lien.closest("p")).toBeNull();
     }
   });
@@ -354,7 +386,7 @@ describe("Fournisseurs", () => {
     fireEvent.change(screen.getAllByLabelText(/^Part des génériques que tu promets en direct/)[0], { target: { value: "100" } });
     await userEvent.click(screen.getAllByRole("button", { name: /^Voir sa proposition/ })[0]);
     await screen.findByText(/Promesse intenable/);
-    const carte = screen.getByRole("heading", { name: "Générika Santé" }).closest("section")!;
+    const carte = screen.getByRole("heading", { name: /^Générika Santé/ }).closest("li")!;
     expect(carte.querySelectorAll(".text-alert")).toHaveLength(0);
     expect(screen.getByText(/Promesse intenable/).className).toMatch(/text-warning/);
     expect(screen.getByText(/100\s% promis contre/).className).toMatch(/text-warning/);
@@ -394,7 +426,7 @@ describe("Fournisseurs", () => {
         fournisseurs: { ...etat.fournisseurs, generika: { ...etat.fournisseurs.generika, derniereNegociation: 0, engagement: 1, tropPercu: 258600 } },
       }),
     );
-    const carte = screen.getByRole("heading", { name: "Générika Santé" }).closest("section")!;
+    const carte = screen.getByRole("heading", { name: /^Générika Santé/ }).closest("li")!;
     expect(within(carte).queryByText(/tu as promis/)).not.toBeInTheDocument();
     const note = within(carte).getByText(/Remise perçue en trop depuis le dernier bilan/);
     expect(note.textContent).toMatch(/2\s586\s€ HT/);
@@ -414,7 +446,7 @@ describe("Fournisseurs", () => {
       sanction: { semaine: 51, remiseAvant: 0.351, remiseApres: 0.25, regularisation: 0 },
     };
     afficher(detail({ ...sanctionne, semaine: 52 }));
-    const carte = screen.getByRole("heading", { name: "Pharmédis Labs" }).closest("section")!;
+    const carte = screen.getByRole("heading", { name: /^Pharmédis Labs/ }).closest("li")!;
     expect(within(carte).getByText(/ne renégociera qu'à partir de « Année 2 · semaine 13 »/)).toBeInTheDocument();
   });
 
@@ -434,21 +466,25 @@ describe("Fournisseurs", () => {
     expect(screen.getByText(/Palier perdu au bilan annuel/)).toBeInTheDocument();
   });
 
-  it("les deux liens « Comprendre » du haut de l'onglet ont un texte visible distinct", async () => {
+  it("la règle de la promesse mène à sa fiche, avec sa source", async () => {
     const comprendre = vi.fn();
     afficher(detail(), undefined, comprendre);
-    const plafond = screen.getByRole("button", { name: /^Comprendre : Plafond de remise/ });
-    const engagement = screen.getByRole("button", { name: /^Comprendre : Engagement de volume/ });
-    expect(plafond.textContent).not.toBe(engagement.textContent);
-    await userEvent.click(engagement);
-    expect(comprendre).toHaveBeenCalledWith("engagement-volume");
+    await userEvent.click(screen.getByRole("button", { name: "Règle et source de l'engagement" }));
+    expect(comprendre).toHaveBeenCalledWith(expect.objectContaining({ termeId: "engagement-volume", notions: expect.arrayContaining(["plafond-remise"]) }));
   });
 
   it("met la remise moyenne en tête et replie la règle complète après les laboratoires : semaines comptées et blocage de 13 semaines", () => {
-    afficher(detail());
-    expect(screen.getByRole("region", { name: "Achats directs de génériques" }).textContent).toMatch(/Remise moyenne obtenue/);
-    const regle = screen.getByText("Engagement de volume : la règle et la sanction").closest("details")!;
-    expect(regle.open).toBe(false);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Fournisseurs detail={detail()} onVoirAchatDirect={vi.fn()} onExpliquer={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("region", { name: "Tes laboratoires" }).textContent).toMatch(/^Tes laboratoiresRemise moyenne/);
+    const bouton = screen.getByRole("button", { name: /^Tenir sa promesse : la règle/ });
+    expect(bouton).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(/plus de 10\spoints sous ta promesse/)).not.toBeInTheDocument();
+    fireEvent.click(bouton);
+    const regle = bouton.closest("section")!;
     expect(regle.textContent).toMatch(/plus de 10\spoints sous ta promesse/);
     expect(regle.textContent).toMatch(/13\ssemaines/);
   });

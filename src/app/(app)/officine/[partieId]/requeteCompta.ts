@@ -7,8 +7,8 @@ import { OPTIONS_LECTURE } from "@/lib/officine/optionsLecture";
 import { queryKeys } from "@/lib/query/keys";
 
 /**
- * Requête des états comptables d'une partie, commune aux onglets Compta et Savoir (qui y lit l'EBE) : même clé, donc un
- * seul chargement du grand livre pour la semaine affichée, au lieu d'un par onglet. `annee` absente : exercice en cours.
+ * Requête des états comptables d'une partie, commune aux Livres et aux explications (qui y lisent l'EBE) : même clé, donc un
+ * seul chargement du grand livre pour la semaine affichée, au lieu d'un par endroit. `annee` absente : exercice en cours.
  */
 export function requeteCompta(partieId: string, semaine: number, annee?: number, piecesJournal = PIECES_JOURNAL) {
   return {
