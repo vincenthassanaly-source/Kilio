@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +10,7 @@ import { genererOfficine } from "@/lib/officine/scenarios/reprise";
 const avancerPartie = vi.hoisted(() => vi.fn());
 const chargerPartie = vi.hoisted(() => vi.fn());
 const revenirSemaine = vi.hoisted(() => vi.fn());
-vi.mock("@/app/actions/officine", () => ({ avancerPartie, chargerPartie, revenirSemaine }));
+vi.mock("@/app/actions/officine", () => ({ avancerPartie, chargerPartie, revenirSemaine, forkerPartie: vi.fn(), renommerPartie: vi.fn(), supprimerPartie: vi.fn(), lireComptabilite: vi.fn() }));
 vi.mock("@/lib/actions/runAction", () => ({
   MESSAGE_HORS_LIGNE: "hors ligne",
   runAction: async (action: () => Promise<unknown>) => action(),
@@ -18,14 +18,16 @@ vi.mock("@/lib/actions/runAction", () => ({
 const showErrorToast = vi.hoisted(() => vi.fn());
 vi.mock("@/components/toast/toast-store", async (original) => ({ ...(await original<object>()), showErrorToast }));
 // Les onglets ont leurs propres tests : ici on ne vérifie que le cadre de la partie.
-vi.mock("./TableauDeBord", () => ({
-  TableauDeBord: ({
+vi.mock("./MaSemaine", () => ({
+  MaSemaine: ({
     periodeJouee,
-    onComprendre,
+    onDecider,
+    onExpliquer,
     onAnnulerPeriode,
   }: {
     periodeJouee?: { depuis: number };
-    onComprendre?: (id: string) => void;
+    onDecider: (vers: string) => void;
+    onExpliquer: (cible: { cle: string }) => void;
     onAnnulerPeriode?: (semaine: number) => void;
   }) => (
     <>
@@ -34,16 +36,19 @@ vi.mock("./TableauDeBord", () => ({
           Annuler la série
         </button>
       ) : null}
-      <p>Contenu du bord{periodeJouee ? ` depuis la semaine ${periodeJouee.depuis}` : ""}</p>
-      <button type="button" onClick={() => onComprendre?.("tresorerie")}>
-        Comprendre
+      <p>Contenu de la semaine{periodeJouee ? ` depuis la semaine ${periodeJouee.depuis}` : ""}</p>
+      <button type="button" onClick={() => onDecider("labos")}>
+        Négocier avec un labo
+      </button>
+      <button type="button" onClick={() => onExpliquer({ cle: "tresorerie" })}>
+        Toucher la trésorerie
       </button>
     </>
   ),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/officine/p1" }));
-// Savoir garde un état local (recherche, notions ouvertes) : on compte ses montées.
-const montagesSavoir = vi.hoisted(() => ({ n: 0 }));
+// Les Livres gardent un état local (recherche, notions ouvertes) : on compte leurs montées.
+const montagesLivres = vi.hoisted(() => ({ n: 0 }));
 const viderReglages = vi.hoisted(() => vi.fn(async () => {}));
 // File d'écritures des réglages, qui survit au démontage de l'onglet : on la tient ouverte ou fermée à la main.
 const fileReglages = vi.hoisted(() => ({ promesse: Promise.resolve() as Promise<unknown> }));
@@ -51,7 +56,7 @@ vi.mock("./Reglages", async () => {
   const { useEffect } = await import("react");
   return {
     attendreEcritures: () => fileReglages.promesse,
-    Reglages:({ avantJeu }: { avantJeu?: (vider: (() => Promise<void>) | null) => void }) => {
+    Reglages: ({ avantJeu }: { avantJeu?: (vider: (() => Promise<void>) | null) => void }) => {
       useEffect(() => {
         avantJeu?.(viderReglages);
         return () => avantJeu?.(null);
@@ -60,17 +65,17 @@ vi.mock("./Reglages", async () => {
     },
   };
 });
-vi.mock("./Fournisseurs", () => ({ Fournisseurs: () => null }));
-vi.mock("./Comptabilite", () => ({ Comptabilite: () => null }));
-vi.mock("./Comprendre", async () => {
+vi.mock("./Fournisseurs", () => ({ Fournisseurs: () => <p>Contenu des laboratoires</p> }));
+vi.mock("./Comptabilite", async () => {
   const { useEffect } = await import("react");
   return {
-    Comprendre: () => {
-      useEffect(() => void montagesSavoir.n++, []);
-      return <p>Contenu de Savoir</p>;
+    Comptabilite: ({ vue }: { vue: string }) => {
+      useEffect(() => void montagesLivres.n++, []);
+      return <p>Comptes : {vue}</p>;
     },
   };
 });
+vi.mock("./Glossaire", () => ({ Glossaire: () => <p>Contenu du glossaire</p> }));
 
 import { PartieView } from "./PartieView";
 
@@ -105,7 +110,8 @@ beforeEach(() => {
   avancerPartie.mockReset();
   chargerPartie.mockReset();
   chargerPartie.mockResolvedValue(ok(detail));
-  // L'onglet vit dans l'adresse : chaque test repart du Bord.
+  Element.prototype.scrollIntoView = vi.fn();
+  // L'onglet vit dans l'adresse : chaque test repart de « Ma semaine ».
   window.history.replaceState(null, "", "/");
 });
 afterEach(cleanup);
@@ -123,7 +129,7 @@ describe("PartieView : retour d'information quand on joue des semaines", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Calcul de 13 semaines…");
     expect(bouton).toHaveAttribute("aria-disabled", "true");
     expect(bouton).toHaveFocus();
-    expect(screen.getByText("Contenu du bord").parentElement).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText("Contenu de la semaine").parentElement).toHaveAttribute("aria-busy", "true");
 
     await userEvent.click(bouton);
     expect(avancerPartie).toHaveBeenCalledTimes(1);
@@ -143,7 +149,7 @@ describe("PartieView : retour d'information quand on joue des semaines", () => {
     });
     afficher();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Réglages" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Décider" }));
     await userEvent.click(screen.getByRole("button", { name: "Semaine suivante" }));
 
     await waitFor(() => expect(avancerPartie).toHaveBeenCalledTimes(1));
@@ -182,7 +188,7 @@ describe("PartieView : retour d'information quand on joue des semaines", () => {
     avancerPartie.mockResolvedValue(ok({ semaine: 8 }));
     afficher();
     await userEvent.click(await screen.findByRole("button", { name: "+4 semaines" }));
-    expect(await screen.findByText("Contenu du bord depuis la semaine 4")).toBeInTheDocument();
+    expect(await screen.findByText("Contenu de la semaine depuis la semaine 4")).toBeInTheDocument();
   });
 
   it("relit la partie même quand la série échoue : une partie de ses semaines a pu être jouée", async () => {
@@ -213,28 +219,29 @@ describe("PartieView : retour d'information quand on joue des semaines", () => {
     });
   });
 
-  it("jouer depuis Savoir ne remonte pas l'onglet : recherche et notions ouvertes restent", async () => {
+  it("jouer depuis les Livres ne remonte pas l'onglet : recherche et notions ouvertes restent", async () => {
     avancerPartie.mockResolvedValue(ok({ semaine: 1 }));
-    montagesSavoir.n = 0;
+    montagesLivres.n = 0;
     afficher();
-    await userEvent.click(await screen.findByRole("button", { name: /^Savoir/ }));
-    expect(montagesSavoir.n).toBe(1);
+    await userEvent.click(await screen.findByRole("button", { name: /^Livres/ }));
+    await screen.findByText("Comptes : resultat");
+    expect(montagesLivres.n).toBe(1);
     chargerPartie.mockResolvedValue(ok({ ...detail, partie: { ...detail.partie, semaine: 1 } }));
     await userEvent.click(screen.getByRole("button", { name: "Semaine suivante" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Semaine jouée."));
-    expect(montagesSavoir.n).toBe(1);
+    expect(montagesLivres.n).toBe(1);
   });
 });
 
 describe("PartieView : adresse et onglet", () => {
-  it("jouer depuis Réglages ramène au Bord, où le résultat se lit, et la série peut être annulée", async () => {
+  it("jouer depuis « Décider » ramène à « Ma semaine », où le résultat se lit, et la série peut être annulée", async () => {
     avancerPartie.mockResolvedValue(ok({ semaine: 13 }));
     revenirSemaine.mockResolvedValue(ok({ semaine: 0 }));
     afficher();
-    await userEvent.click(await screen.findByRole("button", { name: "Réglages" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Décider" }));
     await userEvent.click(screen.getByRole("button", { name: "+13 semaines" }));
 
-    expect(await screen.findByText("Contenu du bord depuis la semaine 0")).toBeInTheDocument();
+    expect(await screen.findByText("Contenu de la semaine depuis la semaine 0")).toBeInTheDocument();
     expect(window.location.search).toBe("");
 
     await userEvent.click(screen.getByRole("button", { name: "Annuler la série" }));
@@ -243,14 +250,85 @@ describe("PartieView : adresse et onglet", () => {
     expect(screen.queryByRole("button", { name: "Annuler la série" })).not.toBeInTheDocument();
   });
 
-  it("le retour après « Comprendre » ramène au Bord au lieu de quitter la partie", async () => {
+  it("le retour après un saut vers « Décider » ramène à « Ma semaine » au lieu de quitter la partie, et le saut mène au bon endroit", async () => {
     afficher();
-    await userEvent.click(await screen.findByRole("button", { name: "Comprendre" }));
-    expect(await screen.findByText("Contenu de Savoir")).toBeInTheDocument();
-    expect(window.location.search).toBe("?onglet=comprendre");
+    await userEvent.click(await screen.findByRole("button", { name: "Négocier avec un labo" }));
+    expect(await screen.findByText("Contenu des laboratoires")).toBeInTheDocument();
+    expect(window.location.search).toBe("?onglet=decider");
+    expect(document.getElementById("labos")).toHaveFocus();
 
     window.history.back();
-    expect(await screen.findByText("Contenu du bord")).toBeInTheDocument();
+    expect(await screen.findByText("Contenu de la semaine")).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+  });
+
+  it("n'a que trois onglets", async () => {
+    afficher();
+    const onglets = await screen.findByRole("group", { name: "Sections de la partie" });
+    expect(within(onglets).getAllByRole("button").map((b) => b.textContent)).toEqual(["Ma semaine", "Décider", "Livres"]);
+  });
+
+  it.each([
+    ["?onglet=reglages", "Contenu des réglages", "?onglet=decider"],
+    ["?onglet=fournisseurs", "Contenu des laboratoires", "?onglet=decider"],
+    ["?onglet=compta", "Comptes : resultat", "?onglet=livres"],
+    ["?onglet=compta&vue=bilan&exercice=2027", "Comptes : bilan", "?onglet=livres&vue=bilan&exercice=2027"],
+    ["?onglet=comprendre", "Contenu du glossaire", "?onglet=livres&vue=glossaire"],
+    ["?onglet=tableau", "Contenu de la semaine", ""],
+    ["?onglet=inconnu", "Contenu de la semaine", ""],
+    ["?onglet=livres&vue=journal", "Comptes : journal", "?onglet=livres&vue=journal"],
+  ])("l'adresse %s mène au bon endroit et se met à jour", async (adresse, contenu, attendue) => {
+    window.history.replaceState(null, "", `/officine/p1${adresse}`);
+    afficher();
+    expect(await screen.findByText(contenu)).toBeInTheDocument();
+    expect(window.location.search).toBe(attendue);
+    if (adresse === "?onglet=fournisseurs") expect(document.getElementById("labos")).toHaveFocus();
+  });
+
+  it("la vue des Livres ne suit pas dans les autres onglets", async () => {
+    window.history.replaceState(null, "", "/officine/p1?onglet=livres&vue=bilan&exercice=2027");
+    afficher();
+    await screen.findByText("Comptes : bilan");
+    await userEvent.click(screen.getByRole("button", { name: "Décider" }));
+    expect(window.location.search).toBe("?onglet=decider");
+  });
+});
+
+describe("PartieView : explication d'un chiffre", () => {
+  it("s'ouvre dans une feuille sans changer d'onglet, et le retour système la referme sans quitter la partie", async () => {
+    afficher();
+    await userEvent.click(await screen.findByRole("button", { name: "Toucher la trésorerie" }));
+    expect(await screen.findByRole("dialog", { name: "Ce que tu as en banque" })).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("Contenu de la semaine")).toBeInTheDocument();
+  });
+});
+
+describe("PartieView : revenir en arrière depuis le menu", () => {
+  it("écrit d'abord le réglage en attente, ramène à « Ma semaine » et l'annonce", async () => {
+    const ordre: string[] = [];
+    viderReglages.mockReset();
+    viderReglages.mockImplementation(async () => void ordre.push("réglages enregistrés"));
+    revenirSemaine.mockReset();
+    revenirSemaine.mockImplementation(async () => {
+      ordre.push("retour");
+      return ok({ semaine: 6 });
+    });
+    chargerPartie.mockResolvedValue(ok({ ...detail, partie: { ...detail.partie, semaine: 10 } }));
+    window.history.replaceState(null, "", "/officine/p1?onglet=decider");
+    afficher();
+    await userEvent.click(await screen.findByRole("button", { name: "Gérer la partie" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /^Revenir/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Revenir à Année 1 · semaine 6" }));
+
+    expect(await screen.findByText("Contenu de la semaine")).toBeInTheDocument();
+    expect(ordre).toEqual(["réglages enregistrés", "retour"]);
+    expect(revenirSemaine).toHaveBeenCalledWith("p1", 6);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("Partie ramenée à « Année 1 · semaine 6 ».")).toHaveAttribute("role", "status");
     expect(window.location.search).toBe("");
   });
 });
@@ -291,7 +369,7 @@ describe("PartieView : partie introuvable", () => {
 });
 
 describe("PartieView : réglages encore en cours d'écriture", () => {
-  it("jouer juste après avoir quitté Réglages attend l'écriture partie au démontage", async () => {
+  it("jouer juste après avoir quitté « Décider » attend l'écriture partie au démontage", async () => {
     avancerPartie.mockResolvedValue(ok({ semaine: 1 }));
     afficher();
     const bouton = await screen.findByRole("button", { name: "Semaine suivante" });
@@ -353,11 +431,11 @@ describe("PartieView : série interrompue", () => {
 describe("PartieView : relecture en échec", () => {
   it("garde la partie à l'écran avec « Réessayer », au lieu de la remplacer par une erreur", async () => {
     const client = afficher();
-    await screen.findByText("Contenu du bord");
+    await screen.findByText("Contenu de la semaine");
     chargerPartie.mockRejectedValue(new TypeError("Failed to fetch"));
     await client.invalidateQueries({ queryKey: ["officine"] });
     expect(await screen.findByText("Actualisation impossible : dernières données affichées.")).toBeInTheDocument();
-    expect(screen.getByText("Contenu du bord")).toBeInTheDocument();
+    expect(screen.getByText("Contenu de la semaine")).toBeInTheDocument();
 
     chargerPartie.mockResolvedValue(ok(detail));
     await userEvent.click(screen.getByRole("button", { name: "Réessayer" }));

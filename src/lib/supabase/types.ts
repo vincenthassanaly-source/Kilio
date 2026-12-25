@@ -68,6 +68,39 @@ export type Database = {
         }
         Relationships: []
       }
+      captures: {
+        Row: {
+          analyse_demandee_le: string | null
+          classee_le: string | null
+          created_at: string
+          etat_analyse: string
+          id: string
+          propositions: Json
+          revision: number
+          texte: string
+        }
+        Insert: {
+          analyse_demandee_le?: string | null
+          classee_le?: string | null
+          created_at?: string
+          etat_analyse?: string
+          id?: string
+          propositions?: Json
+          revision?: number
+          texte: string
+        }
+        Update: {
+          analyse_demandee_le?: string | null
+          classee_le?: string | null
+          created_at?: string
+          etat_analyse?: string
+          id?: string
+          propositions?: Json
+          revision?: number
+          texte?: string
+        }
+        Relationships: []
+      }
       collection_items: {
         Row: {
           collection_id: string

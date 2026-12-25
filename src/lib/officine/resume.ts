@@ -1,4 +1,4 @@
-// Résumé d'une série de semaines jouées d'un coup (« +4 », « +13 ») : ce que le Bord, qui ne montre que la
+// Résumé d'une série de semaines jouées d'un coup (« +4 », « +13 ») : ce que « Ma semaine », qui ne montre que la
 // dernière semaine, ferait disparaître (alertes et réformes des semaines sautées, évolution des chiffres).
 // Pur : lit l'historique déjà chargé. Module neutre (ni "use server" ni "use client").
 
@@ -39,7 +39,7 @@ const moyenne = (valeurs: readonly number[]) => Math.round(valeurs.reduce((s, v)
 /**
  * Résume les semaines `depuis + 1` à `jusqua` (numéros de semaines jouées) à partir de l'historique.
  * `depart` sert de point de comparaison quand la série part du début de la partie.
- * Renvoie null s'il y a moins de deux semaines : une seule semaine se lit déjà dans le Bord.
+ * Renvoie null s'il y a moins de deux semaines : une seule semaine se lit déjà dans « Ma semaine ».
  */
 export function resumerPeriode(
   historique: readonly PointHistorique[],

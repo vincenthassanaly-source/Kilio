@@ -333,6 +333,6 @@ describe("conseil cohérent avec les alertes", () => {
   it("évoque un rejet de factures puis une remise trop basse", () => {
     expect(avec({ alertes: ["Rejet de factures par les complémentaires santé : leur paiement est différé de cinq semaines."] })).toContain("factures rejetées");
     const basse = { ...etat, decisions: { ...etat.decisions, remiseGeneriques: 0.1 } };
-    expect(avec({}, basse)).toContain("onglet Labos");
+    expect(avec({}, basse)).toContain("onglet Décider pour renégocier avec un laboratoire");
   });
 });

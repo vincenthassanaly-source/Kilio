@@ -8,6 +8,15 @@ Application personnelle de Vincent : collection, documents, notes, agenda, tâch
 Ce que Gemini renvoie pour un élément (un titre, un rangement, une réorganisation, un résumé) avant que Vincent la valide. Elle est ensuite appliquée ou rejetée ; tant qu'elle n'est pas validée, rien n'est écrit en base.
 _Avoid_: Proposition, brouillon (réservé à la musculation)
 
+**Capture**:
+Une phrase tapée dans la barre « Ajoute… » de l'accueil, gardée telle quelle (sur le téléphone, puis en base) avant d'être rangée. Elle porte une ou plusieurs Suggestions, une par chose trouvée dans la phrase ; sans Gemini, elle reste sans Suggestion et se classe à la main. Une capture n'expire jamais.
+_Avoid_: Inbox, brouillon, note rapide (une note est un élément de Notes)
+
+**À classer**:
+Le bloc de l'accueil, sous la barre « Ajoute… », qui montre les captures pas encore rangées (masqué quand il est vide). « Valider » crée l'élément suggéré, « Changer » choisit une autre destination (Tâche, Événement, Note, Courses) ou corrige les champs. Juste après, « Annuler » retire l'élément créé et remet la capture dans À classer.
+_Avoid_: Vrac (réservé à Documents), Inbox, À trier, « Déplacer » pour un élément déjà classé
+
+
 ## Officine (simulation de pharmacie)
 
 Vocabulaire du module Officine. Les définitions complètes, les chiffres du jeu, les sources et le niveau de confiance de chaque notion sont dans `src/lib/officine/pedagogie/glossaire.ts` (ici, seul le sens ; aucun montant n'est dupliqué).
@@ -15,6 +24,16 @@ Vocabulaire du module Officine. Les définitions complètes, les chiffres du jeu
 **Partie (Officine)**:
 Une simulation d'officine : un type d'officine, une graine, une date de départ et l'état de gestion semaine par semaine. Une partie avance par semaine, peut revenir à une semaine passée et être copiée pour comparer deux stratégies. Même graine et mêmes décisions donnent toujours la même année.
 _Avoid_: Session, sauvegarde
+
+**Libellé simple et terme exact (Officine)**:
+Sur les écrans, un chiffre porte d'abord un libellé en mots simples, puis le terme du métier en petit : « Ce que tu as vendu » (chiffre d'affaires), « Ce que tu gagnes sur les ventes » (marge brute globale), « Ce qui reste après les charges courantes » (excédent brut d'exploitation), « Ce que tu as en banque » (trésorerie), « Ton stock d'avance » (couverture du stock), « Les demandes servies tout de suite » (taux de service), « Ce que les labos te remisent » (remise sur les génériques). Paires dans `src/lib/officine/pedagogie/enClair.ts`.
+
+**Stock visé**:
+Stock que l'on veut garder, en jours d'achats ; le stock réel le rejoint semaine après semaine.
+_Avoid_: Jours de stock cibles
+
+**Promesse (engagement de volume)**:
+Part des génériques que l'on promet d'acheter en direct à un laboratoire contre une meilleure remise, vérifiée au bilan annuel.
 
 **Tarif forfaitaire de responsabilité (TFR)**:
 Prix de référence fixé pour un groupe de médicaments équivalents (un princeps et ses génériques) : l'Assurance maladie rembourse sur cette base et le surplus éventuel reste à la charge du patient.

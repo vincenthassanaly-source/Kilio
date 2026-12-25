@@ -5,6 +5,21 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 const PARTIE_A = "/officine/00000000-0000-4000-8000-0000000f0001";
 const PARTIE_B = "/officine/00000000-0000-4000-8000-0000000f0002";
 
+/** Choisit une action du menu « … » de la partie ; elle s'ouvre dans une feuille. */
+async function gerer(page: Page, action: RegExp) {
+  await page.getByRole("button", { name: "Gérer la partie" }).click();
+  await page.getByRole("menuitem", { name: action }).click();
+  return page.getByRole("dialog");
+}
+
+/** Copie de la partie B (semaine 40) : les autres tests lisent B tel quel. */
+async function copierB(page: Page) {
+  await page.goto(PARTIE_B);
+  await (await gerer(page, /^Créer une copie/)).getByRole("button", { name: "Créer la copie" }).click();
+  await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
+  await expect(page.getByText(/Année 1 · semaine 40/).first()).toBeVisible();
+}
+
 test.describe("Création d'une partie", () => {
   test("arrive sur la partie créée, feuille fermée, et n'en crée qu'une même avec un second tap", async ({ page }, testInfo) => {
     // Nom propre à chaque projet : le faux Supabase garde les parties créées d'un projet à l'autre.
@@ -153,70 +168,87 @@ test.describe("Accueil : feuille « Nouvelle partie »", () => {
   });
 });
 
-test.describe("Réglages et gestion d'une partie", () => {
+test.describe("Choix et gestion d'une partie", () => {
   test("réglage enregistré tout seul, renommage, et retour arrière confirmé", async ({ page }, testInfo) => {
     const nom = `Copie réglages ${testInfo.project.name}`;
     // On travaille sur une copie de la partie B : les autres tests lisent B tel quel.
-    await page.goto(PARTIE_B);
-    await page.getByRole("button", { name: "Réglages" }).click();
-    await page.getByRole("button", { name: /Créer une copie/ }).click();
-    await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
-    await expect(page.getByText(/Année 1 · semaine 40/).first()).toBeVisible();
+    await copierB(page);
 
     // Réglage : plus de bouton « Enregistrer », la valeur s'enregistre seule et survit au rechargement.
-    await page.getByRole("button", { name: "Réglages" }).click();
+    await page.getByRole("button", { name: "Décider" }).click();
     await expect(page.getByRole("button", { name: /Enregistrer/ })).toHaveCount(0);
     await page.getByRole("slider", { name: "Stock visé" }).fill("60");
     // Statut à côté du curseur réglé (et non sous le troisième, hors de vue), repères sous la piste, effet chiffré.
     const groupeStock = page.getByRole("group", { name: "Stock visé" });
     await expect(groupeStock.getByRole("status")).toContainText("Enregistré", { timeout: 10000 });
-    await expect(groupeStock.getByText("✓")).toBeInViewport();
-    await expect(groupeStock.getByText("moyenne CGP 44 j")).toBeVisible();
-    await expect(groupeStock.getByText(/Sur 13 semaines, par rapport à la moyenne CGP : ≈\s.* de stock en plus/)).toBeVisible();
+    await expect(groupeStock.getByRole("status").locator("svg")).toBeInViewport();
+    await expect(groupeStock.getByText("secteur 44 j")).toBeVisible();
+    // L'effet est montré par des barres, et dit en une phrase au lecteur d'écran.
+    await expect(groupeStock.getByText(/^Sur 13 semaines, par rapport à la moyenne du secteur : ≈\s.* de stock en plus/)).toBeAttached();
+    await expect(groupeStock.locator("[data-effet]").getByText("Stock", { exact: true })).toBeVisible();
     await page.reload();
-    await page.getByRole("button", { name: "Réglages" }).click();
+    await page.getByRole("button", { name: "Décider" }).click();
     await expect(page.getByRole("slider", { name: "Stock visé" })).toHaveValue("60");
 
     // Renommage : le titre de la partie change.
-    await page.getByLabel("Nom de la partie").fill(nom);
-    await page.getByRole("button", { name: "Renommer" }).click();
+    const renommer = await gerer(page, /^Renommer/);
+    await renommer.getByLabel("Nom de la partie").fill(nom);
+    await renommer.getByRole("button", { name: "Renommer" }).click();
     await expect(page.getByRole("heading", { name: nom, level: 1 })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    // Retour arrière : semaine cible choisie, confirmation qui dit ce qui sera effacé, puis l'en-tête recule.
-    await expect(page.getByLabel("Revenir à", { exact: true })).toHaveValue("36");
-    await page.getByRole("button", { name: /Revenir en arrière/ }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "efface définitivement" })).toContainText("efface définitivement 4 semaines jouées");
-    await page.getByRole("button", { name: "Revenir à Année 1 · semaine 36" }).click();
+    // Retour arrière : semaine cible choisie, la feuille dit ce qui sera effacé, puis l'en-tête recule.
+    const revenir = await gerer(page, /^Revenir en arrière/);
+    await expect(revenir.getByLabel("Revenir à", { exact: true })).toHaveValue("36");
+    await expect(revenir).toContainText("efface définitivement 4 semaines jouées");
+    await revenir.getByRole("button", { name: "Revenir à Année 1 · semaine 36" }).click();
     await expect(page.getByText(/Année 1 · semaine 36/).first()).toBeVisible({ timeout: 10000 });
-    // Le focus ne retombe pas sur la page : il va sur la phrase qui confirme le retour.
-    await expect(page.getByText("Partie ramenée à « Année 1 · semaine 36 ».")).toBeFocused({ timeout: 10000 });
+    await expect(page.getByRole("status").filter({ hasText: "Partie ramenée à « Année 1 · semaine 36 »." })).toBeVisible({ timeout: 10000 });
+    // On relit la semaine rétablie, et le focus ne retombe pas sur la page : il revient au menu.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Ce qui compte cette semaine" })).toBeVisible();
+    await expect(page).not.toHaveURL(/onglet=/);
+    await expect(page.getByRole("button", { name: "Gérer la partie" })).toBeFocused();
+  });
+
+  test("copier depuis « Décider », puis supprimer la copie, ramène à la liste sans rouvrir de feuille", async ({ page }) => {
+    await page.goto("/officine");
+    await copierB(page);
+    const copie = new URL(page.url()).pathname;
+    await page.getByRole("button", { name: "Décider" }).click();
+    const feuille = await gerer(page, /^Supprimer la partie/);
+    await expect(feuille).toContainText("tout son historique");
+    await feuille.getByRole("button", { name: "Supprimer", exact: true }).click();
+    await expect(page).toHaveURL(/\/officine$/, { timeout: 10000 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(`a[href="${copie}"]`)).toHaveCount(0);
   });
 });
 
 test.describe("Onglet de la partie", () => {
   test("l'onglet choisi est dans l'adresse et survit au rechargement", async ({ page }) => {
     await page.goto(PARTIE_B);
-    await page.getByRole("button", { name: "Compta" }).click();
-    await expect(page).toHaveURL(/[?&]onglet=compta/);
+    await page.getByRole("button", { name: /^Livres/ }).click();
+    await expect(page).toHaveURL(/[?&]onglet=livres/);
     await expect(page.getByText(/Exercice 2027/).first()).toBeVisible({ timeout: 15000 });
 
     await page.reload();
-    // Sans re-cliquer : on revient sur la Compta, pas sur le Bord.
+    // Sans re-cliquer : on revient sur les Livres, pas sur « Ma semaine ».
     await expect(page.getByText(/Exercice 2027/).first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole("heading", { name: "Compte de résultat" })).toBeVisible();
 
-    await page.getByRole("button", { name: /^Bord/ }).click();
+    await page.getByRole("button", { name: "Ma semaine" }).click();
     await expect(page).not.toHaveURL(/onglet=/);
   });
 
-  test("Savoir : la recherche « trésorerie » trouve des notions, et le sens des niveaux de confiance est écrit", async ({ page }) => {
-    await page.goto(`${PARTIE_B}?onglet=comprendre`);
-    const legende = page.getByText("D'où viennent les chiffres et les règles ?");
+  test("Glossaire : la recherche « trésorerie » trouve des notions, et le sens des niveaux de confiance est écrit", async ({ page }) => {
+    await page.goto(`${PARTIE_B}?onglet=livres&vue=glossaire`);
+    const legende = page.getByRole("button", { name: /^D'où viennent les chiffres et les règles \?/ });
     await expect(legende).toBeVisible({ timeout: 15000 });
-    // Le dépliant de la légende a une zone de toucher de 44 px (le `summary` natif n'en faisait que 20).
-    const hauteur = await legende.evaluate((el) => (el.closest("summary") as HTMLElement).getBoundingClientRect().height);
-    expect(hauteur).toBeGreaterThanOrEqual(44);
-    await page.getByRole("button", { name: "Glossaire", exact: true }).click();
+    // Le dépliant de la légende a une zone de toucher d'au moins 44 px.
+    expect((await legende.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await legende.click();
+    await expect(page.getByText(/Hypothèse du jeu/).first()).toBeVisible();
     await page.getByLabel("Rechercher une notion").fill("trésorerie");
     // Avant : 0 résultat. Maintenant : les notions qui parlent de trésorerie (BFR, CAF, fonds de roulement…), annoncées comme telles.
     await expect(page.getByText(/Besoin en fonds de roulement|BFR/).first()).toBeVisible();
@@ -227,17 +259,52 @@ test.describe("Onglet de la partie", () => {
     await expect(page.getByRole("button", { name: /^Fonds de roulement/ })).toBeVisible();
   });
 
-  test("Savoir : les cartes d'indicateurs ne sont pas des cartes dans la carte (ni ombre ni fond propre)", async ({ page }) => {
-    await page.goto(`${PARTIE_B}?onglet=comprendre`);
-    const carte = page.locator("#indicateur-chiffreAffaires");
-    await expect(carte).toBeVisible({ timeout: 15000 });
-    const style = await carte.evaluate((el) => ({ ombre: getComputedStyle(el).boxShadow, fond: getComputedStyle(el).backgroundColor }));
+  test("un tap sur un chiffre ouvre son explication dans une feuille, sans changer d'onglet ; le retour la referme", async ({ page }) => {
+    await page.goto("/officine");
+    await page.goto(PARTIE_B);
+    // Badges et sources n'apparaissent que dans les feuilles.
+    await expect(page.getByRole("button", { name: /^Ce que tu gagnes sur les ventes/ })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/^(Source officielle|Source fiable|À recouper|Hypothèse du jeu)/)).toHaveCount(0);
+
+    await page.getByRole("button", { name: /^Ce que tu gagnes sur les ventes/ }).click();
+    const feuille = page.getByRole("dialog", { name: "Ce que tu gagnes sur les ventes" });
+    await expect(feuille.getByText(/moyenne CGP 2024/).first()).toBeVisible();
+    await feuille.getByRole("button", { name: "Règles, sources et fiabilité" }).click();
+    await expect(feuille.getByText(/^Source fiable/).first()).toBeVisible();
+    // Une notion voisine s'ouvre dans la même feuille.
+    await feuille.getByRole("button", { name: "Marge dégressive lissée" }).click();
+    await expect(page.getByRole("dialog", { name: "Marge dégressive lissée" })).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`${PARTIE_B}$`));
+    await expect(page.getByRole("button", { name: /^Ce que tu gagnes sur les ventes/ })).toBeFocused();
+  });
+
+  test("les trois chiffres clés vivent dans une seule carte, sans carte imbriquée (ni ombre ni fond propre)", async ({ page }) => {
+    await page.goto(PARTIE_B);
+    const ligne = page.getByRole("button", { name: /^Ce que tu as vendu/ });
+    await expect(ligne).toBeVisible({ timeout: 15000 });
+    const style = await ligne.evaluate((el) => ({ ombre: getComputedStyle(el).boxShadow, fond: getComputedStyle(el).backgroundColor }));
     expect(style.ombre).toBe("none");
     expect(style.fond).toBe("rgba(0, 0, 0, 0)");
   });
 
-  test("les curseurs de Réglages ont une zone de toucher d'au moins 44 px et un texte lu avec son unité", async ({ page }) => {
-    await page.goto(`${PARTIE_B}?onglet=reglages`);
+  for (const [ancienne, nouvelle, repere] of [
+    ["reglages", /onglet=decider$/, "Tes choix"],
+    ["fournisseurs", /onglet=decider$/, "Tes laboratoires"],
+    ["compta", /onglet=livres$/, "Compte de résultat"],
+    ["comprendre", /onglet=livres&vue=glossaire$/, "Glossaire"],
+  ] as const) {
+    test(`l'ancienne adresse ?onglet=${ancienne} mène au bon endroit`, async ({ page }) => {
+      await page.goto(`${PARTIE_B}?onglet=${ancienne}`);
+      await expect(page.getByRole("heading", { name: repere, exact: true })).toBeInViewport({ timeout: 15000 });
+      await expect(page).toHaveURL(nouvelle);
+    });
+  }
+
+  test("les curseurs de « Décider » ont une zone de toucher d'au moins 44 px et un texte lu avec son unité", async ({ page }) => {
+    await page.goto(`${PARTIE_B}?onglet=decider`);
     const stock = page.getByRole("slider", { name: "Stock visé" });
     await expect(stock).toBeVisible({ timeout: 15000 });
     const boite = await stock.boundingBox();
@@ -248,7 +315,7 @@ test.describe("Onglet de la partie", () => {
 
   test("les noms accessibles des onglets commencent par le mot affiché", async ({ page }) => {
     await page.goto(PARTIE_B);
-    for (const mot of ["Bord", "Réglages", "Labos", "Compta", "Savoir"]) {
+    for (const mot of ["Ma semaine", "Décider", "Livres"]) {
       await expect(page.getByRole("button", { name: new RegExp(`^${mot}`) })).toBeVisible();
     }
   });
@@ -256,17 +323,15 @@ test.describe("Onglet de la partie", () => {
 
 test.describe("Labos", () => {
   test("avertit d'une promesse intenable, puis confirme l'accord enregistré", async ({ page }) => {
-    await page.goto(PARTIE_B);
-    await page.getByRole("button", { name: "Réglages" }).click();
-    await page.getByRole("button", { name: /Créer une copie/ }).click();
-    await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
+    await copierB(page);
 
-    await page.getByRole("button", { name: /^Labos/ }).click();
+    await page.getByRole("button", { name: "Décider" }).click();
     // La règle complète est repliée après les laboratoires.
-    await page.getByText("Engagement de volume : la règle et la sanction").click({ timeout: 15000 });
+    await page.getByRole("button", { name: /^Tenir sa promesse : la règle/ }).click({ timeout: 15000 });
     await expect(page.getByText(/La relation \(0 à 100\) mesure la confiance/)).toBeVisible();
 
-    const curseur = page.getByLabel("Part des génériques que tu promets en direct").first();
+    await page.getByRole("button", { name: /^Générika Santé/ }).click();
+    const curseur = page.getByLabel("Part des génériques que tu promets en direct à Générika Santé");
     await curseur.fill("100");
     // Espaces insécables avant « % » : `\s` les couvre.
     await expect(page.getByText(/100\s% promis contre .* achetés en direct/).first()).toBeVisible();
@@ -284,31 +349,25 @@ test.describe("Labos", () => {
   });
 });
 
-test.describe("Bord après une série de semaines", () => {
-  test("+13 semaines : le Bord résume la période au lieu de ne montrer que la dernière semaine", async ({ page }) => {
-    await page.goto(PARTIE_B);
-    await page.getByRole("button", { name: "Réglages" }).click();
-    await page.getByRole("button", { name: /Créer une copie/ }).click();
-    await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
+test.describe("Ma semaine après une série de semaines", () => {
+  test("+13 semaines : « Ma semaine » résume la période au lieu de ne montrer que la dernière semaine", async ({ page }) => {
+    await copierB(page);
 
     await page.getByRole("button", { name: "+13 semaines" }).click();
     await expect(page.getByRole("heading", { name: "Pendant ces 13 semaines" })).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText("Trésorerie", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("(trésorerie) :").first()).toBeVisible();
     // Évolution de la trésorerie « avant → après » (les alertes de la période ne s'affichent que s'il y en a : aucune de la semaine 41 à 53 sur B).
     await expect(page.getByText(/→/).first()).toBeVisible();
-    await expect(page.getByText(/vs semaine précédente/).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Semaine du/ }).getByText(/écarts avec la semaine précédente/)).toBeVisible();
   });
 });
 
 test.describe("Compta par exercice", () => {
   test("lignes de l'EBE, période libellée, et exercice clos toujours lisible après le 31 décembre", async ({ page }) => {
     // Copie de la partie B (semaine 40), puis +13 semaines pour passer la clôture du 31/12/2027.
-    await page.goto(PARTIE_B);
-    await page.getByRole("button", { name: "Réglages" }).click();
-    await page.getByRole("button", { name: /Créer une copie/ }).click();
-    await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
+    await copierB(page);
 
-    await page.getByRole("button", { name: "Compta" }).click();
+    await page.getByRole("button", { name: /^Livres/ }).click();
     await expect(page.getByText(/Exercice 2027 \(en cours\)/)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Impôts et taxes", { exact: true })).toBeVisible();
     await expect(page.getByText("Cotisations de l'exploitant", { exact: true })).toBeVisible();
@@ -335,7 +394,7 @@ test.describe("Compta par exercice", () => {
 test.describe("Compta lisible", () => {
   test("mobile : le compte de résultat commence dans le premier écran, au-dessus de la barre de jeu", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "mesure propre à l'écran de 390 × 844");
-    await page.goto(`${PARTIE_B}?onglet=compta`);
+    await page.goto(`${PARTIE_B}?onglet=livres`);
     const ca = page.getByText("Chiffre d'affaires", { exact: true });
     await expect(ca).toBeVisible({ timeout: 15000 });
     // Barre de jeu (elle remplace la navigation du bas) : le contenu qui passe dessous n'est pas lisible.
@@ -347,7 +406,7 @@ test.describe("Compta lisible", () => {
   });
 
   test("le journal se lit par pièce équilibrée et dit qu'il est tronqué ; la vue survit au rechargement", async ({ page }) => {
-    await page.goto(`${PARTIE_B}?onglet=compta`);
+    await page.goto(`${PARTIE_B}?onglet=livres`);
     await page.getByRole("button", { name: "Journal" }).click();
     const pieces = page.getByRole("article");
     await expect(pieces.first()).toBeVisible({ timeout: 15000 });
@@ -398,8 +457,8 @@ test.describe("Courbes et montants", () => {
   });
 });
 
-test.describe("Lisibilité du Bord", () => {
-  /** Nombre de lignes occupées par chaque chiffre-clé des tuiles du Bord. */
+test.describe("Lisibilité de « Ma semaine »", () => {
+  /** Nombre de lignes occupées par chaque chiffre-clé de « Ma semaine ». */
   const lignesDesChiffres = (page: Page) =>
     page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('[class*="font-display"][class*="tabular-nums"]')].map((el) => ({
@@ -414,41 +473,39 @@ test.describe("Lisibilité du Bord", () => {
       await page.goto(PARTIE_A);
       await expect(page.getByRole("heading", { name: "Ton officine à la reprise" })).toBeVisible({ timeout: 15000 });
       const lignes = await lignesDesChiffres(page);
-      expect(lignes.length).toBe(6);
+      expect(lignes.length).toBe(3);
       expect(lignes.filter((l) => l.lignes > 1)).toEqual([]);
     });
   }
 
-  test("partie jouée à 320 px : la tuile Trésorerie et les autres chiffres tiennent sur une ligne", async ({ page }) => {
+  test("partie jouée à 320 px : les trois chiffres clés, puis les autres une fois ouverts, tiennent sur une ligne", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto(PARTIE_B);
-    await expect(page.getByText("Trésorerie", { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("(trésorerie) :").first()).toBeVisible({ timeout: 15000 });
     const lignes = await lignesDesChiffres(page);
-    expect(lignes.length).toBe(6);
+    expect(lignes.length).toBe(3);
     expect(lignes.filter((l) => l.lignes > 1)).toEqual([]);
+    await page.getByRole("button", { name: /^Les autres chiffres/ }).click();
+    await expect(page.getByText("couverture du stock")).toBeVisible();
+    const toutes = await lignesDesChiffres(page);
+    expect(toutes.length).toBe(9);
+    expect(toutes.filter((l) => l.lignes > 1)).toEqual([]);
   });
 
-  test("carte Stock : les zones de toucher des deux liens « Comprendre » ne se recouvrent pas", async ({ page }) => {
+  test("les chiffres à toucher font au moins 44 px et leurs zones ne se recouvrent pas", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(PARTIE_B);
-    const rotation = page.getByRole("button", { name: "Comprendre : Rotation et jours de stock" });
-    const service = page.getByRole("button", { name: "Comprendre : Taux de service" });
-    await expect(rotation).toBeVisible({ timeout: 15000 });
-    // Zone de toucher = la boîte du bouton étendue par son pseudo-élément `::after` (inset négatif).
-    const zone = (el: HTMLElement) => {
-      const r = el.getBoundingClientRect();
-      const a = getComputedStyle(el, "::after");
-      return { haut: r.top + parseFloat(a.top), bas: r.bottom - parseFloat(a.bottom), gauche: r.left + parseFloat(a.left), droite: r.right - parseFloat(a.right) };
-    };
-    const z1 = await rotation.evaluate(zone);
-    const z2 = await service.evaluate(zone);
-    expect(z1.bas - z1.haut).toBeGreaterThanOrEqual(43.5);
-    const recouvrement = Math.max(0, Math.min(z1.bas, z2.bas) - Math.max(z1.haut, z2.haut)) * Math.max(0, Math.min(z1.droite, z2.droite) - Math.max(z1.gauche, z2.gauche));
-    expect(recouvrement).toBe(0);
+    await page.getByRole("button", { name: /^Les autres chiffres/ }).click();
+    const stock = (await page.getByRole("button", { name: /^Ton stock d'avance/ }).boundingBox())!;
+    const service = (await page.getByRole("button", { name: /^Les demandes servies tout de suite/ }).boundingBox())!;
+    expect(stock.height).toBeGreaterThanOrEqual(44);
+    expect(service.height).toBeGreaterThanOrEqual(44);
+    expect(stock.y + stock.height).toBeLessThanOrEqual(service.y + 0.5);
   });
 
   test("ventes, semaine ordinaire : une phrase dit le profil habituel, sans barres identiques à chaque semaine", async ({ page }) => {
     await page.goto(PARTIE_B);
+    await page.getByRole("button", { name: /^Ventes de la semaine/ }).click();
     await expect(page.getByText(/^Semaine ordinaire : le chiffre d'affaires suit le profil habituel/)).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole("list", { name: "Chiffre d'affaires par jour" })).toHaveCount(0);
   });
@@ -456,9 +513,8 @@ test.describe("Lisibilité du Bord", () => {
   test("+13 depuis la reprise : le résumé part de la situation de départ, et la chute de trésorerie de fin de mois est expliquée", async ({ page }) => {
     await page.goto(PARTIE_A);
     await expect(page.getByRole("heading", { name: "Ton officine à la reprise" })).toBeVisible({ timeout: 15000 });
-    const depart = (await page.getByText("Trésorerie", { exact: true }).locator("xpath=following-sibling::p[1]").textContent())!.replace(/\s+/g, " ");
-    await page.getByRole("button", { name: "Réglages" }).click();
-    await page.getByRole("button", { name: /Créer une copie/ }).click();
+    const depart = (await page.getByRole("button", { name: /^Ce que tu as en banque/ }).locator(".font-display").textContent())!.replace(/\s+/g, " ");
+    await (await gerer(page, /^Créer une copie/)).getByRole("button", { name: "Créer la copie" }).click();
     await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0001)[0-9a-f-]{36}$/, { timeout: 10000 });
 
     await page.getByRole("button", { name: "+13 semaines" }).click();
@@ -468,13 +524,14 @@ test.describe("Lisibilité du Bord", () => {
     expect((await resume.textContent())!.replace(/\s+/g, " ")).toContain(`${depart} →`);
     await expect(resume.getByText(/situation de reprise/)).toBeVisible();
     await expect(resume.getByText(/semaine incomplète/)).toBeVisible(); // lundi de Pâques 2027
-    // Semaine 13 (fin mars) : salaires et échéance du prêt font baisser la trésorerie, et le Bord dit pourquoi.
-    const retenir = page.getByRole("region", { name: "À retenir" });
-    await expect(retenir.getByText(/^Trésorerie : [+−].*€ cette semaine\. D'où vient l'écart :$/)).toBeVisible();
+    // Semaine 13 (fin mars) : salaires et échéance du prêt font baisser la trésorerie, et l'écran dit pourquoi.
+    const retenir = page.getByRole("region", { name: "Ce qui a changé" });
+    await expect(retenir.getByText(/^Ta banque : [+−].*€ cette semaine\. D'où vient l'écart :$/)).toBeVisible();
     await expect(retenir.getByText("Mensualité d'emprunt")).toBeVisible();
     await expect(retenir.getByText("Rien à signaler cette semaine.")).toHaveCount(0);
 
     // Semaine du lundi de Pâques : elle s'écarte du profil habituel, les barres par jour apparaissent.
+    await page.getByRole("button", { name: /^Ventes de la semaine/ }).click();
     await expect(page.getByText(/^Semaine particulière : officine fermée .*Lundi de Pâques/)).toBeVisible();
     const liste = page.getByRole("list", { name: "Chiffre d'affaires par jour" });
     await expect(liste).toBeVisible();
@@ -510,10 +567,10 @@ async function verifierHauteursDesBarres(liste: Locator) {
   expect(Math.max(...hauteurs)).toBeGreaterThan(70);
 }
 
-test.describe("Bord de la partie B", () => {
-  test("les liens « Comprendre » ont un contraste de texte d'au moins 4,5:1 (AA)", async ({ page }) => {
+test.describe("Contraste de la partie B", () => {
+  test("le terme exact, en petit sous un chiffre à toucher, a un contraste de texte d'au moins 4,5:1 (AA)", async ({ page }) => {
     await page.goto(PARTIE_B);
-    const lien = page.getByRole("button", { name: /Comprendre|Rotation|Taux de service/ }).first();
+    const lien = page.getByText("(marge brute globale) :").first();
     await expect(lien).toBeVisible();
 
     const contraste = await lien.evaluate((el) => {
@@ -553,37 +610,28 @@ test.describe("Bord de la partie B", () => {
 });
 
 test.describe("Fiabilité de l'état de la partie", () => {
-  /** Copie de la partie B (semaine 40) : les autres tests lisent B tel quel. */
-  async function copierB(page: Page) {
-    await page.goto(PARTIE_B);
-    await page.getByRole("button", { name: "Réglages" }).click();
-    await page.getByRole("button", { name: /Créer une copie/ }).click();
-    await expect(page).toHaveURL(/\/officine\/(?!00000000-0000-4000-8000-0000000f0002)[0-9a-f-]{36}$/, { timeout: 10000 });
-    await expect(page.getByText(/Année 1 · semaine 40/).first()).toBeVisible();
-  }
-
   test("un réglage suivi d'un changement d'onglet immédiat n'est ni oublié ni réécrit par le réglage suivant", async ({ page }) => {
     await copierB(page);
-    await page.getByRole("button", { name: "Réglages", exact: true }).click();
+    await page.getByRole("button", { name: "Décider", exact: true }).click();
     await page.getByRole("slider", { name: "Stock visé" }).fill("90");
     // Moins de 500 ms plus tard : on change d'onglet, puis on revient.
-    await page.getByRole("button", { name: /^Labos/ }).click();
-    await page.getByRole("button", { name: "Réglages", exact: true }).click();
+    await page.getByRole("button", { name: /^Livres/ }).click();
+    await page.getByRole("button", { name: "Décider", exact: true }).click();
     await expect(page.getByRole("slider", { name: "Stock visé" })).toHaveValue("90");
 
     // Le réglage suivant ne réécrit pas l'ancien stock en base.
     await page.getByRole("slider", { name: "Génériques achetés en direct" }).fill("0.35");
     await expect(page.getByRole("group", { name: "Génériques achetés en direct" }).getByRole("status")).toContainText("Enregistré", { timeout: 10000 });
     await page.reload();
-    await page.getByRole("button", { name: "Réglages", exact: true }).click();
+    await page.getByRole("button", { name: "Décider", exact: true }).click();
     await expect(page.getByRole("slider", { name: "Stock visé" })).toHaveValue("90");
     await expect(page.getByRole("slider", { name: "Génériques achetés en direct" })).toHaveValue("0.35");
   });
 
   test("« Semaine jouée » n'est annoncé qu'une fois la nouvelle semaine affichée, et l'onglet reste dans l'adresse", async ({ page }) => {
     await copierB(page);
-    await page.getByRole("button", { name: "Compta" }).click();
-    await expect(page).toHaveURL(/[?&]onglet=compta/);
+    await page.getByRole("button", { name: /^Livres/ }).click();
+    await expect(page).toHaveURL(/[?&]onglet=livres/);
     await expect(page.getByText(/Exercice 2027/).first()).toBeVisible({ timeout: 15000 });
 
     await page.getByRole("button", { name: "+4 semaines" }).click();
@@ -593,7 +641,7 @@ test.describe("Fiabilité de l'état de la partie", () => {
 
     // Régression : la revalidation de l'action serveur remettait l'adresse de la dernière navigation (sans l'onglet).
     await page.waitForTimeout(1000);
-    await expect(page).toHaveURL(/[?&]onglet=compta/);
+    await expect(page).toHaveURL(/[?&]onglet=livres/);
     await page.reload();
     await expect(page.getByRole("heading", { name: "Compte de résultat" })).toBeVisible({ timeout: 15000 });
   });
@@ -608,30 +656,34 @@ test.describe("Fiabilité de l'état de la partie", () => {
     await expect(page).toHaveTitle(`${nom} · Officine`);
   });
 
-  test("le retour après « Comprendre » ramène au Bord, sans quitter la partie", async ({ page }) => {
+  test("le bouton de « Ma semaine » mène à « Décider », et le retour y ramène à la même hauteur, sans quitter la partie", async ({ page }) => {
     await page.goto("/officine");
     await page.goto(PARTIE_B);
-    await page.getByRole("button", { name: /^Comprendre : / }).first().click();
-    await expect(page.getByRole("heading", { name: "Glossaire" })).toBeVisible();
+    const agir = page.getByRole("region", { name: "Ce qui compte cette semaine" }).getByRole("button");
+    await expect(agir).toBeVisible({ timeout: 15000 });
+    const main = page.locator("main");
+    await main.evaluate((m) => (m.scrollTop = 60));
+    const y = await main.evaluate((m) => m.scrollTop);
+    await agir.click();
+    await expect(page.getByRole("heading", { name: "Tes choix" })).toBeInViewport();
+    await expect(page).toHaveURL(/onglet=decider$/);
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${PARTIE_B}$`));
-    await expect(page.getByText(/^Semaine ordinaire : /)).toBeVisible();
+    await expect(agir).toBeVisible();
+    expect(Math.abs((await main.evaluate((m) => m.scrollTop)) - y)).toBeLessThan(5);
   });
 
-  test("la notion ouverte par « Comprendre » reste en haut de l'écran quand les chiffres comptables arrivent", async ({ page }) => {
-    // La comptabilité n'est chargée qu'à l'arrivée sur Savoir : elle arrive après le saut et ajoute la carte EBE au-dessus de la notion.
-    await page.goto(PARTIE_B);
-    const lien = page.getByRole("button", { name: /^Comprendre : / }).last();
-    const nom = ((await lien.getAttribute("aria-label")) ?? "").replace("Comprendre : ", "");
-    await lien.click();
-    const notion = page.getByRole("button", { name: new RegExp(`^${nom}`), expanded: true });
-    // La carte EBE vit dans la vue « Ma semaine », masquée ici : elle est seulement attachée.
-    await expect(page.locator("#indicateur-ebe")).toBeAttached({ timeout: 15000 });
-    await page.waitForTimeout(500);
-    const haut = (await notion.boundingBox())?.y ?? -1;
-    expect(haut).toBeGreaterThanOrEqual(0);
-    expect(haut).toBeLessThan(80);
-    await expect(notion).toBeFocused(); // le focus a suivi le saut
+  test("« Relever ma part d'achat direct » amène le curseur à l'écran, sous les onglets, avec le focus", async ({ page }) => {
+    await page.goto(`${PARTIE_B}?onglet=decider`);
+    await page.getByRole("button", { name: /^Biopharm Génériques/ }).click({ timeout: 15000 });
+    await page.getByLabel("Part des génériques que tu promets en direct à Biopharm Génériques").fill("100");
+    await page.getByRole("button", { name: "Relever ma part d'achat direct pour Biopharm Génériques" }).click();
+    const curseur = page.getByRole("slider", { name: "Génériques achetés en direct" });
+    await expect(curseur).toBeFocused();
+    const titre = (await page.getByText("Génériques achetés en direct", { exact: true }).boundingBox())!;
+    const onglets = (await page.getByRole("group", { name: "Sections de la partie" }).boundingBox())!;
+    expect(titre.y).toBeGreaterThanOrEqual(onglets.y + onglets.height);
+    await expect(curseur).toBeInViewport();
   });
 
   test("une partie introuvable a un titre et un chemin vers la liste, sans « Réessayer » inutile", async ({ page }) => {
@@ -646,7 +698,7 @@ test.describe("Fiabilité de l'état de la partie", () => {
 test.describe("Partie en main", () => {
   test("barre de jeu à la place de la navigation, onglets collés en haut, et un balayage sur un curseur ne le dérègle pas", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "gestes tactiles");
-    await page.goto(`${PARTIE_B}?onglet=reglages`);
+    await page.goto(`${PARTIE_B}?onglet=decider`);
     const curseur = page.getByRole("slider", { name: "Stock visé" });
     await expect(curseur).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole("navigation", { name: "Navigation principale" })).toHaveCount(0);
@@ -674,19 +726,15 @@ test.describe("Partie en main", () => {
     expect(onglets.y).toBeLessThan(24);
     await expect(barre).toBeInViewport();
 
-    // La confirmation de suppression s'ouvre au-dessus de la barre de jeu.
-    await page.getByRole("button", { name: "Supprimer la partie" }).click();
-    // Attente : le défilement est posé par un effet, après l'apparition des boutons.
-    await expect
-      .poll(async () => {
-        const confirmer = (await page.getByRole("button", { name: "Supprimer", exact: true }).boundingBox())!;
-        return confirmer.y + confirmer.height - (await barre.boundingBox())!.y;
-      })
-      .toBeLessThanOrEqual(0);
-    await page.getByRole("button", { name: "Annuler" }).click();
-    await page.screenshot({ path: testInfo.outputPath("reglages-bas.png") });
+    // La confirmation de suppression s'ouvre dans une feuille, au-dessus de la barre de jeu : son bouton se touche.
+    await page.locator("main").evaluate((m) => (m.scrollTop = 0));
+    const feuille = await gerer(page, /^Supprimer la partie/);
+    await feuille.getByRole("button", { name: "Supprimer", exact: true }).click({ trial: true });
+    await feuille.getByRole("button", { name: "Annuler" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath("decider.png") });
     await page.goto(PARTIE_B);
     await expect(barre).toBeVisible({ timeout: 15000 });
-    await page.screenshot({ path: testInfo.outputPath("bord.png") });
+    await page.screenshot({ path: testInfo.outputPath("ma-semaine.png") });
   });
 });

@@ -476,6 +476,7 @@ function decouperConditions(texte) {
 const DEFAUTS = {
   habitudes: { actif: true, archivee_le: null },
   courses_items: { coche: false, termine_le: null },
+  captures: { etat_analyse: "a_analyser", analyse_demandee_le: null, propositions: [], revision: 0, classee_le: null },
   menus_repas: { mange: false, journal_repas_id: null },
   documents: { en_vrac: false, categorie: null, notes: null },
   document_fichiers: { role: null, apercu_url: null, empreinte: null },
@@ -702,6 +703,8 @@ const server = http.createServer(async (req, res) => {
       result = [];
       for (const row of inserted) {
         const existing = conflict ? rows.findIndex((r) => conflict.every((c) => String(r[c]) === String(row[c]))) : -1;
+        // « on conflict do nothing » : la ligne existante reste telle quelle.
+        if (existing >= 0 && /ignore-duplicates/.test(req.headers.prefer ?? "")) continue;
         if (existing >= 0) {
           rows[existing] = { ...rows[existing], ...row, id: rows[existing].id };
           result.push(rows[existing]);

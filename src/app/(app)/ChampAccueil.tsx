@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { BlocAClasser } from "./BlocAClasser";
 import { GlobalSearchBar } from "./GlobalSearchBar";
 import { SaisieNaturelle } from "./SaisieNaturelle";
 
@@ -28,8 +29,8 @@ function IconeLoupe() {
 }
 
 /**
- * Champ unique de l'accueil : la saisie « Ajoute… » (phrase interprétée par
- * Gemini) et la recherche globale partagent le même champ, avec un sélecteur
+ * Champ unique de l'accueil : la saisie « Ajoute… » (phrase gardée comme
+ * capture, puis classée dessous) et la recherche globale partagent le même champ, avec un sélecteur
  * de mode à gauche (« + » ajoute, loupe recherche). Le texte tapé est conservé
  * en changeant de mode.
  */
@@ -63,7 +64,7 @@ export function ChampAccueil() {
         type="button"
         aria-pressed={mode === "ajouter"}
         aria-label="Mode ajout"
-        title="Ajouter une tâche ou un événement"
+        title="Ajouter une idée, une note, une tâche ou un achat"
         onClick={() => choisir("ajouter")}
         className={`${segment} ${mode === "ajouter" ? "bg-kcal text-on-kcal" : "text-ink-2 hover:bg-surface-alt"}`}
       >
@@ -83,9 +84,15 @@ export function ChampAccueil() {
   );
 
   return (
-    <div ref={racine} data-testid="champ-accueil">
-      <SaisieNaturelle valeur={texte} onValeur={setTexte} prefixe={selecteur} masquee={mode !== "ajouter"} />
-      {mode === "rechercher" && <GlobalSearchBar valeur={texte} onValeur={setTexte} prefixe={selecteur} />}
+    <div className="flex flex-col gap-3">
+      <div ref={racine} data-testid="champ-accueil">
+        {mode === "ajouter" ? (
+          <SaisieNaturelle valeur={texte} onValeur={setTexte} prefixe={selecteur} />
+        ) : (
+          <GlobalSearchBar valeur={texte} onValeur={setTexte} prefixe={selecteur} />
+        )}
+      </div>
+      <BlocAClasser />
     </div>
   );
 }
