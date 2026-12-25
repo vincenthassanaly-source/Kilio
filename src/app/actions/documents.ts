@@ -524,6 +524,38 @@ export async function creerDocumentsVrac(fichiers: File[]): Promise<number> {
   return crees;
 }
 
+/**
+ * Photo d'une capture de l'accueil, gardée en vrac (« À classer » → « Garder la
+ * photo »). `id`, celui de la capture, sert au document et à son fichier : un nouvel
+ * essai après une réponse perdue ne crée pas de doublon.
+ */
+export async function creerDocumentVracAvecId(id: string, nom: string, fichier: File): Promise<ActionResult> {
+  if (!estUuid(id)) return fail("Document introuvable.");
+  const supabase = createAdminClient();
+  try {
+    const envois = await envoyerFichiers(supabase, [{ id, fichier, apercu: null, role: null }]);
+    // Déjà enregistrée par un essai précédent.
+    if (envois.length === 0) return ok();
+    const { error } = await supabase.from("documents").insert({ id, nom: nom.trim().slice(0, NOM_MAX) || "Photo", en_vrac: true });
+    // Doublon : un essai coupé avait créé le document, mais pas encore son fichier.
+    if (error && error.code !== VIOLATION_UNICITE) {
+      console.error("creerDocumentVracAvecId:", error.message);
+      await retirerEnvoisOrphelins(supabase, envois);
+      return fail("La photo n'a pas pu être gardée dans Documents. Réessaie.");
+    }
+    try {
+      await rattacherFichiers(supabase, id, envois);
+    } catch (err) {
+      if (!error) await retirerDocumentEtFichiers(supabase, id);
+      throw err;
+    }
+  } catch (err) {
+    return fail(messageErreurFichiers(err));
+  }
+  revalidateDocumentsPaths();
+  return ok();
+}
+
 export type DocumentAvecFichiers = Tables<"documents"> & {
   fichiers: Tables<"document_fichiers">[];
 };

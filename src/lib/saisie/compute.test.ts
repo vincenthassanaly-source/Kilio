@@ -4,6 +4,7 @@ import {
   arrondirRappel,
   changerDestination,
   construirePrompt,
+  construirePromptPhoto,
   elementManuel,
   erreurElement,
   formDataEnvie,
@@ -12,6 +13,7 @@ import {
   inputEvenement,
   jourSemaine,
   lireElement,
+  lireLegende,
   normaliserReponse,
   saisieContact,
   type ContexteSaisie,
@@ -69,6 +71,23 @@ describe("dates", () => {
     expect(p).toContain("vendredi 2026-10-30");
     expect(p).toContain("l-maison | Maison");
     expect(p).toContain("dentiste jeudi");
+  });
+});
+
+describe("photo", () => {
+  it("le prompt reprend les règles communes et interdit d'inventer", () => {
+    const p = construirePromptPhoto(CTX);
+    expect(p).toContain("vendredi 2026-10-30");
+    expect(p).toContain("l-maison | Maison");
+    expect(p).toContain("N'invente rien");
+    expect(p).not.toContain("Phrase :");
+  });
+
+  it("légende : une ligne courte, « » si absente", () => {
+    expect(lireLegende({ legende: " Affiche\n du  concert " })).toBe("Affiche du concert");
+    expect(lireLegende({ legende: "a".repeat(200) })).toHaveLength(80);
+    expect(lireLegende({ legende: 3 })).toBe("");
+    expect(lireLegende(null)).toBe("");
   });
 });
 

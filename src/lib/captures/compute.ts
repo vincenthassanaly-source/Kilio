@@ -1,5 +1,5 @@
-// Captures : fonctions pures. Une capture est une phrase tapée sur l'accueil ;
-// son analyse donne une ou plusieurs propositions, classées une par une.
+// Captures : fonctions pures. Une capture est une phrase tapée ou une photo prise
+// sur l'accueil ; son analyse donne une ou plusieurs propositions, classées une par une.
 
 import { elementManuel, estDestination, lireElement, type Destination, type ElementSaisie } from "@/lib/saisie/compute";
 import { estMedia, type Media } from "@/lib/films/types";
@@ -8,6 +8,9 @@ import { estUuid } from "@/lib/uuid";
 
 /** Limite de la base ; la barre de saisie, elle, s'arrête à LONGUEUR_MAX_SAISIE. */
 export const LONGUEUR_MAX_CAPTURE = 5000;
+
+/** Texte d'une photo tant que Gemini ne lui a pas trouvé de légende. */
+export const TEXTE_PHOTO = "Photo";
 
 const ETATS = ["a_analyser", "analysee", "quota", "echec"] as const;
 /** `quota` et `echec` : Gemini n'a pas répondu, pas de nouvel essai sans demande. */
@@ -30,14 +33,26 @@ export type Proposition = {
   classement: Classement | null;
 };
 
+/** Copie de la photo dans un module : de quoi l'annuler. `id` : document, ou élément de collection. */
+export type PhotoGardee = { module: "documents"; id: string } | { module: "collection"; id: string; collectionId: string; nom: string };
+
+type PhotoCapture = {
+  /** URL signée de courte durée ; `null` : pas encore demandée, ou stockage muet. */
+  url: string | null;
+  gardee: PhotoGardee | null;
+};
+
 export type Capture = {
   id: string;
+  /** Phrase tapée ; pour une photo, sa légende. */
   texte: string;
   creeLe: string;
   etat: EtatAnalyse;
   propositions: Proposition[];
   /** Plus rien à classer. */
   classee: boolean;
+  /** Absente pour un texte, et une fois la photo effacée. */
+  photo?: PhotoCapture | null;
 };
 
 /** Capture envoyée par le téléphone. */
@@ -72,6 +87,15 @@ function lirePropositions(v: Json, texte: string): Proposition[] {
   });
 }
 
+function lirePhotoGardee(v: Json | undefined): PhotoGardee | null {
+  const g = v as { module?: unknown; id?: unknown; collectionId?: unknown; nom?: unknown } | null | undefined;
+  if (!g || typeof g !== "object" || !estUuid(g.id)) return null;
+  if (g.module === "documents") return { module: "documents", id: g.id };
+  if (g.module !== "collection" || !estUuid(g.collectionId)) return null;
+  return { module: "collection", id: g.id, collectionId: g.collectionId, nom: typeof g.nom === "string" ? g.nom : "" };
+}
+
+/** Colonnes absentes (migration des photos pas encore appliquée) : une capture texte. */
 export function versCapture(ligne: Tables<"captures">): Capture {
   return {
     id: ligne.id,
@@ -80,16 +104,37 @@ export function versCapture(ligne: Tables<"captures">): Capture {
     etat: ETATS.find((e) => e === ligne.etat_analyse) ?? "echec",
     propositions: lirePropositions(ligne.propositions, ligne.texte),
     classee: ligne.classee_le !== null,
+    photo: ligne.photo_path ? { url: null, gardee: lirePhotoGardee(ligne.photo_gardee) } : null,
   };
 }
 
-/** Colonnes à écrire quand la liste des propositions change. */
-export function colonnesPropositions(propositions: Proposition[], maintenant: string): TablesUpdate<"captures"> {
+/**
+ * Plus rien à classer. Une photo sans aucune proposition (illisible, ou toutes
+ * écartées) attend encore d'être classée à la main, gardée ou supprimée.
+ */
+function toutClasse(propositions: Proposition[], photo: Capture["photo"]): boolean {
+  if (photo && propositions.length === 0) return photo.gardee !== null;
+  return propositions.every((p) => p.classement);
+}
+
+/** Colonnes à écrire quand la liste des propositions change. `photo` : celle de la capture. */
+export function colonnesPropositions(
+  propositions: Proposition[],
+  maintenant: string,
+  photo: Capture["photo"] = null
+): TablesUpdate<"captures"> {
   return {
     propositions: propositions as unknown as Json,
     etat_analyse: "analysee",
-    classee_le: propositions.every((p) => p.classement) ? maintenant : null,
+    classee_le: toutClasse(propositions, photo) ? maintenant : null,
   };
+}
+
+/** Colonnes à écrire quand la photo est gardée dans un module, ou ne l'est plus. */
+export function colonnesPhotoGardee(c: Capture, gardee: PhotoGardee | null, maintenant: string): TablesUpdate<"captures"> {
+  // Lecture encore en cours : ce qu'elle trouvera reste à classer.
+  const close = c.etat !== "a_analyser" && toutClasse(c.propositions, { url: null, gardee });
+  return { photo_gardee: gardee as Json, classee_le: close ? maintenant : null };
 }
 
 const LIEN_RE = /https?:\/\/\S+/g;
@@ -117,12 +162,27 @@ export function creerPropositions(texte: string, elements: ElementSaisie[], nouv
   }));
 }
 
+/** Propositions lues sur une photo. Rien de lisible : aucune, la photo reste à classer à la main. */
+export function creerPropositionsPhoto(elements: ElementSaisie[], nouvelId: () => string): Proposition[] {
+  return elements.map((e) => ({
+    id: nouvelId(),
+    element: e.type === "note" ? { ...e, notes: e.notes || e.titre } : e,
+    classement: null,
+  }));
+}
+
+/** Élément de départ pour classer à la main : une photo sans légende n'a pas de texte à reprendre. */
+export function elementDeDepart(capture: Pick<Capture, "texte" | "photo">): ElementSaisie {
+  return elementManuel(capture.photo && capture.texte === TEXTE_PHOTO ? "" : capture.texte);
+}
+
 export function aClasser(capture: Capture): Proposition[] {
   return capture.propositions.filter((p) => !p.classement);
 }
 
 /** Texte que représente une proposition : la phrase entière quand elle est seule. */
-export function texteSource(capture: Pick<Capture, "texte" | "propositions">, element: ElementSaisie): string {
+export function texteSource(capture: Pick<Capture, "texte" | "propositions" | "photo">, element: ElementSaisie): string {
+  if (capture.photo) return element.notes || element.titre;
   if (capture.propositions.length <= 1) return capture.texte;
   return element.type === "note" && element.notes ? element.notes : element.titre;
 }

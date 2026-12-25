@@ -14,10 +14,13 @@ import { estUrlHttp } from "@/lib/url-sure";
 export function ImageLightbox({
   src,
   alt = "Photo agrandie",
+  directe = false,
   onClose,
 }: {
   src: string;
   alt?: string;
+  /** Photo privée (URL signée) : affichée telle quelle, sans passer par l'optimiseur d'images. */
+  directe?: boolean;
   onClose: () => void;
 }) {
   const [downloading, setDownloading] = useState(false);
@@ -70,7 +73,7 @@ export function ImageLightbox({
         disabled={downloading}
         aria-busy={downloading || undefined}
         aria-label="Télécharger"
-        className="absolute right-[68px] top-[calc(env(safe-area-inset-top)+16px)] flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white transition-[background-color,opacity,transform] enabled:hover:bg-black/60 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+        className="absolute right-[68px] z-10 top-[calc(env(safe-area-inset-top)+16px)] flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white transition-[background-color,opacity,transform] enabled:hover:bg-black/60 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16" />
@@ -80,14 +83,14 @@ export function ImageLightbox({
         type="button"
         onClick={onClose}
         aria-label="Fermer"
-        className="absolute right-4 top-[calc(env(safe-area-inset-top)+16px)] flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white transition-[background-color,transform] hover:bg-black/60 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        className="absolute right-4 z-10 top-[calc(env(safe-area-inset-top)+16px)] flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white transition-[background-color,transform] hover:bg-black/60 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M6 6l12 12M18 6L6 18" />
         </svg>
       </button>
       <div className="absolute inset-4">
-        <FadeInImage src={src} alt={alt} fill sizes="100vw" className="object-contain" />
+        <FadeInImage src={src} alt={alt} unoptimized={directe} fill sizes="100vw" className="object-contain" />
       </div>
     </div>
     </Portal>

@@ -1,5 +1,6 @@
-import { interpreterPhrase, limiteSaisieAtteinte } from "@/lib/saisie/interpreter";
-import { colonnesPropositions, creerPropositions, type Capture } from "./compute";
+import { interpreterPhoto, interpreterPhrase, limiteSaisieAtteinte, type Interpretation } from "@/lib/saisie/interpreter";
+import { colonnesPropositions, creerPropositions, creerPropositionsPhoto, type Capture } from "./compute";
+import { lirePhoto, signerPhoto } from "./photo";
 import { lireCapture, modifierCapture, type ClientCaptures } from "./stockage";
 
 // Au-delà, l'appel précédent est considéré comme perdu (fonction coupée).
@@ -12,6 +13,19 @@ export type ResultatAnalyse =
   | { code: "debit" | "en_cours" }
   | { code: "absente" };
 
+async function interpreter(supabase: ClientCaptures, capture: Capture): Promise<Interpretation> {
+  const moment = new Date(capture.creeLe);
+  if (!capture.photo) return interpreterPhrase(supabase, capture.texte, moment);
+  try {
+    const photo = await lirePhoto(supabase, capture.id);
+    return await interpreterPhoto(supabase, { mimeType: "image/jpeg", data: photo.toString("base64") }, moment);
+  } catch (err) {
+    // Photo illisible dans le stockage : la capture se classe à la main.
+    console.error("[captures] photo :", err instanceof Error ? err.message : err);
+    return { ok: false, code: "echec" };
+  }
+}
+
 /**
  * Demande une suggestion à Gemini et l'enregistre avec la capture : une seule fois
  * par capture, même avec deux onglets. `relancer` : nouvel essai demandé à la main
@@ -21,7 +35,7 @@ export async function analyserCapture(supabase: ClientCaptures, id: string, rela
   const capture = await lireCapture(supabase, id);
   if (!capture) return { code: "absente" };
   const aFaire = capture.etat === "a_analyser" || (relancer && capture.etat !== "analysee");
-  if (!aFaire) return { code: "ok", capture };
+  if (!aFaire) return { code: "ok", capture: await signerPhoto(supabase, capture) };
 
   if (limiteSaisieAtteinte()) return { code: "debit" };
 
@@ -36,16 +50,18 @@ export async function analyserCapture(supabase: ClientCaptures, id: string, rela
   if (error) throw new Error(error.message);
   if (!reservee) return { code: "en_cours" };
 
-  const interpretation = await interpreterPhrase(supabase, capture.texte, new Date(capture.creeLe));
+  const interpretation = await interpreter(supabase, capture);
   const aJour = await modifierCapture(supabase, id, (c) => {
     // Classée à la main pendant l'appel : la suggestion n'a plus d'objet.
     if (c.etat === "analysee") return null;
-    return interpretation.ok
-      ? colonnesPropositions(
-          creerPropositions(c.texte, interpretation.elements, () => crypto.randomUUID()),
-          new Date().toISOString()
-        )
-      : { etat_analyse: interpretation.code, analyse_demandee_le: null };
+    if (!interpretation.ok) return { etat_analyse: interpretation.code, analyse_demandee_le: null };
+    const nouvelId = () => crypto.randomUUID();
+    const maintenant = new Date().toISOString();
+    if (!c.photo) return colonnesPropositions(creerPropositions(c.texte, interpretation.elements, nouvelId), maintenant);
+    return {
+      ...colonnesPropositions(creerPropositionsPhoto(interpretation.elements, nouvelId), maintenant, c.photo),
+      ...(interpretation.legende ? { texte: interpretation.legende } : {}),
+    };
   });
-  return aJour ? { code: "ok", capture: aJour } : { code: "absente" };
+  return aJour ? { code: "ok", capture: await signerPhoto(supabase, aJour) } : { code: "absente" };
 }

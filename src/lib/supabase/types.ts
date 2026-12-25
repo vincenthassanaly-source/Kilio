@@ -75,6 +75,8 @@ export type Database = {
           created_at: string
           etat_analyse: string
           id: string
+          photo_gardee: Json | null
+          photo_path: string | null
           propositions: Json
           revision: number
           texte: string
@@ -85,6 +87,8 @@ export type Database = {
           created_at?: string
           etat_analyse?: string
           id?: string
+          photo_gardee?: Json | null
+          photo_path?: string | null
           propositions?: Json
           revision?: number
           texte: string
@@ -95,6 +99,8 @@ export type Database = {
           created_at?: string
           etat_analyse?: string
           id?: string
+          photo_gardee?: Json | null
+          photo_path?: string | null
           propositions?: Json
           revision?: number
           texte?: string

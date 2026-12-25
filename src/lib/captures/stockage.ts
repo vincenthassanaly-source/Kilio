@@ -8,6 +8,12 @@ export type ClientCaptures = ReturnType<typeof createAdminClient>;
 
 const MAX_ESSAIS = 4;
 
+/** Heure de saisie du téléphone (« demain » en dépend), sauf horloge illisible ou en avance. */
+export function dateSaisie(creeLe: string): string {
+  const saisie = Date.parse(creeLe);
+  return new Date(Number.isFinite(saisie) ? Math.min(saisie, Date.now()) : Date.now()).toISOString();
+}
+
 async function lireLigne(supabase: ClientCaptures, id: string) {
   const { data, error } = await supabase.from("captures").select("*").eq("id", id).maybeSingle();
   if (error) throw new Error(error.message);

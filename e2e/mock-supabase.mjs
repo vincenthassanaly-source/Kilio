@@ -476,7 +476,7 @@ function decouperConditions(texte) {
 const DEFAUTS = {
   habitudes: { actif: true, archivee_le: null },
   courses_items: { coche: false, termine_le: null },
-  captures: { etat_analyse: "a_analyser", analyse_demandee_le: null, propositions: [], revision: 0, classee_le: null },
+  captures: { etat_analyse: "a_analyser", analyse_demandee_le: null, propositions: [], revision: 0, classee_le: null, photo_path: null, photo_gardee: null },
   menus_repas: { mange: false, journal_repas_id: null },
   documents: { en_vrac: false, categorie: null, notes: null },
   document_fichiers: { role: null, apercu_url: null, empreinte: null },
@@ -598,9 +598,11 @@ function officineRpc(nom, a) {
   return null;
 }
 
-const stockage = new Set();
+const stockage = new Map();
 async function lireOctets(req) {
-  for await (const morceau of req) void morceau;
+  const morceaux = [];
+  for await (const morceau of req) morceaux.push(morceau);
+  return Buffer.concat(morceaux);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -621,22 +623,48 @@ const server = http.createServer(async (req, res) => {
   }
 
   // Stockage de fichiers (bucket public) : envoi, lecture, suppression, en mémoire.
+  // Bucket privé : URL signées et liste (le jeton n'est pas vérifié).
+  const signature = url.pathname.match(/^\/storage\/v1\/object\/sign\/([^/]+)(?:\/(.+))?$/);
+  if (signature) {
+    const [, bucket, chemin] = signature;
+    if (req.method === "POST") {
+      const { paths = [] } = (await readBody(req)) ?? {};
+      send(res, 200, paths.map((path) => ({ path, error: null, signedURL: `/object/sign/${bucket}/${path}?token=${randomUUID()}` })));
+      return;
+    }
+    const fichier = stockage.get(`${bucket}/${chemin}`);
+    if (!fichier) return send(res, 404, { message: "Object not found" });
+    res.writeHead(200, { "content-type": fichier.type, "access-control-allow-origin": "*" });
+    res.end(fichier.octets);
+    return;
+  }
+  const liste = url.pathname.match(/^\/storage\/v1\/object\/list\/([^/]+)$/);
+  if (liste && req.method === "POST") {
+    await readBody(req);
+    const prefixe = `${liste[1]}/`;
+    send(res, 200, [...stockage].filter(([cle]) => cle.startsWith(prefixe)).map(([cle, f]) => ({ name: cle.slice(prefixe.length), created_at: f.date, updated_at: f.date })));
+    return;
+  }
   const objet = url.pathname.match(/^\/storage\/v1\/object\/(public\/)?([^/]+)(?:\/(.+))?$/);
   if (objet) {
     const [, , bucket, chemin] = objet;
     if (req.method === "POST") {
-      await lireOctets(req);
-      stockage.add(`${bucket}/${chemin}`);
+      const octets = await lireOctets(req);
+      stockage.set(`${bucket}/${chemin}`, { octets, type: req.headers["content-type"] ?? "application/octet-stream", date: new Date().toISOString() });
       send(res, 200, { Id: randomUUID(), Key: `${bucket}/${chemin}` });
     } else if (req.method === "DELETE") {
       const { prefixes = [] } = (await readBody(req)) ?? {};
       for (const p of prefixes) stockage.delete(`${bucket}/${p}`);
       send(res, 200, []);
-    } else send(res, 404, { message: "contenu non conservé" });
+    } else if (req.method === "GET" && stockage.has(`${bucket}/${chemin}`)) {
+      const fichier = stockage.get(`${bucket}/${chemin}`);
+      res.writeHead(200, { "content-type": fichier.type });
+      res.end(fichier.octets);
+    } else send(res, 404, { message: "Object not found" });
     return;
   }
   if (url.pathname === "/__stockage") {
-    send(res, 200, [...stockage]);
+    send(res, 200, [...stockage.keys()]);
     return;
   }
 
