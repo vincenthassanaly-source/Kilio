@@ -1,12 +1,12 @@
 # Kilio
 
-Application personnelle de Vincent : collection, documents, notes, agenda, tâches, musculation, opinions. Ce glossaire fixe le vocabulaire partagé entre le produit, le code et les discussions d'architecture.
+Application personnelle de Vincent : collection, documents, notes, agenda, tâches, musculation. Ce glossaire fixe le vocabulaire partagé entre le produit, le code et les discussions d'architecture.
 
 ## Language
 
 **Suggestion**:
 Ce que Gemini renvoie pour un élément (un titre, un rangement, une réorganisation, un résumé) avant que Vincent la valide. Elle est ensuite appliquée ou rejetée ; tant qu'elle n'est pas validée, rien n'est écrit en base.
-_Avoid_: Proposition seule (ambiguë avec les propositions de partis dans Opinions), brouillon (réservé à la musculation)
+_Avoid_: Proposition, brouillon (réservé à la musculation)
 
 **Capture**:
 Une phrase tapée dans la barre « Ajoute… » de l'accueil, gardée telle quelle (sur le téléphone, puis en base) avant d'être rangée. Elle porte une ou plusieurs Suggestions, une par chose trouvée dans la phrase ; sans Gemini, elle reste sans Suggestion et se classe à la main. Une capture n'expire jamais.
@@ -16,13 +16,6 @@ _Avoid_: Inbox, brouillon, note rapide (une note est un élément de Notes)
 Le bloc de l'accueil, sous la barre « Ajoute… », qui montre les captures pas encore rangées (masqué quand il est vide). « Valider » crée l'élément suggéré, « Changer » choisit une autre destination (Tâche, Événement, Note, Courses) ou corrige les champs. Juste après, « Annuler » retire l'élément créé et remet la capture dans À classer.
 _Avoid_: Vrac (réservé à Documents), Inbox, À trier, « Déplacer » pour un élément déjà classé
 
-**Proposition (de parti)**:
-Une mesure d'un programme de parti, lue puis marquée `lu` ou `favori` dans Opinions → Partis.
-_Avoid_: Suggestion, mesure
-
-**Reprendre (une proposition)**:
-Le geste « Reprendre dans mes idées » d'une proposition de parti : il crée un brouillon d'idée à partir d'elle, que Vincent complète puis valide. Ce n'est ni « Ajouter » ni « Suggestion » : la proposition d'origine reste telle quelle.
-_Avoid_: « Copier », « Importer » (pour ce geste)
 
 ## Officine (simulation de pharmacie)
 
