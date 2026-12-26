@@ -74,7 +74,8 @@ export function nettoyerFiche(entree: unknown): Resultat {
     const mg = positif(c.mg);
     const ml = positif(c.ml);
     if (mg === null || ml === null) return refus("Présentation buvable : indique les mg et les mL.");
-    concentrations.push({ nom: texte(c.nom, LONGUEURS.court) || `${mg} mg/${ml} mL`, mg, ml });
+    const pour = texte(c.pour, LONGUEURS.court);
+    concentrations.push({ nom: texte(c.nom, LONGUEURS.court) || `${mg} mg/${ml} mL`, mg, ml, ...(pour && { pour }) });
   }
 
   const questions: QuestionLibre[] = [];

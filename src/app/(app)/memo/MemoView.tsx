@@ -16,7 +16,7 @@ import { categoriesDe, filtrerFiches } from "@/lib/memo/recherche";
 import type { Fiche, MemoSnapshot } from "@/lib/memo/types";
 import { modifierMemo } from "@/lib/memo/useMemoSnapshot";
 import { queryKeys } from "@/lib/query/keys";
-import { addCard, addCardIcon, addCardSousTitre, addCardTitre, card, cardTight, emptyState, input, pillTag, primaryButton, rangeePills, zoneTapPillRangee } from "@/lib/ui";
+import { addCard, addCardIcon, addCardSousTitre, addCardTitre, card, cardTight, emptyState, input, primaryButton, rangeePills, zoneTapPillRangee } from "@/lib/ui";
 import { AvecMemo } from "./EtatMemo";
 import { FicheForm } from "./FicheForm";
 
@@ -113,7 +113,6 @@ function Accueil({ snapshot }: { snapshot: MemoSnapshot }) {
                   <span className="block break-words text-body font-semibold text-ink">{f.titre}</span>
                   {f.categorie && <span className="block text-small text-ink-3">{f.categorie}</span>}
                 </span>
-                {f.a_verifier && <span className={`${pillTag} text-alert`}>À vérifier</span>}
               </TransitionLink>
             </li>
           ))}

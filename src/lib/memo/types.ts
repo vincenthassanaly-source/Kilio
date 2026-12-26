@@ -28,7 +28,8 @@ export type LigneDose = {
 };
 
 /** Présentation buvable : `mg` de principe actif dans `ml` de produit. */
-export type Concentration = { nom: string; mg: number; ml: number };
+/** `pour` : libellé des lignes qui l'utilisent (« Sirop ») ; absent, toutes les lignes de la fiche. */
+export type Concentration = { nom: string; mg: number; ml: number; pour?: string };
 
 export type QuestionLibre = { id: string; question: string; reponse: string };
 

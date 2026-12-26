@@ -23,12 +23,15 @@ export function MenuActions({
   actions,
   libelle = "Plus d'actions",
   libelleMenu,
+  classeBouton = "border border-control-border text-ink hover:bg-surface-alt aria-expanded:bg-surface-alt focus-visible:ring-kcal",
 }: {
   actions: readonly ActionMenu[];
   /** Nom accessible du bouton « … ». */
   libelle?: string;
   /** Nom accessible du menu ouvert. */
   libelleMenu: string;
+  /** Couleurs du bouton « … », pour un en-tête posé sur un fond coloré. */
+  classeBouton?: string;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const racine = useRef<HTMLDivElement>(null);
@@ -82,7 +85,7 @@ export function MenuActions({
         aria-haspopup="menu"
         aria-expanded={ouvert}
         onClick={() => setOuvert((o) => !o)}
-        className="flex h-11 w-11 items-center justify-center rounded-xl border border-control-border text-ink transition-[color,background-color,transform] hover:bg-surface-alt active:scale-[0.97] aria-expanded:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kcal focus-visible:ring-offset-2"
+        className={`flex h-11 w-11 items-center justify-center rounded-xl transition-[color,background-color,transform] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 ${classeBouton}`}
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <circle cx="5" cy="12" r="1.8" />

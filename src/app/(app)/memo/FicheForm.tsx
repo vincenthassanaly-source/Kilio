@@ -13,7 +13,7 @@ import { errorText, ghostButton, input, label, primaryButton, secondaryButton } 
 const CHAMPS_NOMBRE = ["poids_min", "poids_max", "dose_mg", "mg_par_kg", "mg_par_kg_max", "prises_par_jour", "max_mg_prise", "max_mg_jour"] as const;
 type ChampNombre = (typeof CHAMPS_NOMBRE)[number];
 type LigneForm = Omit<LigneDose, ChampNombre> & Record<ChampNombre, string>;
-type ConcentrationForm = { nom: string; mg: string; ml: string };
+type ConcentrationForm = { nom: string; mg: string; ml: string; pour: string };
 
 const ecrire = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
 
@@ -91,7 +91,7 @@ export function FicheForm({
   const [champs, setChamps] = useState(depart);
   const [lignes, setLignes] = useState<LigneForm[]>(() => depart.lignes.map(versForm));
   const [concentrations, setConcentrations] = useState<ConcentrationForm[]>(() =>
-    depart.concentrations.map((c) => ({ nom: c.nom, mg: ecrire(c.mg), ml: ecrire(c.ml) }))
+    depart.concentrations.map((c) => ({ nom: c.nom, mg: ecrire(c.mg), ml: ecrire(c.ml), pour: c.pour ?? "" }))
   );
   const [questions, setQuestions] = useState<QuestionLibre[]>(depart.questions);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -114,7 +114,7 @@ export function FicheForm({
         ...l,
         ...(Object.fromEntries(CHAMPS_NOMBRE.map((c) => [c, lireNombre(l[c])])) as Record<ChampNombre, number | null>),
       })),
-      concentrations: concentrations.map((c) => ({ nom: c.nom, mg: lireNombre(c.mg) ?? 0, ml: lireNombre(c.ml) ?? 0 })),
+      concentrations: concentrations.map((c) => ({ nom: c.nom, mg: lireNombre(c.mg) ?? 0, ml: lireNombre(c.ml) ?? 0, pour: c.pour })),
       questions,
     };
   }
@@ -228,13 +228,14 @@ export function FicheForm({
                   <Champ titre="mg" nombre valeur={c.mg} onChange={(v) => changer({ mg: v })} />
                   <Champ titre="pour (mL)" nombre valeur={c.ml} onChange={(v) => changer({ ml: v })} />
                 </div>
+                <Champ titre="Seulement pour (forme ou indication)" valeur={c.pour} onChange={(v) => changer({ pour: v })} />
                 <button type="button" onClick={() => setConcentrations((x) => x.filter((_, j) => j !== i))} className={`${ghostButton} self-end`}>
                   Retirer la présentation {i + 1}
                 </button>
               </div>
             );
           })}
-          <button type="button" onClick={() => setConcentrations((x) => [...x, { nom: "", mg: "", ml: "" }])} className={`${secondaryButton} text-label`}>
+          <button type="button" onClick={() => setConcentrations((x) => [...x, { nom: "", mg: "", ml: "", pour: "" }])} className={`${secondaryButton} text-label`}>
             Ajouter une présentation
           </button>
         </fieldset>
