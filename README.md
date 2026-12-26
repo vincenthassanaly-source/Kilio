@@ -1,6 +1,6 @@
 # Kilio
 
-Application personnelle mono-utilisateur (PWA, mobile d'abord) qui centralise nutrition, agenda, courses, tâches, habitudes, documents, notes, collection, pharmacie, musculation et le carnet « Journal ». La description produit complète est dans [`PRODUCT.md`](PRODUCT.md), le design system dans [`DESIGN.md`](DESIGN.md).
+Application personnelle mono-utilisateur (PWA, mobile d'abord) qui centralise nutrition, agenda, courses, tâches, habitudes, documents, notes, collection, mémo, musculation et le carnet « Journal ». La description produit complète est dans [`PRODUCT.md`](PRODUCT.md), le design system dans [`DESIGN.md`](DESIGN.md).
 
 **Stack** : Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4, Supabase (Postgres, Storage, Edge Functions), TanStack Query, Dexie (cache et file hors ligne). Déployé sur Vercel, branche par défaut `kiliomain`.
 
