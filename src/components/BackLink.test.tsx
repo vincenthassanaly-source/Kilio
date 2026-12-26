@@ -2,10 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
 import { BackLink } from "./BackLink";
-import { OngletsPharmacie } from "@/app/(app)/pharmacie/OngletsPharmacie";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/pharmacie",
+  usePathname: () => "/memo",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
 }));
 
@@ -29,20 +28,11 @@ describe("BackLink", () => {
 
   it("garde le libellé tel quel avec sansPrefixe", () => {
     render(
-      <BackLink href="/pharmacie/referentiel" sansPrefixe>
+      <BackLink href="/memo" sansPrefixe>
         Retour
       </BackLink>,
     );
 
     expect(screen.getByRole("link", { name: "Retour" })).toBeTruthy();
-  });
-});
-
-describe("OngletsPharmacie", () => {
-  it("marque l'onglet actif avec aria-current et garde le nom complet des huiles", () => {
-    render(<OngletsPharmacie actif="huiles" />);
-
-    expect(screen.getByRole("link", { name: "Huiles essentielles" }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("link", { name: "Cours" }).getAttribute("aria-current")).toBeNull();
   });
 });

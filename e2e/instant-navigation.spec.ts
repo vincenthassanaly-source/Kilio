@@ -61,8 +61,6 @@ const SOFT_NAVS: SoftNav[] = [
   { from: "/nutrition/recettes", to: "/nutrition/journal", trigger: byHref("/nutrition/journal") },
   { from: "/nutrition/journal", to: "/nutrition/recettes", trigger: byHref("/nutrition/recettes") },
   { from: "/taches", to: "/taches/listes", trigger: byHref("/taches/listes") },
-  { from: "/pharmacie", to: "/pharmacie/referentiel", trigger: byHref("/pharmacie/referentiel") },
-  { from: "/pharmacie", to: "/pharmacie/huiles-essentielles", trigger: byHref("/pharmacie/huiles-essentielles") },
   { from: "/journal", to: "/journal/calendrier", trigger: byHref("/journal/calendrier") },
 ];
 

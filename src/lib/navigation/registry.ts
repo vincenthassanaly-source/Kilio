@@ -112,12 +112,12 @@ const DOCUMENTS_ICON = (c: string) =>
     createElement("rect", { x: 9.2, y: 14.5, width: 5.6, height: 4, rx: 1 })
   );
 
-const PHARMACIE_ICON = (c: string) =>
+const MEMO_ICON = (c: string) =>
   createElement(
     "svg",
     { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: c, strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
-    createElement("path", { d: "M10.5 20.5 3.5 13.5a4.95 4.95 0 0 1 7-7l7 7a4.95 4.95 0 0 1-7 7z" }),
-    createElement("path", { d: "m8.5 8.5 7 7" })
+    createElement("path", { d: "M9 18h6M10 21h4" }),
+    createElement("path", { d: "M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z" })
   );
 
 const MUSCULATION_ICON = (c: string) =>
@@ -249,11 +249,11 @@ export const NAV_ITEMS: NavItem[] = [
     icon: NOTES_ICON,
   },
   {
-    href: "/pharmacie",
-    label: "Pharmacie",
-    description: "Cours, recherche et révision",
-    accentVar: "var(--accent-pharmacie)",
-    icon: PHARMACIE_ICON,
+    href: "/memo",
+    label: "Mémo",
+    description: "Posologies et tout ce que tu n'arrives pas à retenir",
+    accentVar: "var(--accent-memo)",
+    icon: MEMO_ICON,
   },
   {
     href: "/musculation",

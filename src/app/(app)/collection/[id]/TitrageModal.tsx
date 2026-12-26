@@ -13,7 +13,7 @@ import { estTypeVideo } from "@/lib/collection/video";
 import { queryKeys } from "@/lib/query/keys";
 import type { Tables } from "@/lib/supabase/types";
 import { errorText, input, primaryButton, secondaryButton } from "@/lib/ui";
-import { pluriel } from "@/lib/pharmacie/format";
+import { pluriel } from "@/lib/memo/format";
 
 type Element = Tables<"collection_items">;
 

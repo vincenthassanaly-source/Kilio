@@ -715,6 +715,92 @@ export type Database = {
         }
         Relationships: []
       }
+      memo_fiches: {
+        Row: {
+          a_verifier: boolean
+          categorie: string
+          concentrations: Json
+          contenu: string
+          created_at: string
+          id: string
+          lignes: Json
+          questions: Json
+          source_libelle: string
+          source_url: string
+          titre: string
+          updated_at: string
+        }
+        Insert: {
+          a_verifier?: boolean
+          categorie?: string
+          concentrations?: Json
+          contenu?: string
+          created_at?: string
+          id?: string
+          lignes?: Json
+          questions?: Json
+          source_libelle?: string
+          source_url?: string
+          titre: string
+          updated_at?: string
+        }
+        Update: {
+          a_verifier?: boolean
+          categorie?: string
+          concentrations?: Json
+          contenu?: string
+          created_at?: string
+          id?: string
+          lignes?: Json
+          questions?: Json
+          source_libelle?: string
+          source_url?: string
+          titre?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      memo_revisions: {
+        Row: {
+          cle: string
+          dernier_passage: string | null
+          echeance: string
+          facilite: number
+          fiche_id: string
+          intervalle_jours: number
+          repetitions: number
+          reponse: string
+        }
+        Insert: {
+          cle: string
+          dernier_passage?: string | null
+          echeance?: string
+          facilite?: number
+          fiche_id: string
+          intervalle_jours?: number
+          repetitions?: number
+          reponse: string
+        }
+        Update: {
+          cle?: string
+          dernier_passage?: string | null
+          echeance?: string
+          facilite?: number
+          fiche_id?: string
+          intervalle_jours?: number
+          repetitions?: number
+          reponse?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memo_revisions_fiche_id_fkey"
+            columns: ["fiche_id"]
+            isOneToOne: false
+            referencedRelation: "memo_fiches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       menus_repas: {
         Row: {
           aliment_id: string | null
@@ -1056,511 +1142,6 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
-      }
-      pharma_chapitres: {
-        Row: {
-          created_at: string
-          id: string
-          matiere_id: string
-          nom: string
-          ordre: number
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          matiere_id: string
-          nom: string
-          ordre?: number
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          matiere_id?: string
-          nom?: string
-          ordre?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "pharma_chapitres_matiere_id_fkey"
-            columns: ["matiere_id"]
-            isOneToOne: false
-            referencedRelation: "pharma_matieres"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      pharma_cartes: {
-        Row: {
-          created_at: string
-          dernier_passage: string | null
-          echeance: string
-          facilite: number
-          he_type: string | null
-          huile_id: string | null
-          id: string
-          intervalle_jours: number
-          molecule_id: string | null
-          notion_id: string | null
-          question: string
-          repetitions: number
-          reponse: string
-        }
-        Insert: {
-          created_at?: string
-          dernier_passage?: string | null
-          echeance?: string
-          facilite?: number
-          he_type?: string | null
-          huile_id?: string | null
-          id?: string
-          intervalle_jours?: number
-          molecule_id?: string | null
-          notion_id?: string | null
-          question: string
-          repetitions?: number
-          reponse: string
-        }
-        Update: {
-          created_at?: string
-          dernier_passage?: string | null
-          echeance?: string
-          facilite?: number
-          he_type?: string | null
-          huile_id?: string | null
-          id?: string
-          intervalle_jours?: number
-          molecule_id?: string | null
-          notion_id?: string | null
-          question?: string
-          repetitions?: number
-          reponse?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "pharma_cartes_huile_id_fkey"
-            columns: ["huile_id"]
-            isOneToOne: false
-            referencedRelation: "pharma_he_huiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "pharma_cartes_molecule_id_fkey"
-            columns: ["molecule_id"]
-            isOneToOne: false
-            referencedRelation: "pharma_ref_molecules"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "pharma_cartes_notion_id_fkey"
-            columns: ["notion_id"]
-            isOneToOne: false
-            referencedRelation: "pharma_notions"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      pharma_he_huiles: {
-        Row: {
-          chemotype: string | null
-          created_at: string
-          dermocaustique: boolean
-          dosage: string | null
-          famille: string | null
-          id: string
-          indications: string[]
-          mode_emploi: string | null
-          nom_fr: string
-          nom_latin: string | null
-          notes: string | null
-          partie_distillee: string | null
-          photosensibilisante: boolean
-          precautions: string[]
-          precautions_details: string | null
-          proprietes: string[]
-          sources: string | null
-          updated_at: string
-          voies: string[]
-        }
-        Insert: {
-          chemotype?: string | null
-          created_at?: string
-          dermocaustique?: boolean
-          dosage?: string | null
-          famille?: string | null
-          id?: string
-          indications?: string[]
-          mode_emploi?: string | null
-          nom_fr: string
-          nom_latin?: string | null
-          notes?: string | null
-          partie_distillee?: string | null
-          photosensibilisante?: boolean
-          precautions?: string[]
-          precautions_details?: string | null
-          proprietes?: string[]
-          sources?: string | null
-          updated_at?: string
-          voies?: string[]
-        }
-        Update: {
-          chemotype?: string | null
-          created_at?: string
-          dermocaustique?: boolean
-          dosage?: string | null
-          famille?: string | null
-          id?: string
-          indications?: string[]
-          mode_emploi?: string | null
-          nom_fr?: string
-          nom_latin?: string | null
-          notes?: string | null
-          partie_distillee?: string | null
-          photosensibilisante?: boolean
-          precautions?: string[]
-          precautions_details?: string | null
-          proprietes?: string[]
-          sources?: string | null
-          updated_at?: string
-          voies?: string[]
-        }
-        Relationships: []
-      }
-      pharma_historique: {
-        Row: {
-          action: string
-          cible: string
-          created_at: string
-          details: Json | null
-          id: string
-        }
-        Insert: {
-          action: string
-          cible: string
-          created_at?: string
-          details?: Json | null
-          id?: string
-        }
-        Update: {
-          action?: string
-          cible?: string
-          created_at?: string
-          details?: Json | null
-          id?: string
-        }
-        Relationships: []
-      }
-      pharma_matieres: {
-        Row: {
-          created_at: string
-          id: string
-          nom: string
-          ordre: number
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          nom: string
-          ordre?: number
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          nom?: string
-          ordre?: number
-        }
-        Relationships: []
-      }
-      pharma_notions: {
-        Row: {
-          chapitre_id: string
-          contenu: string
-          created_at: string
-          id: string
-          ordre: number
-          tags: string[]
-          titre: string
-          updated_at: string
-        }
-        Insert: {
-          chapitre_id: string
-          contenu: string
-          created_at?: string
-          id?: string
-          ordre?: number
-          tags?: string[]
-          titre: string
-          updated_at?: string
-        }
-        Update: {
-          chapitre_id?: string
-          contenu?: string
-          created_at?: string
-          id?: string
-          ordre?: number
-          tags?: string[]
-          titre?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "pharma_notions_chapitre_id_fkey"
-            columns: ["chapitre_id"]
-            isOneToOne: false
-            referencedRelation: "pharma_chapitres"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      pharma_ref_classes: {
-        Row: {
-          atc: string | null
-          conseils: string | null
-          contre_indications: string | null
-          created_at: string
-          id: string
-          interactions: string | null
-          mecanisme: string | null
-          nom: string
-          ordre: number
-          parent_id: string | null
-        }
-        Insert: {
-          atc?: string | null
-          conseils?: string | null
-          contre_indications?: string | null
-          created_at?: string
-          id?: string
-          interactions?: string | null
-          mecanisme?: string | null
-          nom: string
-          ordre?: number
-          parent_id?: string | null
-        }
-        Update: {
-          atc?: string | null
-          conseils?: string | null
-          contre_indications?: string | null
-          created_at?: string
-          id?: string
-          interactions?: string | null
-          mecanisme?: string | null
-          nom?: string
-          ordre?: number
-          parent_id?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "pharma_ref_classes_parent_id_fkey"
-            columns: ["parent_id"]
-            isOneToOne: false
-            referencedRelation: "pharma_ref_classes"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      pharma_ref_ligne_items: {
-        Row: {
-          classe_id: string | null
-          id: string
-          ligne_id: string
-          molecule_id: string | null
-          note: string | null
-          ordre: number
-          ou_precedent: boolean
-          role: string
-        }
-        Insert: {
-          classe_id?: string | null
-          id?: string
-          ligne_id: string
-          molecule_id?: string | null
-          note?: string | null
-          ordre?: number
-          ou_precedent?: boolean
-          role?: string
-        }
-        Update: {
-          classe_id?: string | null
-          id?: string
-          ligne_id?: string
-          molecule_id?: string | null
-          note?: string | null
-          ordre?: number
-          ou_precedent?: boolean
-          role?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "pharma_ref_ligne_items_classe_id_fkey"
-            columns: ["classe_id"]
-            isOneToOne: false
-            referencedRelation: "pharma_ref_classes"
-            referencedColumns: ["id"]
-          },
-        
-          {
-            foreignKeyName: "pharma_ref_ligne_items_ligne_id_fkey"
-            columns: ["ligne_id"]
-            isOneToOne: false
-            referencedRelation: "pharma_ref_lignes"
-            referencedColumns: ["id"]
-          },
-        
-          {
-            foreignKeyName: "pharma_ref_ligne_items_molecule_id_fkey"
-            columns: ["molecule_id"]
-            isOneToOne: false
-            referencedRelation: "pharma_ref_molecules"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      pharma_ref_lignes: {
-        Row: {
-          created_at: string
-          description: string | null
-          id: string
-          nb_medicaments: number | null
-          pathologie_id: string
-          profil: string
-          rang: number
-          titre: string
-        }
-        Insert: {
-          created_at?: string
-          description?: string | null
-          id?: string
-          nb_medicaments?: number | null
-          pathologie_id: string
-          profil?: string
-          rang?: number
-          titre: string
-        }
-        Update: {
-          created_at?: string
-          description?: string | null
-          id?: string
-          nb_medicaments?: number | null
-          pathologie_id?: string
-          profil?: string
-          rang?: number
-          titre?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "pharma_ref_lignes_pathologie_id_fkey"
-            columns: ["pathologie_id"]
-            isOneToOne: false
-            referencedRelation: "pharma_ref_pathologies"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      pharma_ref_molecules: {
-        Row: {
-          association: boolean
-          classe_id: string
-          composants: string[]
-          created_at: string
-          dci: string
-          id: string
-          indications: string[]
-          ordre: number
-          particularites: string | null
-        }
-        Insert: {
-          association?: boolean
-          classe_id: string
-          composants?: string[]
-          created_at?: string
-          dci: string
-          id?: string
-          indications?: string[]
-          ordre?: number
-          particularites?: string | null
-        }
-        Update: {
-          association?: boolean
-          classe_id?: string
-          composants?: string[]
-          created_at?: string
-          dci?: string
-          id?: string
-          indications?: string[]
-          ordre?: number
-          particularites?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "pharma_ref_molecules_classe_id_fkey"
-            columns: ["classe_id"]
-            isOneToOne: false
-            referencedRelation: "pharma_ref_classes"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      pharma_ref_pathologies: {
-        Row: {
-          created_at: string
-          id: string
-          nom: string
-          ordre: number
-          resume: string | null
-          source: string | null
-          source_date: string | null
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          nom: string
-          ordre?: number
-          resume?: string | null
-          source?: string | null
-          source_date?: string | null
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          nom?: string
-          ordre?: number
-          resume?: string | null
-          source?: string | null
-          source_date?: string | null
-        }
-        Relationships: []
-      }
-      pharma_ref_specialites: {
-        Row: {
-          created_at: string
-          dosages: string | null
-          id: string
-          molecule_id: string
-          nom: string
-        }
-        Insert: {
-          created_at?: string
-          dosages?: string | null
-          id?: string
-          molecule_id: string
-          nom: string
-        }
-        Update: {
-          created_at?: string
-          dosages?: string | null
-          id?: string
-          molecule_id?: string
-          nom?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "pharma_ref_specialites_molecule_id_fkey"
-            columns: ["molecule_id"]
-            isOneToOne: false
-            referencedRelation: "pharma_ref_molecules"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       preferences_navigation: {
         Row: {
@@ -2905,20 +2486,6 @@ export type Database = {
       officine_revenir_semaine: {
         Args: { p_partie: string; p_semaine: number }
         Returns: undefined
-      }
-      pharma_rechercher: {
-        Args: { q: string }
-        Returns: {
-          chapitre_id: string
-          chapitre_nom: string
-          contenu: string
-          matiere_id: string
-          matiere_nom: string
-          notion_id: string
-          score: number
-          tags: string[]
-          titre: string
-        }[]
       }
     }
     Enums: {

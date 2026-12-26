@@ -126,12 +126,3 @@ export const nameTextComplet = "text-body font-medium text-ink break-words";
 // de pousser les boutons hors de l'écran.
 export const actionsLigne = "flex flex-wrap justify-end gap-2";
 export const metaText = "text-small text-ink-2 tabular-nums";
-
-// Teinte d'une classe thérapeutique : exige `--classe` posé par un ancêtre
-// (voir `styleClasse` dans `lib/pharmacie/couleurClasse.ts`).
-export const pillClasse =
-  "shrink-0 rounded-full bg-[color-mix(in_oklch,var(--classe)_14%,transparent)] px-2.5 py-1 text-micro font-semibold text-[var(--classe)]";
-/** Indication d'une fiche : même teinte (vert Kilio) pour toutes les classes, qui ne portent que l'identité du titre. */
-export const pillIndication =
-  "max-w-full break-words rounded-full bg-[color-mix(in_oklch,var(--accent-kcal)_14%,transparent)] px-2.5 py-1 text-micro font-semibold text-[var(--accent-kcal)]";
-export const titreBlocClasse = "text-small font-semibold uppercase tracking-wide text-[var(--classe)]";
