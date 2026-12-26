@@ -82,7 +82,7 @@ const ligne = (id, libelle, plus) => ({
   mg_par_kg_max: null, base: "jour", prises_par_jour: null, max_mg_prise: null, max_mg_jour: null, note: "", ...plus,
 });
 const fiche = (id, titre, plus) => ({
-  id, titre, categorie: "", contenu: "", lignes: [], concentrations: [], questions: [], source_libelle: "",
+  id, titre, marque: "", categorie: "", contenu: "", lignes: [], concentrations: [], questions: [], source_libelle: "",
   source_url: "", a_verifier: false, created_at: "2026-09-20T08:00:00+00:00", updated_at: "2026-09-20T08:00:00+00:00", ...plus,
 });
 fixtures.memo_fiches = [

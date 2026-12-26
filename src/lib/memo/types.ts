@@ -35,6 +35,8 @@ export type QuestionLibre = { id: string; question: string; reponse: string };
 
 export type FicheSaisie = {
   titre: string;
+  /** Nom de marque ou formes, sous le titre à l'accueil : « Augmentin ». */
+  marque: string;
   categorie: string;
   contenu: string;
   lignes: LigneDose[];

@@ -5,6 +5,7 @@ function texteDeFiche(f: Fiche): string {
   return normalizeSearch(
     [
       f.titre,
+      f.marque,
       f.categorie,
       f.contenu,
       ...f.lignes.flatMap((l) => [l.libelle, l.dose, l.note]),

@@ -288,3 +288,4 @@ Bordures : hairline 1px `--line` sur quasi tout élément de surface (cartes, in
 ## Exception : la fiche Mémo
 
 La fiche de posologie (`/memo/<id>`) est un écran plein, sans barre du bas, sur fond vert profond (jetons `--m-*` de `.memo-fiche` dans `globals.css`). Chiffres de dose jusqu'à 132 px, boutons de forme ou d'indication en bas, poids vide à chaque ouverture.
+L'accueil et la révision du Mémo reprennent ce vert (classe `.memo-vert`) en gardant la barre du bas, teintée elle aussi.

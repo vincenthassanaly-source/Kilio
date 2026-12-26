@@ -34,10 +34,10 @@ export function AvecMemo({ children }: { children: (snapshot: MemoSnapshot) => R
     <>
       {data.copieLocale && (
         <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <p role="status" className={errorText}>
+          <p role="status" className={`memo-message ${errorText}`}>
             Actualisation impossible : {date ? `données du ${date}` : "dernières données affichées"}.
           </p>
-          <button type="button" onClick={() => void refetch()} className={textButton}>
+          <button type="button" onClick={() => void refetch()} className={`memo-message ${textButton}`}>
             Réessayer
           </button>
         </div>

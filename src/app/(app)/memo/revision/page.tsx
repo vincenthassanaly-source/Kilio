@@ -1,15 +1,11 @@
-import { BackLink } from "@/components/BackLink";
-import { screenTitle } from "@/lib/ui";
+import { EcranMemo } from "../EcranMemo";
 import { RevisionView } from "./RevisionView";
 
 export default function RevisionPage() {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <BackLink href="/memo">Mémo</BackLink>
-        <h1 className={screenTitle}>Révision</h1>
-      </div>
+    <EcranMemo>
+      <h1 className="sr-only">Révision</h1>
       <RevisionView />
-    </div>
+    </EcranMemo>
   );
 }

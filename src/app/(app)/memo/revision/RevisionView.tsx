@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { noterCarte } from "@/app/actions/memo";
 import { TransitionLink } from "@/components/TransitionLink";
@@ -9,11 +9,11 @@ import { avecRevision, cartesARevoir, cartesDe, type Carte } from "@/lib/memo/ca
 import { formaterDelai, pluriel } from "@/lib/memo/format";
 import { noterEnTete, seanceInitiale, type EtatSeance } from "@/lib/memo/seanceRevision";
 import { NOTES_REVISION, prochainEtatCarte, type NoteRevision } from "@/lib/memo/srs";
-import type { MemoSnapshot } from "@/lib/memo/types";
+import { nombre, unites } from "@/lib/memo/posologie";
+import type { LigneDose, MemoSnapshot } from "@/lib/memo/types";
 import { modifierMemo } from "@/lib/memo/useMemoSnapshot";
 import { estPannePassagere } from "@/lib/network";
 import { enqueueAction } from "@/lib/offline/queue";
-import { card, primaryButton, secondaryButton, textButton } from "@/lib/ui";
 import { AvecMemo } from "../EtatMemo";
 
 const TAILLE_SEANCE = 20;
@@ -46,19 +46,24 @@ function Seance({ snapshot }: { snapshot: MemoSnapshot }) {
   if (!carte) {
     const restantes = cartesARevoir([...cartes.values()], new Date()).length;
     return (
-      <div className={`${card} flex flex-col gap-3`} role="status">
-        <p className="text-body font-bold text-ink">{total === 0 ? "Rien à réviser" : "Séance terminée, bien joué."}</p>
-        <p className="text-label text-ink-2">
-          {total === 0 ? "Tu es à jour, reviens plus tard." : `${pluriel(etat.fait, "carte revue", "cartes revues")}.`}
-        </p>
-        {restantes > 0 && (
-          <button type="button" onClick={() => setEtat(seanceInitiale(idsDeSeance([...cartes.values()])))} className={primaryButton}>
-            Continuer ({pluriel(restantes, "carte")})
-          </button>
-        )}
-        <TransitionLink href="/memo" className={`${secondaryButton} text-center`}>
-          Retour au Mémo
-        </TransitionLink>
+      <div className="flex flex-1 flex-col gap-3">
+        <Retour />
+        <div role="status" className="mt-6 flex flex-col gap-2">
+          <p className="font-display text-[29px] leading-tight font-bold">{total === 0 ? "Rien à réviser" : "Séance terminée, bien joué."}</p>
+          <p className="text-body text-(--m-clair)">
+            {total === 0 ? "Tu es à jour, reviens plus tard." : `${pluriel(etat.fait, "carte revue", "cartes revues")}.`}
+          </p>
+        </div>
+        <div className="mt-auto flex flex-col gap-2.5">
+          {restantes > 0 && (
+            <button type="button" onClick={() => setEtat(seanceInitiale(idsDeSeance([...cartes.values()])))} className={`${PLEIN} ${ANNEAU}`}>
+              Continuer ({pluriel(restantes, "carte")})
+            </button>
+          )}
+          <TransitionLink href="/memo" className={`${CREUX} justify-center ${ANNEAU}`}>
+            Retour au Mémo
+          </TransitionLink>
+        </div>
       </div>
     );
   }
@@ -82,44 +87,96 @@ function Seance({ snapshot }: { snapshot: MemoSnapshot }) {
     }
   }
 
+  const ligne = carte.cle.startsWith("l:")
+    ? snapshot.fiches.find((f) => f.id === carte.fiche_id)?.lignes.find((l) => `l:${l.id}` === carte.cle)
+    : undefined;
+
   return (
-    <section className="flex flex-col gap-4" aria-label="Carte de révision">
-      <p className="text-small text-ink-2 tabular-nums">
-        {etat.fait} / {total}
-      </p>
-      <div className={`${card} flex min-h-40 flex-col gap-3`}>
-        <p className="break-words text-body font-semibold text-ink">{carte.question}</p>
-        {revele && (
-          <p role="status" className="whitespace-pre-wrap break-words border-t border-line pt-3 text-body text-ink">
-            {carte.reponse}
-          </p>
+    <section className="flex flex-1 flex-col gap-4" aria-label="Carte de révision">
+      <Retour>
+        <p className="text-body font-semibold tabular-nums">
+          {etat.fait} / {total}
+        </p>
+      </Retour>
+      <p className="mt-4 font-display text-[29px] leading-tight font-bold tracking-[-0.02em] break-words text-balance">{carte.question}</p>
+      {revele && (
+        <div role="status" className="border-t-2 border-(--m-trait) pt-4">
+          {ligne ? <Reponse ligne={ligne} /> : <p className="text-[19px] whitespace-pre-wrap break-words">{carte.reponse}</p>}
+        </div>
+      )}
+      <div className="mt-auto flex flex-col gap-2.5">
+        <TransitionLink href={`/memo/${carte.fiche_id}`} className={`inline-flex min-h-11 items-center self-center rounded-xl px-3 text-body font-semibold underline underline-offset-4 ${ANNEAU}`}>
+          Ouvrir la fiche
+        </TransitionLink>
+        {revele ? (
+          <ul className="grid grid-cols-2 gap-2.5">
+            {NOTES_REVISION.map((note) => (
+              <li key={note}>
+                <button type="button" onClick={() => void noter(carte, note)} className={`${note === "bien" ? PLEIN : CREUX} w-full flex-col items-start ${ANNEAU}`}>
+                  <span>{LIBELLES[note]}</span>
+                  <span className="text-small font-normal">{formaterDelai(prochainEtatCarte(carte, note, new Date()))}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <button type="button" onClick={() => setReveleeId(carte.id)} className={`${PLEIN} ${ANNEAU}`}>
+            Voir la réponse
+          </button>
         )}
       </div>
-      {revele ? (
-        <ul className="grid grid-cols-2 gap-2">
-          {NOTES_REVISION.map((note) => (
-            <li key={note}>
-              <button
-                type="button"
-                onClick={() => void noter(carte, note)}
-                className={`${note === "bien" ? primaryButton : secondaryButton} flex min-h-14 w-full flex-col items-center justify-center`}
-              >
-                <span>{LIBELLES[note]}</span>
-                <span className="text-micro font-semibold opacity-80">
-                  {formaterDelai(prochainEtatCarte(carte, note, new Date()))}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <button type="button" onClick={() => setReveleeId(carte.id)} className={`${primaryButton} min-h-12 w-full`}>
-          Voir la réponse
-        </button>
-      )}
-      <TransitionLink href={`/memo/${carte.fiche_id}`} className={`${textButton} self-center`}>
-        Ouvrir la fiche
-      </TransitionLink>
     </section>
+  );
+}
+
+const ANNEAU = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-(--m-focus)";
+const BOUTON = "flex min-h-15 rounded-[18px] px-4 py-2 text-[17px] leading-tight font-bold transition-transform active:scale-[0.97]";
+const PLEIN = `${BOUTON} items-center justify-center bg-(--m-encre) text-(--m-fond)`;
+const CREUX = `${BOUTON} items-center bg-(--m-bouton)`;
+
+function Retour({ children }: { children?: ReactNode }) {
+  return (
+    <div className="flex h-11 items-center justify-between">
+      <TransitionLink href="/memo" className={`-ml-2 flex min-h-11 items-center gap-1 rounded-xl pr-3 text-body font-semibold ${ANNEAU}`}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M15 6l-6 6 6 6" />
+        </svg>
+        <span className="sr-only">Retour vers</span> Mémo
+      </TransitionLink>
+      {children}
+    </div>
+  );
+}
+
+/** La dose d'une ligne en très grand, le reste en liste (même contenu que la réponse écrite). */
+function Reponse({ ligne }: { ligne: LigneDose }) {
+  const parKg = ligne.type === "par_kg" && ligne.mg_par_kg !== null;
+  const unite = parKg ? null : unites(ligne.dose);
+  const gros = parKg
+    ? `${nombre(ligne.mg_par_kg!)}${ligne.mg_par_kg_max && ligne.mg_par_kg_max !== ligne.mg_par_kg ? ` à ${nombre(ligne.mg_par_kg_max)}` : ""}`
+    : (unite?.[0] ?? null);
+  const prises = ligne.prises_par_jour;
+  const details = [
+    !parKg && ligne.dose,
+    prises && (parKg ? `${nombre(prises)} prise${prises > 1 ? "s" : ""} par jour` : `Jusqu'à ${nombre(prises)} fois par jour`),
+    ligne.max_mg_prise && `max ${nombre(ligne.max_mg_prise)} mg par prise`,
+    ligne.max_mg_jour && `max ${nombre(ligne.max_mg_jour)} mg par jour`,
+    ligne.note,
+  ].filter((d): d is string => Boolean(d));
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {gros && (
+        <p className="flex flex-wrap items-baseline gap-x-2 font-display">
+          <b className={`leading-none font-bold tracking-[-0.04em] tabular-nums ${gros.length <= 3 ? "text-[96px]" : "text-[56px]"}`}>{gros}</b>
+          <span className="text-[34px] font-semibold">{parKg ? `mg/kg/${ligne.base === "jour" ? "jour" : "prise"}` : unite?.[1]}</span>
+        </p>
+      )}
+      {details.map((d) => (
+        <p key={d} className="text-[19px] leading-snug font-semibold">
+          {d}
+        </p>
+      ))}
+    </div>
   );
 }

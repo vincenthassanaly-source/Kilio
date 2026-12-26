@@ -724,6 +724,7 @@ export type Database = {
           created_at: string
           id: string
           lignes: Json
+          marque: string
           questions: Json
           source_libelle: string
           source_url: string
@@ -738,6 +739,7 @@ export type Database = {
           created_at?: string
           id?: string
           lignes?: Json
+          marque?: string
           questions?: Json
           source_libelle?: string
           source_url?: string
@@ -752,6 +754,7 @@ export type Database = {
           created_at?: string
           id?: string
           lignes?: Json
+          marque?: string
           questions?: Json
           source_libelle?: string
           source_url?: string
