@@ -18,7 +18,7 @@ import {
   type Changement,
 } from "@/lib/documents/reorganisation";
 import { errorText, input, primaryButton, secondaryButton } from "@/lib/ui";
-import { pluriel } from "@/lib/pharmacie/format";
+import { pluriel } from "@/lib/memo/format";
 import { EtincelleIcon } from "@/components/EtincelleIcon";
 import { Case, FlecheIcon } from "@/components/ReorganiserControles";
 

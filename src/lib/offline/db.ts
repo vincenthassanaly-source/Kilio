@@ -20,7 +20,7 @@ type PendingAction = {
   premier_echec_le?: string;
 };
 
-// Copie locale en lecture du module Pharmacie (un seul enregistrement, clé
+// Copie locale en lecture du module Mémo (un seul enregistrement, clé
 // "snapshot") : permet de consulter et de réviser sans réseau.
 type CacheLecture = { cle: string; valeur: unknown; enregistre_le: string };
 

@@ -1,6 +1,5 @@
 import { NAV_ITEMS, isModuleRootPath, versModule } from "@/lib/navigation/registry";
 
-const FICHE_REFERENTIEL = /^\/pharmacie\/referentiel\/(classe|medicament|pathologie)\/[^/]+$/;
 // L'éditeur de routine (/musculation/routines/<id>) n'a pas de page « /musculation/routines » :
 // son parent est l'accueil du module.
 const EDITEUR_ROUTINE = /^\/musculation\/routines\/[^/]+$/;
@@ -37,12 +36,6 @@ function retourRevueVersOrigine(de: string, vers: string): boolean {
   return de === "/revue" && (vers === "/" || vers === "/plus");
 }
 
-/**
- * Exception au retour « parent logique » : depuis une fiche du référentiel
- * (classe, médicament, pathologie), le retour suit l'historique réel tant
- * qu'il reste dans le référentiel — on revient ainsi à la pathologie, à la
- * classe ou à la recherche d'où l'on vient, pas toujours à son accueil.
- */
 export function retourHistoriqueAutorise(courant: string, arrivee: string, searchCourant = ""): boolean {
   const normaliser = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
   const de = normaliser(courant);
@@ -50,9 +43,7 @@ export function retourHistoriqueAutorise(courant: string, arrivee: string, searc
   if (de === vers) return false;
   if (retourJournalVersBilan(de, vers, searchCourant)) return true;
   if (retourAgendaVersRevue(de, vers, searchCourant)) return true;
-  if (retourRevueVersOrigine(de, vers)) return true;
-  if (!FICHE_REFERENTIEL.test(de)) return false;
-  return vers === "/pharmacie/referentiel" || FICHE_REFERENTIEL.test(vers);
+  return retourRevueVersOrigine(de, vers);
 }
 
 /**
@@ -73,12 +64,6 @@ export function parentRoute(pathname: string, modulesBarreBasse: readonly string
     return modulesBarreBasse.includes(versModule(chemin)) ? "/" : "/plus";
   }
 
-  // Les fiches du référentiel pharmacie (…/referentiel/<type>/<id>) n'ont pas
-  // de page « <type> » : retirer un segment tomberait sur /pharmacie/<matière>/<chapitre>
-  // (« Ce chapitre n'existe plus »). Leur parent est l'accueil du référentiel.
-  if (FICHE_REFERENTIEL.test(chemin)) {
-    return "/pharmacie/referentiel";
-  }
 
   if (EDITEUR_ROUTINE.test(chemin)) return "/musculation";
 

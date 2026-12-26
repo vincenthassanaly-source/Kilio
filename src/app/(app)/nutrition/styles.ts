@@ -15,7 +15,7 @@ export const ligneAvecControles = "rounded-row border border-line bg-surface p-3
 
 /**
  * Pastille de filtre (temps, calories des Recettes) : même grammaire que les
- * chips de filtre des Tâches et de la Pharmacie — 44 px, contour de contrôle
+ * chips de filtre des Tâches et du Mémo — 44 px, contour de contrôle
  * (≥ 3:1) au repos, actif plein en vert Kcal comme un segment.
  */
 export function classePuce(actif: boolean): string {

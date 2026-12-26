@@ -102,7 +102,7 @@ export function RecettesList({
         className={input}
       />
       {/* Une rangée par critère : pastilles de 44 px, même grammaire que les
-          filtres des Tâches et de la Pharmacie. */}
+          filtres des Tâches et du Mémo. */}
       <div className="flex flex-col gap-2">
         <div role="group" aria-label="Temps de préparation" className="flex flex-wrap gap-2">
           {TEMPS_CHIPS.map((chip) => (

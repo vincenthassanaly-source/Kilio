@@ -23,7 +23,7 @@ export const ROUTES: RouteContract[] = [
   { path: "/nutrition/recettes", title: "Recettes" },
   { path: "/documents", title: "Documents" },
   { path: "/collection", title: "Collection" },
-  { path: "/pharmacie", title: "Pharmacie" },
+  { path: "/memo", title: "Mémo" },
   { path: "/musculation", title: "Musculation" },
   { path: "/plus", title: "Plus" },
   { path: "/reglages", title: "Réglages" },
@@ -41,11 +41,9 @@ export const ROUTES: RouteContract[] = [
   { path: "/musculation/historique", title: "Historique" },
   { path: "/musculation/stats", title: "Statistiques" },
   { path: "/documents/categories", title: "Catégories" },
-  { path: "/pharmacie/revision", title: "Révision" },
+  { path: "/memo/revision", title: "Révision" },
   // Ajoutées par la passe « navigation instantanée » du chantier perf
   // (2026-11-14) : sous-pages déjà instantanées mais sans garde.
   { path: "/journal", title: "Journal", immersif: true },
   { path: "/journal/calendrier", title: "Calendrier" },
-  { path: "/pharmacie/referentiel", title: "Pharmacie" },
-  { path: "/pharmacie/huiles-essentielles", title: "Pharmacie" },
 ];

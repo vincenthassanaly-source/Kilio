@@ -76,30 +76,24 @@ const fixtures = {
   ],
 };
 
-// Module Pharmacie : un cours minimal (2 matières, 3 chapitres, 4 notions) et
-// des cartes dont deux sont échues, pour rendre l'accueil, un chapitre et la
-// révision avec des données plausibles.
-fixtures.pharma_matieres = [
-  { id: "00000000-0000-4000-8000-0000000000a1", nom: "Pharmacologie", ordre: 0, created_at: "2026-09-20T08:00:00+00:00" },
-  { id: "00000000-0000-4000-8000-0000000000a2", nom: "Conseil officinal", ordre: 1, created_at: "2026-09-21T08:00:00+00:00" },
+// Module Mémo : une fiche avec tableau par poids et une note libre.
+const ligne = (id, libelle, plus) => ({
+  id, libelle, poids_min: null, poids_max: null, type: "fixe", dose: "", dose_mg: null, mg_par_kg: null,
+  mg_par_kg_max: null, base: "jour", prises_par_jour: null, max_mg_prise: null, max_mg_jour: null, note: "", ...plus,
+});
+const fiche = (id, titre, plus) => ({
+  id, titre, categorie: "", contenu: "", lignes: [], concentrations: [], questions: [], source_libelle: "",
+  source_url: "", a_verifier: false, created_at: "2026-09-20T08:00:00+00:00", updated_at: "2026-09-20T08:00:00+00:00", ...plus,
+});
+fixtures.memo_fiches = [
+  fiche("00000000-0000-4000-8000-0000000000c1", "Paracétamol enfant", {
+    categorie: "Douleur et fièvre",
+    lignes: [ligne("sirop", "Sirop", { type: "par_kg", mg_par_kg: 15, base: "prise", prises_par_jour: 4, max_mg_jour: 3000 })],
+    concentrations: [{ nom: "Sirop 2,4 %", mg: 24, ml: 1 }],
+  }),
+  fiche("00000000-0000-4000-8000-0000000000c2", "Code du portail", { categorie: "Divers", contenu: "Exemple." }),
 ];
-fixtures.pharma_chapitres = [
-  { id: "00000000-0000-4000-8000-0000000000b1", matiere_id: "00000000-0000-4000-8000-0000000000a1", nom: "Antihypertenseurs", ordre: 0, created_at: "2026-09-20T08:00:00+00:00" },
-  { id: "00000000-0000-4000-8000-0000000000b2", matiere_id: "00000000-0000-4000-8000-0000000000a1", nom: "Antibiotiques", ordre: 1, created_at: "2026-09-22T08:00:00+00:00" },
-  { id: "00000000-0000-4000-8000-0000000000b3", matiere_id: "00000000-0000-4000-8000-0000000000a2", nom: "Douleur et fièvre", ordre: 0, created_at: "2026-09-21T08:00:00+00:00" },
-];
-fixtures.pharma_notions = [
-  { id: "00000000-0000-4000-8000-0000000000c1", chapitre_id: "00000000-0000-4000-8000-0000000000b1", titre: "IEC : mécanisme", contenu: "Glycémie à jeun (adulte) :\n[bleu] Hypoglycémie : < 0,70 g/L\n[vert] Normale : 0,70 à 1,10 g/L\n[orange] Prédiabète : 1,10 à 1,25 g/L\n[rouge] Diabète : ≥ 1,26 g/L confirmée sur deux prélèvements", tags: ["iec", "hypertension"], ordre: 0, created_at: "2026-09-20T08:00:00+00:00", updated_at: "2026-09-20T08:00:00+00:00" },
-  { id: "00000000-0000-4000-8000-0000000000c2", chapitre_id: "00000000-0000-4000-8000-0000000000b1", titre: "IEC : toux sèche", contenu: "Effet indésirable fréquent des IEC : une toux sèche, liée à l'accumulation de bradykinine.", tags: ["iec", "effet indésirable"], ordre: 1, created_at: "2026-09-20T09:00:00+00:00", updated_at: "2026-09-20T09:00:00+00:00" },
-  { id: "00000000-0000-4000-8000-0000000000c3", chapitre_id: "00000000-0000-4000-8000-0000000000b2", titre: "Amoxicilline", contenu: "Antibiotique de la famille des pénicillines, actif sur de nombreuses bactéries à Gram positif.", tags: ["antibiotique", "pénicilline"], ordre: 0, created_at: "2026-09-22T08:00:00+00:00", updated_at: "2026-09-22T08:00:00+00:00" },
-  { id: "00000000-0000-4000-8000-0000000000c4", chapitre_id: "00000000-0000-4000-8000-0000000000b3", titre: "Paracétamol : dose max", contenu: "Ne pas dépasser 3 g par jour chez l'adulte sans avis médical.", tags: ["paracétamol", "posologie"], ordre: 0, created_at: "2026-09-21T08:00:00+00:00", updated_at: "2026-09-21T08:00:00+00:00" },
-];
-fixtures.pharma_cartes = [
-  { id: "00000000-0000-4000-8000-0000000000d1", notion_id: "00000000-0000-4000-8000-0000000000c1", question: "Quel est le mécanisme d'action des IEC ?", reponse: "[vert] Normale : 0,70 à 1,10 g/L\n[rouge] Diabète : ≥ 1,26 g/L", echeance: "2026-09-25T00:00:00+00:00", intervalle_jours: 3, facilite: 2.5, repetitions: 2, dernier_passage: "2026-09-22T00:00:00+00:00" },
-  { id: "00000000-0000-4000-8000-0000000000d2", notion_id: "00000000-0000-4000-8000-0000000000c2", question: "Quel effet indésirable fréquent pour les IEC ?", reponse: "Une toux sèche (bradykinine).", echeance: "2026-09-26T00:00:00+00:00", intervalle_jours: 1, facilite: 2.5, repetitions: 1, dernier_passage: "2026-09-25T00:00:00+00:00" },
-  { id: "00000000-0000-4000-8000-0000000000d3", notion_id: "00000000-0000-4000-8000-0000000000c3", question: "Amoxicilline : à quelle famille appartient-elle ?", reponse: "Les pénicillines.", echeance: "2030-01-01T00:00:00+00:00", intervalle_jours: 20, facilite: 2.6, repetitions: 4, dernier_passage: "2026-09-25T00:00:00+00:00" },
-  { id: "00000000-0000-4000-8000-0000000000d4", notion_id: "00000000-0000-4000-8000-0000000000c4", question: "Dose maximale de paracétamol par jour chez l'adulte ?", reponse: "3 g sans avis médical.", echeance: "2030-01-01T00:00:00+00:00", intervalle_jours: 9, facilite: 2.5, repetitions: 3, dernier_passage: "2026-09-25T00:00:00+00:00" },
-];
+fixtures.memo_revisions = [];
 
 // Module Officine : parties jouées par le vrai moteur (voir gen-officine-fixtures.ts).
 // Le fichier JSON est facultatif : sans lui, le module officine reste vide.
@@ -233,15 +227,6 @@ fixtures.collection_items = [];
 
 // Module Musculation : catalogue, routines et neuf semaines de séances (voir sport-fixtures.mjs).
 Object.assign(fixtures, fixturesSport);
-
-// Une huile essentielle pour la fiche et le filtre.
-fixtures.pharma_he_huiles = [
-  {
-    id: uuid(1161), nom_fr: "Lavande vraie", nom_latin: "Lavandula angustifolia", famille: "Lamiacées", partie_distillee: null, chemotype: null,
-    indications: ["stress"], proprietes: ["relaxante"], voies: ["cutanee"], dermocaustique: false, photosensibilisante: false, precautions: [],
-    precautions_details: null, dosage: null, mode_emploi: null, notes: null, sources: null, created_at: ts, updated_at: ts,
-  },
-];
 
 // Embeds PostgREST (`alias:table(...)`) : reconstitués à la lecture à partir
 // des clés étrangères, uniquement si la requête les demande dans `select`.

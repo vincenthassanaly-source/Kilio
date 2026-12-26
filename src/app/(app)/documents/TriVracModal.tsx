@@ -10,7 +10,7 @@ import { estHorsLigne, messageLecture } from "@/lib/documents/messages";
 import { runAction } from "@/lib/actions/runAction";
 import { CATEGORIE_MAX, NOM_MAX, cleTitre, type DoublonDetecte } from "@/lib/documents/tri";
 import { errorText, input, primaryButton, secondaryButton } from "@/lib/ui";
-import { pluriel } from "@/lib/pharmacie/format";
+import { pluriel } from "@/lib/memo/format";
 import { AlerteIcon, CheckIcon } from "@/components/icons";
 
 type Ligne = {

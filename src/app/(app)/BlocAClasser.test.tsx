@@ -47,7 +47,7 @@ vi.mock("@/app/actions/films", () => ({ chercherFilms: vi.fn() }));
 vi.mock("@/app/actions/wishlist", () => ({ getEnvies: vi.fn(async () => ({ ok: true, data: [{ etiquettes: ["Tech", "Cadeaux"], pour: "Anouk" }] })) }));
 vi.mock("@/app/actions/carnet-adresses", () => ({ getContacts: vi.fn(async () => ({ ok: true, data: [] })) }));
 vi.mock("@/app/actions/habitudes", () => ({ enregistrerEntreeHabitude: vi.fn(), supprimerHabitude: vi.fn() }));
-vi.mock("@/app/actions/pharmacie", () => ({ noterCarte: vi.fn() }));
+vi.mock("@/app/actions/memo", () => ({ noterCarte: vi.fn() }));
 vi.mock("@/components/toast/toast-store", () => ({ showToast: vi.fn(), showErrorToast: vi.fn(), showActionToast: vi.fn(() => 1), dismissToast: vi.fn() }));
 
 import { annulerClassement, classerCapture, creerCapture, getCaptures, supprimerCapture } from "@/app/actions/captures";

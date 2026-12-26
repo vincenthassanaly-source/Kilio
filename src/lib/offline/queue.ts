@@ -14,7 +14,7 @@ import {
   ajouterArticlesCourses,
 } from "@/app/actions/courses";
 import { enregistrerEntreeHabitude, supprimerHabitude } from "@/app/actions/habitudes";
-import { noterCarte } from "@/app/actions/pharmacie";
+import { noterCarte } from "@/app/actions/memo";
 import { creerCapture } from "@/app/actions/captures";
 import { estPannePassagere, isNetworkError } from "@/lib/network";
 
@@ -37,7 +37,7 @@ const ACTIONS: Record<string, Record<string, ActionFn>> = {
     ajouterArticlesCourses,
   },
   habitudes: { enregistrerEntreeHabitude, supprimerHabitude },
-  pharmacie: { noterCarte },
+  memo: { noterCarte },
   captures: { creerCapture },
 };
 

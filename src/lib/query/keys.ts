@@ -9,9 +9,7 @@ export const queryKeys = {
   listes: ["listes"] as const,
   tags: ["tags"] as const,
   notes: ["notes"] as const,
-  pharmacie: ["pharmacie"] as const,
-  pharmacieReferentiel: ["pharmacie-referentiel"] as const,
-  pharmacieHuiles: ["pharmacie-huiles"] as const,
+  memo: ["memo"] as const,
   courses: ["courses"] as const,
   // Module Officine : tout sous la racine `officine`, pour tout invalider après avoir joué une semaine.
   officine: ["officine"] as const,

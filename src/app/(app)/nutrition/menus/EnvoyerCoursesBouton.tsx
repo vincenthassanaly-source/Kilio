@@ -8,7 +8,7 @@ import { showActionToast, showToast } from "@/components/toast/toast-store";
 import { runAction } from "@/lib/actions/runAction";
 import { queryKeys } from "@/lib/query/keys";
 import { primaryButton } from "@/lib/ui";
-import { pluriel } from "@/lib/pharmacie/format";
+import { pluriel } from "@/lib/memo/format";
 
 /**
  * « Envoyer aux Courses » : additionne les ingrédients des repas pas encore

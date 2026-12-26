@@ -36,7 +36,7 @@ describe("parentRoute", () => {
     expect(parentRoute("/nutrition/recettes/abc", BARRE)).toBe("/nutrition/recettes");
     expect(parentRoute("/nutrition/recettes", BARRE)).toBe("/nutrition");
     expect(parentRoute("/collection/abc", BARRE)).toBe("/collection");
-    expect(parentRoute("/pharmacie/m1/c1", BARRE)).toBe("/pharmacie/m1");
+    expect(parentRoute("/musculation/exercices/e1", BARRE)).toBe("/musculation/exercices");
   });
 
   it("fait du Carnet la racine de Nutrition : pas de boucle /nutrition <-> /nutrition/journal", () => {
@@ -71,43 +71,14 @@ describe("parentRoute", () => {
     expect(parentRoute("/musculation/historique/abc/modifier", BARRE)).toBe("/musculation/historique/abc");
   });
 
-  it("ramène une fiche du référentiel pharmacie à l'accueil du référentiel", () => {
-    expect(parentRoute("/pharmacie/referentiel/medicament/abc", BARRE)).toBe("/pharmacie/referentiel");
-    expect(parentRoute("/pharmacie/referentiel/classe/abc", BARRE)).toBe("/pharmacie/referentiel");
-    expect(parentRoute("/pharmacie/referentiel/pathologie/abc", BARRE)).toBe("/pharmacie/referentiel");
-    expect(parentRoute("/pharmacie/referentiel", BARRE)).toBe("/pharmacie");
+  it("ramène une fiche Mémo et la révision à l'accueil du module", () => {
+    expect(parentRoute("/memo/abc", BARRE)).toBe("/memo");
+    expect(parentRoute("/memo/revision", BARRE)).toBe("/memo");
   });
 
   it("ignore le slash final et retombe sur l'accueil pour une route inconnue", () => {
     expect(parentRoute("/taches/", BARRE)).toBe("/");
     expect(parentRoute("/inconnu/x", BARRE)).toBe("/");
-  });
-});
-
-describe("retourHistoriqueAutorise", () => {
-  const classe = "/pharmacie/referentiel/classe/c1";
-  const pathologie = "/pharmacie/referentiel/pathologie/p1";
-  const accueil = "/pharmacie/referentiel";
-
-  it("laisse revenir d'une fiche vers la fiche d'où l'on vient", () => {
-    expect(retourHistoriqueAutorise(classe, pathologie)).toBe(true);
-    expect(retourHistoriqueAutorise("/pharmacie/referentiel/medicament/m1", classe)).toBe(true);
-  });
-
-  it("laisse revenir d'une fiche vers l'accueil du référentiel", () => {
-    expect(retourHistoriqueAutorise(classe, accueil)).toBe(true);
-    expect(retourHistoriqueAutorise(classe, `${accueil}/`)).toBe(true);
-  });
-
-  it("ne s'applique pas hors du référentiel ni depuis l'accueil", () => {
-    expect(retourHistoriqueAutorise(classe, "/pharmacie")).toBe(false);
-    expect(retourHistoriqueAutorise(classe, "/plus")).toBe(false);
-    expect(retourHistoriqueAutorise(accueil, "/pharmacie")).toBe(false);
-    expect(retourHistoriqueAutorise("/nutrition/recettes/abc", classe)).toBe(false);
-  });
-
-  it("ignore une arrivée sur la même fiche", () => {
-    expect(retourHistoriqueAutorise(classe, classe)).toBe(false);
   });
 });
 

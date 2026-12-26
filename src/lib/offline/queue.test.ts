@@ -43,7 +43,7 @@ vi.mock("@/app/actions/courses", () => ({
   ajouterArticlesCourses: vi.fn(),
 }));
 vi.mock("@/app/actions/habitudes", () => ({ enregistrerEntreeHabitude: vi.fn(), supprimerHabitude: vi.fn() }));
-vi.mock("@/app/actions/pharmacie", () => ({ noterCarte: vi.fn() }));
+vi.mock("@/app/actions/memo", () => ({ noterCarte: vi.fn() }));
 vi.mock("@/app/actions/captures", () => ({ creerCapture: vi.fn() }));
 
 import { showToast } from "@/components/toast/toast-store";
@@ -53,7 +53,7 @@ import { toggleCourseItem } from "@/app/actions/courses";
 import { deposer, deposerAvantDepart, enqueueAction, EVENEMENT_FILE_AJOUT, flushQueue, lireEnAttente, recupererDepots, retirerDepots } from "./queue";
 import { db } from "./db";
 import { creerCapture } from "@/app/actions/captures";
-import { noterCarte } from "@/app/actions/pharmacie";
+import { noterCarte } from "@/app/actions/memo";
 import { oublierActionsPerimees } from "./perimees";
 
 let horloge = 0;
@@ -357,7 +357,7 @@ describe("flushQueue : verrou inter-onglets (Web Locks)", () => {
 
 describe("dépôt avant départ (page rechargée ou fermée)", () => {
   it("est versé dans la file puis envoyé une seule fois à l'ouverture suivante", async () => {
-    deposerAvantDepart("pharmacie", "noterCarte", ["k1", "bien", "2026-10-01T10:00:00.000Z"]);
+    deposerAvantDepart("memo", "noterCarte", ["k1", "bien", "2026-10-01T10:00:00.000Z"]);
     expect(etat.lignes).toHaveLength(0);
     await Promise.all([recupererDepots(), recupererDepots()]);
     expect(etat.lignes).toHaveLength(1);
@@ -375,7 +375,7 @@ describe("captures en attente", () => {
     vi.mocked(noterCarte).mockResolvedValue(undefined as never);
     ajouter("captures", "creerCapture", [capture("c1")], 50);
     etat.lignes[0].premier_echec_le = PREMIER_ECHEC_ANCIEN;
-    ajouter("pharmacie", "noterCarte", ["k1"]);
+    ajouter("memo", "noterCarte", ["k1"]);
     expect(await flushQueue()).toMatchObject({ synced: 1, abandoned: 0, restantes: 1 });
     expect(etat.lignes[0].module).toBe("captures");
   });

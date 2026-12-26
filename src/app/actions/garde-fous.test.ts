@@ -13,7 +13,6 @@ import { ajouterLienVideo, deleteCollection, deleteCollectionItem, renameCollect
 import { restoreCourseItems } from "./courses";
 import { createEvenement, getEvenements } from "./evenements";
 import { getHistoriqueHabitude } from "./habitudes";
-import { modifierHuile, supprimerHuile } from "./huiles";
 import { getJoursFeries } from "./jours-feries";
 import { getJoursLibres } from "./jours-libres";
 import { updateModulesBarreBasse, updateOrdreGrillePlus } from "./preferences-navigation";
@@ -60,8 +59,6 @@ describe("identifiants", () => {
     expect((await ajouterLienVideo("x", "https://vm.tiktok.com/a/")).ok).toBe(false);
     await expect(deleteCollection("x")).rejects.toThrow("introuvable");
     await expect(deleteCollectionItem("x")).rejects.toThrow("introuvable");
-    expect((await supprimerHuile("x")).ok).toBe(false);
-    expect((await modifierHuile("x", {} as never)).ok).toBe(false);
     aucunAppel();
   });
 });
