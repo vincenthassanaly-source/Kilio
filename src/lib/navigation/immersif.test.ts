@@ -21,6 +21,12 @@ describe("barreBasseMasquee", () => {
     expect(seanceFlottanteMasquee("/musculation/seance")).toBe(true);
   });
 
+  it("masque la barre sur une fiche mémo (plein écran), pas sur la liste ni la révision", () => {
+    expect(barreBasseMasquee("/memo/0002afa2-958b-48f0-a98a-a05081108d59")).toBe(true);
+    expect(barreBasseMasquee("/memo")).toBe(false);
+    expect(barreBasseMasquee("/memo/revision")).toBe(false);
+  });
+
   it("la garde partout ailleurs, y compris dans le reste du module", () => {
     for (const chemin of ["/", "/musculation", "/musculation/historique", "/musculation/routines/abc", "/musculation/stats", "/plus"]) {
       expect(barreBasseMasquee(chemin)).toBe(false);

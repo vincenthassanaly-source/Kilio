@@ -55,6 +55,36 @@ export function resumeDose(ligne: LigneDose): string {
   return morceaux.join(", ");
 }
 
+/** Les présentations buvables qui s'appliquent à cette ligne. */
+export function presentationsDe(ligne: Pick<LigneDose, "libelle">, concentrations: Concentration[]): Concentration[] {
+  return concentrations.filter((c) => !c.pour || c.pour === ligne.libelle);
+}
+
+export type Choix = { libelle: string; nom: string; condition: string; lignes: LigneDose[] };
+
+/** Les boutons d'une fiche : un par libellé, la condition entre parenthèses à part. */
+export function choixDe(lignes: LigneDose[]): Choix[] {
+  const choix = new Map<string, Choix>();
+  for (const ligne of lignes) {
+    const existant = choix.get(ligne.libelle);
+    if (existant) {
+      existant.lignes.push(ligne);
+      continue;
+    }
+    const [, nom = ligne.libelle, condition = ""] = ligne.libelle.match(/^(.+?)\s*\((.+)\)$/) ?? [];
+    choix.set(ligne.libelle, { libelle: ligne.libelle, nom: nom || "Dose", condition, lignes: [ligne] });
+  }
+  return [...choix.values()];
+}
+
+/** « 1 suppositoire de 100 mg » → ["1", "suppo"] : le second gros chiffre quand il n'y a pas de mL. */
+export function unites(dose: string): [string, string] | null {
+  const m = dose.match(/^(\S+)\s+(suppositoire|sachet|comprimé|gélule)(s?)\b/i);
+  if (!m) return null;
+  const nom = m[2].toLowerCase() === "suppositoire" ? "suppo" : m[2].toLowerCase();
+  return [m[1], `${nom}${m[3]}`];
+}
+
 export type Calcul = {
   /** « 210 mg » ou « 560 à 630 mg » ; `null` si le nombre de prises est inconnu. */
   parPrise: string | null;
@@ -99,7 +129,7 @@ export function calculer(ligne: LigneDose, poids: number, concentrations: Concen
 
   const texte = (d: [number, number] | null, unite: string) => (d ? fourchette(d[0], d[1], unite) : null);
   const volumes = prise
-    ? concentrations.map(
+    ? presentationsDe(ligne, concentrations).map(
         (c) => `${c.nom} : ${fourchette((prise[0] * c.ml) / c.mg, (prise[1] * c.ml) / c.mg, "mL")}`
       )
     : [];

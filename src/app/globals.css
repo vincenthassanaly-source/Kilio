@@ -89,6 +89,21 @@
   --note-argile: oklch(0.91 0.04 40);
 }
 
+/* Fiche mémo plein écran (maquette « A ») : vert profond, chiffres très clairs. */
+.memo-fiche {
+  --m-fond: oklch(0.4 0.105 163);
+  --m-bouton: oklch(0.32 0.085 163);
+  --m-trait: oklch(0.56 0.11 163);
+  --m-clair: oklch(0.93 0.055 163);
+  --m-encre: oklch(0.995 0.004 150);
+  --m-focus: oklch(0.92 0.13 140);
+}
+
+:root.dark .memo-fiche {
+  --m-fond: oklch(0.29 0.075 163);
+  --m-bouton: oklch(0.22 0.055 163);
+}
+
 :root.dark {
   color-scheme: dark;
   --background: oklch(0.17 0.016 195);

@@ -284,3 +284,7 @@ Bordures : hairline 1px `--line` sur quasi tout élément de surface (cartes, in
 - **Typographie** : huit tailles nommées remplacent les `text-[Npx]` arbitraires — `text-micro` (11 px), `text-caption` (12), `text-small` (13), `text-label` (14), `text-body` (15), `text-heading-sm` (17, titre de carte), `text-heading` (22, chiffre-clé et titre secondaire) et `text-display` (28, titre d'écran). Les demi-pixels historiques (11,5 / 12,5 / 13,5 / 14,5 / 15,5) sont arrondis au palier supérieur ou inférieur le plus proche. Les anciens 18 et 20 px sont ramenés à 17 et 22. Les titres `h1`–`h3` sont équilibrés (`text-wrap: balance`) et les paragraphes `p` évitent les lignes orphelines (`text-wrap: pretty`).
 - **Rayons** : `rounded-row` (20 px, lignes de liste), `rounded-card` (22 px, cartes et feuilles), `rounded-hero` (24 px), `rounded-dock` (26 px, barre du bas).
 - **Mouvement** : toutes les animations CSS et transitions de vue utilisent `var(--ease-out)` (jamais `ease-out` générique) ; les transitions des boutons et cartes sont explicites (`transition-transform`) plutôt que `transition` global.
+
+## Exception : la fiche Mémo
+
+La fiche de posologie (`/memo/<id>`) est un écran plein, sans barre du bas, sur fond vert profond (jetons `--m-*` de `.memo-fiche` dans `globals.css`). Chiffres de dose jusqu'à 132 px, boutons de forme ou d'indication en bas, poids vide à chaque ouverture.

@@ -8,8 +8,8 @@ test("recherche, calcul de la dose selon le poids, puis révision", async ({ pag
   await page.getByRole("searchbox", { name: "Chercher un mémo" }).fill("parace");
   await page.getByRole("link", { name: /Paracétamol enfant/ }).click();
   await page.getByLabel("Poids (kg)").fill("14");
-  await expect(page.getByText("210 mg par prise")).toBeVisible();
-  await expect(page.getByText("Sirop 2,4 % : 8,8 mL")).toBeVisible();
+  await expect(page.getByText("210mg")).toBeVisible();
+  await expect(page.getByText("8,8mL")).toBeVisible();
   if (captures) await page.screenshot({ path: `${captures}/fiche-${test.info().project.name}.png` });
 
   await page.goto("/memo/revision");
