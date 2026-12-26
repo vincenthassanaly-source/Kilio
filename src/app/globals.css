@@ -89,8 +89,10 @@
   --note-argile: oklch(0.91 0.04 40);
 }
 
-/* Fiche mémo plein écran (maquette « A ») : vert profond, chiffres très clairs. */
-.memo-fiche {
+/* Fiche mémo plein écran (maquette « A ») : vert profond, chiffres très clairs.
+   `:has(.memo-vert)` : les mêmes jetons pour l'accueil et la révision. */
+.memo-fiche,
+:root:has(.memo-vert) {
   --m-fond: oklch(0.4 0.105 163);
   --m-bouton: oklch(0.32 0.085 163);
   --m-trait: oklch(0.56 0.11 163);
@@ -99,9 +101,40 @@
   --m-focus: oklch(0.92 0.13 140);
 }
 
-:root.dark .memo-fiche {
+:root.dark .memo-fiche,
+:root.dark:has(.memo-vert) {
   --m-fond: oklch(0.29 0.075 163);
   --m-bouton: oklch(0.22 0.055 163);
+}
+
+/* Accueil et révision du Mémo : tout l'écran passe au vert de la fiche, barre du bas comprise.
+   `main` reste le conteneur défilant (tirer pour actualiser, position retrouvée). */
+:root:has(.memo-vert) body,
+:root:has(.memo-vert) main {
+  background: var(--m-fond);
+}
+
+.memo-vert {
+  --ink: var(--m-encre);
+  --ink-2: var(--m-clair);
+  --ink-3: var(--m-clair);
+  --surface: var(--m-bouton);
+  --surface-alt: var(--m-bouton);
+  --line: var(--m-trait);
+  color: var(--m-encre);
+}
+
+:root:has(.memo-vert) nav[aria-label="Navigation principale"] {
+  --nav-bg: var(--m-bouton);
+  --line: var(--m-trait);
+  --ink-3: var(--m-clair);
+  --accent-kcal: var(--m-encre);
+  --accent-kcal-soft: color-mix(in oklab, var(--m-encre) 16%, transparent);
+}
+
+.memo-fiche .memo-message,
+.memo-vert .memo-message {
+  color: var(--m-encre);
 }
 
 :root.dark {

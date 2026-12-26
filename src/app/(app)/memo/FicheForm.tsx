@@ -141,6 +141,7 @@ export function FicheForm({
   return (
     <form onSubmit={enregistrer} className="flex flex-col gap-4" noValidate>
       <Champ titre="Titre" valeur={champs.titre} max={LONGUEURS.titre} onChange={(v) => poser("titre", v)} />
+      <Champ titre="Nom de marque" valeur={champs.marque ?? ""} max={LONGUEURS.titre} onChange={(v) => poser("marque", v)} />
       <Champ titre="Catégorie" valeur={champs.categorie} max={LONGUEURS.categorie} liste={`${uid}-categories`} onChange={(v) => poser("categorie", v)} />
       <datalist id={`${uid}-categories`}>
         {categories.map((c) => (

@@ -5,6 +5,7 @@ import type { Concentration, FicheSaisie, LigneDose, QuestionLibre } from "./typ
 
 export const FICHE_VIDE: FicheSaisie = {
   titre: "",
+  marque: "",
   categorie: "",
   contenu: "",
   lignes: [],
@@ -93,6 +94,7 @@ export function nettoyerFiche(entree: unknown): Resultat {
     ok: true,
     fiche: {
       titre,
+      marque: texte(e.marque, LONGUEURS.titre),
       categorie: texte(e.categorie, LONGUEURS.categorie),
       contenu: texte(e.contenu, LONGUEURS.contenu),
       lignes,

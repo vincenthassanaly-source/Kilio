@@ -1,11 +1,11 @@
-import { screenTitle } from "@/lib/ui";
+import { EcranMemo } from "./EcranMemo";
 import { MemoSkeleton } from "./EtatMemo";
 
 export default function MemoLoading() {
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className={screenTitle}>Mémo</h1>
+    <EcranMemo>
+      <h1 className="font-display text-[29px] leading-[1.1] font-bold tracking-[-0.03em]">Mémo</h1>
       <MemoSkeleton />
-    </div>
+    </EcranMemo>
   );
 }

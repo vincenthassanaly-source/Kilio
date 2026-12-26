@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { avecRevision, cartesARevoir, cartesDe } from "./cartes";
+import { filtrerFiches } from "./recherche";
 import { nettoyerFiche } from "./saisie";
 import type { Fiche, MemoSnapshot } from "./types";
 
@@ -30,4 +31,8 @@ it("garde l'avancement, et repart de zéro si la réponse a changé", () => {
 it("refuse une ligne incomplète ou un lien qui n'est pas http", () => {
   expect(nettoyerFiche({ titre: "A", lignes: [{ type: "par_kg" }] })).toEqual({ ok: false, erreur: "Ligne 1 : indique les mg par kg." });
   expect(nettoyerFiche({ titre: "A", source_url: "javascript:alert(1)" }).ok).toBe(false);
+});
+
+it("retrouve une fiche par son nom de marque", () => {
+  expect(filtrerFiches([{ ...fiche, marque: "Augmentin" }], "augm", "")).toHaveLength(1);
 });
